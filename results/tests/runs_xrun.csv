@@ -1,15 +1,27 @@
 config,run,transactions,delivered,flushed_by_reset,mode0,mode1,clipped,ties_u_pos,ties_u_neg,ties_v_pos,ties_v_neg,mismatches,losses,duplicates,stale,latency_errors,testbench_errors,protocol_errors,latency_observed,ii_observed,seeds,ok
 lut256,directed,1244,1244,0,622,622,202,44,44,44,44,0,0,0,0,0,0,0,4,,,True
+lut256,gls_directed,1244,1244,0,622,622,202,44,44,44,44,0,0,0,0,0,0,0,4,,,True
+lut256,gls_protocol,246,229,17,126,120,27,0,0,0,0,0,0,0,0,0,0,0,4,1,protocol=271828,True
+lut256,gls_random_full_range,1000,1000,0,500,500,113,0,0,0,0,0,0,0,0,0,0,0,4,1,random_regression=20261130,True
+lut256,gls_random_unit_disk,1000,1000,0,500,500,0,0,0,0,0,0,0,0,0,0,0,0,4,1,unit_disk=314159,True
 lut256,phase_sweep,75536,75536,0,37708,37828,8922,0,1,1,0,0,0,0,0,0,0,0,4,1,random_regression=20261130 stream_label=6,True
 lut256,protocol,246,229,17,126,120,27,0,0,0,0,0,0,0,0,0,0,0,4,1,protocol=271828,True
 lut256,random_full_range,20000,20000,0,10000,10000,2357,0,0,0,0,0,0,0,0,0,0,0,4,1,random_regression=20261130,True
 lut256,random_unit_disk,20000,20000,0,10000,10000,0,0,0,1,0,0,0,0,0,0,0,0,4,1,unit_disk=314159,True
 fold14,directed,1228,1228,0,614,614,304,76,76,76,76,0,0,0,0,0,0,0,18,,,True
+fold14,gls_directed,1228,1228,0,614,614,304,76,76,76,76,0,0,0,0,0,0,0,18,,,True
+fold14,gls_protocol,321,296,25,154,167,35,1,0,0,0,0,0,0,0,0,0,0,18,15,protocol=271828,True
+fold14,gls_random_full_range,1000,1000,0,500,500,112,0,0,0,0,0,0,0,0,0,0,0,18,15,random_regression=20261130,True
+fold14,gls_random_unit_disk,1000,1000,0,500,500,0,0,0,0,0,0,0,0,0,0,0,0,18,15,unit_disk=314159,True
 fold14,phase_sweep,75536,75536,0,37708,37828,8912,1,2,0,1,0,0,0,0,0,0,0,18,15,random_regression=20261130 stream_label=6,True
 fold14,protocol,321,296,25,154,167,35,1,0,0,0,0,0,0,0,0,0,0,18,15,protocol=271828,True
 fold14,random_full_range,20000,20000,0,10000,10000,2368,0,1,1,0,0,0,0,0,0,0,0,18,15,random_regression=20261130,True
 fold14,random_unit_disk,20000,20000,0,10000,10000,0,0,0,0,0,0,0,0,0,0,0,0,18,15,unit_disk=314159,True
 pipe14,directed,1228,1228,0,614,614,304,76,76,76,76,0,0,0,0,0,0,0,18,,,True
+pipe14,gls_directed,1228,1228,0,614,614,304,76,76,76,76,0,0,0,0,0,0,0,18,,,True
+pipe14,gls_protocol,323,270,53,154,169,37,1,0,0,0,0,0,0,0,0,0,0,18,1,protocol=271828,True
+pipe14,gls_random_full_range,1000,1000,0,500,500,112,0,0,0,0,0,0,0,0,0,0,0,18,1,random_regression=20261130,True
+pipe14,gls_random_unit_disk,1000,1000,0,500,500,0,0,0,0,0,0,0,0,0,0,0,0,18,1,unit_disk=314159,True
 pipe14,phase_sweep,75536,75536,0,37708,37828,8912,1,2,0,1,0,0,0,0,0,0,0,18,1,random_regression=20261130 stream_label=6,True
 pipe14,protocol,323,270,53,154,169,37,1,0,0,0,0,0,0,0,0,0,0,18,1,protocol=271828,True
 pipe14,random_full_range,20000,20000,0,10000,10000,2368,0,1,1,0,0,0,0,0,0,0,0,18,1,random_regression=20261130,True
