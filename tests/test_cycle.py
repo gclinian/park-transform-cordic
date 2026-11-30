@@ -143,6 +143,14 @@ def test_stimulus_is_seeded_and_inside_the_unit_disk():
     assert np.all(x.astype(np.int64) ** 2 + y.astype(np.int64) ** 2 <= (1 << 14) ** 2)
 
 
+def test_stimulus_is_prefix_stable():
+    """The waveform scenario's requests are the start of the measurement stream."""
+    long = cycle.stimulus(cycle.MIN_BURST + 1, 20261130)
+    for n in (1, 4, 50):
+        assert np.array_equal(cycle.stimulus(n, 20261130), long[:n])
+    assert cycle.stimulus(0, 1).shape == (0, 4)
+
+
 def test_command_stream_isolates_request_zero_and_bursts_the_rest():
     cmds = cycle.commands(requests(6))
     ts = [c for c in cmds if c[0] == "T"]
@@ -467,6 +475,18 @@ def test_waveform_summary_is_regenerated_from_the_committed_extracts():
     rows = rec.read_csv(waveform.SUMMARY_PATH)
     assert [waveform.summary_row(*waveform.load_wave(r["config"])) for r in rows] == rows, \
         "stale: run python -m experiments.waveform --from-extract"
+
+
+def test_waveform_transfers_are_the_start_of_the_measured_stream():
+    """Same requests, same edges: the waveform's A and O events are the first
+    ones of the long run's event log (reference simulator)."""
+    reference = json.loads(cycle.RECORD_PATH.read_text())["reference_simulator"]
+    for r in rec.read_csv(waveform.SUMMARY_PATH):
+        record = json.loads((waveform.EXTRACT_DIR / f"{r['config']}.json").read_text())
+        long = (cycle.EVENTS_DIR / f"{r['config']}_{reference}.log").read_text().splitlines()
+        for kind in "AO":
+            wave = [e for e in record["events"] if e.startswith(kind)]
+            assert wave == [e for e in long if e.startswith(kind)][:len(wave)], r["config"]
 
 
 def test_workload_csv_is_regenerated_from_its_inputs():

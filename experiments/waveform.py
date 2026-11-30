@@ -4,14 +4,18 @@
     python -m experiments.waveform --configs fold14
     python -m experiments.waveform --from-extract   # redraw from the committed extracts
 
-The scenario is the start of the cycle measurement stream
-(``experiments.cycle.commands``) with a burst of three: a reset, one isolated
-request, a drain, two idle edges, three requests offered on every cycle, a
-drain.  Each configuration (default: the manifest defaults) runs it twice
-with a VCD dump: on Xcelium, whose ``$dumpvars`` includes unpacked arrays such
-as the pipeline valid bits ``vld[k]`` (VCS leaves unpacked arrays out of a
-VCD unless compiled with ``+memcbk``, which the shared harness does not use),
-and on VCS as a cross-check.  The two runs must produce the same event log
+The scenario is the start of the cycle measurement stream: the same commands
+(``experiments.cycle.commands``) and the same first requests
+(``experiments.cycle.stimulus`` draws one request after another, so the first
+four do not depend on the burst length), with a burst of three: a reset, one
+isolated request, a drain, two idle edges, three requests offered on every
+cycle, a drain.  Its transfers are therefore the first ``A`` and ``O`` lines of
+``results/cycle/events/<config>_vcs.log``.  Each configuration named (default:
+the manifest defaults) runs it twice with a VCD dump: on Xcelium, whose
+``$dumpvars`` includes unpacked arrays such as the pipeline valid bits
+``vld[k]`` (VCS leaves unpacked arrays out of a VCD unless compiled with
+``+memcbk``, which the shared harness does not use), and on VCS as a
+cross-check.  The two runs must produce the same event log
 and the same value of every shared design signal at every edge.
 
 ``experiments.waveform_vcd`` reduces the drawing run's VCD to one value per

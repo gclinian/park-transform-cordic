@@ -25,7 +25,10 @@ Writes ``results/cycle/``:
     cycle.csv, cycle.md         measured and design-intent cycle numbers, checks
     cycle_record.json           simulators, exact commands, stimulus, seed, sources
 
-The exit status is 1 when any check fails; failing rows stay in the tables.
+A run with ``--configs`` replaces the tables with the runs it names, because
+the record holds one stimulus and one command line; the committed results come
+from a run over the whole manifest (a test checks that they cover it).  The
+exit status is 1 when any check fails; failing rows stay in the tables.
 """
 from __future__ import annotations
 
@@ -85,18 +88,23 @@ def manifest() -> dict:
     return json.loads(MANIFEST_PATH.read_text())
 
 
-def stimulus(n: int, seed: int) -> np.ndarray:
-    """``n`` requests ``(mode, theta, x, y)``: random modes and phase codes,
-    vectors drawn uniformly from the integer codes of the unit disk."""
-    rng = np.random.default_rng(seed)
-    mode = rng.integers(0, 2, n)
-    theta = rng.integers(0, 1 << A, n)
+def _request(rng: np.random.Generator) -> tuple[int, int, int, int]:
+    """One request: a random mode and phase code, then a vector drawn uniformly
+    from the integer codes of the unit disk (rejection sampling)."""
     one = 1 << F
-    points = np.empty((0, 2), dtype=np.int64)
-    while len(points) < n:
-        draw = rng.integers(-one, one + 1, (2 * n, 2))
-        points = np.concatenate([points, draw[(draw ** 2).sum(axis=1) <= one * one]])
-    return np.column_stack([mode, theta, points[:n]]).astype(np.int64)
+    mode, theta = int(rng.integers(0, 2)), int(rng.integers(0, 1 << A))
+    while True:
+        x, y = (int(c) for c in rng.integers(-one, one + 1, 2))
+        if x * x + y * y <= one * one:
+            return mode, theta, x, y
+
+
+def stimulus(n: int, seed: int) -> np.ndarray:
+    """``n`` requests ``(mode, theta, x, y)``, drawn one request after another,
+    so the first ``k`` requests are the same for every ``n >= k`` (the waveform
+    scenario is the start of the measurement stream)."""
+    rng = np.random.default_rng(seed)
+    return np.array([_request(rng) for _ in range(n)], dtype=np.int64).reshape(n, 4)
 
 
 def commands(requests: np.ndarray) -> list[tuple]:
@@ -182,9 +190,11 @@ def make_record(runs: list[Run], errors: dict[str, str], reference: str, cmds: l
         "simulators": {sim: rtlsim.simulator_version(sim) for sim in sims},
         "stimulus": {
             "seed_key": SEED_KEY, "seed": seed,
-            "generator": "numpy.random.default_rng(seed): mode uniform in {0, 1}, theta "
-                         "uniform in 0..65535, (x, y) uniform over the integer codes of the "
-                         "unit disk x^2 + y^2 <= 16384^2 (rejection sampling)",
+            "generator": "numpy.random.default_rng(seed), one request after another: mode "
+                         f"uniform in {{0, 1}}, theta uniform in 0..{(1 << A) - 1}, then (x, y) "
+                         "uniform over the integer codes of the unit disk x^2 + y^2 <= "
+                         f"{1 << F}^2 (rejection sampling); the first k requests do not depend "
+                         "on the burst length",
             "isolated_requests": 1, "burst_requests": burst,
             "commands": f"R {RESET_EDGES} | I {IDLE_BEFORE_ISOLATED} | T <request 0> 0 | D | "
                         f"I {IDLE_BEFORE_BURST} | T <request k> 0 for k = 1..{burst} | D",

@@ -9,11 +9,11 @@
  "stimulus": {
   "seed_key": "random_regression",
   "seed": 20261130,
-  "generator": "numpy.random.default_rng(seed): mode uniform in {0, 1}, theta uniform in 0..65535, (x, y) uniform over the integer codes of the unit disk x^2 + y^2 <= 16384^2 (rejection sampling)",
+  "generator": "numpy.random.default_rng(seed), one request after another: mode uniform in {0, 1}, theta uniform in 0..65535, then (x, y) uniform over the integer codes of the unit disk x^2 + y^2 <= 16384^2 (rejection sampling); the first k requests do not depend on the burst length",
   "isolated_requests": 1,
   "burst_requests": 1024,
   "commands": "R 2 | I 1 | T <request 0> 0 | D | I 2 | T <request k> 0 for k = 1..1024 | D",
-  "command_stream_sha256": "c6e91ae8b6a2844eac20526dda91caa746153cb6e6777269bd1b21387dc1e93e",
+  "command_stream_sha256": "4f5b254ad682ec6dfe63f698c04f21e29a94ad46b6ab64914cdfc8c9599637ee",
   "edge_convention": "docs/DESIGN.md 4.1: values sampled at rising edges; edges counted from 0 at the first reset edge; latency = output transfer edge - input transfer edge"
  },
  "run_commands": {
