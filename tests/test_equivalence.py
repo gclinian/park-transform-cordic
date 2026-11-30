@@ -1,21 +1,31 @@
 """Every phase code on the RTL, and bit-equivalence of schedules (SPEC.md
-section 2: "Expect bit-for-bit agreement with folded outputs at equal N").
+section 2: "Expect bit-for-bit agreement with folded outputs at equal N";
+docs/DESIGN.md sections 9.1 to 9.3).
 
     source env.sh && python -m pytest tests/test_equivalence.py
 
-Every configuration in ``params/manifest.json`` simulates the same seeded
-stream: every one of the 65,536 phase codes once, with a random vector and
-alternating modes, followed by 10,000 requests drawn over the full code
-ranges.  Each must match the integer oracle with its contract latency and II
-(requests are offered on every cycle), which exercises every ROM word of every
-LUT and every coefficient of every CORDIC configuration.
+Every configuration in ``params/manifest.json``, and the parameter corners
+below, simulates the same seeded stream: every one of the 65,536 phase codes
+once, with a random vector and alternating modes, followed by 10,000 requests
+drawn over the full code ranges.  Each must match the integer oracle with its
+contract latency and II (requests are offered on every cycle), which
+exercises every ROM word of every LUT and every coefficient of every CORDIC
+configuration.
 
-Configurations of one arithmetic family with equal precision (folded and
-pipelined CORDIC at equal N, and the rotator cores likewise, at every UNROLL;
-docs/DESIGN.md 9.1 to 9.3) are schedules of one recurrence: their RTL must
-also produce identical (u, v) transaction by transaction.  Under
-``--sim=xrun`` the cross-simulator subset of ``conftest.py`` runs the stream
-(``cross_sim``).
+Configurations of one arithmetic family with equal precision
+(``Config.family`` and ``Config.precision``) are schedules of one
+recurrence: folded or pipelined, at every UNROLL.  Their RTL must also
+produce identical (u, v) transaction by transaction; each group is compared
+with its folded UNROLL = 1 member.  The groups hold folded and pipelined
+CORDIC at every N of the manifest, the unrolling study at N = 14 and the
+rotator cores (section 9.4), and the corners of the parameter ranges outside
+the manifest, for all four architectures UNROLL applies to: N_ITER = 1,
+N_ITER = 24, UNROLL = N_ITER (a one-cycle rotation), and UNROLL values that
+do not divide N_ITER, so that copies pass their input through in the last
+rotation cycle (10/3, 24/5, 24/23; the manifest adds 14/4).  The summary lists
+the corners after the manifest rows with the role ``corner``; they also run
+the protocol batch of tests/test_protocol.py.  Under ``--sim=xrun`` the
+cross-simulator subset of ``conftest.py`` runs the stream (``cross_sim``).
 """
 from __future__ import annotations
 
@@ -32,7 +42,14 @@ from parkfx import Config, load_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
 SEEDS = json.loads((ROOT / "params" / "manifest.json").read_text())["seeds"]
-CONFIGS = [entry.config for entry in load_manifest()]
+
+ARCHES = ("fold", "pipe", "rfold", "rpipe")       # the cores that UNROLL applies to
+CORNERS = {1: (1,), 10: (1, 3, 10), 24: (1, 5, 23, 24)}   # N_ITER -> UNROLL values
+MANIFEST_CONFIGS = [entry.config for entry in load_manifest()]
+CORNER_CONFIGS = [cfg for cfg in dict.fromkeys(
+    Config(arch, n_iter=n, unroll=u) for n, unrolls in CORNERS.items()
+    for arch in ARCHES for u in unrolls) if cfg not in MANIFEST_CONFIGS]
+CONFIGS = MANIFEST_CONFIGS + CORNER_CONFIGS
 
 RANDOM_TAIL = 10_000
 PHASES = 1 << 16
@@ -43,11 +60,13 @@ STREAM_SEEDS = {"random_regression": SEEDS["random_regression"], "stream_label":
 
 
 def schedule_groups(configs: list[Config]) -> dict[str, tuple[Config, ...]]:
-    """Configurations with the same family and precision, where there are several."""
+    """Configurations with the same family and precision, where there are
+    several; the folded UNROLL = 1 member (the reference) first."""
     groups: dict[str, list[Config]] = defaultdict(list)
     for cfg in configs:
         groups[f"{cfg.family}{cfg.precision}"].append(cfg)
-    return {key: tuple(group) for key, group in groups.items() if len(group) > 1}
+    return {key: tuple(sorted(group, key=lambda c: (not c.folded, c.unroll)))
+            for key, group in groups.items() if len(group) > 1}
 
 
 GROUPS = schedule_groups(CONFIGS)
@@ -93,16 +112,28 @@ def test_every_phase_matches_integer_oracle(phase_sweep, cfg, sim, evidence, mea
 
 def test_schedules_of_one_family_are_grouped():
     """Folded and pipelined cores of one family pair up at every N the
-    manifest has for both."""
-    for group in GROUPS.values():
+    manifest has for both; every arch-extension row and every corner is in a
+    group whose reference is its family's folded UNROLL = 1 core; the corners
+    named in the module docstring occur for all four architectures."""
+    for name, group in GROUPS.items():
         assert len({(cfg.family, cfg.precision) for cfg in group}) == 1
         assert len(set(group)) == len(group)
+        assert group[0].folded and group[0].unroll == 1, name
     for family in ("cordic", "rotator"):
         paired = {cfg.n_iter for group in GROUPS.values() for cfg in group
                   if cfg.family == family}
         folded = {cfg.n_iter for cfg in CONFIGS if cfg.family == family and cfg.folded}
         pipelined = {cfg.n_iter for cfg in CONFIGS if cfg.family == family and not cfg.folded}
         assert paired >= folded & pipelined, family
+    grouped = {cfg for group in GROUPS.values() for cfg in group}
+    extension = [e.config for e in load_manifest() if e.role == "arch-extension"]
+    assert set(extension) | set(CORNER_CONFIGS) <= grouped
+    for arch in ARCHES:
+        mine = [c for c in CONFIGS if c.arch == arch]
+        assert any(c.n_iter == 1 for c in mine) and any(c.n_iter == 24 for c in mine)
+        assert any(c.unroll == c.n_iter > 1 for c in mine)
+        assert any(c.n_iter % c.unroll and c.rotation_cycles > 1 for c in mine)
+        assert any(c.rotation_cycles == 2 and c.n_iter % c.unroll for c in mine)   # 24/23
 
 
 @pytest.mark.rtl

@@ -22,7 +22,7 @@
   (``versions_<sim>.json``).  Tests hand their scoreboard reports to the
   ``evidence`` fixture and their measurements to the ``measure`` fixture;
   the outcome of every test is noted here.  Configurations outside the
-  manifest (the parameter corners of tests/test_schedules.py) follow the
+  manifest (the parameter corners of tests/test_equivalence.py) follow the
   manifest rows with the role ``corner``.  Nothing is recorded when the
   simulator is not on PATH.
 * The report header records the simulator versions.

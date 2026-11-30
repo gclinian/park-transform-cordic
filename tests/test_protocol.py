@@ -4,7 +4,7 @@ throughput (SPEC.md sections 1 and 3; docs/DESIGN.md sections 3.6, 4.1 and 9.3).
     source env.sh && python -m pytest tests/test_protocol.py
 
 Every configuration in ``params/manifest.json``, and every parameter corner
-of tests/test_schedules.py (N_ITER 1 and 24, UNROLL = N_ITER, UNROLL not
+of tests/test_equivalence.py (N_ITER 1 and 24, UNROLL = N_ITER, UNROLL not
 dividing N_ITER), runs one batch of named segments, each ending with a drain
 so the events split back into segments:
 
@@ -53,13 +53,12 @@ import rtlsim
 import scoreboard
 from parkfx import Config, load_manifest
 from rtlsim import Accept, Output, Reset
-from test_schedules import CONFIGS as SCHEDULE_CONFIGS
+from test_equivalence import CORNER_CONFIGS
 
 ROOT = Path(__file__).resolve().parents[1]
 SEEDS = json.loads((ROOT / "params" / "manifest.json").read_text())["seeds"]
-# The manifest rows, then the corners that only tests/test_schedules.py
-# simulates otherwise, in one gap-free stream with a single reset.
-CONFIGS = list(dict.fromkeys([entry.config for entry in load_manifest()] + SCHEDULE_CONFIGS))
+# The manifest rows, then the parameter corners of tests/test_equivalence.py.
+CONFIGS = [entry.config for entry in load_manifest()] + CORNER_CONFIGS
 
 ONE = 1 << 14
 LONG_IDLE = 500

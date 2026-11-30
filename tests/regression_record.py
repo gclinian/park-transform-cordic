@@ -172,7 +172,7 @@ class Evidence:
     def _roles(self, sim: str) -> dict[Config, str]:
         """Manifest configurations with their roles, in manifest order, then
         configurations outside the manifest that this session ran (the
-        parameter corners of tests/test_schedules.py), in the order they were
+        parameter corners of tests/test_equivalence.py), in the order they were
         first recorded, with the role ``corner``."""
         roles = {entry.config: entry.role for entry in load_manifest()}
         for record in self._runs.values():

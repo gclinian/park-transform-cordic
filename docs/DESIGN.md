@@ -613,19 +613,21 @@ per mode, the harness tests, and the cross-simulator subset of
 `rfold14u4` and `rpipe14u4`, so Xcelium runs chained copies and the
 last-cycle pass-through of every architecture `UNROLL` applies to. The
 regression simulates 54 of the 1,200 legal configurations of ARCH 1..4
-(`N_ITER` 1..24, `UNROLL` 1..`N_ITER`) with `UNROLL > 1` or ARCH 3, 4; for
-the others the claims of 9.1 to 9.3 rest on the shared code and on these
-samples. What only the extensions need:
+(`N_ITER` 1..24, `UNROLL` 1..`N_ITER`) beyond the baseline rows of the
+manifest: the 26 rows of 9.4 and 28 corners outside the manifest, for all four
+architectures: `N_ITER` 1 and 24, `UNROLL = N_ITER`, and `UNROLL` not dividing
+`N_ITER` (10/3, 24/5, 24/23). For the others the claims of 9.1 to 9.3 rest on
+the shared code and on these samples. The corners run the stream of
+`tests/test_equivalence.py` and the protocol batch of `tests/test_protocol.py`
+(a reset at every offset, `rst` with `in_valid`, bubbles); the summary lists
+them after the manifest rows with the role `corner`, and its CSV has an
+`UNROLL` column. Two tests carry most of the extensions' weight:
 
-- `tests/test_schedules.py`: configurations of one `family` and `precision`
+- `tests/test_equivalence.py`: configurations of one `family` and `precision`
   deliver identical results, transaction by transaction, on one stream of all
-  65,536 phase codes plus 10,000 random requests. Besides the 9.4 rows it
-  simulates corners outside the manifest for all four architectures:
-  `N_ITER` 1 and 24, `UNROLL = N_ITER`, and `UNROLL` not dividing `N_ITER`
-  (10/3, 24/5, 24/23). The corners also run the protocol batch of
-  `tests/test_protocol.py` (a reset at every offset, `rst` with `in_valid`,
-  bubbles). The summary lists them after the manifest rows with the role
-  `corner`, and its CSV has an `UNROLL` column.
+  65,536 phase codes plus 10,000 random requests; each group is compared with
+  its folded `UNROLL = 1` member. The groups hold the 9.4 rows and the corners
+  as well as the baseline pairs.
 - `tests/test_rotator.py`: exact rounding ties of both signs at the rotator's
   two rounding points (for the gain product, ties whose direction reaches the
   output), and the instance path of 9.2 with `u_dp` idle.
