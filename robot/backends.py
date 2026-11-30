@@ -22,7 +22,9 @@ and per-transaction metadata.
     section 6); one simulator instance per run.
 
 Every backend states where its transaction ids come from in ``seq_source``
-(``None`` for the float backend, which has no transactions).
+(``None`` for the float backend, which has no transactions).  ``RtlPark``
+also scores the simulator's complete event log when it closes
+(``scoreboard``).
 
 Quantisation (both fixed-point backends): currents are divided by the 4 A base
 and voltages by the 16 V base, then rounded half away from zero to signed Q2.14
@@ -52,6 +54,10 @@ class TransformResult:
     seq: int | None = None         # accepted-transaction index
     accept_cycle: int | None = None
     output_cycle: int | None = None
+    x_code: int | None = None      # Q2.14 input and output words of the transaction
+    y_code: int | None = None
+    u_code: int | None = None
+    v_code: int | None = None
 
 
 def angle_code(theta_e: float) -> int:
@@ -114,7 +120,7 @@ class _QuantisedPark(_Backend):
         code = angle_code(theta_e)
         u, v, seq, accept, output = self._transact(mode, code, x, y)
         return TransformResult(decode(u) * base, decode(v) * base, code,
-                               clip_x or clip_y, seq, accept, output)
+                               clip_x or clip_y, seq, accept, output, x, y, u, v)
 
     def _transact(self, mode: int, theta: int, x: int, y: int) -> tuple[int, int, int, int, int]:
         """One transaction -> ``(u, v, seq, accept_cycle, output_cycle)``."""
@@ -170,6 +176,7 @@ class RtlPark(_QuantisedPark):
             session = rtlsim.RtlSession(cfg)
         self._session = session
         self._sent = 0
+        self.scoreboard: dict | None = None
 
     def _transact(self, mode, theta, x, y):
         result = self._session.transact(mode, theta, x, y)
@@ -190,7 +197,27 @@ class RtlPark(_QuantisedPark):
         return u, v, seq, accept, output
 
     def close(self) -> None:
+        """Close the session (which watches for a spurious output after the last
+        result), then replay its whole event log through the regression's
+        scoreboard against the integer oracle (``scoreboard.check_events``):
+        an account of the run that does not depend on this module's own
+        bookkeeping.  A stand-in session without an event log is not scored."""
         self._session.close()
+        events = getattr(self._session, "events", None)
+        if events is not None and self.scoreboard is None:
+            import scoreboard
+            self.scoreboard = scoreboard_record(scoreboard.check_events(self.cfg, events))
+
+
+def scoreboard_record(report) -> dict:
+    """Counts of a ``scoreboard.Report`` (JSON-ready)."""
+    failures = {name: len(getattr(report, name)) for name in report._FAILURES}
+    lat = report.latencies
+    return {"ok": bool(report.ok), "accepted": int(report.accepted),
+            "delivered": int(report.delivered), "flushed_by_reset": int(report.flushed),
+            "latency_min": int(lat.min()) if lat.size else None,
+            "latency_max": int(lat.max()) if lat.size else None,
+            "failures": failures}
 
 
 class ZeroVoltageFault(_Backend):
@@ -212,6 +239,10 @@ class ZeroVoltageFault(_Backend):
 
     def inverse(self, v_d: float, v_q: float, theta_e: float) -> TransformResult:
         return replace(self.inner.inverse(v_d, v_q, theta_e), out0=0.0, out1=0.0)
+
+    @property
+    def scoreboard(self) -> dict | None:
+        return getattr(self.inner, "scoreboard", None)
 
     def close(self) -> None:
         self.inner.close()
