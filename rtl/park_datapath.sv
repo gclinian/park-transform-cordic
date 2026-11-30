@@ -58,9 +58,12 @@ module park_datapath
     // One adder per output: the product that mode subtracts is sign-extended
     // to SW bits, inverted, and the carry-in adds the 1 of a - b = a + ~b + 1
     // (an if/else on mode would build an adder, a subtractor and a
-    // multiplexer per output).
-    assign sum_u = SW'(p_xc) + (SW'(p_ys) ^ {SW{mode_d1}})  + SW'(mode_d1);    // mode 1: - y sin
-    assign sum_v = SW'(p_yc) + (SW'(p_xs) ^ {SW{!mode_d1}}) + SW'(!mode_d1);   // mode 0: - x sin
+    // multiplexer per output).  The inverted product and the carry-in are
+    // cast to signed, as the other product is: the same bits, without a
+    // signed/unsigned mix (Design Compiler VER-318).
+    // mode 1: - y sin; mode 0: - x sin
+    assign sum_u = SW'(p_xc) + $signed(SW'(p_ys) ^ {SW{mode_d1}})  + $signed(SW'(mode_d1));
+    assign sum_v = SW'(p_yc) + $signed(SW'(p_xs) ^ {SW{!mode_d1}}) + $signed(SW'(!mode_d1));
 
     always_ff @(posedge clk) begin
         if (rst) out_valid <= 1'b0;

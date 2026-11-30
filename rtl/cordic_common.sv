@@ -72,7 +72,9 @@ package cordic_common;
     // d = +1 when z >= 0.  Each word gets one adder whose second operand is
     // inverted, with a carry-in of 1, where d asks for a subtraction
     // (a - b = a + ~b + 1); an if/else on d would build an adder, a
-    // subtractor and a multiplexer per word.
+    // subtractor and a multiplexer per word.  The inverted operand and the
+    // carry-in are cast to signed, as the other operand is: the same bits,
+    // without a signed/unsigned mix (Design Compiler VER-318).
     function automatic cordic_state_t cordic_step(input cordic_state_t     s,
                                                   input logic [ITER_W-1:0] i);
         logic signed [XW-1:0] x, y, x_shr, y_shr;
@@ -86,9 +88,9 @@ package cordic_common;
         y_shr = y >>> i;
         angle = park_const_pkg::cordic_atan(i);
         d_pos = !z[ZW-1];
-        n.x   = x + (y_shr ^ {XW{d_pos}}) + XW'(d_pos);      // x - d (y >>> i)
-        n.y   = y + (x_shr ^ {XW{!d_pos}}) + XW'(!d_pos);    // y + d (x >>> i)
-        n.z   = z + (angle ^ {ZW{d_pos}}) + ZW'(d_pos);      // z - d ATAN[i]
+        n.x   = x + $signed(y_shr ^ {XW{d_pos}}) + $signed(XW'(d_pos));     // x - d (y >>> i)
+        n.y   = y + $signed(x_shr ^ {XW{!d_pos}}) + $signed(XW'(!d_pos));   // y + d (x >>> i)
+        n.z   = z + $signed(angle ^ {ZW{d_pos}}) + $signed(ZW'(d_pos));     // z - d ATAN[i]
         return n;
     endfunction
 
