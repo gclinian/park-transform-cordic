@@ -55,8 +55,9 @@ must read_saif -strip_path $SAIF_SCOPE $SAIF
 redirect [file join $rpt_dir activity.rpt] { report_switching_activity }
 redirect [file join $rpt_dir check_power.rpt] { check_power }
 must update_power
-redirect [file join $rpt_dir power.rpt] { report_power -nosplit }
-redirect [file join $rpt_dir power_hier.rpt] { report_power -hierarchy -levels 1 -nosplit }
+# five significant digits: the default prints values of 10 mW and more with three only
+redirect [file join $rpt_dir power.rpt] { report_power -nosplit -significant_digits 5 }
+redirect [file join $rpt_dir power_hier.rpt] { report_power -hierarchy -levels 1 -nosplit -significant_digits 5 }
 
 redirect [file join $rpt_dir units.rpt] { report_units }
 redirect [file join $rpt_dir licenses.rpt] { list_licenses }
