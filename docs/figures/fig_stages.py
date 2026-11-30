@@ -201,3 +201,47 @@ def folded_register_bits(cfg: Config) -> dict[str, int]:
         return {"rotation": 2 * XW + ZW, "control": control, "held": TAG_BITS,
                 "result": 2 * CW + (TAG_BITS - 2) + 1}
     return {"rotation": 2 * RW + ZW, "control": control, "held": 0, "result": 2 * W + 1}
+
+
+DATAPATH_BITS = 4 * (W + CW) + 1 + 1 + 2 * W + 1   # D1: products, mode, valid; D2: u, v, valid
+REGISTER_FIELDS = ("state_b", "result_b", "alignment_b", "control_b", "valid_b", "datapath_b",
+                   "total_b")
+
+
+def register_bits(cfg: Config) -> dict[str, int]:
+    """Flip-flop bits declared in the RTL of park_core for cfg (design counts
+    before synthesis, which may remove constant or unread bits), by role:
+
+    state      what the engine computes on: ROM words and quadrant (trig_lut L1),
+               x, y, z of the rotation (rot, P0..PC, R0..RC)
+    result     the register after the engine: cos, sin (L2, coefficient
+               register, P(C+1)) or the rotator's u, v
+    alignment  operands carried beside the angle: q, mode, x, y copies
+    control    the folded cores' cnt, busy, done
+    valid      valid flags of the engine (vld, valid, out_valid)
+    datapath   park_datapath (D1, D2) of ARCH 0..2; 0 for the rotators,
+               whose u_dp idles and is removed by synthesis
+    """
+    c = cfg.rotation_cycles
+    if cfg.arch == "lut":
+        bits = {"state_b": 2 * (CW - 1) + 2, "result_b": 2 * CW, "alignment_b": 2 * (1 + 2 * W),
+                "control_b": 0, "valid_b": 2}
+    elif cfg.arch in ("fold", "rfold"):
+        f = folded_register_bits(cfg)
+        result = 2 * CW if cfg.arch == "fold" else 2 * W
+        bits = {"state_b": f["rotation"], "result_b": result,
+                "alignment_b": f["held"] + (TAG_BITS - 2 if cfg.arch == "fold" else 0),
+                "control_b": f["control"], "valid_b": 1}
+    elif cfg.arch == "pipe":
+        p = pipe_register_bits(cfg)
+        bits = {"state_b": p["rotation"] - 2 * CW, "result_b": 2 * CW,
+                "alignment_b": (c + 1) * TAG_BITS + TAG_BITS - 2, "control_b": 0,
+                "valid_b": c + 2}
+        assert bits["alignment_b"] + bits["valid_b"] == p["alignment"], cfg
+    else:
+        r = rot_pipe_register_bits(cfg)
+        bits = {"state_b": r["rotation"], "result_b": r["output"], "alignment_b": 0,
+                "control_b": 0, "valid_b": r["valid"]}
+    bits["datapath_b"] = DATAPATH_BITS if cfg.has_datapath else 0
+    bits["total_b"] = sum(bits.values())
+    return bits
