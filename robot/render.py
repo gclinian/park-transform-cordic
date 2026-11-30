@@ -3,8 +3,9 @@
 Rendering only replays traces; it never runs the loop.  Colours follow the
 entity: the float reference is drawn in ink, each core configuration in the
 categorical slot of its architecture family (LUT, folded CORDIC, pipelined
-CORDIC take slots 1-3 of the reference palette), commanded references in
-dashed grey.
+CORDIC take slots 1-3 of the reference palette), commanded references
+dashed: grey, except the i_q reference of the animation, which is drawn in
+dashed ink on top of the coloured feedback band it coincides with.
 """
 from __future__ import annotations
 
@@ -217,10 +218,13 @@ def render_animation(mp4_path: Path, gif_path: Path, run: Trace, reference: Trac
                fontsize=8.5, frameon=False, labelcolor=INK)
     readout = fig.text(0.03, 0.03, "", fontsize=9, color=INK, family="monospace", va="bottom")
 
-    # Current panel.
-    ax_iq.plot(t, run["iq_ref_a"], color=REFERENCE, lw=LINE_WIDTH, ls="--", label="i_q reference")
-    ax_iq.plot(t, run["iq_fb_a"], color=color, lw=LINE_WIDTH,
+    # Current panel.  Feedback tracks the reference to a few hundredths of an
+    # ampere, so the feedback is drawn as a wider band and the dashed
+    # reference on top of it, thinner, so that both stay visible.
+    ax_iq.plot(t, run["iq_fb_a"], color=color, lw=2.0 * LINE_WIDTH,
                label=f"i_q feedback returned by {run.config}")
+    ax_iq.plot(t, run["iq_ref_a"], color=INK, lw=0.8 * LINE_WIDTH, ls=(0, (4, 3)),
+               label="i_q reference")
     _style_axes(ax_iq, "q-axis current", "i_q (A)")
     ax_iq.set_xlabel("time (s)", fontsize=9, color=INK_SECONDARY)
     ax_iq.legend(fontsize=8, frameon=False, labelcolor=INK, loc="upper right")
