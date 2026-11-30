@@ -487,3 +487,22 @@ twins.
 | Rotator precision | `rfold8/10/12/14/16`, `rpipe8/10/12/14/16` |
 
 `rfold14` and `rpipe14` are the rotator counterparts of the baseline defaults.
+
+### 9.5 Regression of the extensions
+
+`make test` runs every test of section 8 on the configurations of 9.4 as on
+the baseline rows, against `park_int` and the 9.3 table. `rfold14` and
+`rpipe14` join the defaults wherever those get more: 10,000 random requests
+per mode, the harness tests, and the cross-simulator subset of
+`make test SIM=xrun`. Two modules add what only the extensions need:
+
+- `tests/test_schedules.py`: configurations of one `family` and `precision`
+  deliver identical results, transaction by transaction, on one stream of all
+  65,536 phase codes plus 10,000 random requests. Besides the 9.4 rows it
+  simulates corners outside the manifest for all four architectures:
+  `N_ITER` 1 and 24, `UNROLL = N_ITER`, and `UNROLL` not dividing `N_ITER`
+  (10/3, 24/5, 24/23). The summary lists these after the manifest rows with
+  the role `corner`, and its CSV has an `UNROLL` column.
+- `tests/test_rotator.py`: exact rounding ties of both signs at the rotator's
+  two rounding points (for the gain product, ties whose direction reaches the
+  output), and the instance path of 9.2 with `u_dp` idle.
