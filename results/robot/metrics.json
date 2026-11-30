@@ -1,8 +1,8 @@
 {
   "provenance": {
-    "command": "python -m robot.run_demo",
+    "command": "python -m robot.run_demo --backend rtl",
     "params_file": "params/robot.json",
-    "params_sha256": "9fb0a622f0158e599bf925b1a73292e1d77524dc27ecdc461ae5df8cb76b6804",
+    "params_sha256": "b466c38667195cb2226d013e85dc4cdb9e514947fb3b8fce9d1b82923122770b",
     "versions": {
       "python": "3.12.13",
       "numpy": "2.2.6",
@@ -30,7 +30,7 @@
         "kind": "achieved",
         "source": "results/synth/synth_summary.csv",
         "config_column": "config",
-        "frequency_column": "freq_mhz",
+        "frequency_column": "freq_constraint_mhz",
         "frequency_scale_hz": 1000000.0,
         "timing_met_column": "met",
         "timing_met_value": "yes"
@@ -105,11 +105,11 @@
       "checks_passed": true
     },
     {
-      "run": "lut256_model",
+      "run": "lut256_rtl",
       "config": "lut256",
-      "backend": "model",
-      "trace_csv": "results/robot/trace_lut256_model.csv",
-      "trace_sha256": "bc74c9955321e3c6b85975408b69515d935a7d4d94fd0dd48b4cc42f9f73c36d",
+      "backend": "rtl",
+      "trace_csv": "results/robot/trace_lut256_rtl.csv",
+      "trace_sha256": "f1f29010651fe63b04b4371aaa6630c947dccaa847c9a008ce8e8d6bd2df844c",
       "ticks": 20000,
       "measured": {
         "tracking_rmse_deg": 0.16389836010810724,
@@ -133,7 +133,7 @@
           "ticks": 20000,
           "completed_transactions": 40000,
           "first_seq": 0,
-          "seq_source": "synthesised by ModelPark (accepted-transaction counter)",
+          "seq_source": "returned by the RTL harness (testbench accepted-transaction index)",
           "violations": {
             "fwd_seq_not_consecutive": 0,
             "inv_seq_not_consecutive": 0,
@@ -179,7 +179,7 @@
         "forward_latency_max": 4,
         "inverse_latency_min": 4,
         "inverse_latency_max": 4,
-        "source": "synthesised by ModelPark from the design latency (not a measurement)"
+        "source": "measured in RTL simulation"
       },
       "budget": {
         "transform_budget_s": 0.0001,
@@ -195,11 +195,14 @@
           {
             "clock": "achieved_post_synthesis",
             "kind": "achieved",
-            "available": false,
-            "frequency_hz": null,
-            "reason": "results/synth/synth_summary.csv not found",
-            "budget_cycles": null,
-            "missed_ticks": null
+            "available": true,
+            "frequency_hz": 555600000.0,
+            "source": "results/synth/synth_summary.csv",
+            "selection": "highest frequency among the configuration's rows that met timing",
+            "rows_for_config": 17,
+            "rows_met_timing": 10,
+            "budget_cycles": 55560.0,
+            "missed_ticks": 0
           }
         ],
         "slowest_clock_meeting_budget_hz": 80000.0
@@ -207,11 +210,11 @@
       "checks_passed": true
     },
     {
-      "run": "fold14_model",
+      "run": "fold14_rtl",
       "config": "fold14",
-      "backend": "model",
-      "trace_csv": "results/robot/trace_fold14_model.csv",
-      "trace_sha256": "e0b86bdff77594585179716ca5bd8e34570a0ece329d4cfac0c41a8f99b2cf85",
+      "backend": "rtl",
+      "trace_csv": "results/robot/trace_fold14_rtl.csv",
+      "trace_sha256": "31c072f875f74b771c4b9556de004c3859f742c7e48a79d5aabaacba7ef49f37",
       "ticks": 20000,
       "measured": {
         "tracking_rmse_deg": 0.1639030951326301,
@@ -235,7 +238,7 @@
           "ticks": 20000,
           "completed_transactions": 40000,
           "first_seq": 0,
-          "seq_source": "synthesised by ModelPark (accepted-transaction counter)",
+          "seq_source": "returned by the RTL harness (testbench accepted-transaction index)",
           "violations": {
             "fwd_seq_not_consecutive": 0,
             "inv_seq_not_consecutive": 0,
@@ -281,7 +284,7 @@
         "forward_latency_max": 18,
         "inverse_latency_min": 18,
         "inverse_latency_max": 18,
-        "source": "synthesised by ModelPark from the design latency (not a measurement)"
+        "source": "measured in RTL simulation"
       },
       "budget": {
         "transform_budget_s": 0.0001,
@@ -297,11 +300,14 @@
           {
             "clock": "achieved_post_synthesis",
             "kind": "achieved",
-            "available": false,
-            "frequency_hz": null,
-            "reason": "results/synth/synth_summary.csv not found",
-            "budget_cycles": null,
-            "missed_ticks": null
+            "available": true,
+            "frequency_hz": 555600000.0,
+            "source": "results/synth/synth_summary.csv",
+            "selection": "highest frequency among the configuration's rows that met timing",
+            "rows_for_config": 17,
+            "rows_met_timing": 10,
+            "budget_cycles": 55560.0,
+            "missed_ticks": 0
           }
         ],
         "slowest_clock_meeting_budget_hz": 360000.0
@@ -309,11 +315,11 @@
       "checks_passed": true
     },
     {
-      "run": "pipe14_model",
+      "run": "pipe14_rtl",
       "config": "pipe14",
-      "backend": "model",
-      "trace_csv": "results/robot/trace_pipe14_model.csv",
-      "trace_sha256": "121fbe91702053eca2cc98e09c8ffe0204375bbdb7803b454f73b6a7cc558dab",
+      "backend": "rtl",
+      "trace_csv": "results/robot/trace_pipe14_rtl.csv",
+      "trace_sha256": "079664b1327ddeaecd088166979b8b238afa2262a9daa4916203a387efd4c3b8",
       "ticks": 20000,
       "measured": {
         "tracking_rmse_deg": 0.1639030951326301,
@@ -337,7 +343,7 @@
           "ticks": 20000,
           "completed_transactions": 40000,
           "first_seq": 0,
-          "seq_source": "synthesised by ModelPark (accepted-transaction counter)",
+          "seq_source": "returned by the RTL harness (testbench accepted-transaction index)",
           "violations": {
             "fwd_seq_not_consecutive": 0,
             "inv_seq_not_consecutive": 0,
@@ -383,7 +389,7 @@
         "forward_latency_max": 18,
         "inverse_latency_min": 18,
         "inverse_latency_max": 18,
-        "source": "synthesised by ModelPark from the design latency (not a measurement)"
+        "source": "measured in RTL simulation"
       },
       "budget": {
         "transform_budget_s": 0.0001,
@@ -399,11 +405,14 @@
           {
             "clock": "achieved_post_synthesis",
             "kind": "achieved",
-            "available": false,
-            "frequency_hz": null,
-            "reason": "results/synth/synth_summary.csv not found",
-            "budget_cycles": null,
-            "missed_ticks": null
+            "available": true,
+            "frequency_hz": 555600000.0,
+            "source": "results/synth/synth_summary.csv",
+            "selection": "highest frequency among the configuration's rows that met timing",
+            "rows_for_config": 17,
+            "rows_met_timing": 10,
+            "budget_cycles": 55560.0,
+            "missed_ticks": 0
           }
         ],
         "slowest_clock_meeting_budget_hz": 360000.0
@@ -412,13 +421,13 @@
     }
   ],
   "fault_injection": {
-    "run": "fault_lut256_model",
+    "run": "fault_lut256_rtl",
     "config": "lut256",
-    "backend": "model",
+    "backend": "rtl",
     "duration_s": 1.2,
     "injection": "stationary voltages returned by the inverse transform replaced by zero",
-    "trace_csv": "results/robot/trace_fault_lut256_model.csv",
-    "trace_sha256": "e5efd5dadf9de91672d9483164dd2adee17495b3bf3fcb9961a4861fa46e0bc3",
+    "trace_csv": "results/robot/trace_fault_lut256_rtl.csv",
+    "trace_sha256": "daf6de2df5689e4e3e2c58c731ab7007f88a610aa242607988ed198785583179",
     "measured": {
       "max_angle_deg": 0.0,
       "lift_window_max_error_deg": 45.0,
@@ -445,7 +454,7 @@
       "ticks": 12000,
       "completed_transactions": 24000,
       "first_seq": 0,
-      "seq_source": "synthesised by ModelPark (accepted-transaction counter)",
+      "seq_source": "returned by the RTL harness (testbench accepted-transaction index)",
       "violations": {
         "fwd_seq_not_consecutive": 0,
         "inv_seq_not_consecutive": 0,
@@ -501,7 +510,41 @@
     "criterion_theta_peak_diff_deg": 1e-06,
     "passed": true
   },
-  "rtl_vs_model": [],
+  "rtl_vs_model": [
+    {
+      "config": "lut256",
+      "passed": true,
+      "value_columns_identical": true,
+      "first_value_mismatch_tick": {},
+      "start_offset_cycles": 2,
+      "stamps_identical_after_start_offset": true,
+      "first_stamp_mismatch_tick": {},
+      "latencies_identical": true,
+      "absolute_stamps_identical": false
+    },
+    {
+      "config": "fold14",
+      "passed": true,
+      "value_columns_identical": true,
+      "first_value_mismatch_tick": {},
+      "start_offset_cycles": 2,
+      "stamps_identical_after_start_offset": true,
+      "first_stamp_mismatch_tick": {},
+      "latencies_identical": true,
+      "absolute_stamps_identical": false
+    },
+    {
+      "config": "pipe14",
+      "passed": true,
+      "value_columns_identical": true,
+      "first_value_mismatch_tick": {},
+      "start_offset_cycles": 2,
+      "stamps_identical_after_start_offset": true,
+      "first_stamp_mismatch_tick": {},
+      "latencies_identical": true,
+      "absolute_stamps_identical": false
+    }
+  ],
   "all_checks_passed": true,
   "animation": {
     "frames": 101,
@@ -515,10 +558,10 @@
       720,
       408
     ],
-    "mp4_bytes": 85590,
-    "gif_bytes": 338434,
-    "mp4": "results/robot/arm_lut256_model.mp4",
-    "gif": "results/robot/arm_lut256_model.gif",
+    "mp4_bytes": 84622,
+    "gif_bytes": 339193,
+    "mp4": "results/robot/arm_lut256_rtl.mp4",
+    "gif": "results/robot/arm_lut256_rtl.gif",
     "summary_png": "results/robot/summary.png"
   }
 }
