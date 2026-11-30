@@ -35,18 +35,6 @@ package rot_common;
         logic signed [ZW-1:0] z;
     } rot_state_t;
 
-    // rha(v, sh) of park_pkg for the gain product, which is wider than the SW
-    // bits park_pkg::rha accepts.  Same formula, same structure: the bias is
-    // added one bit wider than v, then an arithmetic shift drops the fraction.
-    function automatic logic signed [GPW:0] rha_gain(input logic signed [GPW-1:0] v,
-                                                     input int unsigned          sh);
-        logic        [GPW:0] bias;
-        logic signed [GPW:0] biased;
-        bias   = ((GPW+1)'(1'b1) << (sh - 1)) - (GPW+1)'(v[GPW-1]);
-        biased = (GPW+1)'(v) + $signed(bias);
-        return biased >>> sh;
-    endfunction
-
     // Pre-rotation, part 1: the rotation angle.  Inverse mode rotates (x, y)
     // by +theta, forward mode by -theta; the phase code wraps, so -theta is
     // its two's complement modulo 2^A.
@@ -58,14 +46,21 @@ package rot_common;
     // Pre-rotation, part 2: one input component times X0[N] = 1/K_N, the
     // start value of cordic_common, so the gain of n_iter micro-rotations is
     // removed before they run.  The Q2.14 x Q2.22 product is kept at full
-    // width and rounded once to Q3.22.  n_iter is a parameter at every call,
-    // so this is a multiplication by a constant, which synthesis builds from
-    // shifts and adds.  |result| <= 2 X0[N] * 2^RF < 2^(RW-2).
+    // width and rounded once to Q3.22 by rha of park_pkg, written out here
+    // for the GPW-bit product (park_pkg::rha takes at most SW bits): bias
+    // added one bit wider, then an arithmetic shift.  X0[N] > 0, so the
+    // product is negative exactly when v is, and rha's sign term is taken
+    // from v rather than from the finished product; the bias then joins the
+    // multiplier's adder tree instead of waiting for its carry chain.
+    // n_iter is a parameter at every call, so this is a multiplication by a
+    // constant, which synthesis builds from shifts and adds.
+    // |result| <= 2 X0[N] * 2^RF < 2^(RW-2).
     function automatic logic signed [RW-1:0] rot_scale(input logic signed [W-1:0] v,
                                                        input int unsigned         n_iter);
-        logic signed [GPW-1:0] p;
-        p = GPW'(v) * GPW'(park_const_pkg::cordic_x0(n_iter));
-        return RW'(rha_gain(p, F + XF - RF));
+        logic signed [GPW:0] biased;
+        biased = (GPW+1)'(v) * (GPW+1)'(park_const_pkg::cordic_x0(n_iter))
+                 + (GPW+1)'(1 << (F + XF - RF - 1)) - $signed((GPW+1)'(v[W-1]));
+        return RW'(biased >>> (F + XF - RF));
     endfunction
 
     // Pre-rotation: the start state for rotating (x, y) by phi.  The scaled

@@ -418,10 +418,14 @@ post:  u = sat(rha(x_N, 8), 16),  v = sat(rha(y_N, 8), 16)
 The step is the recurrence of section 3.5 on a wider word; `ATAN`, `X0` and the
 `UNROLL` rule of 9.1 are shared. The products `x * X0` are full width (40 bit)
 and rounded once; rounding once more at the output is unavoidable because the
-rotation itself runs at 22 fractional bits. There is no special case for the
-axes. The integer model asserts that no intermediate leaves 25 bits (x, y) or
-24 bits (z). Saturation behaves like the baseline: the rounded result is
-clamped to the 16-bit word.
+rotation itself runs at 22 fractional bits. `X0 > 0`, so a product is negative
+exactly when its input is: the RTL takes the `(v < 0)` term of `rha` from `x`
+(`y`) instead of from the finished product. The bits are the same, and the
+rounding bias can then join the constant multiplier's adder tree, which
+shortens the input-to-`R0` path that limits the rotator's clock. There is no
+special case for the axes. The integer model asserts that no intermediate
+leaves 25 bits (x, y) or 24 bits (z). Saturation behaves like the baseline: the
+rounded result is clamped to the 16-bit word.
 
 Rotator results are **not** bit-identical to ARCH 0..2 (different arithmetic);
 they have their own integer oracle and are judged by the same float64 oracle
