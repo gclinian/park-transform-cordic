@@ -24,6 +24,11 @@ f * transform_budget_ticks`` (``fs = 1 / Ts``) so that a clock exactly at the
 limit is not misjudged by rounding; the slowest clock that meets the budget on
 every tick is ``max(cycles) * fs / transform_budget_ticks``.
 
+Achieved clock.  Read from the synthesis summary when the report runs
+(``params/robot.json`` clocks); given the hashes of the simulated RTL, only
+rows of a synthesis campaign of that same RTL count (:mod:`robot.synth_inputs`),
+and the SHA-256 of the file read is recorded with the clock.
+
 RTL against ModelPark.  :func:`compare_traces` requires every value column and
 both sequence ids to be bit-identical and every cycle stamp to be identical
 after subtracting one constant, the start offset of the first forward accept
@@ -37,6 +42,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import synth_inputs
 from .params import REPO_ROOT, ClockAssumption, RobotParams
 from .trace import FLOAT_COLUMNS, ROW_COLUMNS, Trace
 
@@ -145,19 +151,27 @@ def cycles_per_tick(trace: Trace) -> np.ndarray:
 
 
 def cycle_metrics(trace: Trace) -> dict:
+    """Latencies, their sum per tick, and the span of a tick's two transactions
+    (forward input transfer to inverse output transfer, which adds the hand-off
+    edges between the forward result and the inverse request)."""
     cycles = cycles_per_tick(trace)
     lat_f = trace["fwd_output_cycle"] - trace["fwd_accept_cycle"]
     lat_i = trace["inv_output_cycle"] - trace["inv_accept_cycle"]
+    span = trace["inv_output_cycle"] - trace["fwd_accept_cycle"]
     return {"cycles_per_tick_min": int(cycles.min()), "cycles_per_tick_max": int(cycles.max()),
             "forward_latency_min": int(lat_f.min()), "forward_latency_max": int(lat_f.max()),
-            "inverse_latency_min": int(lat_i.min()), "inverse_latency_max": int(lat_i.max())}
+            "inverse_latency_min": int(lat_i.min()), "inverse_latency_max": int(lat_i.max()),
+            "tick_span_cycles_min": int(span.min()), "tick_span_cycles_max": int(span.max())}
 
 
-def resolve_clock(clock: ClockAssumption, config: str, root: Path = REPO_ROOT) -> dict:
+def resolve_clock(clock: ClockAssumption, config: str, root: Path = REPO_ROOT,
+                  rtl: dict[str, str] | None = None) -> dict:
     """Frequency of one declared clock for ``config``, or why it is not available.
 
     An achieved clock is the highest frequency among the configuration's rows of
-    the synthesis summary that met timing; violating rows are never used.
+    the synthesis summary that met timing; violating rows are never used.  With
+    ``rtl`` (SHA-256 per RTL file of the simulated core) only rows whose
+    synthesis campaign recorded that same RTL are used.
     """
     entry = {"clock": clock.name, "kind": clock.kind}
     if clock.kind == "assumed":
@@ -176,7 +190,11 @@ def resolve_clock(clock: ClockAssumption, config: str, root: Path = REPO_ROOT) -
         if missing:
             return unavailable(f"{clock.source} has no column {', '.join(map(repr, missing))}")
         rows = [r for r in reader if r[clock.config_column] == config]
+    entry["source_sha256"] = synth_inputs.sha256_file(path)
     met = [r for r in rows if r[clock.timing_met_column] == clock.timing_met_value]
+    met, revision_reason = synth_inputs.usable_rows(met, rtl, root)
+    if revision_reason:
+        return unavailable(revision_reason)
     freqs = []
     for row in met:
         try:
@@ -190,19 +208,24 @@ def resolve_clock(clock: ClockAssumption, config: str, root: Path = REPO_ROOT) -
                            f"({len(rows)} rows for the configuration)")
     return entry | {"available": True, "frequency_hz": max(freqs), "source": clock.source,
                     "selection": "highest frequency among the configuration's rows that met timing",
-                    "rows_for_config": len(rows), "rows_met_timing": len(met)}
+                    "rows_for_config": len(rows), "rows_met_timing": len(met),
+                    "campaigns": sorted({r.get("campaign", "") for r in met}),
+                    "same_rtl_as_simulated": None if rtl is None else True}
 
 
-def budget_metrics(params: RobotParams, trace: Trace, root: Path = REPO_ROOT) -> dict:
+def budget_metrics(params: RobotParams, trace: Trace, root: Path = REPO_ROOT,
+                   rtl: dict[str, str] | None = None) -> dict:
     cycles = cycles_per_tick(trace)
     fs, budget_ticks = params.timing.sample_rate_hz, params.timing.budget_ticks
     clocks = []
     for clock in params.clocks:
-        entry = resolve_clock(clock, trace.config, root)
+        entry = resolve_clock(clock, trace.config, root, rtl)
         if entry["available"]:
             f = entry["frequency_hz"]
             entry["budget_cycles"] = f * budget_ticks / fs
             entry["missed_ticks"] = int(np.sum(cycles * fs > f * budget_ticks))
+            entry["transform_time_per_tick_max_s"] = float(cycles.max()) / f
+            entry["budget_share_max_pct"] = 100.0 * float(cycles.max()) * fs / (f * budget_ticks)
         else:
             entry["budget_cycles"] = None
             entry["missed_ticks"] = None
