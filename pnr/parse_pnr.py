@@ -53,23 +53,29 @@ import parse_reports as synparse  # noqa: E402  (DC report parsers and the scrub
 import layout  # noqa: E402
 
 LAYERS = [f"M{i}" for i in range(1, 10)]
-STAGES = ("syn", "icc", "pt")
+STAGES = ("syn", "icc", "pt", "power")
 TIMING_STAGE = ("post-route STA (PrimeTime), parasitics extracted by IC Compiler from TLU+, propagated clock; "
                 "setup, hold and design rules on ss0p95v125c with Cmax, hold also on ff1p16vn40c with Cmin "
                 "(hold_fast_*)")
 # Raw reports committed per run, by stage directory.
 RAW_REPORTS = {
-    "syn": ["area.rpt", "area_hier.rpt", "qor.rpt", "timing.rpt", "run_info.txt"],
+    "syn": ["area.rpt", "area_hier.rpt", "qor.rpt", "timing.rpt", "timing_reg2reg.rpt", "timing_in2reg.rpt",
+            "run_info.txt"],
     "icc": ["qor.rpt", "area.rpt", "area_hier.rpt", "design_physical.rpt", "route_drc.rpt",
             "pg_check.rpt", "lvs.rpt", "clock_tree.rpt", "power.rpt", "cell_table.txt",
             "run_info.txt"],
     "pt": ["global_timing.rpt", "timing_max.rpt", "timing_min.rpt", "clock_summary.rpt",
            "annotation.rpt", "timing_blocks.rpt", "constraints.rpt", "interconnect.rpt",
-           "global_timing_fast.rpt", "timing_min_fast.rpt", "annotation_fast.rpt", "run_info.txt"],
+           "global_timing_fast.rpt", "timing_min_fast.rpt", "annotation_fast.rpt", "timing_groups.rpt",
+           "run_info.txt"],
+    # PrimePower on the routed netlist with the stream's switching activity (pnr/power_pnr.py)
+    "power": ["power.rpt", "power_hier.rpt", "activity.rpt", "units.rpt", "licenses.rpt", "run_info.txt",
+              "window.json"],
 }
 # Long reports of which only the summary at the end is committed.
 # Block names of the synthesis parser -> the names used here (layout.block_of).
-SYN_BLOCK_NAMES = {"u_dp": "datapath", "u_trig": "trig", "u_rom_a": "rom_a", "u_rom_b": "rom_b", "top": "top"}
+SYN_BLOCK_NAMES = {"u_dp": "datapath", "u_trig": "trig", "u_rom_a": "rom_a", "u_rom_b": "rom_b", "u_rot": "rotator",
+                   "top": "top"}
 RAW_TAIL_LINES = {"route_drc.rpt": 60, "pg_check.rpt": 12, "lvs.rpt": 25}
 
 
@@ -448,6 +454,14 @@ def parse_pt_blocks(path: Path) -> dict[str, dict]:
     return out
 
 
+def parse_pt_groups(path: Path) -> dict[str, dict | None]:
+    """timing_groups.rpt of pt_signoff.tcl: worst setup path per path group
+    (reg2reg, in2reg, reg2out); None where the group has no constrained path."""
+    parts = re.split(r"^GROUP (\w+): .*$", read(path), flags=re.M)
+    return {name: (parse_pt_path(body) if "Startpoint: " in body else None)
+            for name, body in zip(parts[1::2], parts[2::2])}
+
+
 _PT_DRV = {"max_capacitance": "max_cap", "max_transition": "max_tran"}
 
 
@@ -519,6 +533,133 @@ def parse_pt_annotation(path: Path) -> dict:
     return {"pin_to_pin_unannotated": pin_to_pin_unannotated,
             "nets": int(total.group(1)), "rc_networks": int(total.group(2)),
             "not_annotated": int(total.group(3))}
+
+
+# ---------------------------------------------------------------------------
+# PrimePower reports (pnr/pt_power.tcl, run by pnr/power_pnr.py)
+# ---------------------------------------------------------------------------
+POWER_GROUPS = ("clock_network", "register", "combinational", "sequential", "memory", "io_pad", "black_box")
+# report_power prints watts (the library units of units.rpt are 1e-6 W internal, 1e-12 W leakage;
+# the totals below, ~1e-3, are only consistent with watts); every value here is converted to uW.
+_W_TO_UW = 1e6
+POWER_STAGE = ("post-route power analysis (PrimePower, averaged mode): switching activity (SAIF) of the "
+               "SDF-annotated gate-level simulation of the routed netlist (slow-corner delays), IC Compiler's "
+               "Cmax parasitics, NLDM slow corner ss0p95v125c, propagated clock tree; a tool estimate of the "
+               "layout's power for this stimulus, not a silicon measurement")
+
+
+def parse_pt_power(path: Path) -> dict:
+    """report_power (averaged): internal, switching, leakage and total power,
+    and the four columns of every power group, in uW."""
+    t = read(path)
+
+    def value(label):
+        return float(re.search(re.escape(label) + r"\s*=\s*([-\d.e+]+)", t).group(1)) * _W_TO_UW
+
+    groups = {}
+    for m in re.finditer(r"^(" + "|".join(POWER_GROUPS) + r")\s+([-\d.e+]+)\s+([-\d.e+]+)\s+([-\d.e+]+)\s+"
+                         r"([-\d.e+]+)", t, re.M):
+        groups[m.group(1)] = dict(zip(("internal_uw", "switching_uw", "leakage_uw", "total_uw"),
+                                      (float(v) * _W_TO_UW for v in m.groups()[1:])))
+    out = {"internal_uw": value("Cell Internal Power"), "switching_uw": value("Net Switching Power"),
+           "leakage_uw": value("Cell Leakage Power"), "total_uw": value("Total Power"), "groups": groups}
+    if set(groups) != set(POWER_GROUPS):
+        raise ValueError(f"{path}: power groups {sorted(groups)}")
+    parts = out["internal_uw"] + out["switching_uw"] + out["leakage_uw"]
+    if abs(parts - out["total_uw"]) > 1e-3 * out["total_uw"]:
+        raise ValueError(f"{path}: internal + switching + leakage {parts} != total {out['total_uw']}")
+    if abs(sum(g["total_uw"] for g in groups.values()) - out["total_uw"]) > 2e-3 * out["total_uw"]:
+        raise ValueError(f"{path}: the power groups do not add up to the total")
+    return out
+
+
+def parse_pt_power_hier(path: Path) -> dict[str, float]:
+    """report_power -hierarchy -levels 1: total power (uW) of the top design
+    (key 'park_core') and of each child instance."""
+    rows = {}
+    for m in re.finditer(r"^(\s*)(\S+)(?: \(\S+\))?\s+([-\d.e+]+)\s+([-\d.e+]+)\s+([-\d.e+]+)\s+([-\d.e+]+)"
+                         r"\s+([\d.]+)\s*$", read(path), re.M):
+        rows[m.group(2)] = float(m.group(6)) * _W_TO_UW
+    if "park_core" not in rows:
+        raise ValueError(f"{path}: no park_core row")
+    return rows
+
+
+def parse_pt_activity(path: Path) -> dict:
+    """report_switching_activity: nets annotated from the SAIF, and not annotated."""
+    t = read(path).split("Static Probability Overview")[0]
+    m = re.search(r"^ Nets\s+(\d+)\(([\d.]+)%\)(.*)$", t, re.M)
+    if not m:
+        raise ValueError(f"{path}: no Nets row")
+    counts = [int(v) for v in re.findall(r"(\d+)\([\d.]+%\)", m.group(3))]
+    total = int(m.group(3).split()[-1])
+    return {"from_file": int(m.group(1)), "not_annotated": counts[-1], "total": total}
+
+
+def power_row(run_dir: Path, campaign: str, summary_row: dict | None = None) -> dict | None:
+    """power.csv row of one run (None without a finished power stage)."""
+    pdir = run_dir / "power"
+    if not stage_done(pdir):
+        return None
+    rec = json.loads(read(pdir / "window.json"))
+    info = synparse.parse_kv(pdir / "run_info.txt")
+    power = parse_pt_power(report(run_dir, "power", "power.rpt"))
+    hier = parse_pt_power_hier(report(run_dir, "power", "power_hier.rpt"))
+    act = parse_pt_activity(report(run_dir, "power", "activity.rpt"))
+    win = rec["window"]
+    period = float(info["clock_period_ns"])
+    if abs(period - float(rec["period_ns"])) > 1e-9:
+        raise ValueError(f"{run_dir}: PrimePower clock {period} ns, run {rec['period_ns']} ns")
+    per = period * win["ii"] / 1000          # uW x ns -> pJ, per transform
+    blocks = {"datapath": 0.0, "trig": 0.0, "rotator": 0.0}
+    for inst, uw in hier.items():
+        if inst == "park_core":
+            continue
+        cat = layout.block_of(inst + "/x")
+        if cat not in blocks:
+            raise ValueError(f"{run_dir}: power of an unexpected instance {inst}")
+        blocks[cat] += uw
+    top = hier["park_core"] - sum(blocks.values())
+    g = power["groups"]
+    dyn = power["internal_uw"] + power["switching_uw"]
+    row = {
+        "campaign": campaign, "config": rec["config"], "period_constraint_ns": rec["period_ns"],
+        "stage": POWER_STAGE, "stimulus": rec["stimulus"], "sdf_corner": rec["sdf_corner"],
+        "ii": win["ii"], "latency": win["latency"],
+        "window_first_edge": win["first_edge"], "window_stop_edge": win["stop_edge"],
+        "window_cycles": win["cycles"], "window_transforms": win["transforms"],
+        "stream_accepted": rec["accepted"], "stream_delivered": rec["delivered"],
+        "stream_mismatches": rec["mismatches"], "stream_lost": rec["lost"], "stream_stale": rec["stale"],
+        "stream_ok": "yes" if rec["stream_ok"] else "no",
+        "saif_run_events_equal": "yes" if rec["saif_run_events_equal"] else "no",
+        "sdf_annotated": rec["sdf_annotated"],
+        "timing_check_violations": rec.get("timing_check_violations", ""),
+        "saif_nets_annotated": act["from_file"], "saif_nets_not_annotated": act["not_annotated"],
+        "nets": act["total"],
+        "power_total_uw": f"{power['total_uw']:.1f}",
+        "power_internal_uw": f"{power['internal_uw']:.1f}",
+        "power_switching_uw": f"{power['switching_uw']:.1f}",
+        "power_dynamic_uw": f"{dyn:.1f}",
+        "power_leakage_uw": f"{power['leakage_uw']:.1f}",
+        "power_clock_network_uw": f"{g['clock_network']['total_uw']:.1f}",
+        "power_register_uw": f"{g['register']['total_uw']:.1f}",
+        "power_combinational_uw": f"{g['combinational']['total_uw']:.1f}",
+        # report_power -hierarchy prints three significant digits whatever -significant_digits says
+        "power_datapath_uw": f"{blocks['datapath']:.0f}" if blocks["datapath"] else "",
+        "power_trig_engine_uw": f"{blocks['trig']:.0f}" if blocks["trig"] else "",
+        "power_rotator_uw": f"{blocks['rotator']:.0f}" if blocks["rotator"] else "",
+        "power_top_level_uw": f"{top:.0f}",
+        "energy_per_transform_pj": f"{power['total_uw'] * per:.2f}",
+        "dynamic_energy_per_transform_pj": f"{dyn * per:.2f}",
+        "leakage_energy_per_transform_pj": f"{power['leakage_uw'] * per:.2f}",
+        "clock_network_energy_per_transform_pj": f"{g['clock_network']['total_uw'] * per:.2f}",
+        "datapath_energy_per_transform_pj": f"{blocks['datapath'] * per:.1f}" if blocks["datapath"] else "",
+        "est_vectorless_total_uw": (summary_row or {}).get("est_power_total_uw", ""),
+        "pt_version": info["pt_version"], "library": info["library"],
+        "license": " ".join(rec.get("licenses_checked_out", [])),
+        "simulation_wall_s": rec["simulation_wall_s"], "pt_wall_s": rec["pt_wall_s"],
+    }
+    return row
 
 
 # ---------------------------------------------------------------------------
@@ -653,9 +794,21 @@ def summarize(run_dir: Path, campaign: str, manifest: dict) -> dict:
         assert abs(sdc["period_ns"] - period_ps / 1000) < 1e-9, f"{run_dir}: SDC period {sdc['period_ns']}"
     row.update({"syn_run": f"{syn_dir.parent.name}/{syn_dir.name}",
                 "sdc_io_delay_ns": f"{sdc['io_delay_ns']:g}" if sdc else ""})
+    # columns added after the first version of this file, appended at the end of a row
+    added: dict = {}
     if stage_done(syn_dir):
         syn_info = synparse.parse_kv(syn_dir / "run_info.txt")
         row["syn_period_ns"] = f"{float(syn_info['period_ns']):.3f}"
+        arch_code = int(syn_info["arch"])
+        added.update({
+            "unroll": syn_info.get("unroll", "1") if arch_code else "",
+            "hold_coef": syn_info.get("hold_coef", "1") if arch_code in (1, 3) else "",
+        })
+        for kind in ("reg2reg", "in2reg"):
+            path = syn_dir / "reports" / f"timing_{kind}.rpt"
+            text = read(path) if path.exists() else ""
+            added[f"syn_{kind}_worst_slack_ns"] = (synparse.slack_text(synparse.parse_timing_text(text))
+                                                   if "Startpoint: " in text else "")
         timing = synparse.parse_timing(syn_dir / "reports" / "timing.rpt")
         area = synparse.parse_area(syn_dir / "reports" / "area.rpt")
         sqor = synparse.parse_qor(syn_dir / "reports" / "qor.rpt")
@@ -669,6 +822,8 @@ def summarize(run_dir: Path, campaign: str, manifest: dict) -> dict:
         shier = synparse.parse_area_hier(syn_dir / "reports" / "area_hier.rpt")
         trig_inst = next((k for k in shier if "/" not in k and k.endswith("u_trig")), None)
         roms = {k.rsplit("/", 1)[1]: v for k, v in shier.items() if trig_inst and k.startswith(trig_inst + "/u_rom_")}
+        rot_inst = next((k for k in shier if "/" not in k and k.endswith("u_rot")), None)
+        added["syn_area_rotator_um2"] = f"{shier[rot_inst]:.2f}" if rot_inst else ""
         row.update({
             "syn_area_datapath_um2": f"{shier.get('u_dp', 0.0):.2f}",
             "syn_area_trig_engine_um2": f"{shier[trig_inst] - sum(roms.values()):.2f}" if trig_inst else "",
@@ -678,6 +833,7 @@ def summarize(run_dir: Path, campaign: str, manifest: dict) -> dict:
     if not (stage_done(run_dir / "icc") and stage_done(run_dir / "pt")):
         row.update({"syn_wall_s": stage_wall.get("syn", ""), "icc_wall_s": stage_wall.get("icc", ""),
                     "pt_wall_s": stage_wall.get("pt", ""), "run_wall_s": runner.get("wall_s", "")})
+        row.update(added)
         row["_run_dir"] = run_dir
         return row
 
@@ -761,7 +917,10 @@ def summarize(run_dir: Path, campaign: str, manifest: dict) -> dict:
     syn_area = float(row.get("syn_area_total_cell_um2", "nan"))
     data_path = wmax["data_path"]
     trig = blocks.get(next((b for b in blocks if b.endswith("u_trig")), ""), None)
+    rot = blocks.get(next((b for b in blocks if b.endswith("u_rot")), ""), None)
     dp = blocks.get("u_dp")
+    groups_rpt = report(run_dir, "pt", "timing_groups.rpt")
+    groups = parse_pt_groups(groups_rpt) if groups_rpt.exists() else {}
     def opt(value, form):
         return form.format(value) if value is not None else ""
 
@@ -863,6 +1022,26 @@ def summarize(run_dir: Path, campaign: str, manifest: dict) -> dict:
         "_run_dir": run_dir, "_icc_info": icc_info, "_pt_info": pt_info, "_phys": phys,
         "_summary": summary, "_wmax": wmax, "_power": power,
     })
+    row.update(added)
+
+    def group(kind, key):
+        g = groups.get(kind)
+        if not g:
+            return ""
+        return slack_str(g["slack"], g["met"]) if key == "slack" else g[key]
+
+    row.update({
+        "area_rotator_um2": f"{cat_area('rotator'):.2f}" if cat_count("rotator") else "",
+        "cells_rotator": cat_count("rotator") if cat_count("rotator") else "",
+        "rot_worst_setup_slack_ns": slack_str(rot["slack"], rot["met"]) if rot else "",
+        "rot_worst_end": rot["end"] if rot else "",
+        **{f"{kind}_wns_ns": group(kind, "slack") for kind in ("reg2reg", "in2reg", "reg2out")},
+        **{f"{kind}_worst_{end}": group(kind, end) for kind in ("reg2reg", "in2reg") for end in ("start", "end")},
+        "crit_group": next((k for k in ("reg2reg", "in2reg", "reg2out") if groups.get(k)
+                            and abs(groups[k]["slack"] - wmax["slack"]) < 0.0006
+                            and (groups[k]["start"], groups[k]["end"]) == (wmax["start"], wmax["end"])),
+                           "") if groups else "",
+    })
     return row
 
 
@@ -918,6 +1097,74 @@ def ladder_record(campaign: str = "ladder") -> dict:
     return json.loads(read(path)) if path.exists() else {}
 
 
+def campaign_rtl(campaign: str = "ladder") -> dict:
+    """SHA-256 of every RTL file a campaign implemented (its snapshot)."""
+    path = BUILD_DIR / campaign / "rtl_snapshot" / "hashes.json"
+    return json.loads(read(path)) if path.exists() else {}
+
+
+# ---------------------------------------------------------------------------
+# Results of the synthesis track (results/synth/), read when this runs
+# ---------------------------------------------------------------------------
+SYNTH_RESULTS = REPO_ROOT / "results" / "synth"
+# The post-synthesis achieved clocks: the baseline sweep, and the extension
+# rows (rotators) where the synthesis track writes them.
+SYNTH_ACHIEVED = ("achieved_clock.csv", "achieved_clock_extension.csv")
+
+
+def file_sha256(path: Path) -> str:
+    import hashlib
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def checkout_rtl() -> dict[str, str]:
+    """SHA-256 of rtl/files.f and every file it lists, in this checkout."""
+    import run_synth
+    return run_synth.current_rtl_hashes(REPO_ROOT)
+
+
+def synth_reference(rtl: dict[str, str]) -> dict:
+    """Which RTL results/synth describes (rtl_sources.csv, campaign common)
+    and whether it is ``rtl``, the RTL a place-and-route campaign implemented.
+
+    Returns {"same_rtl": bool, "note": text, "files": {path: sha256}} with
+    the SHA-256 of every results/synth file this track reads.  When the RTL
+    differs, no number of results/synth may be used next to this track's.
+    """
+    files = {}
+    src = SYNTH_RESULTS / "rtl_sources.csv"
+    if not src.exists():
+        return {"same_rtl": False, "files": files, "note": "results/synth/rtl_sources.csv is missing"}
+    files[f"results/synth/{src.name}"] = file_sha256(src)
+    for name in ("synth_summary.csv", *SYNTH_ACHIEVED):
+        path = SYNTH_RESULTS / name
+        if path.exists():
+            files[f"results/synth/{name}"] = file_sha256(path)
+    ref = {r["file"]: r["sha256"] for r in read_csv(src) if r["campaign"] == "common"}
+    if ref == rtl:
+        return {"same_rtl": True, "files": files,
+                "note": "results/synth (campaign common) describes the same RTL as this campaign"}
+    differ = sorted(k for k in set(ref) | set(rtl) if ref.get(k) != rtl.get(k))
+    return {"same_rtl": False, "files": files,
+            "note": f"results/synth (campaign common) describes other RTL than this campaign "
+                    f"({len(differ)} of {len(set(ref) | set(rtl))} files differ: {', '.join(differ[:4])}"
+                    f"{', ...' if len(differ) > 4 else ''}); its numbers are not used"}
+
+
+def synth_achieved(reference: dict) -> dict[str, dict]:
+    """Post-synthesis achieved clock per configuration from results/synth,
+    or {} when results/synth describes other RTL."""
+    if not reference["same_rtl"]:
+        return {}
+    out = {}
+    for name in SYNTH_ACHIEVED:
+        path = SYNTH_RESULTS / name
+        if path.exists():
+            for r in read_csv(path):
+                out.setdefault(r["config"], {**r, "_file": f"results/synth/{name}"})
+    return out
+
+
 def retired(campaign: str) -> dict:
     """The 'retired' record of a campaign of an earlier flow version ({} for a current one)."""
     return ladder_record(campaign).get("retired", {})
@@ -930,14 +1177,18 @@ def ladder_campaigns() -> list[str]:
     return sorted(names, key=lambda n: (n != "ladder", n))
 
 
-def achieved_rows(rows: list[dict], manifest: dict, campaign: str = "ladder") -> list[dict]:
+def achieved_rows(rows: list[dict], manifest: dict, campaign: str = "ladder",
+                  rtl: dict | None = None) -> list[dict]:
     """Per configuration of the ladder campaign: fastest closing period, common
-    period, and the post-synthesis numbers they compare with."""
+    period, and the post-synthesis numbers they compare with.  Those come from
+    results/synth only when it describes the RTL the campaign implemented
+    (``rtl``, default: the campaign's snapshot); otherwise they are left out
+    and the row says why."""
     record = ladder_record(campaign)
     if not record:
         return []
-    synth = {r["config"]: r for r in read_csv(REPO_ROOT / "results" / "synth" / "achieved_clock.csv")} \
-        if (REPO_ROOT / "results" / "synth" / "achieved_clock.csv").exists() else {}
+    reference = synth_reference(campaign_rtl(campaign) if rtl is None else rtl)
+    synth = synth_achieved(reference)
     common = record.get("common_ps")
     out = []
     for name in record["configs"]:
@@ -950,6 +1201,9 @@ def achieved_rows(rows: list[dict], manifest: dict, campaign: str = "ladder") ->
         fail = below[-1] if below else None
         at_common = next((r for r in mine if common and round(float(r["period_constraint_ns"]) * 1000) == common), None)
         s = synth.get(name, {})
+        source = (f"{s['_file']} (sha256 {reference['files'][s['_file']][:12]}); {reference['note']}" if s
+                  else reference["note"] if not reference["same_rtl"]
+                  else f"{name} is not in {' or '.join('results/synth/' + n for n in SYNTH_ACHIEVED)}")
         syn_period = float(s["achieved_period_ns"]) if s.get("achieved_period_ns") else None
         syn_fail = float(s["first_fail_below_ns"]) if s.get("first_fail_below_ns") else None
         best_p = float(best["period_constraint_ns"]) if best else None
@@ -983,7 +1237,7 @@ def achieved_rows(rows: list[dict], manifest: dict, campaign: str = "ladder") ->
             "setup_wns_at_common_ns": at_common.get("setup_wns_ns", "") if at_common else "",
             "post_synth_achieved_period_ns": f"{syn_period:.3f}" if syn_period else "",
             "post_synth_first_fail_below_ns": f"{syn_fail:.3f}" if syn_fail else "",
-            "post_synth_stage": "results/synth/achieved_clock.csv (DC, ideal clock, wire-load model)" if syn_period else "",
+            "post_synth_stage": f"{s['_file']} (DC, ideal clock, wire-load model)" if syn_period else "",
             "clock_degradation_min_pct": f"{lo:.1f}" if lo is not None else "",
             "clock_degradation_max_pct": f"{hi:.1f}" if hi is not None else "",
             "area_std_cells_at_common_um2": at_common.get("area_std_cells_um2", "") if at_common else "",
@@ -993,6 +1247,15 @@ def achieved_rows(rows: list[dict], manifest: dict, campaign: str = "ladder") ->
             "syn_crit_block_at_common": at_common.get("syn_crit_block", "") if at_common else "",
             "crit_start_at_common": at_common.get("crit_start", "") if at_common else "",
             "crit_end_at_common": at_common.get("crit_end", "") if at_common else "",
+            "post_synth_source": source,
+            "crit_group_there": best.get("crit_group", "") if best else "",
+            "reg2reg_wns_there_ns": best.get("reg2reg_wns_ns", "") if best else "",
+            "in2reg_wns_there_ns": best.get("in2reg_wns_ns", "") if best else "",
+            "area_std_cells_there_um2": best.get("area_std_cells_um2", "") if best else "",
+            "reg2reg_wns_failing_below_ns": fail.get("reg2reg_wns_ns", "") if fail else "",
+            "in2reg_wns_failing_below_ns": fail.get("in2reg_wns_ns", "") if fail else "",
+            "crit_start_failing_below": fail.get("crit_start", "") if fail else "",
+            "crit_end_failing_below": fail.get("crit_end", "") if fail else "",
         })
     return out
 
@@ -1237,10 +1500,13 @@ def flow_record(rows: list[dict], scrub) -> str:
         sys.exit(f"runs differ in the PrimeTime version: {sorted(pt_versions)}")
     cmds = {}
     for stage in STAGES:
-        sdir = syn_dir_for(done[0]["_run_dir"]) if stage == "syn" else done[0]["_run_dir"] / stage
+        # the power stage exists only for the figure runs
+        run = next((r for r in done if stage == "syn" or (r["_run_dir"] / stage / "command.json").exists()), None)
+        if run is None:
+            continue
+        sdir = syn_dir_for(run["_run_dir"]) if stage == "syn" else run["_run_dir"] / stage
         cmd = json.loads(read(sdir / "command.json"))["argv"]
-        cmds[stage] = scrub(" ".join(f"'{a}'" if (" " in a or ";" in a) else a for a in cmd),
-                            done[0]["_run_dir"])
+        cmds[stage] = scrub(" ".join(f"'{a}'" if (" " in a or ";" in a) else a for a in cmd), run["_run_dir"])
     camp_lines = []
     for camp in campaign_dirs():
         rec = json.loads(read(camp / "campaign.json")) if (camp / "campaign.json").exists() else {}
@@ -1262,6 +1528,9 @@ def flow_record(rows: list[dict], scrub) -> str:
         "                       rescaled when a netlist synthesised at another period is placed); nothing else changed",
         f"Place and route        icc_shell {icc['icc_version']} (IC Compiler, Milkyway flow, Zroute)",
         f"Post-route STA         pt_shell {pt['pt_version']} (PrimeTime), pnr/pt_signoff.tcl",
+        "Post-route power       pt_shell with power_enable_analysis (PrimePower, averaged mode), pnr/pt_power.tcl,",
+        "                       run by pnr/power_pnr.py on the SAIF of an SDF-annotated simulation of the routed",
+        "                       netlist (VCS, slow-corner delays), slow-corner library, Cmax SPEF",
         f"Library                $SAED32_ROOT/lib/stdcell_rvt/db_nldm/{icc['library']}.db (timing, power), "
         f"Milkyway reference library $SAED32_ROOT/lib/stdcell_rvt/milkyway/{icc['mw_reference_library']} (layout views)",
         f"Technology file        $SAED32_ROOT/tech/milkyway/{icc['tech_file']}",
@@ -1307,16 +1576,16 @@ def flow_record(rows: list[dict], scrub) -> str:
         "there syn_wall_s is the configuration's synthesis, shared by all runs of a campaign):",
         *camp_lines,
         "",
-        "Commands (from the repository root, after `source env.sh`; --rtl-root and --harness-root pointed",
-        "at the checkout that held the RTL and the simulation harness when these results were produced):",
-        "  python pnr/run_pnr.py retire --campaign <first-flow campaign> --as v1_<campaign> --reason '...'",
-        "  python pnr/run_pnr.py ladder --configs lut256 fold14 pipe14 --rtl-root <checkout>",
-        "  python pnr/run_pnr.py ladder --campaign ladder_nomargin --impl-margin-ns 0 --configs lut256 fold14 pipe14 --rtl-root <checkout>",
-        "  python pnr/run_pnr.py ladder --campaign repeat --ladder-ns 1.9 --start-ns 1.9 --configs lut256 fold14 pipe14 --rtl-root <checkout>",
-        "  python pnr/probe_flow.py --syn-dir build/pnr/ladder/syn/lut256_1900ps",
+        "Commands (from the repository root, after `source env.sh`; `make pnr` runs them in this order,",
+        "with --jobs 4 for the campaigns and the probes):",
+        "  python pnr/run_pnr.py ladder --fresh",
+        "  python pnr/run_pnr.py ladder --campaign ladder_nomargin --impl-margin-ns 0 --fresh",
+        "  python pnr/run_pnr.py ladder --campaign repeat --at-common-of ladder --fresh",
+        "  python pnr/probe_flow.py",
+        "  python pnr/gls_pnr.py --random 4000",
+        "  python pnr/power_pnr.py",
         "  python pnr/parse_pnr.py",
         "  python pnr/render_layout.py",
-        "  python pnr/gls_pnr.py --harness-root <checkout>",
         "  python pnr/write_readme.py",
         "  python pnr/check_pnr.py",
     ]
@@ -1338,8 +1607,42 @@ def assert_clean(paths: list[Path]) -> None:
             synparse.assert_clean([p])
 
 
+def refresh_committed(manifest: dict) -> None:
+    """Without runs under build/pnr/: rewrite only what this track derives from
+    another track's results, achieved_clock.csv (post-synthesis clocks from
+    results/synth), from the committed summary and campaign records.  This is
+    what a change of results/synth asks for (pnr/check_pnr.py, checks 1 and 3c)."""
+    summary = RESULTS_DIR / "pnr_summary.csv"
+    if not summary.exists():
+        sys.exit("no place-and-route runs under build/pnr/ and no results/pnr/pnr_summary.csv "
+                 "(run pnr/run_pnr.py first)")
+    rows = read_csv(summary)
+    raw = RESULTS_DIR / "raw"
+    out = []
+    for camp in sorted((p.name for p in raw.iterdir() if (p / "campaign.json").exists()),
+                       key=lambda n: (n != "ladder", n)):
+        record = json.loads(read(raw / camp / "campaign.json"))
+        if not camp.startswith("ladder") or "ladder_ps" not in record or record.get("retired"):
+            continue
+        rtl = json.loads(read(raw / camp / "rtl_hashes.json"))
+        global ladder_record
+        saved = ladder_record
+        ladder_record = lambda campaign="ladder", _r=record: _r  # noqa: E731
+        try:
+            out += achieved_rows(rows, manifest, camp, rtl=rtl)
+        finally:
+            ladder_record = saved
+    write_csv(RESULTS_DIR / "achieved_clock.csv", out)
+    assert_clean([RESULTS_DIR / "achieved_clock.csv"])
+    print(f"no runs under build/pnr/: rewrote {RESULTS_DIR.relative_to(REPO_ROOT)}/achieved_clock.csv from the "
+          "committed summary, campaign records and results/synth; nothing else changed")
+
+
 def main() -> None:
     manifest = load_manifest()
+    if not campaign_dirs():
+        refresh_committed(manifest)
+        return
     rows = collect_rows(manifest)
     if not rows:
         sys.exit("no place-and-route runs under build/pnr/ (run pnr/run_pnr.py first)")
@@ -1354,6 +1657,10 @@ def main() -> None:
         outputs.append(RESULTS_DIR / "achieved_clock.csv")
     write_csv(RESULTS_DIR / "run_times.csv", run_time_rows(rows))
     outputs.append(RESULTS_DIR / "run_times.csv")
+    power = [p for p in (power_row(r["_run_dir"], r["campaign"], r) for r in rows) if p]
+    if power:
+        write_csv(RESULTS_DIR / "power.csv", power)
+        outputs.append(RESULTS_DIR / "power.csv")
     outputs += copy_raw(rows, scrub)
     (RESULTS_DIR / "flow_record.txt").write_text(flow_record(rows, scrub))
     outputs.append(RESULTS_DIR / "flow_record.txt")
