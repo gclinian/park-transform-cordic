@@ -299,9 +299,10 @@ def power_row(cfg: Config, period_ps: int, workload: str, source: str, power: di
         "est_dynamic_uw": fmt(power["dynamic_uw"]),
         "est_leakage_uw": fmt(power["leakage_uw"]),
         "est_total_uw": fmt(power["total_uw"]),
-        "est_clock_network_dynamic_uw": fmt(power.get("clock_network_dynamic_uw")),
-        "est_register_dynamic_uw": fmt(power.get("register_dynamic_uw")),
-        "est_combinational_dynamic_uw": fmt(power.get("combinational_dynamic_uw")),
+        # Three decimals: idle groups dissipate fractions of a uW.
+        "est_clock_network_dynamic_uw": fmt(power.get("clock_network_dynamic_uw"), 3),
+        "est_register_dynamic_uw": fmt(power.get("register_dynamic_uw"), 3),
+        "est_combinational_dynamic_uw": fmt(power.get("combinational_dynamic_uw"), 3),
         **energy_columns(cfg, period_ps, power, window),
         **(coverage or dict.fromkeys(SAIF_COLUMNS, "")),
         "basis": BASIS if window else "estimate: DC vectorless (default toggle rate 0.1, static probability 0.5)",

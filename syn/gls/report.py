@@ -60,12 +60,14 @@ of the synthesis run.
 ## Commands
 
 From the repository root, after `source env.sh` (the configuration list is
-optional; the default is the manifest's default configurations):
+optional; the default is the manifest's default configurations). The
+netlist step comes first; the next four steps are independent of each other.
 
 ```
 python syn/gls/netlists.py   [CONFIG ...]   # Design Compiler netlist, SDF, SDC; area check
 python syn/gls/functional.py [CONFIG ...]   # functional gate-level simulation (harness)
 python syn/gls/timing.py     [CONFIG ...]   # SDF-annotated simulation, clock-period search
+python syn/gls/sdf_check.py  [CONFIG ...]   # simulated cell delays against the SDF
 python syn/gls/power.py      [CONFIG ...]   # SAIF switching activity, Design Compiler power
 python syn/gls/plot.py                      # energy_power.png
 python syn/gls/report.py                    # this README
@@ -224,13 +226,19 @@ def timing_section(period_ns: float) -> str:
         predicted = int(s["sta_predicted_min_period_ps"])
         sta_group = glsim.register_group(s["sta_worst_reg2reg_end"])
         groups = [w.split("(")[0] for w in s["sim_failure_registers"].split()]
-        relation = ("between them" if failing < predicted <= passing else
-                    f"{predicted - passing:+d} ps from the shortest passing period")
         per_config.append(
-            f"{s['config']} passes down to {passing} ps and fails at {failing} ps; the static "
-            f"prediction, {predicted} ps, lies {relation}. The first failing run's violations are at "
-            f"{names(groups)}" + (f", the register of the worst static path" if sta_group in groups else
-                                  f" (the worst static path ends at {sta_group})"))
+            f"{s['config']} passes at {passing} ps and fails at {failing} ps, so its slowest "
+            f"exercised register-to-register delay lies between them, {failing - predicted:+d} to "
+            f"{passing - predicted:+d} ps from the static prediction ({predicted} ps); the first "
+            f"failing run's violations are at {names(groups)}"
+            + (", the register of the worst static path" if sta_group in groups else
+               f" (the worst static path ends at {sta_group})"))
+    harmless = [f"{r['config']} {r['period_ps']} ps" for r in runs
+                if r["pass"] == "no" and r["mismatches"] == "0" and r["x_outputs"] == "0"
+                and r["events_equal_rtl"] == "yes"]
+    harmless_note = (f" In {names(harmless)} timing checks fired but every result was right: the X "
+                     "values the violated flip-flops took never reached an output. The pass rule "
+                     "still counts these runs as failures." if harmless else "")
     if common_fail:
         common = (f"{names(common_ok) or 'No configuration'} pass with cell delays and timing checks "
                   f"active; {names(common_fail)} fail (`timing_runs.csv`).")
@@ -284,8 +292,8 @@ testbench's initial input values; that edge is a reset edge and the register
 is reloaded before its value is used. {"No hold check fired in any run." if not hold else f"{hold} hold violations in total (see below)."}
 
 **Shortening the clock** (steps of {periods['coarse_step_ps']} ps below the
-common period until a run fails, then {periods['fine_step_ps']} ps steps;
-`timing_summary.csv`). The static prediction is arrival plus library setup
+common period until a run fails, then {periods['fine_step_ps']} ps steps, so the
+boundary is known to {periods['fine_step_ps']} ps; `timing_summary.csv`). The static prediction is arrival plus library setup
 time of DC's worst register-to-register path, which equals period minus
 clock uncertainty minus slack: the simulation has no uncertainty margin, and
 its input and output paths are easier than the constraints (inputs change at
@@ -294,9 +302,10 @@ full period later), so register-to-register paths fail first.
 
 {table(["Config", "Passes at common clock", "Shortest passing (ps)", "First failing (ps)",
         "First failure", "Violated registers at first failing period (count)", "STA slack (ns)",
-        "STA worst reg-to-reg path", "STA predicted shortest (ps)", "Simulation - STA (ps)"], sum_body)}
+        "STA worst reg-to-reg path", "STA predicted shortest (ps)", "Shortest passing - STA predicted (ps)"],
+       sum_body)}
 
-{". ".join(per_config)}.
+{". ".join(per_config)}.{harmless_note}
 
 Every run (`timing_runs.csv`; violations counted at non-reset edges, distinct
 per register and edge; aborted = stopped after {MAX_X_EDGES} edges with X on
@@ -330,7 +339,8 @@ def power_section(period_ns: float) -> str:
                   sim[c, "duty"]["saif_nets_annotated_pct"], sim[c, "duty"]["saif_conflicts"]]
                  for c in configs]
     group_body = [[c, w, number(sim[c, w]["est_clock_network_dynamic_uw"]),
-                   number(sim[c, w]["est_register_dynamic_uw"]), number(sim[c, w]["est_combinational_dynamic_uw"]),
+                   number(sim[c, w]["est_register_dynamic_uw"], 3),
+                   number(sim[c, w]["est_combinational_dynamic_uw"], 3),
                    number(sim[c, w]["est_leakage_uw"]), number(sim[c, w]["est_total_uw"])]
                   for c in configs for w in ("stream", "duty")]
     vect_body, reproduced = [], []
@@ -358,6 +368,7 @@ def power_section(period_ns: float) -> str:
     slow = [c for c in configs if ii[c] > 1]
     single = [c for c in configs if ii[c] == 1]
     slice_info = record["configs"][configs[0]]["robot_slice"]
+    traces = [f"`{record['configs'][c]['robot_slice']['trace']}`" for c in configs]
     vectorless_order = sorted(configs, key=lambda c: float(vect[c][0]["est_total_uw"]))
     duty_order = sorted(configs, key=lambda c: float(sim[c, "duty"]["est_total_uw"]))
     netlist = {(r["config"], r["quantity"]): r["rerun"] for r in glslib.read_csv(R / "netlist_check.csv")}
@@ -393,10 +404,10 @@ synthesis run), then each SAIF, and reports power.
 * **duty**: the robot control tick, {record['duty_tick_cycles']:,} cycles
   (100 us at {period_ns:.3f} ns, rounded to whole cycles): one forward and one
   inverse transform, then idle. Inputs are {record['duty_ticks'] + 2} consecutive
-  ticks of `{slice_info['trace']}` (each configuration its own trace) from
+  ticks of each configuration's own closed-loop trace ({names(traces)}) from
   t = {slice_info['first_tick_s']} s, mid-lift, re-quantised as `robot/backends.py`
   does; the integer oracle on the re-quantised forward request reproduces the
-  recorded i_d, i_q feedback in {slice_info['forward_feedback_reproduced']} ticks. The
+  recorded i_d, i_q feedback in {", ".join(record['configs'][c]['robot_slice']['forward_feedback_reproduced'] + " (" + c + ")" for c in configs)} ticks. The
   first tick is a lead-in; the window holds the next {record['duty_ticks']} ticks.
 
 ![Energy per transform and robot-duty power](energy_power.png)
@@ -449,7 +460,7 @@ within {100 * max(reproduced):.2f} % at analysis effort medium; its default
   depends on II.{datapath_note}
 * In the robot duty cycle the average power is the flip-flops' clock-pin
   power plus leakage; all other switching, the two transforms per tick
-  included, adds {", ".join(f"{duty_rest[c]:.2f} uW ({c})" for c in configs)}. The duty-cycle order {" < ".join(duty_order)} is
+  included, adds {", ".join(f"{duty_rest[c]:.3f} uW ({c})" for c in configs)}. The duty-cycle order {" < ".join(duty_order)} is
   {"the" if duty_order == ff_order else "not the"} order of the flip-flop counts
   ({", ".join(f"{c} {netlist[c, 'ff_count']}" for c in configs)}). Gating the clock while
   the core is idle (this flow inserts no clock gating) would remove the

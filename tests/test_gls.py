@@ -111,7 +111,7 @@ def test_scrub_log_removes_dates_cpu_times_and_cuts_long_logs():
             "Mon Nov 30 23:41:42 2026\n")
     scrubbed = glsim.scrub_log(text)
     assert "2026" not in scrubbed and "48.640" not in scrubbed
-    assert scrubbed.count("<date>") == 2 and "CPU Time:     <cpu> seconds" in scrubbed
+    assert scrubbed.count("<date>") == 2 and "CPU Time: <cpu> seconds;" in scrubbed
     long = "\n".join(f"line {i}" for i in range(1000))
     cut = glsim.scrub_log(long).splitlines()
     assert len(cut) == glsim.LOG_HEAD_LINES + 1 + glsim.LOG_TAIL_LINES

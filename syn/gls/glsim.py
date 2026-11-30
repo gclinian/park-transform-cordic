@@ -374,7 +374,7 @@ def parse_violations(log: str) -> list[Violation]:
 
 _DATE = re.compile(r"\b(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) )?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)"
                    r" +\d+ \d\d:\d\d(?::\d\d)? \d{4}\b")
-_CPU = re.compile(r"(CPU Time:\s+)[\d.]+( seconds)")
+_CPU = re.compile(r"CPU Time:\s+[\d.]+ seconds")
 LOG_HEAD_LINES = 300
 LOG_TAIL_LINES = 20
 
@@ -383,7 +383,7 @@ def scrub_log(text: str) -> str:
     """A simulator log for committing: site paths, host and user removed
     (glslib.scrub), dates and CPU times replaced, and a long log cut to its
     first LOG_HEAD_LINES and last LOG_TAIL_LINES lines with a note."""
-    text = _CPU.sub(r"\1<cpu>\2", _DATE.sub("<date>", glslib.scrub(text)))
+    text = _CPU.sub("CPU Time: <cpu> seconds", _DATE.sub("<date>", glslib.scrub(text)))
     lines = text.splitlines()
     if len(lines) > LOG_HEAD_LINES + LOG_TAIL_LINES:
         omitted = len(lines) - LOG_HEAD_LINES - LOG_TAIL_LINES

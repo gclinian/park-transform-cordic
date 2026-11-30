@@ -81,7 +81,7 @@ def main() -> None:
     fig, axes = plt.subplots(1, 2, figsize=(12.5, 4.6), facecolor=SURFACE)
     for ax in axes:
         style_axes(ax)
-    stacked_bars(axes[0], configs, stream_dyn, stream_leak, "pJ", 1, [f"{c.name}\nII = {c.ii}" for c in configs])
+    stacked_bars(axes[0], configs, stream_dyn, stream_leak, "pJ", 2, [f"{c.name}\nII = {c.ii}" for c in configs])
     axes[0].set_title("Energy per transform, continuous stream at the core's own\n"
                       "initiation interval (total power x clock period x II)",
                       loc="left", fontsize=10.5, color=TEXT)
