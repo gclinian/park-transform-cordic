@@ -43,7 +43,7 @@ import glsim
 import rtlsim
 import xcensus
 from parkfx import Config
-from rtlsim import Output, Reset
+from rtlsim import Output
 
 SCENARIOS = ("protocol", "random")
 

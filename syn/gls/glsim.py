@@ -235,7 +235,7 @@ def timing_compile_argv(cfg: Config, netlist: Path, sdf: Path) -> list[str]:
     out = timing_build_dir(cfg)
     return ["vcs", "-full64", "-sverilog", "-timescale=1ns/1ps", "-licwait", "30",
             f"-Mdir={out / 'csrc'}", "-o", str(out / "simv"), "-top", TB_TOP, "-top", "gls_clock",
-            "+define+GLS", "+neg_tchk", "-negdelay", "-sdf", f"{SDF_CORNER}:{DUT_SCOPE}:{sdf}",
+            "+define+GLS", "+neg_tchk", "-negdelay", "+sdfverbose", "-sdf", f"{SDF_CORNER}:{DUT_SCOPE}:{sdf}",
             str(cell_models()), str(netlist), str(rtlsim.TESTBENCH), str(GLS_CLOCK)]
 
 
@@ -266,7 +266,8 @@ def timing_build(cfg: Config, files: dict[str, Path]) -> Path:
 
 
 def sdf_annotation(cfg: Config) -> dict[str, int]:
-    """VCS's SDF annotation summary of the timing build (sdfAnnotateInfo)."""
+    """VCS's SDF annotation summary of the timing build (sdfAnnotateInfo,
+    which +sdfverbose makes VCS write into the compile directory)."""
     text = (timing_build_dir(cfg) / "sdfAnnotateInfo").read_text()
     def count(section: str, label: str) -> int:
         body = text.split(section, 1)[1]
