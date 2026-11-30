@@ -442,7 +442,14 @@ other at equal `N_ITER`, for every `UNROLL`.
 registers exist, because `x` and `y` are the data being rotated.
 
 Hierarchy: `g_rfold.u_rot : park_rot_folded`, `g_rpipe.u_rot : park_rot_pipe`
-(shared combinational functions in `rtl/rot_common.sv`).
+(shared combinational functions in `rtl/rot_common.sv`). The rotator drives
+`in_ready`, `out_valid`, `u`, `v` directly. `park_core` still instantiates
+`u_dp` for every `ARCH`: an instance can only be made conditional inside a
+generate block, which renames it (`g_<name>.u_dp`), and the instance path
+`u_dp` of section 4 is what the synthesis reports attribute area and timing to
+and what the waveform check of the regression looks for. For ARCH 3 and 4 its
+inputs are constant (`valid = 0`) and its outputs are left open, so it idles in
+simulation and synthesis removes every cell of it.
 
 ### 9.3 Cycle numbers with the extensions (`C = ceil(N_ITER / UNROLL)`)
 

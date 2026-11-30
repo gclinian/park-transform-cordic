@@ -13,7 +13,8 @@
 //             +vcd=<path>               dump the testbench and DUT to a VCD file
 //             +timeout=<edges>          give up waiting for a drain or for an
 //                                       acceptance after this many edges (1000)
-//   defines   ARCH, LUT_BITS, N_ITER    park_core parameters (default 0, 8, 14)
+//   defines   ARCH, LUT_BITS, N_ITER,   park_core parameters (default 0, 8, 14, 1)
+//             UNROLL
 //             GLS                       instantiate a parameterless synthesized
 //                                       park_core netlist instead
 //
@@ -51,6 +52,9 @@
 `ifndef N_ITER
 `define N_ITER 14
 `endif
+`ifndef UNROLL
+`define UNROLL 1
+`endif
 
 module tb_park_core;
 
@@ -75,7 +79,7 @@ module tb_park_core;
 `ifdef GLS
     park_core dut (
 `else
-    park_core #(.ARCH(`ARCH), .LUT_BITS(`LUT_BITS), .N_ITER(`N_ITER)) dut (
+    park_core #(.ARCH(`ARCH), .LUT_BITS(`LUT_BITS), .N_ITER(`N_ITER), .UNROLL(`UNROLL)) dut (
 `endif
         .clk, .rst, .in_valid, .in_ready, .mode, .theta, .x, .y, .out_valid, .u, .v
     );
