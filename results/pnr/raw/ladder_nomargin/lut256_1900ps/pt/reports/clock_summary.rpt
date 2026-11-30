@@ -3,36 +3,36 @@ Report : clock timing
 	-type summary
 Design : park_core
 Version: T-2022.03
-Date   : Tue Dec  1 00:20:23 2026
+Date   : Tue Dec  1 01:50:52 2026
 ****************************************
 
   Clock: clk                                                   
 ----------------------------------------------------------------------------
   Maximum setup launch latency:
-      u_dp/valid_d1_reg/CLK                                    0.091   rp-+
+      g_lut_u_trig/b_l1_reg_12_/CLK                            0.084   rp-+
 
   Minimum setup capture latency:
-      g_lut_u_trig/out_cos_reg_0_/CLK                          0.067   rp-+
+      g_lut_u_trig/out_x_reg_12_/CLK                           0.055   rp-+
 
   Minimum hold launch latency:
-      g_lut_u_trig/out_cos_reg_0_/CLK                          0.067   rp-+
+      g_lut_u_trig/out_x_reg_12_/CLK                           0.055   rp-+
 
   Maximum hold capture latency:
-      u_dp/valid_d1_reg/CLK                                    0.091   rp-+
+      g_lut_u_trig/b_l1_reg_12_/CLK                            0.084   rp-+
 
   Maximum active transition:
-      g_lut_u_trig/out_valid_reg/CLK                           0.072   rp-+
+      g_lut_u_trig/b_l1_reg_1_/CLK                             0.060   rp-+
 
   Minimum active transition:
-      u_dp/p_xc_reg_15_/CLK                                    0.042   rp-+
+      g_lut_u_trig/out_x_reg_12_/CLK                           0.038   rp-+
 
   Maximum setup skew:
-      g_lut_u_trig/out_y_reg_4_/CLK                                    rp-+
-      u_dp/p_ys_reg_15_/CLK                                    0.022   rp-+
+      g_lut_u_trig/out_x_reg_0_/CLK                                    rp-+
+      u_dp/p_xs_reg_30_/CLK                                    0.015   rp-+
 
   Maximum hold skew:
-      g_lut_u_trig/out_cos_reg_0_/CLK                                  rp-+
-      u_dp/p_xc_reg_4_/CLK                                     0.014   rp-+
+      g_lut_u_trig/x_l1_reg_0_/CLK                                     rp-+
+      g_lut_u_trig/out_x_reg_0_/CLK                            0.025   rp-+
 ----------------------------------------------------------------------------
 
 1

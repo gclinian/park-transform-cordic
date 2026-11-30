@@ -1,0 +1,31 @@
+****************************************
+Report : constraint
+	-all_violators
+	-path slack_only
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 01:55:02 2026
+****************************************
+
+
+   max_delay/setup ('clk' group)
+
+   Endpoint                                                  Slack
+   -----------------------------------------------------------------
+   g_fold_u_trig/rot_reg_y__23_/D                           -0.004  (VIOLATED)
+   u_dp/p_xc_reg_28_/D                                      -0.003  (VIOLATED)
+   u_dp/p_yc_reg_27_/D                                      -0.003  (VIOLATED)
+   g_fold_u_trig/rot_reg_x__15_/SETB                        -0.003  (VIOLATED)
+   u_dp/p_yc_reg_29_/D                                      -0.003  (VIOLATED)
+   u_dp/p_yc_reg_30_/D                                      -0.002  (VIOLATED)
+   u_dp/p_xc_reg_31_/D                                      -0.001  (VIOLATED)
+   u_dp/p_xc_reg_30_/D                                      -0.001  (VIOLATED)
+   g_fold_u_trig/rot_reg_y__15_/D                           -0.001  (VIOLATED)
+   g_fold_u_trig/rot_reg_z__23_/D                           -0.001  (VIOLATED)
+   g_fold_u_trig/rot_reg_x__15_/RSTB                        -0.001  (VIOLATED)
+   u_dp/p_yc_reg_24_/D                                      -0.001  (VIOLATED)
+   u_dp/p_yc_reg_26_/D                                       0.000  (VIOLATED: increase significant digits)
+
+
+
+1

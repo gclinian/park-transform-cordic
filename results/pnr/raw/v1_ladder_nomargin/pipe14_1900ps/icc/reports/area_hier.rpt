@@ -1,0 +1,45 @@
+ 
+****************************************
+Report : area
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 00:21:41 2026
+****************************************
+
+Library(s) Used:
+
+    saed32rvt_ss0p95v125c (File: $SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db)
+
+Number of ports:                           86
+Number of nets:                           170
+Number of cells:                           15
+Number of combinational cells:             13
+Number of sequential cells:                 0
+Number of macros/black boxes:               0
+Number of buf/inv:                         13
+Number of references:                       5
+
+Combinational area:              35374.811339
+Buf/Inv area:                     3987.265247
+Noncombinational area:           10680.656087
+Macro/Black Box area:                0.000000
+Net Interconnect area:           12112.521265
+
+Total cell area:                 46055.467425
+Total area:                      58167.988690
+
+Hierarchical area distribution
+------------------------------
+
+                                  Global cell area            Local cell area
+                                  -------------------  ------------------------------ 
+Hierarchical cell                 Absolute    Percent  Combi-      Noncombi-   Black-
+                                  Total       Total    national    national    boxes   Design
+--------------------------------  ----------  -------  ----------  ----------  ------  -------------------------
+park_core                         46055.4674    100.0    112.3317      0.0000  0.0000  park_core
+g_pipe_u_trig                     30470.5950     66.2  20925.9627   9544.6324  0.0000  trig_cordic_pipe_N_ITER14
+u_dp                              15472.5407     33.6  14336.5170   1136.0237  0.0000  park_datapath
+--------------------------------  ----------  -------  ----------  ----------  ------  -------------------------
+Total                                                  35374.8113  10680.6561  0.0000
+
+1

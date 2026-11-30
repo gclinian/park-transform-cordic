@@ -1,8 +1,8 @@
-# Written by pnr/run_pnr.py: the SDC of syn/lut256_1900ps (synthesised at 1.9 ns) with the clock period
+# Written by pnr/run_pnr.py: the SDC of syn/lut256_1800ps (synthesised at 1.8 ns) with the clock period
 # set to 1.8 ns and the 85 input/output delays to 0.2 x 1.8 ns; nothing else changed.
 ###################################################################
 
-# Created by write_sdc on Tue Dec  1 00:18:06 2026
+# Created by write_sdc on Tue Dec  1 01:54:21 2026
 
 ###################################################################
 set sdc_version 2.1

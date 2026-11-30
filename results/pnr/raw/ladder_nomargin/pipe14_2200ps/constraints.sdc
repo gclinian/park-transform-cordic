@@ -1,8 +1,8 @@
-# Written by pnr/run_pnr.py: the SDC of syn/pipe14_1900ps (synthesised at 1.9 ns) with the clock period
+# Written by pnr/run_pnr.py: the SDC of syn/pipe14_2200ps (synthesised at 2.2 ns) with the clock period
 # set to 2.2 ns and the 85 input/output delays to 0.2 x 2.2 ns; nothing else changed.
 ###################################################################
 
-# Created by write_sdc on Tue Dec  1 00:18:27 2026
+# Created by write_sdc on Tue Dec  1 02:06:22 2026
 
 ###################################################################
 set sdc_version 2.1

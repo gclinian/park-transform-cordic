@@ -1,17 +1,37 @@
 {
  "achieved_ps": {
-  "fold14": 2200,
+  "fold14": 2100,
   "lut256": 2100,
   "pipe14": 2200
  },
  "campaign": "ladder_nomargin",
  "common_attempts": [
   {
-   "failing": [],
+   "failing": [
+    "lut256",
+    "fold14"
+   ],
    "period_ps": 2200
+  },
+  {
+   "failing": [
+    "pipe14"
+   ],
+   "period_ps": 2400
+  },
+  {
+   "failing": [
+    "fold14",
+    "pipe14"
+   ],
+   "period_ps": 2600
+  },
+  {
+   "failing": [],
+   "period_ps": 2800
   }
  ],
- "common_ps": 2200,
+ "common_ps": 2800,
  "configs": [
   "lut256",
   "fold14",
@@ -23,7 +43,7 @@
    "jobs_limit": 4,
    "license_retries": 0,
    "peak_concurrency": 3,
-   "wall_s": 1040.9
+   "wall_s": 2524.1
   }
  ],
  "ladder_ps": [
@@ -42,22 +62,31 @@
   "fold14": {
    "1900": false,
    "2000": false,
-   "2100": false,
-   "2200": true
+   "2100": true,
+   "2200": false,
+   "2400": true,
+   "2600": false,
+   "2800": true
   },
   "lut256": {
    "1900": false,
    "2000": false,
    "2100": true,
-   "2200": true
+   "2200": false,
+   "2400": true,
+   "2600": true,
+   "2800": true
   },
   "pipe14": {
    "1900": false,
    "2000": false,
    "2100": false,
-   "2200": true
+   "2200": true,
+   "2400": false,
+   "2600": false,
+   "2800": true
   }
  },
  "start_ps": 1900,
- "syn_period_ps": 1900
+ "syn_period_ps": "match"
 }

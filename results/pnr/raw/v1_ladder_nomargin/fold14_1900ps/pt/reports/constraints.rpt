@@ -1,0 +1,62 @@
+****************************************
+Report : constraint
+	-all_violators
+	-path slack_only
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 00:20:31 2026
+****************************************
+
+
+   max_delay/setup ('clk' group)
+
+   Endpoint                                                  Slack
+   -----------------------------------------------------------------
+   u_dp/p_xs_reg_32_/D                                      -0.046  (VIOLATED)
+   u_dp/p_xs_reg_29_/D                                      -0.041  (VIOLATED)
+   u_dp/p_xs_reg_28_/D                                      -0.040  (VIOLATED)
+   u_dp/p_xs_reg_24_/D                                      -0.038  (VIOLATED)
+   u_dp/p_xs_reg_27_/D                                      -0.038  (VIOLATED)
+   u_dp/p_xs_reg_31_/D                                      -0.036  (VIOLATED)
+   u_dp/p_xs_reg_26_/D                                      -0.035  (VIOLATED)
+   u_dp/p_xs_reg_25_/D                                      -0.033  (VIOLATED)
+   u_dp/p_xs_reg_20_/D                                      -0.022  (VIOLATED)
+   u_dp/p_xs_reg_21_/D                                      -0.020  (VIOLATED)
+   u_dp/p_xs_reg_30_/D                                      -0.018  (VIOLATED)
+   u_dp/p_xs_reg_23_/D                                      -0.014  (VIOLATED)
+   u_dp/p_xc_reg_32_/D                                      -0.013  (VIOLATED)
+   u_dp/p_xc_reg_29_/D                                      -0.010  (VIOLATED)
+   g_fold_u_trig/rot_reg_y__23_/D                           -0.009  (VIOLATED)
+   u_dp/p_ys_reg_29_/D                                      -0.007  (VIOLATED)
+   u_dp/p_ys_reg_27_/D                                      -0.006  (VIOLATED)
+   g_fold_u_trig/rot_reg_x__15_/D                           -0.006  (VIOLATED)
+   u_dp/p_xc_reg_25_/D                                      -0.005  (VIOLATED)
+   u_dp/p_ys_reg_25_/D                                      -0.005  (VIOLATED)
+   u_dp/p_xc_reg_20_/D                                      -0.005  (VIOLATED)
+   u_dp/p_yc_reg_32_/D                                      -0.004  (VIOLATED)
+   u_dp/p_xc_reg_31_/D                                      -0.004  (VIOLATED)
+   u_dp/p_xc_reg_24_/D                                      -0.004  (VIOLATED)
+   u_dp/p_xc_reg_26_/D                                      -0.004  (VIOLATED)
+   u_dp/p_ys_reg_26_/D                                      -0.003  (VIOLATED)
+   u_dp/p_yc_reg_28_/D                                      -0.002  (VIOLATED)
+   u_dp/u_reg_1_/D                                          -0.002  (VIOLATED)
+   u_dp/p_ys_reg_33_/D                                      -0.002  (VIOLATED)
+   u_dp/p_ys_reg_32_/D                                      -0.002  (VIOLATED)
+   u_dp/p_ys_reg_24_/D                                      -0.001  (VIOLATED)
+
+
+
+   max_capacitance
+
+                             Required        Actual
+   Pin                      Capacitance    Capacitance       Slack
+   -----------------------------------------------------------------
+   u_dp/U82/Y                 64.000         69.241         -5.241  (VIOLATED)
+   u_dp/U84/Y                 64.000         68.765         -4.765  (VIOLATED)
+   u_dp/U4765/Y               64.000         68.621         -4.621  (VIOLATED)
+   u_dp/U96/Y                 64.000         66.273         -2.273  (VIOLATED)
+   g_fold_u_trig/U375/Y       32.000         33.382         -1.382  (VIOLATED)
+   g_fold_u_trig/U403/Y        8.000          8.038         -0.038  (VIOLATED)
+
+
+1

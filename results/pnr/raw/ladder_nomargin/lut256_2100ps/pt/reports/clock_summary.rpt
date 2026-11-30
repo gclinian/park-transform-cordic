@@ -3,36 +3,36 @@ Report : clock timing
 	-type summary
 Design : park_core
 Version: T-2022.03
-Date   : Tue Dec  1 00:24:03 2026
+Date   : Tue Dec  1 01:59:19 2026
 ****************************************
 
   Clock: clk                                                   
 ----------------------------------------------------------------------------
   Maximum setup launch latency:
-      u_dp/p_xs_reg_4_/CLK                                     0.088   rp-+
+      u_dp/u_reg_1_/CLK                                        0.078   rp-+
 
   Minimum setup capture latency:
-      u_dp/p_xc_reg_15_/CLK                                    0.067   rp-+
+      g_lut_u_trig/out_y_reg_3_/CLK                            0.058   rp-+
 
   Minimum hold launch latency:
-      u_dp/p_xc_reg_15_/CLK                                    0.067   rp-+
+      g_lut_u_trig/out_y_reg_3_/CLK                            0.058   rp-+
 
   Maximum hold capture latency:
-      u_dp/p_xs_reg_4_/CLK                                     0.088   rp-+
+      u_dp/u_reg_1_/CLK                                        0.078   rp-+
 
   Maximum active transition:
-      g_lut_u_trig/b_l1_reg_4_/CLK                             0.062   rp-+
+      u_dp/u_reg_10_/CLK                                       0.050   rp-+
 
   Minimum active transition:
-      u_dp/p_yc_reg_23_/CLK                                    0.043   rp-+
+      g_lut_u_trig/a_l1_reg_0_/CLK                             0.042   rp-+
 
   Maximum setup skew:
-      u_dp/p_xs_reg_4_/CLK                                             rp-+
-      u_dp/v_reg_9_/CLK                                        0.020   rp-+
+      g_lut_u_trig/out_cos_reg_6_/CLK                                  rp-+
+      u_dp/p_yc_reg_7_/CLK                                     0.009   rp-+
 
   Maximum hold skew:
-      g_lut_u_trig/out_cos_reg_0_/CLK                                  rp-+
-      u_dp/p_yc_reg_1_/CLK                                     0.019   rp-+
+      g_lut_u_trig/out_y_reg_3_/CLK                                    rp-+
+      u_dp/p_ys_reg_33_/CLK                                    0.019   rp-+
 ----------------------------------------------------------------------------
 
 1

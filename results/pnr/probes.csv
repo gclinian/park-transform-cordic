@@ -1,12 +1,14 @@
-probe,tool,description,exit_code,wall_s,errors,outcome,netlist,dropped_power_vias_PGRT-030,pg_floating_shapes,pg_floating_pins,route_drc_violations,route_open_nets,lvs_open_nets,lvs_short_nets,period_ns,setup_wns_ns,hold_wns_ns,cell_area_um2
-tool: IC Compiler II reference library,icc2_lm_shell,NDM from the EDK LEF + ss0p95v125c .db + Milkyway technology file,0,9,667,NDM written,,,,,,,,,,,,
-tool: Cadence Innovus,innovus,"read the EDK cell LEF (it has 0 LAYER definitions; no technology LEF, QRC tech file or capacitance table in the EDK)",0,20,8,LEF rejected,,,,,,,,,,,,
-power plan: flow,IC Compiler,"the flow's plan: M1 rails ending on an M2/M3 core ring, no straps",0,143,,usable,ladder/syn/lut256_1900ps at 1.900 ns,0,0,0,0,0,0,0,,,,
-power plan: straps_m6,IC Compiler,"M6/M7 ring, vertical VDD/VSS strap pairs on M6 every 20 um, M1 rails",0,144,,rejected,ladder/syn/lut256_1900ps at 1.900 ns,4664,179,34992,0,0,2,0,,,,
-power plan: straps_m4,IC Compiler,"M4/M5 ring, strap pairs on M4 every 20 um, M1 rails",0,140,,rejected,ladder/syn/lut256_1900ps at 1.900 ns,4664,176,35421,0,0,2,0,,,,
-power plan: straps_m2,IC Compiler,"M2/M3 ring, strap pairs on M2 every 20 um, M1 rails",0,868,,rejected,ladder/syn/lut256_1900ps at 1.900 ns,0,0,0,600,0,0,20,,,,
-power plan: v9tf_straps_m6,IC Compiler,"as straps_m6, with the EDK's older technology file saed32nm_1p9m_mw.v9.tf",0,723,,rejected,ladder/syn/lut256_1900ps at 1.900 ns,0,0,0,272,0,0,0,,,,
-power plan: v9tf_ring_m6,IC Compiler,"M6/M7 ring and M1 rails, no straps, technology file saed32nm_1p9m_mw.v9.tf",0,755,,rejected,ladder/syn/lut256_1900ps at 1.900 ns,0,0,0,279,0,0,0,,,,
-timing closure: margin0,IC Compiler + PrimeTime,"MARGIN_NS 0, the flow's route step (one route_opt)",0,111,,not met,ladder/syn/lut256_1900ps at 1.900 ns,,,,0,,,,2.000,-0.0163,0.1578,19399.57
-timing closure: margin0_incremental2,IC Compiler + PrimeTime,"MARGIN_NS 0, route_opt followed by two route_opt -incremental passes",0,128,,not met,ladder/syn/lut256_1900ps at 1.900 ns,,,,0,,,,2.000,-0.0100,0.1578,19400.08
-timing closure: margin0_effort_high,IC Compiler + PrimeTime,"MARGIN_NS 0, route_opt -effort high",0,139,,not met,ladder/syn/lut256_1900ps at 1.900 ns,,,,0,,,,2.000,-0.0138,0.1578,19392.71
+probe,tool,description,exit_code,wall_s,errors,outcome,netlist,period_ns,dropped_power_vias_PGRT-030,pg_floating_shapes,pg_floating_pins,route_drc_violations,route_open_nets,lvs_open_nets,lvs_short_nets,setup_wns_ns,hold_wns_ns,hold_fast_wns_ns,pt_max_cap_violations,pt_max_tran_violations,cell_area_um2
+tool: IC Compiler II reference library,icc2_lm_shell,NDM from the EDK LEF + ss0p95v125c .db + Milkyway technology file,0,10,667,NDM written,,,,,,,,,,,,,,,
+tool: Cadence Innovus,innovus,"read the EDK cell LEF (it has 0 LAYER definitions; no technology LEF, QRC tech file or capacitance table in the EDK)",0,21,8,LEF rejected,,,,,,,,,,,,,,,
+power plan: flow,IC Compiler,"the flow's plan: M1 rails ending on an M2/M3 core ring, no straps",0,161,,usable,ladder/syn/lut256_1900ps,1.900,0,0,0,0,0,0,0,,,,,,
+power plan: straps_m6,IC Compiler,"M6/M7 ring, vertical VDD/VSS strap pairs on M6 every 20 um, M1 rails",0,154,,rejected,ladder/syn/lut256_1900ps,1.900,4664,179,35712,0,0,2,0,,,,,,
+power plan: straps_m4,IC Compiler,"M4/M5 ring, strap pairs on M4 every 20 um, M1 rails",0,169,,rejected,ladder/syn/lut256_1900ps,1.900,4664,176,35786,0,0,2,0,,,,,,
+power plan: straps_m2,IC Compiler,"M2/M3 ring, strap pairs on M2 every 20 um, M1 rails",0,918,,rejected,ladder/syn/lut256_1900ps,1.900,0,0,0,638,0,0,20,,,,,,
+power plan: v9tf_straps_m6,IC Compiler,"as straps_m6, with the EDK's older technology file saed32nm_1p9m_mw.v9.tf",0,776,,rejected,ladder/syn/lut256_1900ps,1.900,0,0,0,284,0,0,0,,,,,,
+power plan: v9tf_ring_m6,IC Compiler,"M6/M7 ring and M1 rails, no straps, technology file saed32nm_1p9m_mw.v9.tf",0,775,,rejected,ladder/syn/lut256_1900ps,1.900,0,0,0,293,0,0,0,,,,,,
+timing closure: margin0,IC Compiler + PrimeTime,"MARGIN_NS 0, the flow's route step (one route_opt)",0,117,,not met,ladder/syn/lut256_1900ps,2.000,,,,0,,,,-0.0094,0.1360,0.0323,0,0,19546.21
+timing closure: margin0_incremental2,IC Compiler + PrimeTime,"MARGIN_NS 0, route_opt followed by two route_opt -incremental passes",0,138,,not met,ladder/syn/lut256_1900ps,2.000,,,,0,,,,-0.0076,0.1360,0.0323,0,0,19544.18
+timing closure: margin0_effort_high,IC Compiler + PrimeTime,"MARGIN_NS 0, route_opt -effort high",0,152,,not met,ladder/syn/lut256_1900ps,2.000,,,,0,,,,-0.0080,0.1361,0.0323,0,0,19521.82
+margin: hold_margin0,IC Compiler + PrimeTime,the flow with hold margin 0 (IC Compiler fixes hold to zero slack),0,246,,not met,ladder/syn/pipe14_1900ps,1.900,,,,0,,,,0.0175,0.1152,-0.0073,0,0,46977.76
+margin: drv_scale1,IC Compiler + PrimeTime,the flow with design-rule scale 1.0 (IC Compiler fixes to the library limits),0,163,,not met,ladder/syn/lut256_1900ps,1.900,,,,0,,,,0.0143,0.1544,0.0298,19,0,20355.66
