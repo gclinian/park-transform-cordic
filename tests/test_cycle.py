@@ -459,42 +459,121 @@ def measured(cfg: Config) -> workload.Measured:
     return workload.Measured(cfg, "default", cfg.latency, cfg.latency, cfg.ii, cm.PASS)
 
 
-@pytest.mark.parametrize("cfg, sequential, streamed, stream", [
-    (LUT256, 1250, 4997, 9997), (FOLD14, 277, 333, 666), (PIPE14, 277, 4983, 9983)])
-def test_joints_per_tick_at_100_mhz(cfg, sequential, streamed, stream):
+TICK = workload.Tick(Fraction(10_000), Fraction(1))
+BUDGET_100MHZ = workload.budget_cycles(Fraction(10**8), TICK)
+
+
+@pytest.mark.parametrize("cfg, sequential, with_handoff, streamed, stream", [
+    (LUT256, 1250, 1000, 4998, 9997), (FOLD14, 277, 263, 333, 666),
+    (PIPE14, 277, 263, 4991, 9983)])
+def test_joints_per_tick_at_100_mhz(cfg, sequential, with_handoff, streamed, stream):
     m = measured(cfg)
-    budget = workload.budget_cycles(Fraction(10**8), workload.Tick(Fraction(10_000), Fraction(1)))
-    assert budget == 10_000
-    assert workload.joints_sequential(m, budget) == sequential
-    assert workload.joints_streamed(m, budget) == streamed
-    assert workload.transforms_per_tick(m, budget) == stream
-    # The streamed bound is tight: one more joint does not fit.
-    assert 2 * (streamed - 1) * cfg.ii + m.joint_cycles <= budget < 2 * streamed * cfg.ii + m.joint_cycles
+    assert BUDGET_100MHZ == 10_000
+    assert workload.joints_sequential(m, BUDGET_100MHZ, 0) == sequential
+    assert workload.joints_sequential(m, BUDGET_100MHZ, 1) == with_handoff
+    assert workload.joints_streamed(m, BUDGET_100MHZ, 0) == streamed
+    assert workload.joints_streamed(m, BUDGET_100MHZ, 1) == streamed
+    assert workload.transforms_per_tick(m, BUDGET_100MHZ) == stream
+    # Both bounds are tight: one more joint does not fit.
+    for h in (0, 1):
+        n = workload.joints_sequential(m, BUDGET_100MHZ, h)
+        assert n * m.joint_cycles + (2 * n - 1) * h <= 10_000 < (n + 1) * m.period(h) - h
+    assert (workload.streamed_makespan(m, streamed, 0) <= 10_000
+            < workload.streamed_makespan(m, streamed + 1, 0))
+
+
+@pytest.mark.parametrize("cfg", [LUT256, FOLD14, PIPE14], ids=str)
+@pytest.mark.parametrize("joints", [1, 2, 3, 20])
+@pytest.mark.parametrize("handoff", [0, 1])
+def test_streamed_makespan_is_the_largest_lower_bound(cfg, joints, handoff):
+    """2J requests need (2J - 1) II + L_inv; the last forward request's inverse
+    needs (J - 1) II + L_fwd + h + L_inv.  The schedule meets the larger one."""
+    m = measured(cfg)
+    bounds = ((2 * joints - 1) * m.ii + m.latency_inverse,
+              (joints - 1) * m.ii + m.latency_forward + handoff + m.latency_inverse)
+    assert workload.streamed_makespan(m, joints, handoff) == max(bounds)
 
 
 def test_nothing_fits_a_budget_shorter_than_the_latency():
     m = measured(FOLD14)
-    assert workload.joints_streamed(m, Fraction(35)) == 0
+    assert workload.joints_streamed(m, Fraction(35), 0) == 0
+    assert workload.joints_sequential(m, Fraction(35), 0) == 0
     assert workload.transforms_per_tick(m, Fraction(17)) == 0
 
 
+def loop(lat_f: int, lat_i: int, handoff: int, period: int) -> workload.ClosedLoop:
+    one = cm.Spread
+    return workload.ClosedLoop(one(lat_f, lat_f), one(lat_i, lat_i), one(handoff, handoff),
+                               one(lat_f + handoff + lat_i, lat_f + handoff + lat_i),
+                               one(period, period))
+
+
 def test_workload_row_derives_times_and_keeps_rows_without_a_clock():
-    m, tick = measured(FOLD14), workload.Tick(Fraction(10_000), Fraction(1))
+    m = measured(FOLD14)
     clock = workload.Clock("assumed 100 MHz", "assumed", Fraction(10**8), "test")
-    row = workload.workload_row(m, clock, tick, {"fold14": (36, 36)})
+    row = workload.workload_row(m, clock, TICK, {"fold14": loop(18, 18, 1, 38)})
+    assert list(row) == list(workload.COLUMNS)
     assert (row["joint_update_cycles"], row["joint_update_ns"]) == ("36", "360.0")
+    assert (row["joint_update_handoff_cycles"], row["joint_period_handoff_cycles"]) == ("37", "38")
     assert (row["stream_throughput_mtps"], row["max_control_rate_khz"]) == ("6.67", "2777.8")
-    assert (row["tick_share_pct"], row["check_vs_robot"]) == ("0.3600", cm.PASS)
+    assert row["max_control_rate_handoff_khz"] == "2631.6"
+    assert (row["tick_share_pct"], row["robot_span_edges"]) == ("0.3600", "37")
+    assert row["check_robot_latencies"] == row["check_robot_handoff"] == cm.PASS
     missing = workload.achieved_clock("fold6", {})
-    row = workload.workload_row(m, missing, tick, {"fold14": (36, 40)})
+    row = workload.workload_row(m, missing, TICK, {"fold14": loop(18, 19, 2, 41)})
     assert row["clock_mhz"] == "" and row["joint_update_ns"] == "" and row["clock_kind"] == "achieved"
-    assert row["check_vs_robot"] == cm.FAIL and row["robot_cycles_per_tick"] == "36..40"
-    assert workload.robot_cells(measured(LUT256), {})["check_vs_robot"] == cm.NOT_APPLICABLE
+    assert row["check_robot_latencies"] == row["check_robot_handoff"] == cm.FAIL
+    cells = workload.robot_cells(measured(LUT256), {})
+    assert cells["check_robot_latencies"] == cells["check_robot_handoff"] == cm.NOT_APPLICABLE
 
 
 def test_achieved_clock_is_the_reciprocal_of_the_period():
     clock = workload.achieved_clock("x", {"x": {"achieved_period_ns": "1.800", "stage": "s"}})
     assert clock.hz == Fraction(10**9) / Fraction("1.8") and clock.stage == "s"
+
+
+def test_common_clock_needs_met_timing():
+    common = workload.CommonPeriod("1.900", frozenset({"lut128"}))
+    met, failed = (workload.common_clock(n, common, "stage") for n in ("lut128", "fold12"))
+    assert met.hz == Fraction(10**9) / Fraction("1.9") and met.stage == "stage"
+    assert failed.hz is None and "not met by fold12" in failed.source
+    assert met.label == failed.label == "common post-synthesis 526.3 MHz"
+    with pytest.raises(SystemExit, match="one timing stage"):
+        workload.synthesis_stage({"a": {"stage": "x"}, "b": {"stage": "y"}})
+
+
+def test_closed_loop_reads_the_transfer_edges_of_a_robot_trace(tmp_path):
+    trace = tmp_path / "trace.csv"
+    trace.write_text("fwd_accept_cycle,fwd_output_cycle,inv_accept_cycle,inv_output_cycle,x\n"
+                     "2,6,7,11,a\n12,16,17,21,b\n22,26,28,32,c\n")
+    got = workload.closed_loop(trace)
+    assert (got.latency_forward, got.latency_inverse) == (cm.Spread(4, 4), cm.Spread(4, 4))
+    assert (got.handoff, got.span, got.period) == (cm.Spread(1, 2), cm.Spread(9, 10),
+                                                   cm.Spread(10, 10))
+
+
+# --------------------------------------------------------------------------
+# README findings
+# --------------------------------------------------------------------------
+
+def test_extreme_names_every_tied_configuration():
+    rows = [{"config": "a", "v": "1"}, {"config": "b", "v": "3"}, {"config": "c", "v": "3"}]
+    assert cycle_readme._extreme(rows, "v") == (rows[1], "b and c")
+    assert cycle_readme._extreme(rows, "v", min)[1] == "a"
+
+
+def test_the_answer_does_not_depend_on_which_configurations_are_defaults():
+    s = cycle_readme.Sources()
+    s.defaults = ["lut256", "fold14", "pipe16"]
+    text = cycle_readme.answer(s)
+    assert "Answer to the research question" in text and "fold14 = pipe14" in text
+    assert "pipe14 and fold14 have the same latency" in cycle_readme.throughput_finding(s)
+    unique = {}
+    for r in s.load:
+        unique.setdefault(r["joint_update_cycles"], r["config"])
+    s.load = [r for r in s.load if unique[r["joint_update_cycles"]] == r["config"]]
+    assert cycle_readme.latency_groups(s.load_rows("assumed")) == []
+    assert "no pair that shows it directly" in cycle_readme.answer(s)
 
 
 # --------------------------------------------------------------------------
@@ -546,7 +625,7 @@ def test_workload_csv_is_regenerated_from_its_inputs():
     measured_rows, unmeasured = workload.load_measured(None)
     tick, assumed = workload.load_tick_and_assumed()
     rows = workload.build_rows(measured_rows, tick, assumed, workload.load_achieved(),
-                               workload.load_robot_cycles())
+                               workload.load_common(), workload.load_closed_loops())
     assert not unmeasured
     assert rows == rec.read_csv(workload.CSV_PATH), "stale: run python -m experiments.workload"
 

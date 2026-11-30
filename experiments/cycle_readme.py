@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import sys
+from typing import Callable, Iterable
 
 from experiments import cycle
 from experiments import cycle_metrics as cm
@@ -34,6 +35,15 @@ def _by_config(rows: list[dict[str, str]]) -> dict[str, dict[str, str]]:
     return {r["config"]: r for r in rows}
 
 
+def _extreme(rows: list[dict[str, str]], key: str,
+             pick: Callable[[Iterable[float]], float] = max) -> tuple[dict[str, str], str]:
+    """A row at the largest (or ``pick``) value of ``key`` and the names of every
+    configuration at that value ("fold14 and pipe14" when tied)."""
+    value = pick(float(r[key]) for r in rows)
+    tied = [r for r in rows if float(r[key]) == value]
+    return tied[0], _join([r["config"] for r in tied])
+
+
 class Sources:
     """The experiment's result files, loaded once."""
 
@@ -49,11 +59,15 @@ class Sources:
                          if n in _by_config(self.cycle)]
 
     def default_rows(self, rows: list[dict[str, str]]) -> list[dict[str, str]]:
-        return [r for r in rows if r["config"] in self.defaults]
+        """``rows`` of the default configurations, in the manifest's order of defaults."""
+        by_config = _by_config(rows)
+        return [by_config[n] for n in self.defaults if n in by_config]
 
-    def load_rows(self, kind: str) -> dict[str, dict[str, str]]:
-        """Workload rows of one clock kind, by configuration."""
-        return _by_config([r for r in self.load if r["clock_kind"] == kind])
+    def load_rows(self, kind: str) -> list[dict[str, str]]:
+        """Workload rows of the first clock of one kind, one per configuration, in
+        table order."""
+        labels = [r["clock"] for r in self.load if r["clock_kind"] == kind]
+        return [r for r in self.load if labels and r["clock"] == labels[0]]
 
 
 # --------------------------------------------------------------------------
@@ -167,95 +181,148 @@ def cross_sim_finding(s: Sources) -> str:
     return text
 
 
+def _times(rows: list[dict[str, str]], defaults: list[str]) -> str:
+    """Joint-update times of ``rows`` (one clock kind): "80.0 / 360.0 ns at the ... clock"."""
+    timed = [r for r in rows if r["clock_mhz"]]
+    label = timed[0]["clock"]
+    text = f"{' / '.join(_num(r['joint_update_ns'], 1) for r in timed)} ns at the {label} clock"
+    if "MHz" not in label:
+        text += f" ({' / '.join(r['clock_mhz'] for r in timed)} MHz)"
+    names = [r["config"] for r in timed]
+    return text + ("" if names == defaults else f" of {_join(names)}")
+
+
 def single_loop_finding(s: Sources) -> str:
-    assumed, achieved = s.load_rows("assumed"), s.load_rows("achieved")
-    rows = [assumed[n] for n in s.defaults]
-    clock = rows[0]["clock"]
-    cycles = _join([f"{r['config']} {r['joint_update_cycles']}" for r in rows])
-    ns_assumed = " / ".join(_num(r["joint_update_ns"], 1) for r in rows)
-    ach = [achieved[n] for n in s.defaults if achieved[n]["clock_mhz"]]
-    ns_achieved = " / ".join(_num(r["joint_update_ns"], 1) for r in ach)
-    mhz_achieved = " / ".join(r["clock_mhz"] for r in ach)
-    worst = max(rows, key=lambda r: float(r["tick_share_pct"]))
-    slowest = min(rows, key=lambda r: float(r["max_control_rate_khz"]))
+    per_kind = [s.default_rows(s.load_rows(k))
+                for k in dict.fromkeys(r["clock_kind"] for r in s.load)]
+    times = [_times(rows, s.defaults) for rows in per_kind if any(r["clock_mhz"] for r in rows)]
+    assumed = s.default_rows(s.load_rows("assumed"))
+    clock = assumed[0]["clock"]
+    worst, worst_names = _extreme(assumed, "tick_share_pct")
+    overall, overall_names = _extreme(s.load_rows("assumed"), "tick_share_pct")
+    cycles = _join([f"{r['config']} {r['joint_update_cycles']}" for r in assumed])
     text = (f"**Single joint update (forward + inverse latency):** {cycles} cycles, that is "
-            f"{ns_assumed} ns at the {clock} clock")
-    if ach:
-        text += (f" and {ns_achieved} ns at the achieved post-synthesis clocks of "
-                 f"{_join([r['config'] for r in ach])} ({mhz_achieved} MHz)")
+            f"{_join(times)}. Among the defaults the largest share of the "
+            f"{_num(worst['tick_budget_cycles'])}-cycle tick budget at {clock} is "
+            f"{float(worst['tick_share_pct']):g} % ({worst_names})")
+    if overall["config"] != worst["config"]:
+        text += (f"; over all {len(s.load_rows('assumed'))} configurations it is "
+                 f"{float(overall['tick_share_pct']):g} % ({overall_names})")
     return text + (
-        f". The largest share of the {_num(worst['tick_budget_cycles'])}-cycle tick budget at "
-        f"{clock} is {float(worst['tick_share_pct']):g} % ({worst['config']}); if the "
-        f"transforms were the only cost, even {slowest['config']} could close one joint's loop "
-        f"at {_num(slowest['max_control_rate_khz'], 1)} kHz. Software controller time and "
+        f". If the transforms were the only cost, even the slowest defaults for one loop "
+        f"({worst_names}) could close one joint's loop at "
+        f"{_num(worst['max_control_rate_khz'], 1)} kHz. Software controller time and "
         "processor-core transfers are not included. (`workload.csv`: `joint_update_cycles`, "
         "`joint_update_ns`, `tick_share_pct`, `max_control_rate_khz`)")
 
 
+def _seq_change(rows: list[dict[str, str]]) -> str:
+    return _join([f"{r['config']} from {_num(r['joints_per_tick_sequential'])} to "
+                  f"{_num(r['joints_per_tick_sequential_handoff'])}" for r in rows])
+
+
 def robot_finding(s: Sources) -> str:
-    rows = [r for r in s.load_rows("assumed").values() if r["robot_cycles_per_tick"]]
+    rows = [r for r in s.load_rows("assumed") if r["robot_span_edges"]]
     if not rows:
         return ""
-    agree = [r for r in rows if r["check_vs_robot"] == cm.PASS]
-    listed = _join([f"{r['config']} {r['robot_cycles_per_tick']}" for r in rows])
-    return (f"**The robot loop confirms it.** With the RTL in the closed loop, the robot demo "
-            f"measured {listed} cycles per control tick; {len(agree)} of {len(rows)} equal the "
-            "forward + inverse latency measured here (`workload.csv`: `robot_cycles_per_tick`, "
-            "`check_vs_robot`, from `results/robot/metrics.json`).")
+    same = sum(r["check_robot_latencies"] == cm.PASS for r in rows)
+    model = sum(r["check_robot_handoff"] == cm.PASS for r in rows)
+    timed = [r for r in s.load if r["clock_mhz"]]
+    unchanged = sum(r["joints_per_tick_streamed"] == r["joints_per_tick_streamed_handoff"]
+                    for r in timed)
+    handoffs = sorted({r["robot_handoff_edges"] for r in rows})
+    names = _join([r["config"] for r in rows])
+    return (
+        f"**Closed-loop latencies equal the stream latencies.** With the RTL in the robot "
+        f"demo's closed loop, every forward and inverse transaction of {names} took the "
+        f"latency measured here ({same} of {len(rows)}; `check_robot_latencies`). "
+        "**The excluded turnaround is not zero:** in that loop each request that depends on a "
+        f"result transfers {' or '.join(handoffs)} edge after it, so one joint update spans "
+        f"{_join([r['config'] + ' ' + r['robot_span_edges'] for r in rows])} edges from forward "
+        "input to inverse output, and back-to-back ticks start "
+        f"{' / '.join(r['robot_period_edges'] for r in rows)} edges apart (`robot_handoff_edges`, "
+        "`robot_span_edges`, `robot_period_edges`, from the traces named in "
+        f"`results/robot/metrics.json`). The one-edge hand-off model predicts all of them "
+        f"({model} of {len(rows)}, `check_robot_handoff`). The hand-offs cost most where the "
+        f"latency is shortest: at the {rows[0]['clock']} clock, joints per tick one after "
+        f"another fall {_seq_change(s.default_rows(s.load_rows('assumed')))}, while the "
+        f"streamed bound is unchanged in {unchanged} of {len(timed)} rows with a clock "
+        "(`joints_per_tick_sequential_handoff`, `joints_per_tick_streamed_handoff`).")
 
 
-def _equal_latency_pairs(rows: list[dict[str, str]]) -> list[tuple[dict, dict]]:
-    """Pairs of rows with the same joint-update cycles but different II."""
-    return [(a, b) for i, a in enumerate(rows) for b in rows[i + 1:]
-            if a["joint_update_cycles"] == b["joint_update_cycles"]
-            and a["measured_ii"] != b["measured_ii"]]
+def latency_groups(rows: list[dict[str, str]]) -> list[list[dict[str, str]]]:
+    """Configurations with the same joint-update cycles but more than one II,
+    one group per joint-update value, in increasing order of it."""
+    groups: dict[int, list[dict[str, str]]] = {}
+    for r in rows:
+        groups.setdefault(int(r["joint_update_cycles"]), []).append(r)
+    return [g for _, g in sorted(groups.items()) if len({r["measured_ii"] for r in g}) > 1]
+
+
+def _group_text(group: list[dict[str, str]]) -> str:
+    return (f"{' = '.join(r['config'] for r in group)} ({group[0]['joint_update_cycles']} "
+            f"cycles; II {_join([r['measured_ii'] for r in group])})")
 
 
 def throughput_finding(s: Sources) -> str:
     assumed = s.load_rows("assumed")
-    rows = [assumed[n] for n in s.defaults]
+    rows = s.default_rows(assumed)
     clock = rows[0]["clock"]
     rates = _join([f"{r['config']} {r['stream_throughput_mtps']}" for r in rows])
     text = (f"**Stream of independent transforms:** throughput = f / II, at the {clock} clock "
             f"{rates} million transforms per second (`workload.csv`: "
             "`stream_throughput_mtps`).")
-    for a, b in _equal_latency_pairs(rows):
-        fast, slow = sorted((a, b), key=lambda r: int(r["measured_ii"]))
-        ratio = int(slow["measured_ii"]) / int(fast["measured_ii"])
-        text += (f" {fast['config']} and {slow['config']} have the same latency, so the same "
-                 f"{fast['joint_update_cycles']}-cycle joint update, but II "
-                 f"{fast['measured_ii']} against {slow['measured_ii']}: {ratio:g} times the "
-                 f"stream throughput. At the same clock one core could serve "
-                 f"{_num(fast['joints_per_tick_streamed'])} joints per tick with {fast['config']} "
-                 f"against {_num(slow['joints_per_tick_streamed'])} with {slow['config']} when "
-                 f"all forward transforms are streamed and then all inverse transforms, but "
-                 f"{_num(fast['joints_per_tick_sequential'])} against "
-                 f"{_num(slow['joints_per_tick_sequential'])} when each joint is finished before "
-                 "the next starts (`joints_per_tick_streamed`, `joints_per_tick_sequential`; "
-                 "transform-only bounds).")
-    return text
+    groups = latency_groups(assumed)
+    if not groups:
+        return text
+    group = max(groups, key=lambda g: sum(r["config"] in s.defaults for r in g))
+    fast = min(group, key=lambda r: int(r["measured_ii"]))
+    slow = max(group, key=lambda r: int(r["measured_ii"]))
+    ratio = int(slow["measured_ii"]) / int(fast["measured_ii"])
+    return text + (
+        f" {fast['config']} and {slow['config']} have the same latency, so the same "
+        f"{fast['joint_update_cycles']}-cycle joint update, but II {fast['measured_ii']} against "
+        f"{slow['measured_ii']}: {ratio:g} times the stream throughput. At the same clock one "
+        f"core could serve at most {_num(fast['joints_per_tick_streamed'])} joints per tick with "
+        f"{fast['config']} against {_num(slow['joints_per_tick_streamed'])} with "
+        f"{slow['config']} when the forward transforms of all joints are streamed and each "
+        f"inverse follows as soon as possible, but {_num(fast['joints_per_tick_sequential'])} "
+        f"against {_num(slow['joints_per_tick_sequential'])} when each joint is finished before "
+        "the next starts (`joints_per_tick_streamed`, an upper bound for any schedule, and "
+        "`joints_per_tick_sequential`; transforms only).")
 
 
 def answer(s: Sources) -> str:
     assumed = s.load_rows("assumed")
-    rows = [assumed[n] for n in s.defaults]
-    pairs = _equal_latency_pairs(rows)
-    lowest = min(rows, key=lambda r: int(r["joint_update_cycles"]))
-    worst = max(rows, key=lambda r: float(r["tick_share_pct"]))
-    if not pairs:
-        return ""
-    names = _join([f"{a['config']} = {b['config']}" for a, b in pairs])
+    rows = s.default_rows(assumed)
+    groups = latency_groups(assumed)
+    lowest, lowest_names = _extreme(rows, "joint_update_cycles", min)
+    worst, worst_names = _extreme(rows, "tick_share_pct")
+    overall, overall_names = _extreme(assumed, "tick_share_pct")
+    if groups:
+        evidence = (f"The measurements show it directly: in {len(groups)} "
+                    f"{'group' if len(groups) == 1 else 'groups'} of configurations the joint "
+                    f"update is the same while the II differs: "
+                    f"{_join([_group_text(g) for g in groups])}.")
+    else:
+        evidence = ("No two measured configurations have the same joint update and a different "
+                    "II, so the data hold no pair that shows it directly; it follows from joint "
+                    "update = forward + inverse latency and throughput = f / II.")
+    share = (f"{float(worst['tick_share_pct']):g} % of the transform budget at the "
+             f"{worst['clock']} clock")
+    if overall["config"] != worst["config"]:
+        share += (f", and the slowest of all configurations, {overall_names}, "
+                  f"{float(overall['tick_share_pct']):g} %")
     return ("**Answer to the research question.** Faster sustained throughput (II = 1) "
             "benefits a stream of independent vectors, including many joints served by one "
             "core in batches, and does not benefit a single feedback loop: there the forward "
             "and inverse transforms are serialised by the controller between them, so the "
-            f"loop pays two latencies, which pipelining leaves unchanged ({names} above). "
-            f"For one loop the lowest latency wins: {lowest['config']} "
+            f"loop pays two latencies, and the II does not enter. {evidence} For one loop the "
+            f"lowest latency wins: among the defaults {lowest_names} "
             f"({lowest['joint_update_cycles']} cycles). At the robot's control tick the slowest "
-            f"default, {worst['config']}, uses {float(worst['tick_share_pct']):g} % of the "
-            f"transform budget at the {worst['clock']} clock, so for a single joint the choice "
-            "between the architectures rests on their area and accuracy, not on their cycle "
-            "behaviour.")
+            f"defaults for one loop, {worst_names}, use {share} (`tick_share_pct`), so for a "
+            "single joint the choice between the architectures rests on their area and "
+            "accuracy, not on their cycle behaviour.")
 
 
 # --------------------------------------------------------------------------
@@ -305,7 +372,8 @@ def files() -> str:
         ("`waveform.csv`, `waveform.md`", "measured numbers of the waveform runs, cross-check"),
         ("`waveform_<config>.png`, `waveform_compare.png`", "timing diagrams"),
         ("`workload.csv`, `workload.md`, `workload.png`", "workload interpretation, every "
-                                                          "configuration and clock"),
+                                                          "configuration and clock, hand-off "
+                                                          "model against the robot loop"),
     ]
     return "| File | Contents |\n| --- | --- |\n" + "".join(f"| {a} | {b} |\n" for a, b in rows)
 
@@ -324,21 +392,30 @@ Without a simulator, `python -m experiments.cycle --from-logs` rebuilds `cycle.c
 otherwise.
 """
 
-LIMITATIONS = """- Cycle numbers come from zero-delay RTL simulation; this experiment runs no gate-level
-  simulation.
-- The joint-update time is the hardware contribution only: software controller time,
-  processor-core transfers and the turnaround between the two transactions are excluded.
-- The joints-per-tick figures are transform-only upper bounds; the streamed bound also assumes
-  that the controllers of all joints run between the forward and the inverse batch at no cost.
-- The achieved clock is post-synthesis, pre-layout static timing (stage quoted in
-  `workload.md`), not a post-layout frequency. Configurations outside the synthesis timing sweep
-  have no achieved clock and show n/a.
-- The waveforms are drawn from Xcelium because its VCD contains unpacked arrays (the pipeline
-  valid bits `vld[k]`); VCS omits them without `+memcbk`, which the shared harness does not
-  pass. Both simulators agree on every signal they both dump.
-- The request stream reuses the `random_regression` seed of `params/manifest.json`; the
-  manifest has no seed of its own for this experiment.
-"""
+def limitations(s: Sources) -> str:
+    no_achieved = [r["config"] for r in s.load_rows("achieved") if not r["clock_mhz"]]
+    items = [
+        "Cycle numbers come from zero-delay RTL simulation; this experiment runs no gate-level "
+        "simulation.",
+        "The joint-update time is the hardware contribution only: software controller time and "
+        "processor-core transfers are excluded. The *with hand-offs* columns add only the "
+        "minimum one-edge turnaround of the registered interface, which the robot loop "
+        "confirms.",
+        "The transforms-only joints-per-tick figures count no controller time and no "
+        "turnaround; the streamed bound (an upper bound for any schedule on one core) also "
+        "assumes that the controllers of all joints cost nothing.",
+        "The post-synthesis clocks (achieved and common) are pre-layout static timing (stage "
+        "quoted in `workload.md`), not post-layout frequencies."
+        + (f" {_join(no_achieved)} have no row in `results/synth/achieved_clock.csv`, which "
+           "covers the synthesis timing sweep only: no achieved clock (n/a); the assumed and the "
+           "common clock convert their cycles." if no_achieved else ""),
+        "The waveforms are drawn from Xcelium because its VCD contains unpacked arrays (the "
+        "pipeline valid bits `vld[k]`); VCS omits them without `+memcbk`, which the shared "
+        "harness does not pass. Both simulators agree on every signal they both dump.",
+        f"The request stream reuses the `{s.record['stimulus']['seed_key']}` seed of "
+        "`params/manifest.json`; the manifest has no seed of its own for this experiment.",
+    ]
+    return "".join(f"- {item}\n" for item in items)
 
 
 def readme(s: Sources) -> str:
@@ -360,14 +437,14 @@ def readme(s: Sources) -> str:
         "\nAll configurations and the cross-check runs: [`cycle.md`](cycle.md).\n\n",
         "## Waveforms\n\n", figures(s), waveform.summary_table(s.waves),
         "\n## Workload of the defaults\n\n", workload.clock_notes(load_defaults),
-        "\n", workload.workload_table(load_defaults),
+        "\n", workload.tables(load_defaults),
         "\nAll configurations: [`workload.md`](workload.md).\n\n",
         "![Single loop against stream](workload.png)\n\n",
         "*`workload.png`: left, cycles per isolated joint update; right, transforms per cycle "
         "for independent requests.*\n\n",
         "## Reproduce\n\n", REPRODUCE,
         "\n## Files\n\n", files(),
-        "\n## Limitations\n\n", LIMITATIONS,
+        "\n## Limitations\n\n", limitations(s),
     ])
 
 

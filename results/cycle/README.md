@@ -17,10 +17,10 @@ Every configuration of `params/manifest.json` (17) ran the same command stream o
 
 ## Findings: workload
 
-- **Single joint update (forward + inverse latency):** lut256 8, fold14 36 and pipe14 36 cycles, that is 80.0 / 360.0 / 360.0 ns at the assumed 100 MHz clock and 14.4 / 64.8 / 64.8 ns at the achieved post-synthesis clocks of lut256, fold14 and pipe14 (555.6 / 555.6 / 555.6 MHz). The largest share of the 10,000-cycle tick budget at assumed 100 MHz is 0.36 % (fold14); if the transforms were the only cost, even fold14 could close one joint's loop at 2,777.8 kHz. Software controller time and processor-core transfers are not included. (`workload.csv`: `joint_update_cycles`, `joint_update_ns`, `tick_share_pct`, `max_control_rate_khz`)
-- **The robot loop confirms it.** With the RTL in the closed loop, the robot demo measured lut256 8, fold14 36 and pipe14 36 cycles per control tick; 3 of 3 equal the forward + inverse latency measured here (`workload.csv`: `robot_cycles_per_tick`, `check_vs_robot`, from `results/robot/metrics.json`).
-- **Stream of independent transforms:** throughput = f / II, at the assumed 100 MHz clock lut256 100.00, fold14 6.67 and pipe14 100.00 million transforms per second (`workload.csv`: `stream_throughput_mtps`). pipe14 and fold14 have the same latency, so the same 36-cycle joint update, but II 1 against 15: 15 times the stream throughput. At the same clock one core could serve 4,983 joints per tick with pipe14 against 333 with fold14 when all forward transforms are streamed and then all inverse transforms, but 277 against 277 when each joint is finished before the next starts (`joints_per_tick_streamed`, `joints_per_tick_sequential`; transform-only bounds).
-- **Answer to the research question.** Faster sustained throughput (II = 1) benefits a stream of independent vectors, including many joints served by one core in batches, and does not benefit a single feedback loop: there the forward and inverse transforms are serialised by the controller between them, so the loop pays two latencies, which pipelining leaves unchanged (fold14 = pipe14 above). For one loop the lowest latency wins: lut256 (8 cycles). At the robot's control tick the slowest default, fold14, uses 0.36 % of the transform budget at the assumed 100 MHz clock, so for a single joint the choice between the architectures rests on their area and accuracy, not on their cycle behaviour.
+- **Single joint update (forward + inverse latency):** lut256 8, fold14 36 and pipe14 36 cycles, that is 80.0 / 360.0 / 360.0 ns at the assumed 100 MHz clock, 14.4 / 64.8 / 64.8 ns at the achieved post-synthesis clock (555.6 / 555.6 / 555.6 MHz) and 15.2 / 68.4 / 68.4 ns at the common post-synthesis 526.3 MHz clock. Among the defaults the largest share of the 10,000-cycle tick budget at assumed 100 MHz is 0.36 % (fold14 and pipe14); over all 17 configurations it is 0.4 % (fold16 and pipe16). If the transforms were the only cost, even the slowest defaults for one loop (fold14 and pipe14) could close one joint's loop at 2,777.8 kHz. Software controller time and processor-core transfers are not included. (`workload.csv`: `joint_update_cycles`, `joint_update_ns`, `tick_share_pct`, `max_control_rate_khz`)
+- **Closed-loop latencies equal the stream latencies.** With the RTL in the robot demo's closed loop, every forward and inverse transaction of lut256, fold14 and pipe14 took the latency measured here (3 of 3; `check_robot_latencies`). **The excluded turnaround is not zero:** in that loop each request that depends on a result transfers 1 edge after it, so one joint update spans lut256 9, fold14 37 and pipe14 37 edges from forward input to inverse output, and back-to-back ticks start 10 / 38 / 38 edges apart (`robot_handoff_edges`, `robot_span_edges`, `robot_period_edges`, from the traces named in `results/robot/metrics.json`). The one-edge hand-off model predicts all of them (3 of 3, `check_robot_handoff`). The hand-offs cost most where the latency is shortest: at the assumed 100 MHz clock, joints per tick one after another fall lut256 from 1,250 to 1,000, fold14 from 277 to 263 and pipe14 from 277 to 263, while the streamed bound is unchanged in 43 of 43 rows with a clock (`joints_per_tick_sequential_handoff`, `joints_per_tick_streamed_handoff`).
+- **Stream of independent transforms:** throughput = f / II, at the assumed 100 MHz clock lut256 100.00, fold14 6.67 and pipe14 100.00 million transforms per second (`workload.csv`: `stream_throughput_mtps`). pipe14 and fold14 have the same latency, so the same 36-cycle joint update, but II 1 against 15: 15 times the stream throughput. At the same clock one core could serve at most 4,991 joints per tick with pipe14 against 333 with fold14 when the forward transforms of all joints are streamed and each inverse follows as soon as possible, but 277 against 277 when each joint is finished before the next starts (`joints_per_tick_streamed`, an upper bound for any schedule, and `joints_per_tick_sequential`; transforms only).
+- **Answer to the research question.** Faster sustained throughput (II = 1) benefits a stream of independent vectors, including many joints served by one core in batches, and does not benefit a single feedback loop: there the forward and inverse transforms are serialised by the controller between them, so the loop pays two latencies, and the II does not enter. The measurements show it directly: in 6 groups of configurations the joint update is the same while the II differs: fold6 = pipe6 (20 cycles; II 7 and 1), fold8 = pipe8 (24 cycles; II 9 and 1), fold10 = pipe10 (28 cycles; II 11 and 1), fold12 = pipe12 (32 cycles; II 13 and 1), fold14 = pipe14 (36 cycles; II 15 and 1) and fold16 = pipe16 (40 cycles; II 17 and 1). For one loop the lowest latency wins: among the defaults lut256 (8 cycles). At the robot's control tick the slowest defaults for one loop, fold14 and pipe14, use 0.36 % of the transform budget at the assumed 100 MHz clock, and the slowest of all configurations, fold16 and pipe16, 0.4 % (`tick_share_pct`), so for a single joint the choice between the architectures rests on their area and accuracy, not on their cycle behaviour.
 
 ## Cycle behaviour of the defaults
 
@@ -59,16 +59,44 @@ All configurations and the cross-check runs: [`cycle.md`](cycle.md).
 ## Workload of the defaults
 
 - *assumed 100 MHz*: an assumption, declared in `params/robot.json` (`clocks`), the same one the robot demo uses.
-- *achieved post-synthesis*: f = 1 / `achieved_period_ns` of `results/synth/achieved_clock.csv`, the smallest period of the synthesis sweep with non-negative worst slack. Stage: post-synthesis (DC compile_ultra), pre-layout STA, NLDM slow corner ss0p95v125c, ideal clock, wire-load model ForQA (top mode), best_case_tree interconnect: net capacitance only, no wire RC delay.
+- *achieved post-synthesis*: f = 1 / `achieved_period_ns` of `results/synth/achieved_clock.csv`, the smallest period of the synthesis timing sweep with non-negative worst slack, per configuration. Stage: post-synthesis (DC compile_ultra), pre-layout STA, NLDM slow corner ss0p95v125c, ideal clock, wire-load model ForQA (top mode), best_case_tree interconnect: net capacitance only, no wire RC delay.
+- *common post-synthesis 526.3 MHz*: f = 1 / `common_period_ns` of the `common` campaign in `results/synth/campaigns.csv`, the period at which the synthesis track compared all configurations (the shortest of its grid that every configuration met, `results/synth/README.md`); a configuration has it when its `common` row in `synth_summary.csv` met timing. Stage: post-synthesis (DC compile_ultra), pre-layout STA, NLDM slow corner ss0p95v125c, ideal clock, wire-load model ForQA (top mode), best_case_tree interconnect: net capacitance only, no wire RC delay.
 
-| Config | Clock | f (MHz) | Joint update (cycles, measured) | Joint update (ns) | Share of tick budget (%) | Fastest control rate, transforms only (kHz) | II (cycles, measured) | Stream throughput (M transforms/s) | Joints per tick, one after another | Joints per tick, streamed |
+### (a) Single feedback loop: isolated joint update
+
+| Config | Clock | f (MHz) | Forward + inverse latency (cycles, measured) | Joint update (ns) | Share of tick budget (%) | Fastest control rate, transforms only (kHz) | Loop period with hand-offs (cycles, estimate) | Fastest control rate with hand-offs (kHz, estimate) | Joints per tick one after another, transforms only | Joints per tick one after another, with hand-offs (estimate) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| lut256 | assumed 100 MHz | 100.0 | 8 | 80.0 | 0.0800 | 12,500.0 | 1 | 100.00 | 1,250 | 4,997 |
-| lut256 | achieved post-synthesis | 555.6 | 8 | 14.4 | 0.0144 | 69,444.4 | 1 | 555.56 | 6,944 | 27,774 |
-| fold14 | assumed 100 MHz | 100.0 | 36 | 360.0 | 0.3600 | 2,777.8 | 15 | 6.67 | 277 | 333 |
-| fold14 | achieved post-synthesis | 555.6 | 36 | 64.8 | 0.0648 | 15,432.1 | 15 | 37.04 | 1,543 | 1,851 |
-| pipe14 | assumed 100 MHz | 100.0 | 36 | 360.0 | 0.3600 | 2,777.8 | 1 | 100.00 | 277 | 4,983 |
-| pipe14 | achieved post-synthesis | 555.6 | 36 | 64.8 | 0.0648 | 15,432.1 | 1 | 555.56 | 1,543 | 27,760 |
+| lut256 | assumed 100 MHz | 100.0 | 8 | 80.0 | 0.0800 | 12,500.0 | 10 | 10,000.0 | 1,250 | 1,000 |
+| lut256 | achieved post-synthesis | 555.6 | 8 | 14.4 | 0.0144 | 69,444.4 | 10 | 55,555.6 | 6,944 | 5,555 |
+| lut256 | common post-synthesis 526.3 MHz | 526.3 | 8 | 15.2 | 0.0152 | 65,789.5 | 10 | 52,631.6 | 6,578 | 5,263 |
+| fold14 | assumed 100 MHz | 100.0 | 36 | 360.0 | 0.3600 | 2,777.8 | 38 | 2,631.6 | 277 | 263 |
+| fold14 | achieved post-synthesis | 555.6 | 36 | 64.8 | 0.0648 | 15,432.1 | 38 | 14,619.9 | 1,543 | 1,462 |
+| fold14 | common post-synthesis 526.3 MHz | 526.3 | 36 | 68.4 | 0.0684 | 14,619.9 | 38 | 13,850.4 | 1,461 | 1,385 |
+| pipe14 | assumed 100 MHz | 100.0 | 36 | 360.0 | 0.3600 | 2,777.8 | 38 | 2,631.6 | 277 | 263 |
+| pipe14 | achieved post-synthesis | 555.6 | 36 | 64.8 | 0.0648 | 15,432.1 | 38 | 14,619.9 | 1,543 | 1,462 |
+| pipe14 | common post-synthesis 526.3 MHz | 526.3 | 36 | 68.4 | 0.0684 | 14,619.9 | 38 | 13,850.4 | 1,461 | 1,385 |
+
+### (b) Stream of independent transforms
+
+| Config | Clock | f (MHz) | II (cycles, measured) | Stream throughput (M transforms/s) | Result interval (ns) | Independent transforms per tick | Joints per tick streamed, transforms only (upper bound) | Joints per tick streamed, with hand-offs (estimate) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| lut256 | assumed 100 MHz | 100.0 | 1 | 100.00 | 10.00 | 9,997 | 4,998 | 4,998 |
+| lut256 | achieved post-synthesis | 555.6 | 1 | 555.56 | 1.80 | 55,552 | 27,776 | 27,776 |
+| lut256 | common post-synthesis 526.3 MHz | 526.3 | 1 | 526.32 | 1.90 | 52,628 | 26,314 | 26,314 |
+| fold14 | assumed 100 MHz | 100.0 | 15 | 6.67 | 150.00 | 666 | 333 | 333 |
+| fold14 | achieved post-synthesis | 555.6 | 15 | 37.04 | 27.00 | 3,703 | 1,851 | 1,851 |
+| fold14 | common post-synthesis 526.3 MHz | 526.3 | 15 | 35.09 | 28.50 | 3,508 | 1,754 | 1,754 |
+| pipe14 | assumed 100 MHz | 100.0 | 1 | 100.00 | 10.00 | 9,983 | 4,991 | 4,991 |
+| pipe14 | achieved post-synthesis | 555.6 | 1 | 555.56 | 1.80 | 55,538 | 27,769 | 27,769 |
+| pipe14 | common post-synthesis 526.3 MHz | 526.3 | 1 | 526.32 | 1.90 | 52,614 | 26,307 | 26,307 |
+
+### Turnaround between the two transactions: model and robot loop
+
+| Config | Forward / inverse latency, stream (measured) | Forward / inverse latency, robot loop (measured) | Hand-off (edges): model / robot loop (measured) | Forward input to inverse output (edges): estimate / robot loop | Update period (edges): estimate / robot loop | Latencies equal | Hand-off model holds |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| lut256 | 4 / 4 | 4 / 4 | 1 / 1 | 9 / 9 | 10 / 10 | pass | pass |
+| fold14 | 18 / 18 | 18 / 18 | 1 / 1 | 37 / 37 | 38 / 38 | pass | pass |
+| pipe14 | 18 / 18 | 18 / 18 | 1 / 1 | 37 / 37 | 38 / 38 | pass | pass |
 
 All configurations: [`workload.md`](workload.md).
 
@@ -101,21 +129,13 @@ otherwise.
 | `waveform/<config>.csv`, `.json` | value of every drawn signal at every edge; signal list, events, commands, cross-check |
 | `waveform.csv`, `waveform.md` | measured numbers of the waveform runs, cross-check |
 | `waveform_<config>.png`, `waveform_compare.png` | timing diagrams |
-| `workload.csv`, `workload.md`, `workload.png` | workload interpretation, every configuration and clock |
+| `workload.csv`, `workload.md`, `workload.png` | workload interpretation, every configuration and clock, hand-off model against the robot loop |
 
 ## Limitations
 
-- Cycle numbers come from zero-delay RTL simulation; this experiment runs no gate-level
-  simulation.
-- The joint-update time is the hardware contribution only: software controller time,
-  processor-core transfers and the turnaround between the two transactions are excluded.
-- The joints-per-tick figures are transform-only upper bounds; the streamed bound also assumes
-  that the controllers of all joints run between the forward and the inverse batch at no cost.
-- The achieved clock is post-synthesis, pre-layout static timing (stage quoted in
-  `workload.md`), not a post-layout frequency. Configurations outside the synthesis timing sweep
-  have no achieved clock and show n/a.
-- The waveforms are drawn from Xcelium because its VCD contains unpacked arrays (the pipeline
-  valid bits `vld[k]`); VCS omits them without `+memcbk`, which the shared harness does not
-  pass. Both simulators agree on every signal they both dump.
-- The request stream reuses the `random_regression` seed of `params/manifest.json`; the
-  manifest has no seed of its own for this experiment.
+- Cycle numbers come from zero-delay RTL simulation; this experiment runs no gate-level simulation.
+- The joint-update time is the hardware contribution only: software controller time and processor-core transfers are excluded. The *with hand-offs* columns add only the minimum one-edge turnaround of the registered interface, which the robot loop confirms.
+- The transforms-only joints-per-tick figures count no controller time and no turnaround; the streamed bound (an upper bound for any schedule on one core) also assumes that the controllers of all joints cost nothing.
+- The post-synthesis clocks (achieved and common) are pre-layout static timing (stage quoted in `workload.md`), not post-layout frequencies. lut128, lut512, fold6, fold8, fold12, pipe6, pipe8 and pipe12 have no row in `results/synth/achieved_clock.csv`, which covers the synthesis timing sweep only: no achieved clock (n/a); the assumed and the common clock convert their cycles.
+- The waveforms are drawn from Xcelium because its VCD contains unpacked arrays (the pipeline valid bits `vld[k]`); VCS omits them without `+memcbk`, which the shared harness does not pass. Both simulators agree on every signal they both dump.
+- The request stream reuses the `random_regression` seed of `params/manifest.json`; the manifest has no seed of its own for this experiment.
