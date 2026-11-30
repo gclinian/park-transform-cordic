@@ -466,7 +466,7 @@ def report(out: Path, synth_dir: Path) -> None:
     if provenance["measured_rtl_matches_checkout"] != "yes":
         print("report: the accuracy run measured another RTL revision than the checkout "
               f"({len(provenance['files_differing_measured_vs_checkout'])} files differ)")
-    print(f"report: {len(configs)} configurations, {len(figures)} figures -> "
+    print(f"report: {len(configs)} configurations, {sum(map(bool, figures.values()))} figures -> "
           f"{portable(str(out))}/")
 
 
