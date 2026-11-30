@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Post-route gate-level simulation of the placed-and-routed park_core netlists.
 
-For every run the layout figures show (each configuration at the common
-period, results/pnr/placement/), this simulates IC Compiler's post-route
-netlist with its SDF on the project's own harness (docs/DESIGN.md sections 5
-and 6: tb/tb_park_core.sv, sim/rtlsim.py, sim/scoreboard.py, the integer
-oracle in model/parkfx) and requires zero oracle mismatches, losses,
-duplicates and stale results:
+For every configuration of the ladder campaign at its common period (the runs
+the layout figures show; build/pnr/ladder/campaign.json), this simulates IC
+Compiler's post-route netlist with its SDF on the project's own harness
+(docs/DESIGN.md sections 5 and 6: tb/tb_park_core.sv, sim/rtlsim.py,
+sim/scoreboard.py, the integer oracle in model/parkfx, which dispatches on the
+configuration's family, so the rotator cores meet their own oracle) and
+requires zero oracle mismatches, losses, duplicates and stale results.  The
+simulation starts from unknown register values: nothing is initialised, the
+testbench's reset is the only way out of X:
 
   protocol   the directed protocol scenario of tests/test_harness.py
              (resets, axes, saturation, rounding ties, bursts, bubbles,
@@ -24,13 +27,20 @@ the run's clock period, once per corner of the SDF's min:typ:max triplets:
   min   the fast corner ff1p16vn40c with Cmin ($sdf_annotate "MINIMUM"),
         where hold is tightest
 
-Two changes against the harness's defaults make that possible, both in
+Three changes against the harness's defaults make that possible, all in
 build/ only:
 
   * the testbench is copied with its fixed 10 ns clock replaced by the run's
     period (CLK_HALF_PERIOD becomes a realtime of period/2) and the clock
     starting high, so that the first rising edge comes a full period after
     time 0 (edge numbering is unchanged);
+  * in that copy the in_ready probe is off (docs/DESIGN.md 5): it inverts the
+    in_valid the core sees for PROBE_NS = 1 ns from each falling clock edge,
+    which below a 2 ns period reaches past the next rising edge, so the core
+    would sample the inverted in_valid at that edge and the testbench would
+    log transfers the core never made.  The rule the probe enforces (in_ready
+    does not follow in_valid combinationally) is not checked on the routed
+    netlists;
   * a wrapper module park_core delays every data input by the STA input
     delay (0.2 x period, the value of the SDC) before the routed netlist,
     which the wrapper instantiates as park_core_pnr.  The testbench drives
@@ -64,12 +74,12 @@ BUILD_DIR = REPO_ROOT / "build" / "pnr" / "gls"
 RESULTS_DIR = REPO_ROOT / "results" / "pnr"
 sys.path.insert(0, str(REPO_ROOT / "pnr"))
 
-import layout  # noqa: E402
 import parse_pnr  # noqa: E402
 
 IO_DELAY_FRACTION = 0.20         # syn/dc_synth.tcl: input and output delay = 20 % of the period
 TB_CLOCK_LINE = "    localparam int CLK_HALF_PERIOD = 5;      // ns; 10 ns clock"
 TB_CLOCK_INIT = "    logic               clk      = 1'b0;"
+TB_PROBE_ON = "    bit probe_ready = 1'b1;"
 # VCS messages worth keeping: SDF annotation summary and timing-check violations.
 KEEP_LOG = re.compile(r"(SDF|sdf|Timing violation|\$setup|\$hold|\$width|\$recovery|\$removal)")
 TIMING_VIOLATION = re.compile(r"Timing violation", re.IGNORECASE)
@@ -98,10 +108,35 @@ def top_ports(netlist: str) -> list[tuple[str, str, str]]:
 
 
 SDF_CORNERS = {"max": ("MAXIMUM", "ss0p95v125c, Cmax"), "min": ("MINIMUM", "ff1p16vn40c, Cmin")}
+# The routed netlist inside the testbench: tb_park_core.dut is the wrapper, u_pnr the netlist.
+SAIF_SCOPE = "tb_park_core/dut/u_pnr"
 
 
-def write_wrapper(netlist_path: Path, sdf_path: Path, out_dir: Path, period_ns: float, corner: str = "max") -> Path:
-    """Routed netlist renamed park_core_pnr, plus a park_core wrapper with input delays and SDF."""
+def figure_targets() -> list[tuple[str, str, str, str]]:
+    """(campaign, run, config, period) of every configuration of the ladder
+    campaign at its common period: the runs the layout figures show."""
+    record = parse_pnr.ladder_record("ladder")
+    common = record.get("common_ps")
+    if not common:
+        sys.exit("build/pnr/ladder has no common period (run pnr/run_pnr.py ladder first)")
+    targets = []
+    for config in record["configs"]:
+        run = f"{config}_{common}ps"
+        if not parse_pnr.run_outcome(parse_pnr.BUILD_DIR / "ladder" / run)["met"]:
+            sys.exit(f"ladder/{run} did not close")
+        targets.append(("ladder", run, config, f"{common / 1000:.3f}"))
+    return targets
+
+
+def write_wrapper(netlist_path: Path, sdf_path: Path, out_dir: Path, period_ns: float, corner: str = "max",
+                  saif: tuple[Path, int, int] | None = None) -> Path:
+    """Routed netlist renamed park_core_pnr, plus a park_core wrapper with input delays and SDF.
+
+    ``saif`` = (path, first_edge, stop_edge) also records the switching
+    activity of the routed netlist over the clock cycles first_edge ..
+    stop_edge - 1 (from 1 ps before rising edge first_edge to 1 ps before
+    rising edge stop_edge; rising edge k is at (k + 1) x period, the
+    testbench copy's clock starting high) and writes it as SAIF."""
     text = netlist_path.read_text()
     if text.count("\nmodule park_core (") != 1:
         raise ValueError(f"{netlist_path}: expected one top module park_core")
@@ -136,6 +171,25 @@ def write_wrapper(netlist_path: Path, sdf_path: Path, out_dir: Path, period_ns: 
     lines.append(f"    park_core_pnr u_pnr ({', '.join(conns)});")
     lines.append(f'    initial $sdf_annotate("{sdf_copy}", u_pnr, , "{out_dir / "sdf_annotate.log"}", '
                  f'"{SDF_CORNERS[corner][0]}");')
+    if saif is not None:
+        path, first, stop = saif
+        if not 1 <= first < stop:
+            raise ValueError(f"SAIF window {first}..{stop} is empty")
+        start_ns = (first + 1) * period_ns - 0.001
+        length_ns = (stop - first) * period_ns
+        lines += [
+            "    // switching activity of the routed netlist, clock cycles "
+            f"{first} .. {stop - 1} (written by pnr/gls_pnr.py)",
+            "    initial begin",
+            '        $set_gate_level_monitoring("on");',
+            "        $set_toggle_region(u_pnr);",
+            f"        #({start_ns:.4f});",
+            "        $toggle_start;",
+            f"        #({length_ns:.4f});",
+            "        $toggle_stop;",
+            f'        $toggle_report("{path}", 1.0e-12, "{SAIF_SCOPE.replace("/", ".")}");',
+            "    end",
+        ]
     lines.append("endmodule")
     out = out_dir / "park_core_gls.v"
     out.write_text("\n".join(lines) + "\n")
@@ -155,6 +209,12 @@ def write_testbench(tb_src: Path, out_dir: Path, period_ns: float) -> Path:
     if text.count(TB_CLOCK_INIT) != 1:
         raise ValueError(f"{tb_src}: clock declaration not found; update gls_pnr.py")
     text = text.replace(TB_CLOCK_INIT, "    logic               clk      = 1'b1;   // gls_pnr.py copy: first rising edge at one period")
+    # The in_ready probe holds in_valid inverted for 1 ns from the falling
+    # edge: past the next rising edge below a 2 ns period (module docstring).
+    if text.count(TB_PROBE_ON) != 1:
+        raise ValueError(f"{tb_src}: in_ready probe switch not found; update gls_pnr.py")
+    text = text.replace(TB_PROBE_ON, "    bit probe_ready = 1'b0;   // gls_pnr.py copy: probe off, its 1 ns window "
+                                     "would reach the next rising edge")
     out = out_dir / "tb_park_core.sv"
     out.write_text(text)
     return out
@@ -202,14 +262,7 @@ def main() -> None:
             targets.append((campaign, run_name, config, f"{int(period_ps[:-2]) / 1000:.3f}"))
         out_dir = BUILD_DIR
     else:
-        extracts = sorted((RESULTS_DIR / "placement").glob("*.json.gz"))
-        if not extracts:
-            sys.exit("no placement extracts: run pnr/parse_pnr.py first")
-        targets = []
-        for ext_path in extracts:
-            ext = layout.read_json_gz(ext_path)
-            campaign, run_name = ext["run"].split("/")
-            targets.append((campaign, run_name, ext["config"], ext["period_ns"]))
+        targets = figure_targets()
         out_dir = RESULTS_DIR
     scrub = parse_pnr.make_scrubber()
     out_rows, log_lines = [], []
@@ -232,7 +285,8 @@ def main() -> None:
         rtlsim.TESTBENCH = write_testbench(tb_original, work, period)
         kind = (f"SDF-annotated gate level (VCS, SAED32 cell models, IC Compiler post-route SDF, "
                 f"{corner} delays, {SDF_CORNERS[corner][1]}), cell timing checks on, clock {period:.3f} ns, "
-                f"inputs {IO_DELAY_FRACTION * period:.3f} ns after the edge")
+                f"inputs {IO_DELAY_FRACTION * period:.3f} ns after the edge, registers not initialised, "
+                f"in_ready probe off")
         t0 = time.time()
         captured.clear()
         commands = [cmd for seg in harness.PROTOCOL.values() for cmd in [*seg, ("D",)]]
@@ -320,6 +374,7 @@ def result_row(row: dict, scenario: str, kind: str, rep, logs: list[str], wall: 
         "timing_check_violations": timing_violations,
         "ok": "yes" if rep.ok and timing_violations == 0 and rep.accepted > 0 else "no",
         "error": "",
+        "wall_s": f"{wall:.1f}",
     }
 
 
