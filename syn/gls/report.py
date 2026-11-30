@@ -16,6 +16,7 @@ from collections import defaultdict
 import glslib
 import glsim
 from parkfx import Config
+from power import DATAPATH_DESIGN
 from timing import MAX_X_EDGES
 
 R = glslib.RESULTS
@@ -51,7 +52,8 @@ table names the file its numbers come from. Scope: the configurations
 scoreboard counts, latency, initiation interval (II), timing-check violations,
 passing and failing clock periods, switching activity. Estimated: every power
 and energy number (columns `est_*`), computed by Design Compiler's
-`report_power` from that switching activity on the synthesised netlist with
+`report_power`, plus the clock net's switching power (section 4), from that
+switching activity on the synthesised netlist with
 pre-layout wire-load parasitics at the slow corner ss0p95v125c and an ideal
 clock (no clock tree). Static: Design Compiler's post-synthesis timing of the
 same netlist (columns `sta_*`). The only target is the clock-period constraint
@@ -117,16 +119,27 @@ estimate, and the SHA-256 of all RTL files).
 
 def functional_section() -> str:
     rows = glslib.read_csv(R / "functional.csv")
+    record = json.loads((R / "functional_record.json").read_text())
+    clock_ns = record["testbench_clock_ps"] / 1000
     body = [[r["config"], r["scenario"], f"{r['transactions']} ({r['requests_mode0']} / {r['requests_mode1']})",
              r["mismatches"], r["losses"], r["duplicates"], r["stale"], r["x_outputs"],
              f"{r['latency_contract']} / {r['latency_rtl']} / {r['latency_gls']}",
-             f"{r['ii_contract']} / {r['ii_rtl']} / {r['ii_gls']}", r["events_equal_rtl"]] for r in rows]
+             f"{r['ii_contract']} / {r['ii_rtl']} / {r['ii_gls']}", r["events_equal_rtl"],
+             f"{r['setup_violations']} / {r['hold_violations']} / {r['other_violations']} "
+             f"({r['violations_at_reset_edges']})"] for r in rows]
     failing = [f"{r['config']} {r['scenario']}" for r in rows if r["ok"] != "yes"]
+    violations = sum(int(r[k]) for r in rows for k in ("setup_violations", "hold_violations",
+                                                         "other_violations", "violations_at_reset_edges"))
     random = [r for r in rows if r["scenario"] == "random"]
     verdict = (f"All {len(rows)} runs pass: zero integer-oracle mismatches, losses, duplicates and "
-               "stale post-reset results, latency and II equal to the contract, and every event "
+               "stale post-reset results, latency and II equal to the contract, every event "
                "(value, accept edge, output edge, reset edge) identical to the RTL run of the same "
-               "commands." if not failing else f"Failing runs: {names(failing)} (`functional.csv`).")
+               "commands, and no timing-check violation at a non-reset edge."
+               if not failing else f"Failing runs: {names(failing)} (`functional.csv`).")
+    verdict += (" No timing check of the cell models fired in any run, reset edges included "
+                "(the simulator logs are in `raw/<config>/functional_<run>.log`)." if not violations else
+                f" The cell models reported {violations} distinct timing-check violations in all; "
+                "see the last column and `raw/<config>/functional_<run>.log`.")
     census = glslib.read_csv(R / "x_census.csv")
     census_body = [[c["config"], c["flip_flops"], c["x_flops_after_reset"], c["first_output_edge"],
                     c["x_flops_at_first_output"], c["all_known_from_edge"], c["x_flops_at_last_edge"]]
@@ -139,8 +152,11 @@ def functional_section() -> str:
 
 `syn/gls/functional.py` compiles each netlist with the harness,
 `rtlsim.build(cfg, gls_netlist=...)`, against the SAED32 Verilog cell models
-(their built-in specify delays and timing checks, no SDF) and runs it with the
-testbench's own 10 ns clock: the directed protocol scenario of
+(their built-in specify delays and timing checks, no SDF) and runs that
+simulator with the harness's plusargs and the testbench's own {clock_ns:g} ns clock,
+keeping the simulator log so that timing-check violations are counted
+(`glsim.run_harness_gls`; `rtlsim.run_batch` deletes the log of a clean
+run). The stimulus is the directed protocol scenario of
 `tests/test_harness.py` (axes and one code either side, saturation, rounding
 ties, bursts, bubbles, a request during reset, a mid-flight reset) and both
 random parts of `tests/test_random.py` (full code range and unit disk,
@@ -150,10 +166,12 @@ rate. The same commands run on the RTL; the scoreboard checks the gate-level
 events against the integer oracle and the event lists are compared one to one.
 
 `functional.csv` (latency and II: contract / RTL / gate level; transactions:
-accepted, mode 0 / mode 1 requests):
+accepted, mode 0 / mode 1 requests; timing-check violations of the cell
+models: setup / hold / other at non-reset edges, and in brackets at reset
+edges, distinct per register and edge):
 
 {table(["Config", "Run", "Transactions", "Mismatches", "Losses", "Duplicates", "Stale",
-        "X outputs", "Latency", "II", "Events = RTL"], body)}
+        "X outputs", "Latency", "II", "Events = RTL", "Timing-check violations"], body)}
 
 {verdict}
 
@@ -256,8 +274,9 @@ a second top-level module that forces `tb_park_core.clk` to a clock of
 `+period_ps`, with `vcs -sdf max:tb_park_core.dut:park_core.sdf +neg_tchk
 -negdelay`. Command protocol, event stream, edge convention, scoreboard and
 the RTL comparison are those of section 2; the stimulus is the protocol
-scenario followed by both random parts in one run. A run passes when its
-events equal the RTL run's and no timing check fires at a non-reset edge.
+scenario followed by both random parts in one run. A run passes when the
+scoreboard finds nothing wrong, its events equal the RTL run's, and no timing
+check fires at a non-reset edge.
 
 SDF annotation as VCS reports it (`timing_annotation.csv`; the instances
 without an SDF entry are the hierarchical modules and the testbench):
@@ -316,85 +335,153 @@ per register and edge; aborted = stopped after {MAX_X_EDGES} edges with X on
 """
 
 
+def by_config(rows: list[dict], key: str = "config") -> dict[str, list[dict]]:
+    grouped: dict[str, list[dict]] = defaultdict(list)
+    for r in rows:
+        grouped[r[key]].append(r)
+    return grouped
+
+
+def datapath_energy(configs: list[str]) -> tuple[str, str, dict[str, dict[str, float]]]:
+    """Instance, design and per-configuration energy parts (pJ) of the datapath
+    block, from block_energy.csv."""
+    parts = ("energy_per_transform", "leakage", "idle_dynamic", "data_dependent")
+    rows = [b for b in glslib.read_csv(R / "block_energy.csv") if b["design"].startswith(DATAPATH_DESIGN)]
+    energy = {b["config"]: {p: float(b[f"est_{p}_pj"]) for p in parts} for b in rows}
+    return rows[0]["instance"], rows[0]["design"], {c: energy[c] for c in configs if c in energy}
+
+
+def folded_engine_note(config: str, energy: dict[str, dict[str, float]],
+                       toggles: dict[str, dict[str, float]]) -> str:
+    """The folded engine's datapath energy: the cause, read in the RTL and
+    confirmed by the toggle counts, and a prediction for the fix."""
+    coef = {c: toggles[c]["in_cos"] + toggles[c]["in_sin"] for c in toggles}
+    others = [c for c in energy if c != config]
+    e = energy[config]
+    fixed = e["leakage"] + e["idle_dynamic"]
+    text = (f"\n* {config}: `rtl/trig_cordic_folded.sv` loads the coefficient register "
+            "(`out_cos`, `out_sin`) from the rotation state on every edge and marks the one "
+            "result cycle with `out_valid` (docs/DESIGN.md 3.5). While the rotation iterates, the "
+            "datapath's `in_cos` and `in_sin` therefore change on every cycle, and the four "
+            f"multipliers with them: {coef[config]:.1f} bit toggles per transform, against "
+            f"{names([f'{coef[c]:.1f} in {c}' for c in others])}.")
+    if others:
+        best = min(others, key=lambda c: energy[c]["data_dependent"])
+        text += (f" Prediction, not run: loading that register only when a result is ready "
+                 f"could bring the datapath's data-dependent part down towards the "
+                 f"{energy[best]['data_dependent']:.1f} pJ of {best}, but not its leakage and "
+                 f"idle dynamic part, {fixed:.1f} pJ, which accrues on every cycle of the "
+                 f"transform: about {fixed + energy[best]['data_dependent']:.0f} pJ per transform "
+                 f"in the datapath instead of {e['energy_per_transform']:.1f} pJ.")
+    return text
+
+
+# Explanations of an architecture's measured datapath activity that were
+# checked in its RTL; an architecture without an entry gets the numbers only.
+MECHANISMS = {"fold": folded_engine_note}
+
+
+def mechanism_notes(energy: dict[str, dict[str, float]], toggles: dict[str, dict[str, float]]) -> str:
+    """The MECHANISMS notes of the configurations whose architecture has one."""
+    return "".join(MECHANISMS[Config.from_name(c).arch](c, energy, toggles) for c in energy
+                   if Config.from_name(c).arch in MECHANISMS)
+
+
 def power_section(period_ns: float) -> str:
     rows = glslib.read_csv(R / "power.csv")
-    blocks = glslib.read_csv(R / "power_blocks.csv")
     record = json.loads((R / "power_record.json").read_text())
     configs = list(dict.fromkeys(r["config"] for r in rows))
-    ii = {c: Config.from_name(c).ii for c in configs}
+    cfgs = {c: Config.from_name(c) for c in configs}
     sim = {(r["config"], r["workload"]): r for r in rows if r["workload"] in ("stream", "duty")}
-    vect = defaultdict(list)
-    for r in rows:
-        if r["workload"] == "vectorless":
-            vect[r["config"]].append(r)
-    stream_body = [[c, ii[c], sim[c, "stream"]["transforms_in_window"], sim[c, "stream"]["window_cycles"],
-                    number(sim[c, "stream"]["est_dynamic_uw"]), number(sim[c, "stream"]["est_leakage_uw"]),
-                    number(sim[c, "stream"]["est_total_uw"]), sim[c, "stream"]["est_energy_per_transform_pj"],
+    vect = by_config([r for r in rows if r["workload"] == "vectorless"])
+    f = lambda c, w, k, d=1: number(sim[c, w][k], d)  # noqa: E731
+
+    stream_body = [[c, cfgs[c].ii, sim[c, "stream"]["transforms_in_window"], sim[c, "stream"]["window_cycles"],
+                    f(c, "stream", "est_dc_dynamic_uw"), f(c, "stream", "est_clock_net_switching_uw"),
+                    f(c, "stream", "est_leakage_uw"), f(c, "stream", "est_total_uw"),
+                    sim[c, "stream"]["est_energy_per_transform_pj"],
                     sim[c, "stream"]["est_dynamic_energy_per_transform_pj"],
+                    f(c, "stream", "est_data_input_nets_switching_uw"),
                     sim[c, "stream"]["saif_nets_annotated_pct"], sim[c, "stream"]["saif_conflicts"]]
                    for c in configs]
     duty_body = [[c, sim[c, "duty"]["transforms_in_window"], sim[c, "duty"]["window_cycles"],
-                  number(sim[c, "duty"]["est_dynamic_uw"]), number(sim[c, "duty"]["est_leakage_uw"]),
-                  number(sim[c, "duty"]["est_total_uw"]), sim[c, "duty"]["est_energy_per_tick_nj"],
+                  f(c, "duty", "est_dc_dynamic_uw"), f(c, "duty", "est_clock_net_switching_uw"),
+                  f(c, "duty", "est_leakage_uw"), f(c, "duty", "est_total_uw"),
+                  sim[c, "duty"]["est_energy_per_tick_nj"], f(c, "duty", "est_data_input_nets_switching_uw", 3),
                   sim[c, "duty"]["saif_nets_annotated_pct"], sim[c, "duty"]["saif_conflicts"]]
                  for c in configs]
-    group_body = [[c, w, number(sim[c, w]["est_clock_network_dynamic_uw"]),
-                   number(sim[c, w]["est_register_dynamic_uw"], 3),
-                   number(sim[c, w]["est_combinational_dynamic_uw"], 3),
-                   number(sim[c, w]["est_leakage_uw"]), number(sim[c, w]["est_total_uw"])]
+
+    clock_nets = {c: record["configs"][c]["clock_nets"] for c in configs}
+    clock_body, wire_share = [], {}
+    for c in configs:
+        load, wire = float(sim[c, "duty"]["est_clock_net_load_ff"]), float(sim[c, "duty"]["est_clock_net_wire_ff"])
+        clock_uw = float(sim[c, "duty"]["est_clock_net_switching_uw"])
+        wire_share[c] = wire / load
+        clock_body.append([c, sum(n["load_pins"] for n in clock_nets[c]), number(load), number(wire),
+                           number(clock_uw), number(clock_uw * wire / load),
+                           f"{100 * clock_uw / float(sim[c, 'duty']['est_total_uw']):.1f}"])
+    wire_load = record["configs"][configs[0]]["wire_load"]
+
+    group_body = [[c, w, f(c, w, "est_clock_network_dynamic_uw"), f(c, w, "est_clock_net_switching_uw"),
+                   f(c, w, "est_register_dynamic_uw", 3), f(c, w, "est_combinational_dynamic_uw", 3),
+                   f(c, w, "est_leakage_uw"), f(c, w, "est_total_uw")]
                   for c in configs for w in ("stream", "duty")]
+
+    block_body = [[b["config"], b["instance"], b["design"], b["est_stream_share_pct"],
+                   b["est_energy_per_transform_pj"], b["est_leakage_pj"], b["est_idle_dynamic_pj"],
+                   b["est_data_dependent_pj"]] for b in glslib.read_csv(R / "block_energy.csv")]
+    inputs = by_config(glslib.read_csv(R / "datapath_inputs.csv"))
+    ports = [r["port"] for r in inputs[configs[0]]]
+    toggles = {c: {r["port"]: float(r["toggles_per_transform"]) for r in inputs[c]} for c in configs}
+    input_body = [[c, *(f"{toggles[c][p]:.2f}" for p in ports)] for c in configs]
+
     vect_body, reproduced = [], []
     for c in configs:
         committed, low, medium = vect[c]
-        ratio = float(sim[c, "stream"]["est_total_uw"]) / float(committed["est_total_uw"])
-        vect_body.append([c, number(committed["est_total_uw"]), number(low["est_total_uw"]),
-                          number(medium["est_total_uw"]), number(sim[c, "stream"]["est_total_uw"]),
-                          f"{ratio:.2f}", number(sim[c, "duty"]["est_total_uw"])])
-        reproduced.append(abs(float(medium["est_total_uw"]) / float(committed["est_total_uw"]) - 1))
-    datapath = {}
-    block_body = []
-    for b in blocks:
-        if b["workload"] != "stream" or b["depth"] != "1":
-            continue
-        energy = float(b["est_total_uw"]) * period_ns * ii[b["config"]] / 1000
-        block_body.append([b["config"], b["instance"], b["design"], number(b["est_total_uw"]), b["share_pct"],
-                           f"{energy:.1f}"])
-        if b["design"].startswith("park_datapath"):
-            datapath[b["config"]] = energy
-    duty_rest = {c: float(sim[c, "duty"]["est_register_dynamic_uw"])
-                 + float(sim[c, "duty"]["est_combinational_dynamic_uw"]) for c in configs}
+        ratio = float(sim[c, "stream"]["est_dc_total_uw"]) / float(committed["est_dc_total_uw"])
+        vect_body.append([c, number(committed["est_dc_total_uw"]), number(low["est_dc_total_uw"]),
+                          number(medium["est_dc_total_uw"]), f(c, "stream", "est_dc_total_uw"),
+                          f"{ratio:.2f}", f(c, "duty", "est_dc_total_uw"), number(low["est_clock_net_switching_uw"])])
+        reproduced.append(abs(float(medium["est_dc_total_uw"]) / float(committed["est_dc_total_uw"]) - 1))
+
     energies = {c: float(sim[c, "stream"]["est_energy_per_transform_pj"]) for c in configs}
     order = sorted(energies, key=energies.get)
-    slow = [c for c in configs if ii[c] > 1]
-    single = [c for c in configs if ii[c] == 1]
-    slice_info = record["configs"][configs[0]]["robot_slice"]
-    traces = [f"`{record['configs'][c]['robot_slice']['trace']}`" for c in configs]
-    vectorless_order = sorted(configs, key=lambda c: float(vect[c][0]["est_total_uw"]))
+    vectorless_order = sorted(configs, key=lambda c: float(vect[c][0]["est_dc_total_uw"]))
     duty_order = sorted(configs, key=lambda c: float(sim[c, "duty"]["est_total_uw"]))
+    duty_rest = {c: float(sim[c, "duty"]["est_data_dynamic_uw"]) for c in configs}
+    clocking = {c: (float(sim[c, "duty"]["est_clock_network_dynamic_uw"])
+                    + float(sim[c, "duty"]["est_clock_net_switching_uw"])) / float(sim[c, "duty"]["est_total_uw"])
+                for c in configs}
     netlist = {(r["config"], r["quantity"]): r["rerun"] for r in glslib.read_csv(R / "netlist_check.csv")}
     ff_order = sorted(configs, key=lambda c: int(netlist[c, "ff_count"]))
-    datapath_note = ""
-    if slow and single:
-        reference = min(single, key=lambda c: datapath[c])
-        datapath_note = f"""
-* The datapath `u_dp` is the same RTL in every configuration, yet per
-  transform it takes {", ".join(f"{datapath[c]:.1f} pJ in {c}" for c in configs)}. With II > 1
-  ({names(slow)}) the engine's coefficient register loads on every edge (docs/DESIGN.md 3.5,
-  only `valid` is gated), so the four multipliers switch on every cycle of the
-  iteration, not once per transform: {", ".join(f"{datapath[c] / datapath[reference]:.1f} times" for c in slow)}
-  the datapath energy of {reference}. Loading that register only when a
-  result is ready (or isolating the multiplier inputs) is the obvious
-  experiment; it was not run here."""
+    slice_info = record["configs"][configs[0]]["robot_slice"]
+    traces = [f"`{record['configs'][c]['robot_slice']['trace']}`" for c in configs]
+
+    instance, design, dp = datapath_energy(configs)
+    fixed = {c: dp[c]["leakage"] + dp[c]["idle_dynamic"] for c in dp}
+    lo, hi = min(dp, key=lambda c: dp[c]["data_dependent"]), max(dp, key=lambda c: dp[c]["data_dependent"])
+    def per_config(values: dict[str, float]) -> str:
+        return names([f"{v:.1f} pJ in {c}" for c, v in values.items()])
+
+    datapath_note = (
+        f"\n* The datapath `{instance}` ({design}) is the same RTL in every configuration. Per "
+        f"transform in the stream it takes {per_config({c: dp[c]['energy_per_transform'] for c in dp})} "
+        "(`block_energy.csv`). Its leakage and idle dynamic power (mostly flip-flop clock pins) "
+        f"accrue on each of the II cycles a transform occupies: {per_config(fixed)}. The "
+        f"data-dependent rest is {per_config({c: dp[c]['data_dependent'] for c in dp})}; {hi} takes "
+        f"{dp[hi]['data_dependent'] / dp[lo]['data_dependent']:.1f} times as much as {lo}. How often "
+        "each datapath input changes per transform is in the table above.")
+    datapath_note += mechanism_notes(dp, toggles)
     return f"""
 ## 4. Power and energy per transform
 
 `syn/gls/power.py` records SAIF switching activity of `tb_park_core.dut` from
 the SDF-annotated build of section 3 clocked at {period_ns:.3f} ns (VCS
 `$toggle_start` / `$toggle_report`, gate-level monitoring on), for two
-workloads, and checks that each run's events equal the RTL run's. Design
-Compiler (`syn/gls/dc_power.tcl`) reads the netlist and its SDC (library,
-operating conditions, wire-load model, driving cells and loads of the
-synthesis run), then each SAIF, and reports power.
+workloads, and checks that each run passes the scoreboard and that its events
+equal the RTL run's. Design Compiler (`syn/gls/dc_power.tcl`) reads the
+netlist and its SDC (library, operating conditions, wire-load model, driving
+cells and loads of the synthesis run), then each SAIF, and reports power.
 
 * **stream**: {record['stream_transforms']:,} requests offered on every cycle
   (unit-disk vectors, uniform phase codes, both modes; seed unit_disk =
@@ -414,57 +501,97 @@ synthesis run), then each SAIF, and reports power.
 
 All power and energy numbers are **ESTIMATES** from gate-level switching
 activity with pre-layout wire-load parasitics at the slow corner
-ss0p95v125c and an ideal clock (no clock tree) (`power.csv`). Energy per
-transform = total power x {period_ns:.3f} ns x II. SAIF coverage is the share
-of nets DC annotated from the file (`report_saif`); conflicts are nets whose
-hierarchical aliases carried different counts (PWR-19; DC uses the higher).
+ss0p95v125c and an ideal clock (no clock tree) (`power.csv`). SAIF coverage
+is the share of nets DC annotated from the file (`report_saif`); conflicts
+are nets whose hierarchical aliases carried different counts (PWR-19; DC
+uses the higher).
+
+**What the totals contain.** Design Compiler's `report_power` leaves out
+the switching power of nets driven by input ports, and the clock net is one
+of them: on every cycle the clock charges the clock pins of all flip-flops
+and the clock wire. `power.py` reports it with `report_power -net
+-include_input_nets` and adds it to every total below ("clock net"); the
+"dynamic, DC scope" columns are `report_power`'s own dynamic power (cells,
+and nets driven inside the core). The data inputs' nets are charged by
+whatever drives the core, as the core charges its own output loads; their
+switching power is listed but not added. Energy per transform = total power
+x {period_ns:.3f} ns x II.
 
 Continuous stream at the core's own II:
 
-{table(["Config", "II", "Transforms in window", "Window cycles", "Dynamic (uW)", "Leakage (uW)",
-        "Total (uW)", "Energy / transform (pJ)", "of which dynamic (pJ)", "SAIF nets annotated (%)",
-        "SAIF conflicts"], stream_body)}
+{table(["Config", "II", "Transforms in window", "Window cycles", "Dynamic, DC scope (uW)", "Clock net (uW)",
+        "Leakage (uW)", "Total (uW)", "Energy / transform (pJ)", "of which dynamic (pJ)",
+        "Data input nets, not in total (uW)", "SAIF nets annotated (%)", "SAIF conflicts"], stream_body)}
 
 Robot duty cycle:
 
-{table(["Config", "Transforms in window", "Window cycles", "Dynamic (uW)", "Leakage (uW)",
-        "Average total (uW)", "Energy per 100 us tick (nJ)", "SAIF nets annotated (%)",
-        "SAIF conflicts"], duty_body)}
+{table(["Config", "Transforms in window", "Window cycles", "Dynamic, DC scope (uW)", "Clock net (uW)",
+        "Leakage (uW)", "Average total (uW)", "Energy per 100 us tick (nJ)",
+        "Data input nets, not in total (uW)", "SAIF nets annotated (%)", "SAIF conflicts"], duty_body)}
 
-Dynamic power by power group, and leakage (uW; the clock-network group is
-the flip-flops' clock-pin internal power, there are no clock-tree cells; the
-register group is the rest of the flip-flops' power):
+**The clock net** (`raw/<config>/clock_nets.rpt`, `input_nets_*.rpt`). Its
+load is the flip-flops' clock-pin capacitance plus the wire capacitance of the
+wire-load model {wire_load['model']}, whose table ends at fanout
+{wire_load['table_max_fanout']}; beyond that DC extrapolates the wire length
+linearly (slope {wire_load['slope']:g}), so for a net of hundreds or thousands of
+loads the wire part is a rough guess at what a clock tree's wires would add.
+`high_fanout_net_threshold` is set to 0 so that the clock net is modelled like
+every other net (with DC's default of 1000, a net with more loads gets a
+placeholder capacitance instead). The clock net's switching power is the same
+in every workload, because the clock toggles on every cycle.
 
-{table(["Config", "Workload", "Clock network, dynamic", "Registers, dynamic", "Combinational, dynamic",
-        "Leakage, all cells", "Total"], group_body)}
+{table(["Config", "Clock load pins", "Clock-net load (fF)", "of which wire-load wire (fF)",
+        "Clock-net switching (uW)", "of which wire (uW)", "Share of the duty total (%)"], clock_body)}
 
-By block in the stream (`power_blocks.csv`, top-level instances; DC's
-hierarchical report prints three significant digits; energy per transform =
-block power x {period_ns:.3f} ns x II):
+Dynamic power by power group, the clock net, and leakage (uW; DC's
+clock-network group is the flip-flops' clock-pin internal power, as there
+are no clock-tree cells; the register group is the rest of the flip-flops'
+power):
 
-{table(["Config", "Instance", "Design", "Total (uW)", "Share (%)", "Energy / transform (pJ)"], block_body)}
+{table(["Config", "Workload", "Clock pins (clock-network group)", "Clock net", "Registers",
+        "Combinational", "Leakage, all cells", "Total"], group_body)}
 
-**Against the vectorless estimate** (total power, uW). The committed
-synthesis estimate (`results/synth/synth_summary.csv`) assumes a toggle rate
-of 0.1 per cycle on every input. On the reloaded netlist DC reproduces it
-within {100 * max(reproduced):.2f} % at analysis effort medium; its default
-(low) effort propagates different internal activities:
+**By block** (`block_energy.csv`; DC's hierarchical report, which prints
+three significant digits and has no clock net, as the clock net belongs to
+the top level). Energy per transform in the stream = block power x
+{period_ns:.3f} ns x II, split into leakage, idle dynamic (the block's dynamic
+power in the duty workload, which is idle but for two transforms per tick)
+and the data-dependent rest (stream minus idle dynamic power):
+
+{table(["Config", "Block", "Design", "Share of the DC-scope total, stream (%)", "Energy / transform (pJ)",
+        "Leakage (pJ)", "Idle dynamic (pJ)", "Data-dependent (pJ)"], block_body)}
+
+Toggles per transform of every input port of the datapath `{instance}` in the
+stream window, summed over the port's bits (`datapath_inputs.csv`, counted
+from the stream SAIF; a measurement, not an estimate):
+
+{table(["Config", *ports], input_body)}
+
+**Against the vectorless estimate** (total power, uW, in `report_power`'s own
+scope, without the clock net, which the committed estimate leaves out as
+well). The committed synthesis estimate (`results/synth/synth_summary.csv`)
+assumes a toggle rate of 0.1 per cycle on every input. On the reloaded
+netlist DC reproduces it within {100 * max(reproduced):.2f} % at analysis effort
+medium; its default (low) effort propagates different internal activities:
 
 {table(["Config", "Vectorless, synthesis run", "Vectorless, reloaded, low", "Vectorless, reloaded, medium",
-        "SAIF stream", "SAIF stream / synthesis vectorless", "SAIF duty"], vect_body)}
+        "SAIF stream", "SAIF stream / synthesis vectorless", "SAIF duty", "Clock net, not in these columns"],
+       vect_body)}
 
 **Findings.**
 * Energy per transform in the stream, lowest first: {", ".join(f"{c} {energies[c]:.2f} pJ" for c in order)}.
   The vectorless estimate orders the same cores {" < ".join(vectorless_order)} by power at an
   assumed activity; it says nothing about energy per transform, which also
   depends on II.{datapath_note}
-* In the robot duty cycle the average power is the flip-flops' clock-pin
-  power plus leakage; all other switching, the two transforms per tick
-  included, adds {", ".join(f"{duty_rest[c]:.3f} uW ({c})" for c in configs)}. The duty-cycle order {" < ".join(duty_order)} is
+* In the robot duty cycle the average power is clocking, the flip-flops'
+  clock-pin power plus the clock net's switching power
+  ({", ".join(f"{100 * clocking[c]:.0f} % in {c}" for c in configs)}), and leakage; all other
+  switching, the two transforms per tick included, adds {", ".join(f"{duty_rest[c]:.3f} uW ({c})" for c in configs)}.
+  The duty-cycle order {" < ".join(duty_order)} is
   {"the" if duty_order == ff_order else "not the"} order of the flip-flop counts
   ({", ".join(f"{c} {netlist[c, 'ff_count']}" for c in configs)}). Gating the clock while
   the core is idle (this flow inserts no clock gating) would remove the
-  clock-pin part; leakage would remain.
+  clocking part; leakage would remain.
 """
 
 
@@ -474,7 +601,9 @@ def limitations() -> str:
 
 * Pre-layout only: wire-load capacitance without wire resistance, no clock
   tree (the clock is ideal in synthesis, simulation and power), no
-  place-and-route parasitics. A clock tree would add buffer power that grows
+  place-and-route parasitics. The totals include the clock net's own
+  switching power, whose wire part is the wire-load model extrapolated far
+  beyond its table; a clock tree would add its buffers' power, which grows
   with the flip-flop count, and clock skew to the timing.
 * One corner, ss0p95v125c. The simulations use the max field of the SDF for
   setup and hold checks alike, so they say little about hold margins.
@@ -501,9 +630,10 @@ def files() -> str:
 | `functional.csv`, `x_census.csv`, `functional_record.json` | functional gate-level runs, X census, compile commands and seeds |
 | `timing_runs.csv`, `timing_summary.csv`, `timing_annotation.csv`, `timing_record.json` | every timing-annotated run, the period search against static timing, SDF annotation counts |
 | `sdf_delay_check.csv` | simulated cell delays against the SDF, per cell type |
-| `power.csv`, `power_blocks.csv`, `power_record.json` | power and energy estimates, per block, workload windows and robot slice |
+| `power.csv`, `power_blocks.csv`, `power_record.json` | power and energy estimates, per block, workload windows, robot slice, clock nets |
+| `block_energy.csv`, `datapath_inputs.csv` | energy per transform of each block split into leakage, idle and data-dependent parts; datapath input toggles per transform |
 | `energy_power.png` | the figure above |
-| `raw/<config>/` | scrubbed DC power reports and simulator logs (common period and first failing period) |
+| `raw/<config>/` | scrubbed DC power reports and simulator logs (functional runs; timing runs at the common and the first failing period) |
 """
 
 

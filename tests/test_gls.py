@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "syn" / "gls"))
 
 import glsim  # noqa: E402
+import plot  # noqa: E402
 import power  # noqa: E402
 import report  # noqa: E402
 import rtlsim  # noqa: E402
@@ -527,6 +528,27 @@ def test_datapath_input_toggles_come_from_its_own_saif_scope():
                                      SAIF_TEXT.replace("(INSTANCE tb\n", "(INSTANCE tb_park_core\n"), 2)
     assert [(r["port"], r["toggles"], r["toggles_per_transform"]) for r in rows] == [
         ("in_x", 7, "3.50"), ("clk", 20, "10.00")]
+
+
+def test_figure_segments_add_up_to_the_total():
+    power_uw = {**power.parse_power(POWER), "clock_net_switching_uw": 230.9}
+    row = power.power_row(LUT256, 1900, "stream", "test", power_uw)
+    assert row["est_data_dynamic_uw"] == f"{495.9893 + 111.8926 + 3570.7 + 1805.3:.3f}"
+    parts = plot.segments_uw(row)
+    assert parts["clocking"] == pytest.approx(1136.1 + 230.9)
+    # DC prints the summary and the group table to about 0.1 uW each.
+    assert sum(parts.values()) == pytest.approx(float(row["est_total_uw"]), abs=0.5)
+
+
+def test_mechanism_notes_only_for_architectures_checked_in_their_rtl():
+    from parkfx.config import ARCH_CODES
+    assert set(report.MECHANISMS) <= set(ARCH_CODES)
+    energy = {c: {"energy_per_transform": 20.0, "leakage": 5.0, "idle_dynamic": 5.0, "data_dependent": 10.0}
+              for c in ("lut256", "pipe14", "fold14")}
+    toggles = {c: {"in_cos": 9.0, "in_sin": 9.0} for c in energy}
+    assert report.mechanism_notes({c: energy[c] for c in ("lut256", "pipe14")}, toggles) == ""
+    note = report.mechanism_notes(energy, toggles)
+    assert note.count("\n* ") == 1 and "fold14" in note and "Prediction, not run" in note
 
 
 # --------------------------------------------------------------------------
