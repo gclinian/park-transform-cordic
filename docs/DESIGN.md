@@ -450,9 +450,10 @@ leaves the committed evidence alone. The files, described in
 - `runs_<sim>.csv`: per simulator run of a configuration, what its accepted
   requests exercised (requests per mode, clipped results, rounding ties per
   output and sign) and its failure counts;
-- `checks_<sim>.csv`: per SPEC.md section 3 check and configuration, the
-  measured values (for example the RTL outputs at +90 degrees), the test and
-  its outcome;
+- `checks_<sim>.csv`: per check and configuration (the checks of SPEC.md
+  section 3, the gate-level check and `coefficient_hold`), the measured
+  values (for example the RTL outputs at +90 degrees), the test and its
+  outcome;
 - `versions_<sim>.json`: simulator, compiler, Python and package versions,
   the exact compile and run commands, parameter sets, seeds and source hashes;
 - `pytest_<sim>.log`: the verbose pytest output, passed through
