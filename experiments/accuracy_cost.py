@@ -1,25 +1,36 @@
 """Measured accuracy joined with synthesised area: the lowest-cost qualifying point per family.
 
-Cost is the total cell area of campaign ``common`` in
-``results/synth/synth_summary.csv``: every configuration synthesised with
-the same script, library and constraints at one common clock period (read
-from ``campaigns.csv``).  A configuration qualifies when its measured peak
-error over the tested vectors of norm <= 1 meets the target and its synthesis
-met timing.  A family is an architecture code (``Config.arch``).
+Cost is the total cell area in ``results/synth/synth_summary.csv`` at the
+common clock period of ``campaigns.csv``: campaign ``common`` for the
+baseline rows and campaign ``extension`` for the section 9.4 rows, both
+synthesised with the same script, library and constraints
+(``experiments/accuracy_synth.py`` reads them and checks that they describe
+the measured RTL).  A configuration qualifies when its measured peak error
+over the tested vectors of norm <= 1 meets the target, its synthesis met
+timing, and that synthesis is of the measured RTL.  A family is an
+architecture code (``Config.arch``).
+
+A row with UNROLL > 1 has no accuracy row of its own: its outputs are those
+of its UNROLL = 1 row, which ``schedule_equivalence.csv`` shows on the RTL
+(every output of every stimulus set identical).  It takes that row's
+accuracy, named in ``accuracy_from``, and only when the equivalence holds.
 
 Whether the cheapest qualifying point is really cheaper than the next one is
-judged on two pieces of evidence from the same synthesis campaign, both in
+judged on two pieces of evidence from the same synthesis results, both in
 um^2 so that nothing is compared across different bases:
 
 * single-run noise: synthesis alone varies the area of identical RTL near the
-  timing limit.  The datapath RTL is the same in every configuration, so the
-  spread (max - min) of its area estimates that noise;
+  timing limit.  The datapath RTL is the same in every configuration that has
+  one, so the spread (max - min) of its area estimates that noise.  The
+  rotator cores have no datapath; the same spread is the noise estimate for
+  them too;
 * the family trend: a least-squares line of total area against the precision
   number of the configuration name (ROM intervals, iterations) over every
-  member of the family in the synthesis campaign, measured for accuracy or not.  When its slope is not significantly
-  different from zero (two-sided p >= ``TREND_P``), the family's area does not
-  measurably depend on precision, and a single-run difference between two
-  members is not an architectural difference.
+  UNROLL = 1 member of the family that was synthesised, measured for
+  accuracy or not.  When its slope is not significantly different from zero
+  (two-sided p >= ``TREND_P``), the family's area does not measurably depend
+  on precision, and a single-run difference between two members is not an
+  architectural difference.
 
 The cheapest point is "resolved" only when its margin over the runner-up
 exceeds the datapath spread and the family area tracks precision.
@@ -32,8 +43,8 @@ from scipy import stats
 
 from parkfx import Config
 
-from experiments.accuracy_files import read_csv
 from experiments.accuracy_metrics import precision
+from experiments.accuracy_synth import MEASURED, SynthInputs, read_synth
 
 AREA = "area_total_cell_um2"
 TREND_P = 0.05
@@ -41,35 +52,63 @@ MIN_TREND_POINTS = 3
 
 
 def common_clock(synth_dir: Path) -> tuple[str, dict[str, dict]]:
-    """Common period (ns, as written) and the campaign-``common`` row of each configuration."""
-    campaigns = {r["campaign"]: r for r in read_csv(synth_dir / "campaigns.csv")}
-    period = campaigns["common"]["common_period_ns"]
-    rows = {r["config"]: r for r in read_csv(synth_dir / "synth_summary.csv")
-            if r["campaign"] == "common" and r["period_constraint_ns"] == period}
-    return period, rows
+    """Common period (ns, as written) and the campaign-``common`` row of each
+    configuration, whatever RTL it describes (for checks of the synthesis files)."""
+    inputs = read_synth(synth_dir, {}, {})
+    rows = {**inputs.rows, **inputs.stale}
+    return inputs.period, {k: r for k, r in rows.items() if r["campaign"] == "common"}
 
 
-def datapath_spread_um2(synth: dict[str, dict]) -> float:
-    """max - min of the datapath area, whose RTL is identical in every configuration."""
-    areas = [float(r["area_datapath_um2"]) for r in synth.values()]
-    return max(areas) - min(areas)
+def datapath_spread_um2(synth: dict[str, dict]) -> float | None:
+    """max - min of the datapath area over the configurations that have one (its RTL
+    is identical in all of them); None when fewer than two have one."""
+    areas = [float(r["area_datapath_um2"]) for name, r in synth.items()
+             if Config.from_name(name).has_datapath and r.get("area_datapath_um2")]
+    return max(areas) - min(areas) if len(areas) > 1 else None
 
 
-def cost_row(cfg: Config, summary: dict, synth: dict | None, period: str) -> dict:
-    """``summary``: the ``combined`` row of the main table for ``cfg``."""
+def cost_row(cfg: Config, summary: dict, synth: dict | None, period: str,
+             synth_status: str = MEASURED, accuracy_from: str = "") -> dict:
+    """``summary``: the ``combined`` row of the main table for ``cfg`` (or of the
+    UNROLL = 1 row it takes its accuracy from, named in ``accuracy_from``);
+    ``synth_status``: whether ``synth`` describes the measured RTL."""
     row = {"config": cfg.name, "arch": cfg.arch, "role": summary["role"],
            "measured_peak_pu": summary["peak_abs_err_pu"], "meets_target": summary["meets_target"],
            "latency_contract": cfg.latency, "latency_observed": summary["latency_observed"],
            "ii_contract": cfg.ii, "accept_interval_observed": summary["accept_interval_observed"],
-           "common_period_ns": period}
+           "common_period_ns": period, "unroll": cfg.unroll if cfg.family != "lut" else "",
+           "accuracy_from": accuracy_from}
     if synth is None:
-        return {**row, "timing_met": "no synthesis row", "qualifies": "no"}
+        return {**row, "timing_met": "no synthesis row", "qualifies": "no",
+                "synth_rtl": synth_status}
+    if synth_status != MEASURED:
+        return {**row, "timing_met": "not used", "qualifies": "no", "synth_rtl": synth_status,
+                "synth_campaign": synth["campaign"]}
     qualifies = summary["meets_target"] == "pass" and synth["met"] == "yes"
     return {**row, "timing_met": synth["met"], AREA: synth[AREA],
             "area_trig_engine_um2": synth["area_trig_engine_um2"],
             "area_rom_um2": synth["area_rom_um2"], "area_datapath_um2": synth["area_datapath_um2"],
+            "area_rotator_um2": synth.get("area_rotator_um2", ""),
             "ff_count": synth["ff_count"], "dc_version": synth["dc_version"],
-            "library": synth["library"], "qualifies": "yes" if qualifies else "no"}
+            "library": synth["library"], "qualifies": "yes" if qualifies else "no",
+            "worst_slack_ns": synth["worst_slack_ns"], "synth_campaign": synth["campaign"],
+            "synth_rtl": synth_status}
+
+
+def cost_rows(configs: list[tuple[Config, dict, str]], inputs: SynthInputs) -> list[dict]:
+    """One row per (configuration, combined summary row, accuracy_from)."""
+    out = []
+    for cfg, summary, source in configs:
+        if cfg.name in inputs.rows:
+            out.append(cost_row(cfg, summary, inputs.rows[cfg.name], inputs.period,
+                                MEASURED, source))
+        elif cfg.name in inputs.stale:
+            stale = inputs.stale[cfg.name]
+            out.append(cost_row(cfg, summary, stale, inputs.period,
+                                inputs.status(stale["campaign"]), source))
+        else:
+            out.append(cost_row(cfg, summary, None, inputs.period, "no synthesis row", source))
+    return out
 
 
 def _pct(a: float, b: float) -> str:
@@ -84,9 +123,10 @@ def family_order(rows: list[dict]) -> list[str]:
 
 def family_trend(synth: dict[str, dict], family: str) -> dict:
     """Least-squares total area against precision number over the family's
-    synthesised configurations; blank with fewer than ``MIN_TREND_POINTS`` of them."""
-    points = sorted((precision(Config.from_name(name)), float(r[AREA]))
-                    for name, r in synth.items() if r["arch"] == family)
+    synthesised UNROLL = 1 configurations; blank with fewer than
+    ``MIN_TREND_POINTS`` of them."""
+    points = sorted((precision(cfg), float(r[AREA])) for name, r in synth.items()
+                    if r["arch"] == family and (cfg := Config.from_name(name)).unroll == 1)
     if len(points) < MIN_TREND_POINTS:
         return {}
     fit = stats.linregress(*zip(*points))
@@ -98,22 +138,25 @@ def family_trend(synth: dict[str, dict], family: str) -> dict:
             "family_area_tracks_precision": "yes" if fit.pvalue < TREND_P else "no"}
 
 
-def runner_up_fields(best: dict, runner: dict, spread: float, trend: dict) -> dict:
-    """The next qualifying configuration by area and whether the margin to it is resolved."""
+def runner_up_fields(best: dict, runner: dict, spread: float | None, trend: dict) -> dict:
+    """The next qualifying configuration by area and whether the margin to it is
+    resolved (never, without a noise estimate)."""
     margin = float(runner[AREA]) - float(best[AREA])
-    exceeds = margin > spread
+    exceeds = spread is not None and margin > spread
     resolved = exceeds and trend.get("family_area_tracks_precision") != "no"
     return {"runner_up": runner["config"], "runner_up_area_um2": runner[AREA],
             "runner_up_peak_pu": runner["measured_peak_pu"],
             "margin_to_runner_up_um2": f"{margin:.2f}",
             "margin_to_runner_up_pct": _pct(float(runner[AREA]), float(best[AREA])),
-            "margin_exceeds_datapath_spread": "yes" if exceeds else "no",
+            "margin_exceeds_datapath_spread": ("yes" if exceeds else "no") if spread is not None
+            else "no noise estimate",
             "cheapest_resolved": "yes" if resolved else "no"}
 
 
 def lowest_cost_rows(rows: list[dict], synth: dict[str, dict]) -> list[dict]:
     """Per family: the cheapest qualifying configuration, its runner-up, the margin,
-    the family trend, and the members that do not qualify or were not synthesised."""
+    the family trend, and the members that do not qualify or were not synthesised
+    (of the measured RTL).  ``synth``: the usable synthesis rows by configuration."""
     spread_um2 = datapath_spread_um2(synth)
     out = []
     for family in family_order(rows):
@@ -123,14 +166,15 @@ def lowest_cost_rows(rows: list[dict], synth: dict[str, dict]) -> list[dict]:
         row = {"family": family, "qualifying_by_area": " ".join(r["config"] for r in passing),
                "non_qualifying": " ".join(r["config"] for r in members if r["qualifies"] != "yes"),
                "not_synthesised": " ".join(r["config"] for r in members if not r.get(AREA)),
-               "datapath_spread_um2": f"{spread_um2:.2f}", **trend}
+               "datapath_spread_um2": "" if spread_um2 is None else f"{spread_um2:.2f}", **trend}
         if passing:
             best = passing[0]
             row.update({"cheapest_qualifying": best["config"], AREA: best[AREA],
                         "measured_peak_pu": best["measured_peak_pu"],
                         "latency_contract": best["latency_contract"],
                         "ii_contract": best["ii_contract"],
-                        "common_period_ns": best["common_period_ns"]})
+                        "common_period_ns": best["common_period_ns"],
+                        "synth_campaign": best.get("synth_campaign", "")})
         if len(passing) > 1:
             row.update(runner_up_fields(passing[0], passing[1], spread_um2, trend))
         out.append(row)
