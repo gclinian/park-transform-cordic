@@ -230,10 +230,13 @@ class Evidence:
 # --------------------------------------------------------------------------
 
 def _cell(value) -> str:
-    """One CSV cell: lists space-separated, dicts as key=value pairs."""
+    """One CSV cell: dicts as key=value pairs, lists space-separated, tuples
+    (pairs such as (u, v)) in parentheses."""
     if isinstance(value, dict):
         return " ".join(f"{k}={_cell(v)}" for k, v in value.items())
-    if isinstance(value, (list, tuple)):
+    if isinstance(value, tuple):
+        return "(" + ", ".join(map(str, value)) + ")"
+    if isinstance(value, list):
         return " ".join(map(str, value))
     return str(value)
 
