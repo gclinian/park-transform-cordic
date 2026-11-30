@@ -92,7 +92,7 @@ module trig_cordic_folded
                 cnt  <= '0;
             end else if (busy) begin
                 busy <= (cnt != LAST);
-                cnt  <= cnt + CNT_W'(1);
+                cnt  <= cnt + 1'b1;   // not CNT_W'(1): signed, DC warns VER-318 at CNT_W = 1
             end
         end
     end
