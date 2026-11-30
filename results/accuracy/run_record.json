@@ -1,0 +1,823 @@
+{
+ "command": "python -m experiments.accuracy run",
+ "compile_commands": {
+  "fold10": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold10/csrc -o build/vcs/fold10/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=10 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold12": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold12/csrc -o build/vcs/fold12/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=12 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold14": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold14/csrc -o build/vcs/fold14/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold16": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold16/csrc -o build/vcs/fold16/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=16 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold6": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold6/csrc -o build/vcs/fold6/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=6 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold8": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold8/csrc -o build/vcs/fold8/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=8 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "lut1024": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/lut1024/csrc -o build/vcs/lut1024/simv -top tb_park_core +define+ARCH=0 +define+LUT_BITS=10 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "lut128": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/lut128/csrc -o build/vcs/lut128/simv -top tb_park_core +define+ARCH=0 +define+LUT_BITS=7 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "lut256": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/lut256/csrc -o build/vcs/lut256/simv -top tb_park_core +define+ARCH=0 +define+LUT_BITS=8 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "lut512": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/lut512/csrc -o build/vcs/lut512/simv -top tb_park_core +define+ARCH=0 +define+LUT_BITS=9 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "lut64": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/lut64/csrc -o build/vcs/lut64/simv -top tb_park_core +define+ARCH=0 +define+LUT_BITS=6 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe10": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe10/csrc -o build/vcs/pipe10/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=10 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe12": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe12/csrc -o build/vcs/pipe12/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=12 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe14": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe14/csrc -o build/vcs/pipe14/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe16": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe16/csrc -o build/vcs/pipe16/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=16 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe6": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe6/csrc -o build/vcs/pipe6/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=6 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe8": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe8/csrc -o build/vcs/pipe8/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=8 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv"
+ },
+ "experiment": "accuracy and precision, SPEC.md section 3",
+ "packages": {
+  "matplotlib": "3.11.2",
+  "numpy": "2.2.6"
+ },
+ "parameter_sets": {
+  "fold10": {
+   "ARCH": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 10
+  },
+  "fold12": {
+   "ARCH": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 12
+  },
+  "fold14": {
+   "ARCH": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 14
+  },
+  "fold16": {
+   "ARCH": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 16
+  },
+  "fold6": {
+   "ARCH": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 6
+  },
+  "fold8": {
+   "ARCH": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 8
+  },
+  "lut1024": {
+   "ARCH": 0,
+   "LUT_BITS": 10,
+   "N_ITER": 14
+  },
+  "lut128": {
+   "ARCH": 0,
+   "LUT_BITS": 7,
+   "N_ITER": 14
+  },
+  "lut256": {
+   "ARCH": 0,
+   "LUT_BITS": 8,
+   "N_ITER": 14
+  },
+  "lut512": {
+   "ARCH": 0,
+   "LUT_BITS": 9,
+   "N_ITER": 14
+  },
+  "lut64": {
+   "ARCH": 0,
+   "LUT_BITS": 6,
+   "N_ITER": 14
+  },
+  "pipe10": {
+   "ARCH": 2,
+   "LUT_BITS": 8,
+   "N_ITER": 10
+  },
+  "pipe12": {
+   "ARCH": 2,
+   "LUT_BITS": 8,
+   "N_ITER": 12
+  },
+  "pipe14": {
+   "ARCH": 2,
+   "LUT_BITS": 8,
+   "N_ITER": 14
+  },
+  "pipe16": {
+   "ARCH": 2,
+   "LUT_BITS": 8,
+   "N_ITER": 16
+  },
+  "pipe6": {
+   "ARCH": 2,
+   "LUT_BITS": 8,
+   "N_ITER": 6
+  },
+  "pipe8": {
+   "ARCH": 2,
+   "LUT_BITS": 8,
+   "N_ITER": 8
+  }
+ },
+ "platform": "Linux-3.10.0-1160.36.2.el7.x86_64-x86_64-with-glibc2.17",
+ "python": "3.12.13",
+ "roles": {
+  "fold10": "sweep",
+  "fold12": "extension",
+  "fold14": "default",
+  "fold16": "sweep",
+  "fold6": "extension",
+  "fold8": "extension",
+  "lut1024": "sweep",
+  "lut128": "extension",
+  "lut256": "default",
+  "lut512": "extension",
+  "lut64": "sweep",
+  "pipe10": "sweep",
+  "pipe12": "extension",
+  "pipe14": "default",
+  "pipe16": "sweep",
+  "pipe6": "extension",
+  "pipe8": "extension"
+ },
+ "run_command": "build/vcs/<config>/simv +cmd=<run>/cmd.txt +rsp=<run>/rsp.txt -l <run>/sim.log",
+ "run_directory": "<run> = a fresh directory under build/run/, removed after the run",
+ "scoreboard": [
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "lut64",
+   "latency_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "mismatches": 0,
+   "stimulus_set": "axis_sweep",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "lut64",
+   "latency_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "mismatches": 0,
+   "stimulus_set": "unit_disk",
+   "transactions": 65536
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "lut64",
+   "latency_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "mismatches": 0,
+   "stimulus_set": "saturation",
+   "transactions": 10368
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "lut256",
+   "latency_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "mismatches": 0,
+   "stimulus_set": "axis_sweep",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "lut256",
+   "latency_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "mismatches": 0,
+   "stimulus_set": "unit_disk",
+   "transactions": 65536
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "lut256",
+   "latency_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "mismatches": 0,
+   "stimulus_set": "saturation",
+   "transactions": 10368
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "lut1024",
+   "latency_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "mismatches": 0,
+   "stimulus_set": "axis_sweep",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "lut1024",
+   "latency_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "mismatches": 0,
+   "stimulus_set": "unit_disk",
+   "transactions": 65536
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "lut1024",
+   "latency_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "mismatches": 0,
+   "stimulus_set": "saturation",
+   "transactions": 10368
+  },
+  {
+   "accept_interval_observed": [
+    11
+   ],
+   "config": "fold10",
+   "latency_errors": 0,
+   "latency_observed": [
+    14
+   ],
+   "mismatches": 0,
+   "stimulus_set": "axis_sweep",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    11
+   ],
+   "config": "fold10",
+   "latency_errors": 0,
+   "latency_observed": [
+    14
+   ],
+   "mismatches": 0,
+   "stimulus_set": "unit_disk",
+   "transactions": 65536
+  },
+  {
+   "accept_interval_observed": [
+    11
+   ],
+   "config": "fold10",
+   "latency_errors": 0,
+   "latency_observed": [
+    14
+   ],
+   "mismatches": 0,
+   "stimulus_set": "saturation",
+   "transactions": 10368
+  },
+  {
+   "accept_interval_observed": [
+    15
+   ],
+   "config": "fold14",
+   "latency_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "mismatches": 0,
+   "stimulus_set": "axis_sweep",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    15
+   ],
+   "config": "fold14",
+   "latency_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "mismatches": 0,
+   "stimulus_set": "unit_disk",
+   "transactions": 65536
+  },
+  {
+   "accept_interval_observed": [
+    15
+   ],
+   "config": "fold14",
+   "latency_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "mismatches": 0,
+   "stimulus_set": "saturation",
+   "transactions": 10368
+  },
+  {
+   "accept_interval_observed": [
+    17
+   ],
+   "config": "fold16",
+   "latency_errors": 0,
+   "latency_observed": [
+    20
+   ],
+   "mismatches": 0,
+   "stimulus_set": "axis_sweep",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    17
+   ],
+   "config": "fold16",
+   "latency_errors": 0,
+   "latency_observed": [
+    20
+   ],
+   "mismatches": 0,
+   "stimulus_set": "unit_disk",
+   "transactions": 65536
+  },
+  {
+   "accept_interval_observed": [
+    17
+   ],
+   "config": "fold16",
+   "latency_errors": 0,
+   "latency_observed": [
+    20
+   ],
+   "mismatches": 0,
+   "stimulus_set": "saturation",
+   "transactions": 10368
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe10",
+   "latency_errors": 0,
+   "latency_observed": [
+    14
+   ],
+   "mismatches": 0,
+   "stimulus_set": "axis_sweep",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe10",
+   "latency_errors": 0,
+   "latency_observed": [
+    14
+   ],
+   "mismatches": 0,
+   "stimulus_set": "unit_disk",
+   "transactions": 65536
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe10",
+   "latency_errors": 0,
+   "latency_observed": [
+    14
+   ],
+   "mismatches": 0,
+   "stimulus_set": "saturation",
+   "transactions": 10368
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe14",
+   "latency_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "mismatches": 0,
+   "stimulus_set": "axis_sweep",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe14",
+   "latency_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "mismatches": 0,
+   "stimulus_set": "unit_disk",
+   "transactions": 65536
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe14",
+   "latency_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "mismatches": 0,
+   "stimulus_set": "saturation",
+   "transactions": 10368
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe16",
+   "latency_errors": 0,
+   "latency_observed": [
+    20
+   ],
+   "mismatches": 0,
+   "stimulus_set": "axis_sweep",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe16",
+   "latency_errors": 0,
+   "latency_observed": [
+    20
+   ],
+   "mismatches": 0,
+   "stimulus_set": "unit_disk",
+   "transactions": 65536
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe16",
+   "latency_errors": 0,
+   "latency_observed": [
+    20
+   ],
+   "mismatches": 0,
+   "stimulus_set": "saturation",
+   "transactions": 10368
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "lut128",
+   "latency_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "mismatches": 0,
+   "stimulus_set": "axis_sweep",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "lut128",
+   "latency_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "mismatches": 0,
+   "stimulus_set": "unit_disk",
+   "transactions": 65536
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "lut128",
+   "latency_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "mismatches": 0,
+   "stimulus_set": "saturation",
+   "transactions": 10368
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "lut512",
+   "latency_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "mismatches": 0,
+   "stimulus_set": "axis_sweep",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "lut512",
+   "latency_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "mismatches": 0,
+   "stimulus_set": "unit_disk",
+   "transactions": 65536
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "lut512",
+   "latency_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "mismatches": 0,
+   "stimulus_set": "saturation",
+   "transactions": 10368
+  },
+  {
+   "accept_interval_observed": [
+    7
+   ],
+   "config": "fold6",
+   "latency_errors": 0,
+   "latency_observed": [
+    10
+   ],
+   "mismatches": 0,
+   "stimulus_set": "axis_sweep",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    7
+   ],
+   "config": "fold6",
+   "latency_errors": 0,
+   "latency_observed": [
+    10
+   ],
+   "mismatches": 0,
+   "stimulus_set": "unit_disk",
+   "transactions": 65536
+  },
+  {
+   "accept_interval_observed": [
+    7
+   ],
+   "config": "fold6",
+   "latency_errors": 0,
+   "latency_observed": [
+    10
+   ],
+   "mismatches": 0,
+   "stimulus_set": "saturation",
+   "transactions": 10368
+  },
+  {
+   "accept_interval_observed": [
+    9
+   ],
+   "config": "fold8",
+   "latency_errors": 0,
+   "latency_observed": [
+    12
+   ],
+   "mismatches": 0,
+   "stimulus_set": "axis_sweep",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    9
+   ],
+   "config": "fold8",
+   "latency_errors": 0,
+   "latency_observed": [
+    12
+   ],
+   "mismatches": 0,
+   "stimulus_set": "unit_disk",
+   "transactions": 65536
+  },
+  {
+   "accept_interval_observed": [
+    9
+   ],
+   "config": "fold8",
+   "latency_errors": 0,
+   "latency_observed": [
+    12
+   ],
+   "mismatches": 0,
+   "stimulus_set": "saturation",
+   "transactions": 10368
+  },
+  {
+   "accept_interval_observed": [
+    13
+   ],
+   "config": "fold12",
+   "latency_errors": 0,
+   "latency_observed": [
+    16
+   ],
+   "mismatches": 0,
+   "stimulus_set": "axis_sweep",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    13
+   ],
+   "config": "fold12",
+   "latency_errors": 0,
+   "latency_observed": [
+    16
+   ],
+   "mismatches": 0,
+   "stimulus_set": "unit_disk",
+   "transactions": 65536
+  },
+  {
+   "accept_interval_observed": [
+    13
+   ],
+   "config": "fold12",
+   "latency_errors": 0,
+   "latency_observed": [
+    16
+   ],
+   "mismatches": 0,
+   "stimulus_set": "saturation",
+   "transactions": 10368
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe6",
+   "latency_errors": 0,
+   "latency_observed": [
+    10
+   ],
+   "mismatches": 0,
+   "stimulus_set": "axis_sweep",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe6",
+   "latency_errors": 0,
+   "latency_observed": [
+    10
+   ],
+   "mismatches": 0,
+   "stimulus_set": "unit_disk",
+   "transactions": 65536
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe6",
+   "latency_errors": 0,
+   "latency_observed": [
+    10
+   ],
+   "mismatches": 0,
+   "stimulus_set": "saturation",
+   "transactions": 10368
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe8",
+   "latency_errors": 0,
+   "latency_observed": [
+    12
+   ],
+   "mismatches": 0,
+   "stimulus_set": "axis_sweep",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe8",
+   "latency_errors": 0,
+   "latency_observed": [
+    12
+   ],
+   "mismatches": 0,
+   "stimulus_set": "unit_disk",
+   "transactions": 65536
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe8",
+   "latency_errors": 0,
+   "latency_observed": [
+    12
+   ],
+   "mismatches": 0,
+   "stimulus_set": "saturation",
+   "transactions": 10368
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe12",
+   "latency_errors": 0,
+   "latency_observed": [
+    16
+   ],
+   "mismatches": 0,
+   "stimulus_set": "axis_sweep",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe12",
+   "latency_errors": 0,
+   "latency_observed": [
+    16
+   ],
+   "mismatches": 0,
+   "stimulus_set": "unit_disk",
+   "transactions": 65536
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe12",
+   "latency_errors": 0,
+   "latency_observed": [
+    16
+   ],
+   "mismatches": 0,
+   "stimulus_set": "saturation",
+   "transactions": 10368
+  }
+ ],
+ "seeds": {
+  "unit_disk": 314159
+ },
+ "simulator": "VCS Q-2020.03",
+ "sources_sha256": {
+  "rtl/cordic_common.sv": "37ab7bbd88159acc02bb34872e6868bb8cb900a200f42be760683440d0b24676",
+  "rtl/gen/park_const_pkg.sv": "7c31e6f1d9a240d97f1e6a17452a589c267fef9ae0b6ccea8315f329861b2f06",
+  "rtl/park_core.sv": "e3dc248ae67cf3977bf2a6c42a43c36f3dbc1f9d9cc55eea3692c51ea9a8f6ea",
+  "rtl/park_datapath.sv": "f10e41b28b87ed80baee2593df24c64677ac2c6aa8cfe79e8b46824cda1410f2",
+  "rtl/park_pkg.sv": "a97bee79f469418e279fb745510e106f5687a57274b88c5884e579a95091c49d",
+  "rtl/sin_rom.sv": "c2f5d7a2e0ad705570890eea51a38908e21b05434b66ec4f9d72fc8dbfeb8a39",
+  "rtl/trig_cordic_folded.sv": "a072718f0f711199b3f981c9459d535808197cca230144f7e8b033cf38f88060",
+  "rtl/trig_cordic_pipe.sv": "984ec808faf741ed9d25ab02b34524ab716cf590caeb269fc83e8e1a1c74c41c",
+  "rtl/trig_lut.sv": "5b74110e19de5f809a9cde2ae9c433f0bfcc383896237c469912f23584b1e778",
+  "tb/tb_park_core.sv": "b02d4714943a02f84f16d78b39095cb6922b86e054ca2314803338686dfd1a01"
+ },
+ "stimulus_sets": {
+  "axis_sweep": "all 65536 phase codes x (mode, x, y) in [[0, 16384, 0], [0, 0, 16384], [1, 16384, 0], [1, 0, 16384]]: 262144 transactions",
+  "saturation": "72 vectors of norm > 1 (4 rails, 4 corners, radii [1.25, 1.5, 1.75, 2.0] p.u. at 16 directions) x 72 phase codes (every 1024 codes plus one code either side of each axis) x both modes: 10368 transactions",
+  "unit_disk": "32768 vectors uniform over the integer codes with x^2 + y^2 <= 16384^2 (rejection sampling), one uniform random phase code each, each in mode 0 and mode 1: 65536 transactions; numpy.random.default_rng(seed): phases first, then vectors"
+ }
+}
