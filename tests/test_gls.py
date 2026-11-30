@@ -397,6 +397,7 @@ def test_power_report_parsers():
     assert p["clock_network_dynamic_uw"] == pytest.approx(1136.1)
     assert p["register_dynamic_uw"] == pytest.approx(495.9893 + 111.8926)
     assert p["sequential_dynamic_uw"] == 0.0
+    assert p["data_dynamic_uw"] == pytest.approx(495.9893 + 111.8926 + 3570.7 + 1805.3)
     hier = power.parse_power_hier(POWER_HIER)
     assert [(h["instance"], h["design"], h["depth"]) for h in hier] == [
         ("park_core", "park_core", 0), ("u_dp", "park_datapath", 1), ("u_rom_b", "sin_rom_LUT_BITS8_0", 2)]
@@ -406,17 +407,126 @@ def test_power_report_parsers():
         ("99.97", "0.01", "7")
 
 
-def test_energy_per_transform_is_power_times_period_times_ii():
-    power_uw = {"dynamic_uw": 1000.0, "leakage_uw": 500.0, "total_uw": 1500.0}
+def test_energy_per_transform_is_power_with_clock_net_times_period_times_ii():
+    power_uw = {"dynamic_uw": 1000.0, "leakage_uw": 500.0, "total_uw": 1500.0, "clock_net_switching_uw": 100.0}
     stream = power.Workload("stream", [], 100, 100 + 15 * 10, 10, "test")
     row = power.power_row(FOLD14, 1900, "stream", "test", power_uw, stream)
     assert row["cycles_per_transform"] == "15.0" and row["est_energy_per_tick_nj"] == ""
-    assert row["est_energy_per_transform_pj"] == f"{1500.0 * 1.9 * 15 / 1000:.2f}"
-    assert row["est_dynamic_energy_per_transform_pj"] == f"{1000.0 * 1.9 * 15 / 1000:.2f}"
+    assert (row["est_dc_total_uw"], row["est_total_uw"], row["est_dynamic_uw"]) == ("1500.0", "1600.0", "1100.0")
+    assert row["est_energy_per_transform_pj"] == f"{1600.0 * 1.9 * 15 / 1000:.2f}"
+    assert row["est_dynamic_energy_per_transform_pj"] == f"{1100.0 * 1.9 * 15 / 1000:.2f}"
     duty = power.Workload("duty", [], 1000, 1000 + 3 * 52632, 6, "test")
     row = power.power_row(FOLD14, 1900, "duty", "test", power_uw, duty)
     assert row["est_energy_per_transform_pj"] == ""
-    assert row["est_energy_per_tick_nj"] == f"{1500.0 * 1.9 * 52632 / 1e6:.2f}"
+    assert row["est_energy_per_tick_nj"] == f"{1600.0 * 1.9 * 52632 / 1e6:.2f}"
+    # A source without the clock net (the committed vectorless estimate) has no total.
+    row = power.power_row(FOLD14, 1900, "vectorless", "test", {"dynamic_uw": 1000.0, "leakage_uw": 500.0,
+                                                              "total_uw": 1500.0})
+    assert (row["est_dc_total_uw"], row["est_total_uw"], row["est_clock_net_switching_uw"]) == ("1500.0", "", "")
+
+
+NET_POWER = """    Dynamic Power Units = 1uW    (derived from V,C,T units)
+                             Total      Static   Toggle   Switching
+Net                          Net Load   Prob.    Rate     Power      Attrs
+--------------------------------------------------------------------------------
+clk                          486.105    0.500    1.0526    230.9000  a
+theta[6]                       1.980    0.625    0.12e-5  1.117e-06  a
+rst                            1.720    0.000    0.0000      0.0000  a
+--------------------------------------------------------------------------------
+Total (3 nets)                                             230.9000 uW
+"""
+
+CLOCK_NETS = "clock_net clk port clk load_pins 310 total_capacitance_max_ff 458.8200 pin_capacitance_max_ff 189.8780\n"
+
+
+def test_clock_net_power_is_split_from_the_data_inputs():
+    nets = power.parse_net_power(NET_POWER)
+    assert nets["clk"] == {"load_ff": 486.105, "switching_uw": 230.9} and len(nets) == 3
+    clocks = power.parse_clock_nets(CLOCK_NETS)
+    assert clocks == [{"net": "clk", "port": "clk", "load_pins": 310, "total_ff": 458.82, "pins_ff": 189.878}]
+    summary = power.input_net_power(nets, clocks)
+    assert summary["clock_net_switching_uw"] == 230.9 and summary["clock_net_load_ff"] == 486.105
+    assert summary["data_input_nets_switching_uw"] == pytest.approx(1.117e-06)
+    assert summary["clock_net_wire_ff"] == pytest.approx(458.82 - 189.878)
+    with pytest.raises(SystemExit):
+        power.parse_net_power(NET_POWER.replace("Total (3 nets)", "Total (4 nets)"))
+    with pytest.raises(SystemExit):
+        power.input_net_power({k: v for k, v in nets.items() if k != "clk"}, clocks)
+
+
+WIRE_LOAD = """Wire load model:   ForQA
+Slope          :   30.2854
+
+Fanout   Length   Points         Cap  Deviation   Deviation
+--------------------------------------------------------------
+     1     8.28
+     2    18.49
+    20   366.27
+--------------------------------------------------------------
+"""
+
+
+def test_wire_load_table():
+    assert power.parse_wire_load(WIRE_LOAD) == {"model": "ForQA", "table_max_fanout": 20, "slope": 30.2854}
+
+
+def test_block_energy_splits_leakage_idle_and_data_dependent_parts():
+    stream = power.parse_power_hier(POWER_HIER)
+    duty = [dict(h, switching_uw=0.0, internal_uw=500.0) for h in stream]
+    rows = power.block_energy_rows(LUT256, 1900, stream, duty)
+    assert [r["instance"] for r in rows] == ["u_dp"]           # top-level blocks only
+    pj = 1.9 * LUT256.ii / 1000
+    row = rows[0]
+    assert row["est_leakage_pj"] == f"{694.0 * pj:.2f}" and row["est_idle_dynamic_pj"] == f"{500.0 * pj:.2f}"
+    assert row["est_data_dependent_pj"] == f"{(1470.0 + 4100.0 - 500.0) * pj:.2f}"
+    assert row["est_energy_per_transform_pj"] == f"{(694.0 + 1470.0 + 4100.0) * pj:.2f}"
+
+
+SAIF_TEXT = """(SAIFILE
+(DIVIDER / )
+(INSTANCE tb
+   (INSTANCE dut
+      (NET
+         (in_x\\[1\\]
+            (T0 10) (T1 10) (TX 0)
+            (TC 7) (IG 0)
+         )
+      )
+      (INSTANCE u_dp
+         (NET
+            (in_x\\[0\\] (T0 5) (T1 15) (TX 0) (TC 3) (IG 0))
+            (in_x\\[1\\] (T0 5) (T1 15) (TX 0) (TC 4) (IG 0))
+            (clk (T0 10) (T1 10) (TX 0) (TC 20) (IG 0))
+         )
+         (INSTANCE r_reg (PORT (Q (T0 1) (T1 1) (TC 99))))
+      )
+   )
+)
+)
+"""
+
+DATAPATH = """module park_datapath ( clk, in_x, in_mode,
+        u );
+  input [1:0] in_x;
+  output [1:0] u;
+  input clk, in_mode;
+  DFFX1_RVT r_reg ( .D(in_mode), .CLK(clk), .Q(u[0]) );
+endmodule
+"""
+
+
+def test_datapath_input_toggles_come_from_its_own_saif_scope():
+    assert power.saif_toggle_counts(SAIF_TEXT, "tb/dut/u_dp") == {"in_x[0]": 3, "in_x[1]": 4, "clk": 20}
+    assert power.saif_toggle_counts(SAIF_TEXT, "tb/dut") == {"in_x[1]": 7}
+    assert power.module_inputs(DATAPATH, "park_datapath") == {"in_x": 2, "clk": 1, "in_mode": 1}
+    block = {"instance": "u_dp", "design": "park_datapath"}
+    with pytest.raises(SystemExit):                     # in_mode has no toggle count in the SAIF
+        power.datapath_input_rows(LUT256, DATAPATH, block, SAIF_TEXT.replace("tb/", ""), 2)
+    netlist = DATAPATH.replace("input clk, in_mode;", "input clk;")
+    rows = power.datapath_input_rows(LUT256, netlist, block,
+                                     SAIF_TEXT.replace("(INSTANCE tb\n", "(INSTANCE tb_park_core\n"), 2)
+    assert [(r["port"], r["toggles"], r["toggles_per_transform"]) for r in rows] == [
+        ("in_x", 7, "3.50"), ("clk", 20, "10.00")]
 
 
 # --------------------------------------------------------------------------

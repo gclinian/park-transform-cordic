@@ -3,6 +3,13 @@
 # synthesis run, as a check that this session reproduces the synthesis
 # environment) and one analysis per SAIF file of gate-level switching activity.
 #
+# report_power leaves out the switching power of nets driven by input ports,
+# and the clock net is one of them: the charging of the flip-flops' clock pins
+# and of the clock wire.  Every analysis therefore also writes the power of
+# each input-port net (report_power -net -include_input_nets), and
+# clock_nets.rpt gives the capacitance of each clock net, split into the
+# clock pins and the wire-load model's wire.
+#
 # Variables, set before this script runs (dc_shell -x "set NAME value; ..."):
 #   NETLIST         gate-level netlist written by syn/dc_synth.tcl (park_core.v)
 #   SDC             constraints written with it (park_core.sdc): clock, I/O
@@ -43,8 +50,14 @@ must link
 # The SDC of the synthesis run sets the operating conditions, the wire-load
 # model and mode, the clock, driving cells and output loads.
 must read_sdc $SDC
+# A net with more loads than high_fanout_net_threshold (default 1000) gets a
+# placeholder capacitance instead of wire-load and pin capacitance.  The clock
+# net of a core with more flip-flops than that is such a net, so the special
+# case is turned off: every net is modelled the same way.
+set_app_var high_fanout_net_threshold 0
 redirect [file join $OUT_DIR design.rpt] { report_design -nosplit }
 redirect [file join $OUT_DIR area.rpt]   { report_area -nosplit }
+redirect [file join $OUT_DIR wire_load.rpt] { report_wire_load -nosplit }
 
 redirect [file join $OUT_DIR power_vectorless.rpt] {
     puts "ESTIMATE: vectorless power, DC default switching activity"
@@ -60,6 +73,30 @@ redirect [file join $OUT_DIR power_vectorless_medium.rpt] {
     report_power -nosplit -analysis_effort medium
 }
 
+# Switching power of every net driven by an input port, clock and data.
+proc report_input_nets {file} {
+    redirect $file {
+        report_power -net -include_input_nets -nosplit -only [get_nets -of_objects [all_inputs]]
+    }
+}
+
+# Capacitance of each clock net: the total DC uses (wire-load wire plus pins)
+# and the sum over its leaf load pins.
+set fh [open [file join $OUT_DIR clock_nets.rpt] w]
+foreach_in_collection port [get_attribute [get_clocks] sources] {
+    set net  [get_nets -of_objects $port]
+    set pins [get_pins -of_objects $net -leaf -filter "direction==in"]
+    set pin_cap 0.0
+    foreach_in_collection pin $pins {
+        set pin_cap [expr {$pin_cap + [get_attribute $pin pin_capacitance_max]}]
+    }
+    puts $fh [format "clock_net %s port %s load_pins %d total_capacitance_max_ff %.4f pin_capacitance_max_ff %.4f" \
+        [get_object_name $net] [get_object_name $port] [sizeof_collection $pins] \
+        [get_attribute $net total_capacitance_max] $pin_cap]
+}
+close $fh
+report_input_nets [file join $OUT_DIR input_nets_vectorless.rpt]
+
 foreach workload $WORKLOADS {
     lassign $workload name saif
     reset_switching_activity
@@ -72,6 +109,7 @@ foreach workload $WORKLOADS {
         report_power -nosplit
     }
     redirect [file join $OUT_DIR power_hier_${name}.rpt] { report_power -hierarchy -nosplit }
+    report_input_nets [file join $OUT_DIR input_nets_${name}.rpt]
 }
 
 set fh [open [file join $OUT_DIR run_info.txt] w]
