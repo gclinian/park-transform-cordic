@@ -78,6 +78,12 @@ import run_synth  # noqa: E402  (same DC invocation, snapshot and license handli
 import parse_pnr  # noqa: E402  (owns the report formats and the outcome rule)
 
 DC_SCRIPT = REPO_ROOT / "syn" / "dc_synth.tcl"
+# Architectures this flow does not place yet, and why: its block split (layout.py,
+# parse_pnr.py), colours (render_layout.py) and README know u_dp, u_trig and the
+# ROMs, and would book a rotator core's u_rot (docs/DESIGN.md 9.2) as top level.
+UNSUPPORTED_ARCHS = {arch: "place and route of the rotator cores is not supported yet: the block "
+                           "split, layout colours and README know u_dp, u_trig and the ROMs only"
+                     for arch in ("rfold", "rpipe")}
 ICC_SCRIPT = REPO_ROOT / "pnr" / "icc_flow.tcl"
 PT_SCRIPT = REPO_ROOT / "pnr" / "pt_signoff.tcl"
 MANIFEST = REPO_ROOT / "params" / "manifest.json"
@@ -117,6 +123,8 @@ def resolve_config(name: str, manifest: dict, arch: str | None = None,
     if row["arch"] not in manifest["arch_codes"]:
         sys.exit(f"unknown architecture {row['arch']!r}; params/manifest.json knows "
                  f"{sorted(manifest['arch_codes'])}")
+    if row["arch"] in UNSUPPORTED_ARCHS:
+        sys.exit(f"{name}: {UNSUPPORTED_ARCHS[row['arch']]}")
     params = run_synth.config_params(row, manifest)
     row["lut_bits"], row["n_iter"], row["unroll"] = params["LUT_BITS"], params["N_ITER"], params["UNROLL"]
     row["arch_code"] = params["ARCH"]
