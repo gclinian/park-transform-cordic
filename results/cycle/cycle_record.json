@@ -1,0 +1,307 @@
+{
+ "experiment": "cycle behaviour, SPEC.md section 3",
+ "command": "python -m experiments.cycle",
+ "reference_simulator": "vcs",
+ "simulators": {
+  "vcs": "VCS Q-2020.03",
+  "xrun": "xrun 22.03-s003"
+ },
+ "stimulus": {
+  "seed_key": "random_regression",
+  "seed": 20261130,
+  "generator": "numpy.random.default_rng(seed): mode uniform in {0, 1}, theta uniform in 0..65535, (x, y) uniform over the integer codes of the unit disk x^2 + y^2 <= 16384^2 (rejection sampling)",
+  "isolated_requests": 1,
+  "burst_requests": 1024,
+  "commands": "R 2 | I 1 | T <request 0> 0 | D | I 2 | T <request k> 0 for k = 1..1024 | D",
+  "command_stream_sha256": "c6e91ae8b6a2844eac20526dda91caa746153cb6e6777269bd1b21387dc1e93e",
+  "edge_convention": "docs/DESIGN.md 4.1: values sampled at rising edges; edges counted from 0 at the first reset edge; latency = output transfer edge - input transfer edge"
+ },
+ "run_commands": {
+  "vcs": "build/vcs/<config>/simv +cmd=<run>/cmd.txt +rsp=<run>/rsp.txt -l <run>/sim.log",
+  "xrun": "xrun -64bit -R -xmlibdirpath build/xrun/<config> -snapshot tb_park_core -nowarn DSEM2009 -l <run>/sim.log +cmd=<run>/cmd.txt +rsp=<run>/rsp.txt"
+ },
+ "runs": [
+  {
+   "config": "lut64",
+   "role": "sweep",
+   "sim": "vcs",
+   "parameter_set": {
+    "ARCH": 0,
+    "LUT_BITS": 6,
+    "N_ITER": 14
+   },
+   "compile_command": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/lut64/csrc -o build/vcs/lut64/simv -top tb_park_core +define+ARCH=0 +define+LUT_BITS=6 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+   "event_log": "events/lut64_vcs.log",
+   "error": ""
+  },
+  {
+   "config": "lut256",
+   "role": "default",
+   "sim": "vcs",
+   "parameter_set": {
+    "ARCH": 0,
+    "LUT_BITS": 8,
+    "N_ITER": 14
+   },
+   "compile_command": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/lut256/csrc -o build/vcs/lut256/simv -top tb_park_core +define+ARCH=0 +define+LUT_BITS=8 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+   "event_log": "events/lut256_vcs.log",
+   "error": ""
+  },
+  {
+   "config": "lut1024",
+   "role": "sweep",
+   "sim": "vcs",
+   "parameter_set": {
+    "ARCH": 0,
+    "LUT_BITS": 10,
+    "N_ITER": 14
+   },
+   "compile_command": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/lut1024/csrc -o build/vcs/lut1024/simv -top tb_park_core +define+ARCH=0 +define+LUT_BITS=10 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+   "event_log": "events/lut1024_vcs.log",
+   "error": ""
+  },
+  {
+   "config": "fold10",
+   "role": "sweep",
+   "sim": "vcs",
+   "parameter_set": {
+    "ARCH": 1,
+    "LUT_BITS": 8,
+    "N_ITER": 10
+   },
+   "compile_command": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold10/csrc -o build/vcs/fold10/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=10 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+   "event_log": "events/fold10_vcs.log",
+   "error": ""
+  },
+  {
+   "config": "fold14",
+   "role": "default",
+   "sim": "vcs",
+   "parameter_set": {
+    "ARCH": 1,
+    "LUT_BITS": 8,
+    "N_ITER": 14
+   },
+   "compile_command": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold14/csrc -o build/vcs/fold14/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+   "event_log": "events/fold14_vcs.log",
+   "error": ""
+  },
+  {
+   "config": "fold16",
+   "role": "sweep",
+   "sim": "vcs",
+   "parameter_set": {
+    "ARCH": 1,
+    "LUT_BITS": 8,
+    "N_ITER": 16
+   },
+   "compile_command": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold16/csrc -o build/vcs/fold16/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=16 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+   "event_log": "events/fold16_vcs.log",
+   "error": ""
+  },
+  {
+   "config": "pipe10",
+   "role": "sweep",
+   "sim": "vcs",
+   "parameter_set": {
+    "ARCH": 2,
+    "LUT_BITS": 8,
+    "N_ITER": 10
+   },
+   "compile_command": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe10/csrc -o build/vcs/pipe10/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=10 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+   "event_log": "events/pipe10_vcs.log",
+   "error": ""
+  },
+  {
+   "config": "pipe14",
+   "role": "default",
+   "sim": "vcs",
+   "parameter_set": {
+    "ARCH": 2,
+    "LUT_BITS": 8,
+    "N_ITER": 14
+   },
+   "compile_command": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe14/csrc -o build/vcs/pipe14/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+   "event_log": "events/pipe14_vcs.log",
+   "error": ""
+  },
+  {
+   "config": "pipe16",
+   "role": "sweep",
+   "sim": "vcs",
+   "parameter_set": {
+    "ARCH": 2,
+    "LUT_BITS": 8,
+    "N_ITER": 16
+   },
+   "compile_command": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe16/csrc -o build/vcs/pipe16/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=16 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+   "event_log": "events/pipe16_vcs.log",
+   "error": ""
+  },
+  {
+   "config": "lut128",
+   "role": "extension",
+   "sim": "vcs",
+   "parameter_set": {
+    "ARCH": 0,
+    "LUT_BITS": 7,
+    "N_ITER": 14
+   },
+   "compile_command": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/lut128/csrc -o build/vcs/lut128/simv -top tb_park_core +define+ARCH=0 +define+LUT_BITS=7 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+   "event_log": "events/lut128_vcs.log",
+   "error": ""
+  },
+  {
+   "config": "lut512",
+   "role": "extension",
+   "sim": "vcs",
+   "parameter_set": {
+    "ARCH": 0,
+    "LUT_BITS": 9,
+    "N_ITER": 14
+   },
+   "compile_command": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/lut512/csrc -o build/vcs/lut512/simv -top tb_park_core +define+ARCH=0 +define+LUT_BITS=9 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+   "event_log": "events/lut512_vcs.log",
+   "error": ""
+  },
+  {
+   "config": "fold6",
+   "role": "extension",
+   "sim": "vcs",
+   "parameter_set": {
+    "ARCH": 1,
+    "LUT_BITS": 8,
+    "N_ITER": 6
+   },
+   "compile_command": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold6/csrc -o build/vcs/fold6/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=6 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+   "event_log": "events/fold6_vcs.log",
+   "error": ""
+  },
+  {
+   "config": "fold8",
+   "role": "extension",
+   "sim": "vcs",
+   "parameter_set": {
+    "ARCH": 1,
+    "LUT_BITS": 8,
+    "N_ITER": 8
+   },
+   "compile_command": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold8/csrc -o build/vcs/fold8/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=8 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+   "event_log": "events/fold8_vcs.log",
+   "error": ""
+  },
+  {
+   "config": "fold12",
+   "role": "extension",
+   "sim": "vcs",
+   "parameter_set": {
+    "ARCH": 1,
+    "LUT_BITS": 8,
+    "N_ITER": 12
+   },
+   "compile_command": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold12/csrc -o build/vcs/fold12/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=12 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+   "event_log": "events/fold12_vcs.log",
+   "error": ""
+  },
+  {
+   "config": "pipe6",
+   "role": "extension",
+   "sim": "vcs",
+   "parameter_set": {
+    "ARCH": 2,
+    "LUT_BITS": 8,
+    "N_ITER": 6
+   },
+   "compile_command": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe6/csrc -o build/vcs/pipe6/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=6 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+   "event_log": "events/pipe6_vcs.log",
+   "error": ""
+  },
+  {
+   "config": "pipe8",
+   "role": "extension",
+   "sim": "vcs",
+   "parameter_set": {
+    "ARCH": 2,
+    "LUT_BITS": 8,
+    "N_ITER": 8
+   },
+   "compile_command": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe8/csrc -o build/vcs/pipe8/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=8 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+   "event_log": "events/pipe8_vcs.log",
+   "error": ""
+  },
+  {
+   "config": "pipe12",
+   "role": "extension",
+   "sim": "vcs",
+   "parameter_set": {
+    "ARCH": 2,
+    "LUT_BITS": 8,
+    "N_ITER": 12
+   },
+   "compile_command": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe12/csrc -o build/vcs/pipe12/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=12 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+   "event_log": "events/pipe12_vcs.log",
+   "error": ""
+  },
+  {
+   "config": "lut256",
+   "role": "default",
+   "sim": "xrun",
+   "parameter_set": {
+    "ARCH": 0,
+    "LUT_BITS": 8,
+    "N_ITER": 14
+   },
+   "compile_command": "xrun -64bit -sv -timescale 1ns/1ps -elaborate -access +r -nowarn DSEMEL -xmlibdirpath build/xrun/lut256 -snapshot tb_park_core -top tb_park_core +define+ARCH=0 +define+LUT_BITS=8 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+   "event_log": "events/lut256_xrun.log",
+   "error": ""
+  },
+  {
+   "config": "fold14",
+   "role": "default",
+   "sim": "xrun",
+   "parameter_set": {
+    "ARCH": 1,
+    "LUT_BITS": 8,
+    "N_ITER": 14
+   },
+   "compile_command": "xrun -64bit -sv -timescale 1ns/1ps -elaborate -access +r -nowarn DSEMEL -xmlibdirpath build/xrun/fold14 -snapshot tb_park_core -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+   "event_log": "events/fold14_xrun.log",
+   "error": ""
+  },
+  {
+   "config": "pipe14",
+   "role": "default",
+   "sim": "xrun",
+   "parameter_set": {
+    "ARCH": 2,
+    "LUT_BITS": 8,
+    "N_ITER": 14
+   },
+   "compile_command": "xrun -64bit -sv -timescale 1ns/1ps -elaborate -access +r -nowarn DSEMEL -xmlibdirpath build/xrun/pipe14 -snapshot tb_park_core -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+   "event_log": "events/pipe14_xrun.log",
+   "error": ""
+  }
+ ],
+ "python": "3.12.13",
+ "packages": {
+  "numpy": "2.2.6",
+  "scipy": "1.16.3",
+  "matplotlib": "3.11.2",
+  "pillow": "12.2.0",
+  "imageio": "2.38.2",
+  "imageio-ffmpeg": "0.7.0",
+  "pytest": "9.2.0"
+ },
+ "sources_sha256": {
+  "rtl/gen/park_const_pkg.sv": "7c31e6f1d9a240d97f1e6a17452a589c267fef9ae0b6ccea8315f329861b2f06",
+  "rtl/park_pkg.sv": "a97bee79f469418e279fb745510e106f5687a57274b88c5884e579a95091c49d",
+  "rtl/cordic_common.sv": "37ab7bbd88159acc02bb34872e6868bb8cb900a200f42be760683440d0b24676",
+  "rtl/sin_rom.sv": "c2f5d7a2e0ad705570890eea51a38908e21b05434b66ec4f9d72fc8dbfeb8a39",
+  "rtl/trig_lut.sv": "5b74110e19de5f809a9cde2ae9c433f0bfcc383896237c469912f23584b1e778",
+  "rtl/trig_cordic_folded.sv": "a072718f0f711199b3f981c9459d535808197cca230144f7e8b033cf38f88060",
+  "rtl/trig_cordic_pipe.sv": "984ec808faf741ed9d25ab02b34524ab716cf590caeb269fc83e8e1a1c74c41c",
+  "rtl/park_datapath.sv": "f10e41b28b87ed80baee2593df24c64677ac2c6aa8cfe79e8b46824cda1410f2",
+  "rtl/park_core.sv": "e3dc248ae67cf3977bf2a6c42a43c36f3dbc1f9d9cc55eea3692c51ea9a8f6ea",
+  "tb/tb_park_core.sv": "b02d4714943a02f84f16d78b39095cb6922b86e054ca2314803338686dfd1a01"
+ }
+}
