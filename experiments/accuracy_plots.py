@@ -169,6 +169,13 @@ def _note(ax, text: str) -> None:
             color=TEXT_MUTED)
 
 
+def _absent(out: Path, name: str) -> None:
+    """A figure with nothing to draw: remove the file an earlier report may have
+    left, so the directory never shows a figure of other data."""
+    (out / name).unlink(missing_ok=True)
+    return None
+
+
 def _save(fig, out: Path, name: str) -> str:
     fig.savefig(out / name, dpi=DPI, facecolor=SURFACE)
     plt.close(fig)
@@ -541,10 +548,10 @@ def cost_error_range(peaks: list[float]) -> tuple[float, float]:
 
 def plot_cost_vs_accuracy(out: Path, costs: list[dict], lowest: list[dict],
                           target: float) -> str | None:
-    """None when no configuration has a synthesis row."""
+    """None, and no file left from an earlier report, when no configuration has an area."""
     rows = [r for r in costs if r.get("area_total_cell_um2")]
     if not rows:
-        return None
+        return _absent(out, "cost_vs_accuracy.png")
     fig, ax = plt.subplots(figsize=(10, 6.4), facecolor=SURFACE)
     style_axes(ax)
     reference_lines(ax, target, horizontal=False)
@@ -606,7 +613,7 @@ def plot_word_length(out: Path, rows: list[dict], target: float) -> str | None:
     """One panel per study (what is swept); one line per configuration, the knee and
     the contract's word length marked.  None without rows."""
     if not rows:
-        return None
+        return _absent(out, "word_length.png")
     studies: dict[str, list[dict]] = {}
     for r in rows:
         studies.setdefault(r["study"], []).append(r)

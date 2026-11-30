@@ -597,7 +597,19 @@ def test_report_leaves_out_areas_of_another_rtl_revision(model_files, tmp_path):
     assert all(r["synth_rtl"].startswith("other RTL revision (1 files differ)") for r in costs)
     readme = (out / "README.md").read_text()
     assert "does not describe the RTL measured here (1 RTL files differ" in readme
-    assert not (out / "cost_vs_accuracy.png").exists() or "](cost_vs_accuracy.png)" not in readme
+    assert "](cost_vs_accuracy.png)" not in readme
+
+
+def test_report_removes_a_figure_it_no_longer_draws(model_files, tmp_path):
+    """A cost figure from an earlier report must not outlive the areas it showed."""
+    out = tmp_path / "removed"
+    shutil.copytree(model_files, out)
+    (out / "cost_vs_accuracy.png").write_bytes(b"stale")
+    (out / "word_length.png").write_bytes(b"stale")
+    synth = current_synth(tmp_path)
+    (synth / "rtl_sources.csv").unlink()
+    accuracy.report(out, synth)
+    assert not (out / "cost_vs_accuracy.png").exists() and not (out / "word_length.png").exists()
 
 
 def _relabel(src: Path, dst: Path, rename: dict[str, str], arch: str) -> None:
