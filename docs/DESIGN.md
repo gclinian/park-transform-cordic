@@ -359,10 +359,28 @@ Every number in the report comes from a file under `results/`. Measured values,
 estimates and targets are kept in separate columns or files and labelled.
 
 `make test` runs every test under `tests/` with VCS (`pytest --sim=vcs
---record=results/tests`); `make test SIM=xrun` runs the cross-simulator subset
-(tests marked `cross_sim`, on the default configurations) under Xcelium. Each
-writes to `results/tests/`: `summary_<sim>.json` and `.csv` (per configuration:
-transactions, mismatches, losses, duplicates, stale results, flushed requests,
-latency and II observed against the contract values, seeds), `versions_<sim>.json`
-(simulator, compiler, Python and package versions, the exact compile and run
-commands, parameter sets, seeds and source hashes) and `pytest_<sim>.log`.
+--record=...`); its VCS-vs-Xcelium cross-checks in `tests/test_harness.py`
+also start Xcelium, and are skipped when `xrun` is not on `PATH`. `make test
+SIM=xrun` runs the cross-simulator subset (tests marked `cross_sim`, on the
+default configurations) under Xcelium. Each run records into a staging
+directory under `build/` and is copied to `results/tests/` only when it
+recorded (the simulator was on `PATH`), so a run on a host without the tools
+leaves the committed evidence alone. The files, described in
+`results/tests/README.md`:
+
+- `summary_<sim>.json` and `.csv`: per configuration, transactions,
+  mismatches, losses, duplicates, stale results, flushed requests, latency and
+  II observed against the contract values, test outcomes, seeds, and `ok`
+  (scoreboard clean, no failed test, contract cycles observed); the JSON also
+  holds the two tables below and the failing test ids;
+- `runs_<sim>.csv`: per simulator run of a configuration, what its accepted
+  requests exercised (requests per mode, clipped results, rounding ties per
+  output and sign) and its failure counts;
+- `checks_<sim>.csv`: per SPEC.md section 3 check and configuration, the
+  measured values (for example the RTL outputs at +90 degrees), the test and
+  its outcome;
+- `versions_<sim>.json`: simulator, compiler, Python and package versions,
+  the exact compile and run commands, parameter sets, seeds and source hashes;
+- `pytest_<sim>.log`: the verbose pytest output, passed through
+  `scripts/portable_log.py`, which replaces the repository, interpreter and
+  Python installation locations by `.`, `python`, `<venv>` and `<python>`.
