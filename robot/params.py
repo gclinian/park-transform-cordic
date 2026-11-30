@@ -2,15 +2,16 @@
 
 Every run loads the same file through :func:`load_params`, so the float
 reference, the quantised runs and the fault-injection run cannot drift apart.
-Variants used by checks (a different RK4 sub-step count, a shorter run) are
-derived with :func:`dataclasses.replace` and are recorded as such in the
-results.
+Variants used by checks (a different RK4 sub-step count for the step-halving
+check, a lower DC bus or disabled anti-windup for the limiter exercise) are
+derived from the loaded parameters by the ``with_*`` / ``without_*`` helpers
+at the end of this module and are recorded as such in the results.
 """
 from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -102,11 +103,22 @@ class Criteria:
 
 
 @dataclass(frozen=True)
+class LimiterExercise:
+    """Float-model scenarios that drive the current and voltage limits."""
+    step_amplitude_rad: float
+    step_duration_s: float
+    reduced_dc_bus_v: float
+    reduced_bus_duration_s: float
+
+
+@dataclass(frozen=True)
 class ClockAssumption:
     """A clock frequency under which cycle counts are converted to time.
 
     ``kind`` is ``"assumed"`` (fixed ``frequency_hz``) or ``"achieved"`` (read
-    per configuration from a synthesis summary CSV under ``source``).
+    per configuration from the synthesis summary CSV under ``source``: the
+    highest ``frequency_column`` value among the configuration's rows whose
+    ``timing_met_column`` equals ``timing_met_value``).
     """
     name: str
     kind: str
@@ -115,6 +127,8 @@ class ClockAssumption:
     config_column: str | None = None
     frequency_column: str | None = None
     frequency_scale_hz: float | None = None
+    timing_met_column: str | None = None
+    timing_met_value: str | None = None
 
 
 @dataclass(frozen=True)
@@ -125,6 +139,7 @@ class RobotParams:
     gains: Gains
     trajectory: TrajectorySpec
     criteria: Criteria
+    limiter_exercise: LimiterExercise
     fault_config: str
     fault_duration_s: float
     default_configs: tuple[str, ...]
@@ -145,8 +160,8 @@ def load_params(path: Path | str = PARAMS_PATH) -> RobotParams:
     with open(path) as f:
         raw = json.load(f)
 
-    m, d, t, g, tr, c = (raw[k] for k in
-                         ("motor_arm", "drive", "timing", "gains", "trajectory", "criteria"))
+    m, d, t, g, tr, c, lim = (raw[k] for k in ("motor_arm", "drive", "timing", "gains",
+                                               "trajectory", "criteria", "limiter_exercise"))
     drive = Drive(
         dc_bus_v=d["dc_bus_v"],
         voltage_limit_v=d["voltage_vector_limit_v"],
@@ -205,6 +220,12 @@ def load_params(path: Path | str = PARAMS_PATH) -> RobotParams:
             model_iq_peak_a=c["model_deviation_from_float"]["iq_peak_a"],
             convergence_theta_peak_rad=deg(c["convergence_theta_peak_deg"]),
         ),
+        limiter_exercise=LimiterExercise(
+            step_amplitude_rad=deg(lim["step_amplitude_deg"]),
+            step_duration_s=lim["step_duration_s"],
+            reduced_dc_bus_v=lim["reduced_dc_bus_v"],
+            reduced_bus_duration_s=lim["reduced_bus_duration_s"],
+        ),
         fault_config=raw["fault_injection"]["config"],
         fault_duration_s=raw["fault_injection"]["duration_s"],
         default_configs=tuple(raw["demo"]["default_configs"]),
@@ -218,3 +239,20 @@ def load_params(path: Path | str = PARAMS_PATH) -> RobotParams:
     if params.timing.command_delay_ticks < 0 or params.timing.substeps < 1:
         raise ValueError("command_delay_ticks must be >= 0 and rk4_substeps_per_tick >= 1")
     return params
+
+
+def with_substeps(params: RobotParams, substeps: int) -> RobotParams:
+    """Copy of ``params`` with a different RK4 sub-step count (convergence check)."""
+    return replace(params, timing=replace(params.timing, substeps=substeps))
+
+
+def with_dc_bus(params: RobotParams, dc_bus_v: float) -> RobotParams:
+    """Copy of ``params`` with another DC bus and its vector limit ``dc_bus_v / sqrt(3)``."""
+    return replace(params, drive=replace(params.drive, dc_bus_v=dc_bus_v,
+                                         voltage_limit_v=dc_bus_v / math.sqrt(3)))
+
+
+def without_anti_windup(params: RobotParams) -> RobotParams:
+    """Copy of ``params`` whose current PI has no back-calculation: an infinite
+    tracking time constant makes the tracking gain ``Ts / T_t`` zero."""
+    return replace(params, gains=replace(params.gains, anti_windup_tracking_s=math.inf))

@@ -41,7 +41,7 @@
       "position_natural_frequency_hz": 10.0,
       "position_damping_ratio": 1.0,
       "current_bandwidth_hz": 400.0,
-      "procedure": "Current loop: PI zero placed on the electrical pole (ki/kp = R/L), which leaves an integrator-like open loop kp/(L s) with crossover = current_bandwidth_hz; the delay of one computational tick plus the zero-order hold (1.5 periods) costs 21.6 degrees there. Position loop: PD on the rigid-body model J s^2 + b s with torque constant Kt = 1.5 p psi, kp = J wn^2 / Kt, kd = (2 zeta J wn - b) / Kt; the gravity stiffness m g l (0.015 N m/rad) is neglected against J wn^2 (31.6 N m/rad). wn sits 40 times below the current bandwidth so the current loop looks like a unit gain to the position loop. Anti-windup by back-calculation with tracking time constant kp/ki. Gains are rounded to four significant digits and frozen; robot.tuning re-derives them and checks discrete-time pole locations and margins, and run_demo records the float-run checks in results/robot/tuning.json."
+      "procedure": "Current loop: PI zero placed on the electrical pole (ki/kp = R/L), which leaves an integrator-like open loop kp/(L s) with crossover = current_bandwidth_hz; the delay of one computational tick plus the zero-order hold (1.5 periods) costs 21.6 degrees there. Position loop: PD on the rigid-body model J s^2 + b s with torque constant Kt = 1.5 p psi, kp = J wn^2 / Kt, kd = (2 zeta J wn - b) / Kt; the gravity stiffness m g l cos(theta), at most m g l = 0.147 N m/rad, is neglected against J wn^2 = 31.6 N m/rad (0.47 %). wn sits 40 times below the current bandwidth so the current loop looks like a unit gain to the position loop. Anti-windup by back-calculation with tracking time constant kp/ki. Gains are rounded to four significant digits and frozen; robot.tuning re-derives them and checks discrete-time pole locations and margins, and run_demo records the float-run checks in results/robot/tuning.json."
     }
   },
 
@@ -69,6 +69,14 @@
     "note": "The motion follows the command when the peak |theta - theta_ref| over the whole run stays below peak_tracking_error_deg, the joint stays within lift_tolerance_deg of the lift amplitude for the whole lift window (the lift is completed), and within return_tolerance_deg of 0 deg for the whole return window. Windows are half-open [start, end) in seconds. model_deviation_from_float bounds the peak deviation of a quantised (ModelPark or RtlPark) run from the float reference: 0.04 A is the 0.01 p.u. transform accuracy target expressed on the 4 A current base, and 0.01 deg is well below the float run's own peak tracking error (about 0.37 deg), so a run inside both bounds is indistinguishable from the float reference at the scale of the tracking error. convergence_theta_peak_deg bounds the step-halving difference of the float run."
   },
 
+  "limiter_exercise": {
+    "step_amplitude_deg": 90.0,
+    "step_duration_s": 0.5,
+    "reduced_dc_bus_v": 1.0,
+    "reduced_bus_duration_s": 1.2,
+    "note": "Two float-model scenarios that drive the limits the nominal demo never reaches (peak i_q there is about 0.8 A against 4 A, peak |v| about 0.9 V against 13.9 V). Step: the reference jumps from 0 to step_amplitude_deg at t = 0, so the position PD asks for far more than the current-reference limit. Reduced bus: the standard trajectory with dc_bus_v replaced by reduced_dc_bus_v (vector limit reduced_dc_bus_v / sqrt(3)), run once with the frozen back-calculation anti-windup and once with it disabled (tracking time constant infinite). Gains and every other parameter stay frozen. Results go to results/robot/tuning.json (limiter_exercise)."
+  },
+
   "fault_injection": {
     "config": "lut256",
     "duration_s": 1.2,
@@ -93,9 +101,11 @@
       "kind": "achieved",
       "source": "results/synth/synth_summary.csv",
       "config_column": "config",
-      "frequency_column": "fmax_mhz",
+      "frequency_column": "freq_mhz",
       "frequency_scale_hz": 1000000.0,
-      "note": "Read per configuration from the synthesis summary when that file exists; reported as not available otherwise. The column names are parameters so that the synthesis track's format can be matched without code changes."
+      "timing_met_column": "met",
+      "timing_met_value": "yes",
+      "note": "The synthesis summary has one row per Design Compiler run (several clock periods per configuration, sweep and common-clock campaigns). The achieved clock of a configuration is the highest frequency among its rows whose timing_met_column equals timing_met_value, i.e. the smallest clock period that met timing; rows that violated timing are never used. Reported as not available when the file is missing or no row of the configuration met timing."
     }
   ]
 }

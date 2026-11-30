@@ -21,7 +21,6 @@ but never influence the mechanics.
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import replace
 
 from .control import make_controllers
 from .params import RobotParams
@@ -75,16 +74,15 @@ class ClosedLoop:
 
 
 def run_closed_loop(params: RobotParams, backend, run: str,
-                    duration_s: float | None = None) -> Trace:
-    """Simulate ``duration_s`` seconds (default: the whole trajectory) from rest."""
+                    duration_s: float | None = None, reference=None) -> Trace:
+    """Simulate ``duration_s`` seconds (default: the whole trajectory) from rest.
+
+    ``reference`` replaces the trajectory by another ``t -> (theta_ref,
+    omega_ref)`` function (the limiter exercise uses a step)."""
     duration_s = params.trajectory.duration_s if duration_s is None else duration_s
     fs = params.timing.sample_rate_hz
-    loop = ClosedLoop(params, backend)
+    loop = ClosedLoop(params, backend, reference)
     rows = [loop.tick(k / fs) for k in range(round(duration_s * fs))]
     return Trace.from_rows(run, backend.name, backend.kind, rows,
-                           has_transactions=backend.kind != "float")
-
-
-def with_substeps(params: RobotParams, substeps: int) -> RobotParams:
-    """Copy of ``params`` with a different RK4 sub-step count (convergence check)."""
-    return replace(params, timing=replace(params.timing, substeps=substeps))
+                           has_transactions=backend.kind != "float",
+                           seq_source=backend.seq_source)

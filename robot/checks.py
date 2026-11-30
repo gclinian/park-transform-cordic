@@ -7,7 +7,7 @@ apply to the run):
   transaction, sequence ids are consecutive (forward ``2k + s0``, inverse
   ``2k + s0 + 1``), each result leaves after it was accepted, and the
   transactions of one tick do not overlap (the inverse input depends on the
-  forward result);
+  forward result); the record names the source of the ids;
 * finite: every float column is finite;
 * follows the command: the criteria block of ``params/robot.json`` (peak
   tracking error; lift completed; return completed);
@@ -19,13 +19,21 @@ non-overlapping transform latencies, ``(fwd_out - fwd_acc) + (inv_out -
 inv_acc)``.  It excludes the software controller time, the turnaround between
 the forward result and the inverse request, and any transfer time to and from
 the core.  Under a clock of ``f`` Hz a tick misses its budget when
-``cycles / f > transform_budget_ticks * Ts``; the slowest clock that meets the
-budget on every tick is ``max(cycles) / (transform_budget_ticks * Ts)``.
+``cycles / f > transform_budget_ticks * Ts``, evaluated as ``cycles * fs >
+f * transform_budget_ticks`` (``fs = 1 / Ts``) so that a clock exactly at the
+limit is not misjudged by rounding; the slowest clock that meets the budget on
+every tick is ``max(cycles) * fs / transform_budget_ticks``.
+
+RTL against ModelPark.  :func:`compare_traces` requires every value column and
+both sequence ids to be bit-identical and every cycle stamp to be identical
+after subtracting one constant, the start offset of the first forward accept
+(an initial reset or idle period in the harness).
 """
 from __future__ import annotations
 
 import csv
 import math
+from pathlib import Path
 
 import numpy as np
 
@@ -66,7 +74,8 @@ def check_transactions(trace: Trace) -> dict:
         "next_tick_overlaps_inverse": int(np.sum(fwd_acc[1:] <= inv_out[:-1])),
     }
     return {"passed": not any(violations.values()), "ticks": n,
-            "completed_transactions": 2 * n, "first_seq": s0, "violations": violations}
+            "completed_transactions": 2 * n, "first_seq": s0, "seq_source": trace.seq_source,
+            "violations": violations}
 
 
 def check_finite(trace: Trace) -> dict:
@@ -144,74 +153,105 @@ def cycle_metrics(trace: Trace) -> dict:
             "inverse_latency_min": int(lat_i.min()), "inverse_latency_max": int(lat_i.max())}
 
 
-def resolve_clock(clock: ClockAssumption, config: str) -> dict:
-    """Frequency of one declared clock for ``config``, or why it is not available."""
+def resolve_clock(clock: ClockAssumption, config: str, root: Path = REPO_ROOT) -> dict:
+    """Frequency of one declared clock for ``config``, or why it is not available.
+
+    An achieved clock is the highest frequency among the configuration's rows of
+    the synthesis summary that met timing; violating rows are never used.
+    """
     entry = {"clock": clock.name, "kind": clock.kind}
     if clock.kind == "assumed":
         return entry | {"available": True, "frequency_hz": clock.frequency_hz}
-    path = REPO_ROOT / clock.source
+
+    def unavailable(reason: str) -> dict:
+        return entry | {"available": False, "frequency_hz": None, "reason": reason}
+
+    path = root / clock.source
     if not path.is_file():
-        return entry | {"available": False, "frequency_hz": None,
-                        "reason": f"{clock.source} not found"}
+        return unavailable(f"{clock.source} not found")
     with open(path, newline="") as f:
-        rows = list(csv.DictReader(f))
-    for row in rows:
-        if row.get(clock.config_column) == config:
-            value = row.get(clock.frequency_column, "")
-            try:
-                freq = float(value) * clock.frequency_scale_hz
-            except ValueError:
-                break
-            if math.isfinite(freq) and freq > 0:
-                return entry | {"available": True, "frequency_hz": freq, "source": clock.source}
-            break
-    return entry | {"available": False, "frequency_hz": None,
-                    "reason": f"no usable {clock.frequency_column!r} for {config!r} in {clock.source}"}
+        reader = csv.DictReader(f)
+        columns = (clock.config_column, clock.frequency_column, clock.timing_met_column)
+        missing = [c for c in columns if c not in (reader.fieldnames or ())]
+        if missing:
+            return unavailable(f"{clock.source} has no column {', '.join(map(repr, missing))}")
+        rows = [r for r in reader if r[clock.config_column] == config]
+    met = [r for r in rows if r[clock.timing_met_column] == clock.timing_met_value]
+    freqs = []
+    for row in met:
+        try:
+            freq = float(row[clock.frequency_column]) * clock.frequency_scale_hz
+        except ValueError:
+            continue
+        if math.isfinite(freq) and freq > 0:
+            freqs.append(freq)
+    if not freqs:
+        return unavailable(f"no row for {config!r} in {clock.source} met timing "
+                           f"({len(rows)} rows for the configuration)")
+    return entry | {"available": True, "frequency_hz": max(freqs), "source": clock.source,
+                    "selection": "highest frequency among the configuration's rows that met timing",
+                    "rows_for_config": len(rows), "rows_met_timing": len(met)}
 
 
-def budget_metrics(params: RobotParams, trace: Trace) -> dict:
+def budget_metrics(params: RobotParams, trace: Trace, root: Path = REPO_ROOT) -> dict:
     cycles = cycles_per_tick(trace)
-    budget_s = params.timing.budget_s
+    fs, budget_ticks = params.timing.sample_rate_hz, params.timing.budget_ticks
     clocks = []
     for clock in params.clocks:
-        entry = resolve_clock(clock, trace.config)
+        entry = resolve_clock(clock, trace.config, root)
         if entry["available"]:
             f = entry["frequency_hz"]
-            entry["budget_cycles"] = f * budget_s
-            entry["missed_ticks"] = int(np.sum(cycles / f > budget_s))
+            entry["budget_cycles"] = f * budget_ticks / fs
+            entry["missed_ticks"] = int(np.sum(cycles * fs > f * budget_ticks))
         else:
             entry["budget_cycles"] = None
             entry["missed_ticks"] = None
         clocks.append(entry)
-    return {"transform_budget_s": budget_s, "clocks": clocks,
-            "slowest_clock_meeting_budget_hz": float(cycles.max()) / budget_s}
+    return {"transform_budget_s": params.timing.budget_s, "clocks": clocks,
+            "slowest_clock_meeting_budget_hz": float(cycles.max()) * fs / budget_ticks}
+
+
+STAMP_COLUMNS = ("fwd_accept_cycle", "fwd_output_cycle", "inv_accept_cycle", "inv_output_cycle")
 
 
 def compare_traces(rtl: Trace, model: Trace) -> dict:
     """Tick-for-tick comparison of an RTL run with the ModelPark run of the
-    same configuration.  Every value column and both sequence ids must be
-    bit-identical, and so must each transaction's latency.  Absolute cycle
-    stamps depend on how the harness schedules dependent transactions (idle
-    edges between them, an initial reset), so they are compared and reported
-    but are not part of the verdict."""
-    stamp_columns = ("fwd_accept_cycle", "fwd_output_cycle", "inv_accept_cycle", "inv_output_cycle")
-    value_columns = [c for c in ROW_COLUMNS if c not in stamp_columns]
+    same configuration.
+
+    Verdict: every value column and both sequence ids are bit-identical, and
+    every cycle stamp is identical after subtracting one constant, the offset
+    of the first forward accept edge (the harness may reset or idle before its
+    first transaction; ModelPark starts at edge 0).  Any other difference in
+    scheduling, for example an extra idle edge between two dependent
+    transactions or a stall on one tick, fails the verdict.  Whether the
+    per-transaction latencies agree is reported separately, so that a schedule
+    difference of the harness can be told apart from a latency difference of
+    the core; the first mismatching tick of each column is reported too.
+    """
+    value_columns = [c for c in ROW_COLUMNS if c not in STAMP_COLUMNS]
     if len(rtl) != len(model):
         return {"passed": False, "reason": f"{len(rtl)} vs {len(model)} ticks"}
-    first_mismatch = {}
-    for c in value_columns:
-        diff = np.flatnonzero(rtl[c] != model[c])
-        if diff.size:
-            first_mismatch[c] = int(diff[0])
+
+    def first_mismatches(columns, offset=0) -> dict:
+        found = {}
+        for c in columns:
+            diff = np.flatnonzero(rtl[c] - offset != model[c])
+            if diff.size:
+                found[c] = int(diff[0])
+        return found
+
+    value_mismatch = first_mismatches(value_columns)
+    offset = int(rtl["fwd_accept_cycle"][0] - model["fwd_accept_cycle"][0])
+    stamp_mismatch = first_mismatches(STAMP_COLUMNS, offset)
     latency_same = all(
         np.array_equal(rtl[f"{d}_output_cycle"] - rtl[f"{d}_accept_cycle"],
                        model[f"{d}_output_cycle"] - model[f"{d}_accept_cycle"])
         for d in ("fwd", "inv"))
-    stamps_same = all(np.array_equal(rtl[c], model[c]) for c in stamp_columns)
-    return {"passed": not first_mismatch and latency_same,
-            "value_columns_identical": not first_mismatch,
-            "first_mismatch_tick": first_mismatch,
+    return {"passed": not value_mismatch and not stamp_mismatch,
+            "value_columns_identical": not value_mismatch,
+            "first_value_mismatch_tick": value_mismatch,
+            "start_offset_cycles": offset,
+            "stamps_identical_after_start_offset": not stamp_mismatch,
+            "first_stamp_mismatch_tick": stamp_mismatch,
             "latencies_identical": latency_same,
-            "absolute_cycle_stamps_identical": stamps_same,
-            "accept_cycle_offset_first_tick": int(rtl["fwd_accept_cycle"][0] - model["fwd_accept_cycle"][0]),
-            "accept_cycle_offset_last_tick": int(rtl["fwd_accept_cycle"][-1] - model["fwd_accept_cycle"][-1])}
+            "absolute_stamps_identical": offset == 0 and not stamp_mismatch}

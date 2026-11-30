@@ -21,6 +21,9 @@ and per-transaction metadata.
     persistent RTL simulator process (``rtlsim.RtlSession``, docs/DESIGN.md
     section 6); one simulator instance per run.
 
+Every backend states where its transaction ids come from in ``seq_source``
+(``None`` for the float backend, which has no transactions).
+
 Quantisation (both fixed-point backends): currents are divided by the 4 A base
 and voltages by the 16 V base, then rounded half away from zero to signed Q2.14
 and saturated (``parkfx.quantize_clip``); a clamp is reported per transaction.
@@ -56,10 +59,18 @@ def angle_code(theta_e: float) -> int:
     return round_half_away(theta_e / (2.0 * math.pi) * PHASE_CODES) % PHASE_CODES
 
 
+SEQ_FROM_MODEL = "synthesised by ModelPark (accepted-transaction counter)"
+SEQ_FROM_HARNESS = "returned by the RTL harness (testbench accepted-transaction index)"
+SEQ_COUNTED_LOCALLY = ("counted by RtlPark: the harness result carries no sequence id, so the "
+                       "consecutive-id check only checks RtlPark; transaction order is "
+                       "evidenced by the cycle stamps")
+
+
 class _Backend:
     """Context-manager plumbing shared by all backends."""
     kind: str
     name: str
+    seq_source: str | None = None
 
     def close(self) -> None:
         """Release external resources (only the RTL backend holds any)."""
@@ -122,6 +133,7 @@ class ModelPark(_QuantisedPark):
     The first transaction is accepted at edge 0.
     """
     kind = "model"
+    seq_source = SEQ_FROM_MODEL
 
     def __init__(self, cfg: Config, current_base: float, voltage_base: float):
         super().__init__(cfg, current_base, voltage_base)
@@ -138,19 +150,44 @@ class ModelPark(_QuantisedPark):
 
 
 class RtlPark(_QuantisedPark):
-    """One persistent RTL simulator session; every transform is one transaction."""
+    """One persistent RTL simulator session; every transform is one transaction.
+
+    ``RtlSession.transact(mode, theta, x, y)`` may return either the 4-tuple
+    ``(u, v, accept_cycle, output_cycle)`` that docs/DESIGN.md section 6
+    specifies, or an object with those attributes plus, optionally, ``seq``
+    (the testbench's accepted-transaction index from its ``A`` event).  Without
+    a harness ``seq`` the transactions are numbered here; ``seq_source`` records
+    which of the two applied, and the result shape must not change within a run.
+    """
     kind = "rtl"
 
-    def __init__(self, cfg: Config, current_base: float, voltage_base: float):
+    def __init__(self, cfg: Config, current_base: float, voltage_base: float, session=None):
         super().__init__(cfg, current_base, voltage_base)
-        # Imported here so that everything else in the package runs without a
-        # simulator installation (sim/ is on PYTHONPATH after `source env.sh`).
-        import rtlsim
-        self._session = rtlsim.RtlSession(cfg)
+        if session is None:
+            # Imported here so that everything else in the package runs without
+            # a simulator installation (sim/ is on PYTHONPATH after `source env.sh`).
+            import rtlsim
+            session = rtlsim.RtlSession(cfg)
+        self._session = session
+        self._sent = 0
 
     def _transact(self, mode, theta, x, y):
-        r = self._session.transact(mode, theta, x, y)
-        return r.u, r.v, r.seq, r.accept_cycle, r.output_cycle
+        result = self._session.transact(mode, theta, x, y)
+        if hasattr(result, "accept_cycle"):
+            u, v = result.u, result.v
+            accept, output = result.accept_cycle, result.output_cycle
+            seq = getattr(result, "seq", None)
+        else:
+            u, v, accept, output = result
+            seq = None
+        source = SEQ_COUNTED_LOCALLY if seq is None else SEQ_FROM_HARNESS
+        if self.seq_source not in (None, source):
+            raise RuntimeError("the harness changed its transact() result shape within one run")
+        self.seq_source = source
+        if seq is None:
+            seq = self._sent
+        self._sent += 1
+        return u, v, seq, accept, output
 
     def close(self) -> None:
         self._session.close()
@@ -165,6 +202,10 @@ class ZeroVoltageFault(_Backend):
         self.inner = inner
         self.kind = inner.kind
         self.name = inner.name
+
+    @property
+    def seq_source(self) -> str | None:
+        return self.inner.seq_source
 
     def forward(self, i_alpha: float, i_beta: float, theta_e: float) -> TransformResult:
         return self.inner.forward(i_alpha, i_beta, theta_e)

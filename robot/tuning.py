@@ -16,16 +16,19 @@ gain, ``J s^2 + (b + Kt kd) s + Kt kp = 0``; matching it to
 ``J (s^2 + 2 zeta wn s + wn^2)`` with ``wn = 2 pi * 10 Hz`` (40 times below the
 current bandwidth) and ``zeta = 1`` gives ``kp = J wn^2 / Kt`` and
 ``kd = (2 zeta J wn - b) / Kt``.  The gravity stiffness ``m g l cos(theta)``
-(at most 0.015 N m/rad) is neglected against ``J wn^2`` (31.6 N m/rad); it
-shows up as the small steady droop of a PD loop holding a load.
+(at most ``m g l`` = 0.147 N m/rad) is neglected against ``J wn^2``
+(31.6 N m/rad, 0.47 %); it shows up as the small steady droop of a PD loop
+holding a load.
 
 Gains are rounded to four significant digits.  The checks recorded by
-:func:`tuning_record` are: the frozen gains match the formulas; frequency
-response of the discrete current loop (crossover, phase and gain margin) with
-the exact zero-order-hold plant and the configured command delay; eigenvalues
-of the complete sampled-data loop (plant RK4, PI integrators, command FIFO)
-linearised numerically at rest and at the 45 degree hold; and, from the float
-reference run, tracking error, droop, current and voltage headroom.
+:func:`tuning_record` are: the frozen gains match the formulas; the position
+design's stiffness figures; frequency response of the discrete current loop
+(crossover, phase and gain margin) with the exact zero-order-hold plant and the
+configured command delay; eigenvalues of the complete sampled-data loop (plant
+RK4, PI integrators, command FIFO) linearised numerically at rest and at the
+45 degree hold; from the float reference run, tracking error, droop, current
+and voltage headroom; and the limiter exercise, which drives the current limit
+and the voltage-vector limit with and without anti-windup.
 
     python -m robot.tuning      print the derivation and checks; exit 1 on a mismatch
 """
@@ -39,8 +42,8 @@ import numpy as np
 
 from .backends import FloatPark
 from .frames import inverse_park
-from .loop import ClosedLoop
-from .params import RobotParams, load_params
+from .loop import ClosedLoop, run_closed_loop
+from .params import RobotParams, load_params, with_dc_bus, without_anti_windup
 from .trace import Trace
 
 GAIN_ROUNDING_REL_TOL = 5e-4      # four significant digits
@@ -75,6 +78,20 @@ def gains_match(params: RobotParams) -> bool:
     derived = derived_gains(params)
     return all(math.isclose(v, derived[k], rel_tol=GAIN_ROUNDING_REL_TOL)
                for k, v in frozen_gains(params).items())
+
+
+def position_design(params: RobotParams) -> dict[str, float]:
+    """Stiffness terms of the position-loop design: the rigid-body term the PD
+    gains were matched to, and the gravity term that the design neglects."""
+    m = params.motor
+    wn = 2.0 * math.pi * params.gains.position_natural_hz
+    rigid = m.inertia_kg_m2 * wn ** 2
+    return {
+        "torque_constant_nm_per_a": m.torque_constant,
+        "rigid_body_stiffness_j_wn2_nm_per_rad": rigid,
+        "gravity_stiffness_max_mgl_nm_per_rad": m.gravity_torque_max,
+        "gravity_to_rigid_body_stiffness_pct": 100.0 * m.gravity_torque_max / rigid,
+    }
 
 
 def current_loop_response(params: RobotParams) -> dict[str, float]:
@@ -191,6 +208,54 @@ def float_run_checks(params: RobotParams, reference: Trace) -> dict:
     }
 
 
+def _limit_figures(trace: Trace, voltage_limit: float) -> dict:
+    err = trace["theta_rad"] - trace["theta_ref_rad"]
+    return {
+        "current_limit_active_ticks": int(np.sum(trace["iq_ref_limited"])),
+        "peak_iq_ref_a": float(np.max(np.abs(trace["iq_ref_a"]))),
+        "peak_iq_a": float(np.max(np.abs(trace["iq_true_a"]))),
+        "voltage_limit_active_ticks": int(np.sum(trace["v_limited"])),
+        "peak_voltage_command_v": float(np.max(np.hypot(trace["vd_cmd_v"], trace["vq_cmd_v"]))),
+        "voltage_limit_v": voltage_limit,
+        "peak_tracking_error_deg": math.degrees(np.max(np.abs(err))),
+        "max_angle_deg": math.degrees(np.max(trace["theta_rad"])),
+        "final_angle_deg": math.degrees(trace["theta_rad"][-1]),
+    }
+
+
+def limiter_exercise(params: RobotParams) -> dict:
+    """Float-model runs that drive the limits the nominal demo never reaches.
+
+    * Step: the reference jumps to ``step_amplitude`` at t = 0; the position PD
+      demands far more than the current-reference limit, so the clamp holds
+      i_q* at the limit while the link accelerates.
+    * Reduced bus: the standard trajectory with a DC bus so low that the
+      voltage-vector limit is active during the lift, once with the frozen
+      back-calculation anti-windup and once without it.  Without it the PI
+      integrators keep integrating while the output is clipped and the link
+      overshoots when the limit releases.
+    """
+    lim = params.limiter_exercise
+    with FloatPark() as backend:
+        step = run_closed_loop(params, backend, "step", lim.step_duration_s,
+                               reference=lambda t: (lim.step_amplitude_rad, 0.0))
+    low_bus = with_dc_bus(params, lim.reduced_dc_bus_v)
+    reduced = {}
+    for name, variant in (("with_anti_windup", low_bus),
+                          ("without_anti_windup", without_anti_windup(low_bus))):
+        with FloatPark() as backend:
+            trace = run_closed_loop(variant, backend, name, lim.reduced_bus_duration_s)
+        reduced[name] = _limit_figures(trace, low_bus.drive.voltage_limit_v)
+    return {
+        "step": {"amplitude_deg": math.degrees(lim.step_amplitude_rad),
+                 "duration_s": lim.step_duration_s,
+                 "current_reference_limit_a": params.drive.current_limit_a}
+                | _limit_figures(step, params.drive.voltage_limit_v),
+        "reduced_bus": {"dc_bus_v": lim.reduced_dc_bus_v,
+                        "duration_s": lim.reduced_bus_duration_s} | reduced,
+    }
+
+
 def tuning_record(params: RobotParams, reference: Trace | None = None) -> dict:
     record = {
         "design_targets": {
@@ -201,12 +266,14 @@ def tuning_record(params: RobotParams, reference: Trace | None = None) -> dict:
         "derived_gains": derived_gains(params),
         "frozen_gains": frozen_gains(params),
         "frozen_match_derived": gains_match(params),
+        "position_design": position_design(params),
         "current_loop": current_loop_response(params),
         "linearised_loop": [linearised_poles(params, 0.0),
                             linearised_poles(params, params.trajectory.amplitude_rad)],
     }
     if reference is not None:
         record["float_run"] = float_run_checks(params, reference)
+        record["limiter_exercise"] = limiter_exercise(params)
     return record
 
 
