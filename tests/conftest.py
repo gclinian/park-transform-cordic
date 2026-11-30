@@ -4,8 +4,9 @@
   default, or ``xrun``).  A test that takes a ``sim`` argument without
   parametrizing it runs on that simulator.  Under ``--sim=xrun`` only the
   cross-simulator subset is collected: tests marked ``cross_sim``, on the
-  three default configurations and their rotator counterparts rfold14 and
-  rpipe14 (docs/DESIGN.md section 9.4).
+  three default configurations, their rotator counterparts rfold14 and
+  rpipe14, and the UNROLL = 4 rows fold14u4, pipe14u4, rfold14u4 and
+  rpipe14u4 (docs/DESIGN.md sections 9.4, 9.5).
 * Tests marked ``rtl`` run a simulator: the test's ``sim`` parameter, VCS when
   it has none.  They are skipped when that simulator is not on PATH.
 * Every simulator launch here waits for license checkouts (about 20 s for VCS
@@ -53,8 +54,12 @@ MANIFEST = json.loads((ROOT / "params" / "manifest.json").read_text())
 # fast as one).
 SIM_WORKERS = 96
 
-# The cross-simulator subset: the defaults and their rotator counterparts.
-CROSS_SIM_CONFIGS = (*DEFAULTS, Config("rfold", n_iter=14), Config("rpipe", n_iter=14))
+# The cross-simulator subset: the defaults, their rotator counterparts, and
+# one unrolled row of each architecture UNROLL applies to (14/4: chained
+# copies, and copies that pass their input through in the last cycle).
+CROSS_SIM_CONFIGS = (*DEFAULTS, Config("rfold", n_iter=14), Config("rpipe", n_iter=14),
+                     *(Config(arch, n_iter=14, unroll=4)
+                       for arch in ("fold", "pipe", "rfold", "rpipe")))
 
 
 # --------------------------------------------------------------------------
@@ -65,8 +70,8 @@ def pytest_addoption(parser):
     group = parser.getgroup("park_core regression")
     group.addoption("--sim", choices=rtlsim.SIMULATORS, default="vcs",
                     help="simulator of the regression tests (default vcs); xrun runs "
-                         "only the cross_sim tests on the default configurations and "
-                         "rfold14, rpipe14")
+                         "only the cross_sim tests on the default configurations, "
+                         "rfold14, rpipe14 and the 14u4 rows")
     group.addoption("--record", metavar="DIR", type=Path, default=None,
                     help="write the regression summary and tool record to DIR")
 

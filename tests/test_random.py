@@ -16,8 +16,8 @@ waits a random 0 to II + 4 idle edges before each request.  Seeds come from
 ``params/manifest.json``.  The default configurations and their rotator
 counterparts rfold14 and rpipe14 (docs/DESIGN.md section 9.4) run 10,000
 requests per mode per part, the other manifest configurations a lighter
-1,000.  Under ``--sim=xrun`` those five configurations run the same
-full-length streams (marker ``cross_sim``): a stream costs Xcelium nothing
+1,000.  Under ``--sim=xrun`` the cross-simulator subset of ``conftest.py``
+runs the same streams (marker ``cross_sim``): a stream costs Xcelium nothing
 next to its license wait.
 """
 from __future__ import annotations

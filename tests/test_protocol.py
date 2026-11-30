@@ -3,8 +3,10 @@ throughput (SPEC.md sections 1 and 3; docs/DESIGN.md sections 3.6, 4.1 and 9.3).
 
     source env.sh && python -m pytest tests/test_protocol.py
 
-Every configuration in ``params/manifest.json`` runs one batch of named
-segments, each ending with a drain so the events split back into segments:
+Every configuration in ``params/manifest.json``, and every parameter corner
+of tests/test_schedules.py (N_ITER 1 and 24, UNROLL = N_ITER, UNROLL not
+dividing N_ITER), runs one batch of named segments, each ending with a drain
+so the events split back into segments:
 
 * ``isolated``: one request into an idle core.
 * ``alternating_modes``: forward and inverse on consecutive requests, gap 0.
@@ -26,8 +28,8 @@ segments, each ending with a drain so the events split back into segments:
 
 The scoreboard requires zero oracle mismatches, losses, duplicates and stale
 post-reset results, and a constant latency equal to the contract value.
-Under ``--sim=xrun`` the three default configurations and rfold14, rpipe14
-run (``cross_sim``).
+Under ``--sim=xrun`` the cross-simulator subset of ``conftest.py`` runs
+(``cross_sim``).
 """
 from __future__ import annotations
 
@@ -41,10 +43,13 @@ import rtlsim
 import scoreboard
 from parkfx import Config, load_manifest
 from rtlsim import Accept, Output, Reset
+from test_schedules import CONFIGS as SCHEDULE_CONFIGS
 
 ROOT = Path(__file__).resolve().parents[1]
 SEEDS = json.loads((ROOT / "params" / "manifest.json").read_text())["seeds"]
-CONFIGS = [entry.config for entry in load_manifest()]
+# The manifest rows, then the corners that only tests/test_schedules.py
+# simulates otherwise, in one gap-free stream with a single reset.
+CONFIGS = list(dict.fromkeys([entry.config for entry in load_manifest()] + SCHEDULE_CONFIGS))
 
 ONE = 1 << 14
 LONG_IDLE = 500

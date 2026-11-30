@@ -19,8 +19,8 @@ the simulator, split by drains into three segments:
 
 The scoreboard checks every output bit for bit against the integer oracle,
 and the tests below add the sign, saturation and no-clipping checks.  Under
-``--sim=xrun`` the three default configurations and rfold14, rpipe14 run
-(marker ``cross_sim``).
+``--sim=xrun`` the cross-simulator subset of ``conftest.py`` runs (marker
+``cross_sim``).
 """
 from __future__ import annotations
 
