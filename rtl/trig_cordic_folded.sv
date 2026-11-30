@@ -15,7 +15,8 @@
 //   edge E+N+1      out_* <= cordic_post(rot, q), out_valid <= done; may accept again
 //
 // The shift amount and arctangent of the shared step come from the iteration
-// counter, so the engine has one variable shifter and one ATAN multiplexer.
+// counter, so the engine has two variable shifters (x and y) and one ATAN
+// multiplexer.
 module trig_cordic_folded
     import park_pkg::*;
     import cordic_common::*;

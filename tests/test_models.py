@@ -147,6 +147,14 @@ def test_sin_rom_equals_constants_json(lut_bits):
     assert all(0 <= word < 1 << 17 for word in rom)          # 17-bit unsigned ROM words
 
 
+def test_rom_copy_a_needs_17_bit_words_from_lut_bits_9():
+    """DESIGN.md 3.4: copy A never reads the endpoint SIN_ROM[2^M], but for
+    M >= 9 the entries just below it round to 2^16 as well, so its words
+    (and its L1 register) keep all 17 bits."""
+    at_one = {m: [k for k in range(1 << m) if sin_rom(m)[k] == COEF_ONE] for m in LUT_BITS_RANGE}
+    assert at_one == {6: [], 7: [], 8: [], 9: [511], 10: [1022, 1023]}
+
+
 def test_generated_rtl_package_and_json_are_current():
     """rtl/gen/park_const_pkg.sv and params/constants.json are what
     scripts/gen_constants.py writes now (`make gen-check`), so a hand edit or

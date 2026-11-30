@@ -116,6 +116,9 @@ b = SIN_ROM[2^M - i]          cos(phi)     both addresses read in the same cycle
 ```
 
 - **Stage L1** registers `a`, `b` (two ROM copies, one address each), `q`, `x`, `y`, `mode`, `valid`.
+  Copy A is read only at `i < 2^M` (its address bit `M` is tied to 0), but its
+  words still need 17 bits: for `M >= 9` the entries next to the endpoint
+  round to `2^16` as well (`SIN_ROM[9][511]`, `SIN_ROM[10][1022..1023]`).
 - **Stage L2** registers the signed coefficients
 
   | q | cos | sin |
