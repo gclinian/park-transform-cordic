@@ -267,11 +267,17 @@ def main() -> None:
         closure = [p for p in probes if p["probe"].startswith("timing closure")]
         w("## Implementation margin")
         w("")
-        w("IC Compiler's placement optimisation works to zero slack on its own pre-route estimate with an ideal "
-          "clock, and at a relaxed period it gives the slack back as area (`area_std_cells_um2` falls as the period "
-          "grows in both ladder campaigns). The clock tree's skew and insertion delay, the routed wires and "
-          "PrimeTime's view of the same parasitics then leave the run a few tens of picoseconds short "
-          "(campaign `ladder_nomargin`). Extra post-route optimisation does not recover that "
+        nm = [float(r["icc_setup_wns_with_margin_ns"]) for r in summary
+              if r["campaign"] == "ladder_nomargin" and r.get("icc_setup_wns_with_margin_ns")]
+        pt = [float(r["setup_wns_ns"]) for r in summary
+              if r["campaign"] == "ladder_nomargin" and r.get("setup_wns_ns")]
+        w("IC Compiler optimises towards zero slack in its own view, and at a relaxed period it gives the slack "
+          "back as area (`area_std_cells_um2` falls as the period grows in both ladder campaigns). Without a "
+          f"margin its final post-route view of setup slack is {min(nm):.3f} to {max(nm):.3f} ns "
+          "(`icc_setup_wns_with_margin_ns`, campaign `ladder_nomargin`, 10 ps resolution), while PrimeTime finds "
+          f"{min(pt):.3f} to {max(pt):.3f} ns on the same layouts (`setup_wns_ns`): every run ends at the edge, and "
+          "whether it lands just above or just below zero decides the outcome. Extra post-route optimisation does "
+          "not recover that "
           "(`probes.csv`, timing-closure probes below). The flow therefore lets IC Compiler optimise to the SDC's "
           "0.05 ns setup uncertainty plus a declared margin (`impl_margin_ns`, column `icc_setup_uncertainty_ns`); "
           "PrimeTime signs off with the SDC's 0.05 ns. This is common practice (implementation tools are "
