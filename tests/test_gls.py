@@ -80,6 +80,13 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def netlist_sha256(path: Path) -> str:
+    """SHA-256 of a netlist without Design Compiler's "// Date" header line,
+    so two synthesis runs of the same RTL record the same hash."""
+    lines = [ln for ln in path.read_bytes().splitlines(keepends=True) if not ln.startswith(b"// Date")]
+    return hashlib.sha256(b"".join(lines)).hexdigest()
+
+
 def synthesized_from_current_rtl(cfg: Config) -> bool | str:
     """Whether the netlist's own synthesis record (rtl_sources.json, written
     beside it by syn/run_synth.py) lists exactly the current RTL sources;
@@ -128,7 +135,7 @@ def test_netlist_matches_integer_oracle(gate_level, cfg, sim, evidence, measure)
                      full_rate_intervals=report.intervals[req["gap"][1:] == 0])
         reports[part] = report
     latencies = sorted({int(n) for r in reports.values() for n in r.latencies})
-    measure("gate_level", cfg, sim, netlist_sha256=sha256(netlist(cfg)),
+    measure("gate_level", cfg, sim, netlist_sha256=netlist_sha256(netlist(cfg)),
             synthesized_from_current_rtl=synthesized_from_current_rtl(cfg),
             transactions=sum(r.accepted for r in reports.values()),
             mismatches=sum(len(r.mismatches) for r in reports.values()),
