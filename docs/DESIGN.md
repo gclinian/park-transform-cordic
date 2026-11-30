@@ -310,7 +310,7 @@ blocks until the other side is there.
 | Module | Contents |
 |---|---|
 | `rtlsim.py` | `build(cfg, sim="vcs", gls_netlist=None, force=False)`, `run_batch(cfg, commands, sim, vcd, ...) -> events`, `run_stream(cfg, mode, theta, x, y, gap=0, sim) -> Stream(accept_cycle, output_cycle, u, v)` (NumPy fast path), `class RtlSession` (persistent process over named pipes: `transact(mode, theta, x, y) -> TransactionResult(u, v, accept_cycle, output_cycle, seq)`, `reset(n)`, `idle(n)`, `close()`, `events`), `simulator_version(sim)` |
-| `scoreboard.py` | `check_events(cfg, events)` replays an event log against the integer oracle in accepted order: mismatches, losses, duplicates, stale post-reset results (an output within `cfg.latency` edges after a reset edge), per-transaction latency, accept intervals; `check_stream(cfg, mode, theta, x, y, stream)` checks a `run_stream` result. Both return a `Report` with `.ok` and `.assert_ok()` |
+| `scoreboard.py` | `check_events(cfg, events)` replays an event log against the integer oracle in accepted order: mismatches, losses (including a transaction whose output edge passed before a reset edge; one still in flight at the reset is flushed), duplicates, stale post-reset results (an output within `cfg.latency` edges after a reset edge), per-transaction latency, accept intervals; `check_stream(cfg, mode, theta, x, y, stream)` checks a `run_stream` result. Both return a `Report` with `.ok` and `.assert_ok()` |
 
 Build products go to `build/<sim>/<config>/` (git-ignored).
 

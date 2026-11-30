@@ -188,7 +188,7 @@ class RunRecord:
 SUMMARY_FIELDS = {
     "transactions": "input transfers (accepted requests)",
     "delivered": "outputs matched to an accepted request",
-    "flushed_by_reset": "accepted requests discarded by a reset before their output edge",
+    "flushed_by_reset": "accepted requests still in flight at a reset edge (due at it or later)",
     "mismatches": "delivered (u, v) different from the integer oracle",
     "losses": "accepted requests neither delivered nor flushed",
     "duplicates": "outputs with no outstanding request (duplicate or spurious out_valid)",

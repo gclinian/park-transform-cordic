@@ -257,6 +257,27 @@ def test_scoreboard_reports_a_lost_transaction():
     assert not report.ok
 
 
+def test_scoreboard_reports_a_result_missing_before_a_reset_as_lost():
+    """A reset after the output edge does not excuse a missing output: the
+    transaction is lost, not flushed.  One due at the reset edge itself is
+    flushed (a result sampled at a reset edge is not delivered)."""
+    accept = Accept(2, 0, *FWD_90)                  # due at edge 2 + 4 = 6
+    for reset_edge, lost, flushed in ((9, 1, 0), (7, 1, 0), (6, 0, 1), (3, 0, 1)):
+        report = scoreboard.check_events(LUT256, [Reset(0), Reset(1), accept, Reset(reset_edge),
+                                                  Drained(reset_edge)])
+        assert (len(report.lost), report.flushed) == (lost, flushed), reset_edge
+        assert report.ok == (lost == 0)
+
+
+def test_scoreboard_reports_a_mismatch_in_v_alone():
+    log = clean_log()
+    log[5] = Output(7, 0, ONE - 1)
+    report = scoreboard.check_events(LUT256, log)
+    [bad] = report.mismatches
+    assert (bad.txn.seq, bad.got) == (1, (0, ONE - 1))
+    assert not report.ok
+
+
 def test_scoreboard_reports_a_duplicate_output():
     log = clean_log()
     log.insert(6, Output(8, 0, ONE))

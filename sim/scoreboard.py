@@ -9,10 +9,13 @@
 * ``O`` closes the oldest open transaction accepted before that edge and
   compares the values; the latency of every transaction must equal
   ``cfg.latency``, since all three engines have constant latency.
-* ``Z`` (reset edge) discards every open transaction: those are *flushed*,
-  not lost.  An output within ``cfg.latency`` edges after a reset edge is
-  *stale*: nothing accepted after the reset can complete that early, so it
-  can only be pre-reset work that escaped the flush.
+* ``Z`` (reset edge) discards every open transaction that was still in
+  flight, i.e. due at the reset edge or later: those are *flushed*, not lost.
+  An open transaction whose output edge came before the reset edge is *lost*:
+  the reset did not discard it, its output never came.  An output within
+  ``cfg.latency`` edges after a reset edge is *stale*: nothing accepted after
+  the reset can complete that early, so it can only be pre-reset work that
+  escaped the flush.
 * Any other output with no open transaction to close is *unexpected*
   (a duplicate or a spurious ``out_valid``).
 * Transactions still open at the end of the log are *lost*.
@@ -165,7 +168,9 @@ def check_events(cfg: Config, events: Iterable[Event]) -> Report:
             else:
                 report.unexpected.append(event)
         elif kind is Reset:
-            report.flushed += len(open_txns)
+            overdue = [txn for txn in open_txns if txn.accept_cycle + cfg.latency < event.cycle]
+            report.lost.extend(overdue)
+            report.flushed += len(open_txns) - len(overdue)
             open_txns.clear()
             last_reset = event.cycle
         elif kind is TbError:
@@ -173,7 +178,7 @@ def check_events(cfg: Config, events: Iterable[Event]) -> Report:
         elif kind is not Drained:
             raise TypeError(f"not a testbench event: {event!r}")
 
-    report.lost = list(open_txns)
+    report.lost.extend(open_txns)
     report.delivered = len(deliveries)
     report.latencies = np.array([d.latency for d in deliveries], dtype=np.int64)
     report.intervals = np.diff(np.array([a.cycle for a in accepts], dtype=np.int64))
