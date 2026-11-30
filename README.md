@@ -28,7 +28,7 @@ the design contract everything is written against is
 | Part | State | Where |
 |---|---|---|
 | RTL, integer and float64 models, testbench, scoreboard | done, independently reviewed | `rtl/`, `model/`, `tb/`, `sim/` |
-| Arithmetic and protocol regression (VCS and Xcelium) | done, 0 mismatches in 5,788,114 transactions on VCS (71 configurations) and 909,450 on Xcelium | `tests/`, [`results/tests/`](results/tests/README.md) |
+| Arithmetic and protocol regression (VCS and Xcelium) | done, 0 mismatches in 5,798,704 transactions on VCS (71 configurations) and 920,040 on Xcelium, gate-level runs of the three defaults included | `tests/`, [`results/tests/`](results/tests/README.md) |
 | Accuracy and precision sweep, predicted against measured | done | [`results/accuracy/`](results/accuracy/README.md) |
 | Cycle behaviour, labelled waveforms, workload interpretation | done, all 43 manifest rows | [`results/cycle/`](results/cycle/README.md) |
 | Synthesis: 17 configurations, area and timing | done for the previous RTL revision, rerun pending | [`results/synth/`](results/synth/README.md) |
@@ -46,7 +46,8 @@ between transforms (`HOLD_COEF`, DESIGN 3.5), so the datapath multipliers no
 longer switch through every intermediate rotation state, and the extensions
 joined the code base. The synthesis, gate-level and place-and-route numbers in
 `results/` still describe the RTL before these changes (their recorded source
-hashes say which) and are being regenerated.
+hashes say which) and are being regenerated; the regression's own gate-level
+check (`results/tests/`) already runs netlists of the current RTL.
 
 ![Placed and routed cores at one scale](results/pnr/layout_all.png)
 
