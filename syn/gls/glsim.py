@@ -44,7 +44,7 @@ GLS_PER_MODE = 10_000          # random requests per mode in each random part
 GLS_CLOCK = Path(__file__).with_name("gls_clock.sv")
 TB_TOP = rtlsim.TB_TOP
 DUT_SCOPE = f"{TB_TOP}.dut"
-LICENSE_RETRIES = 5
+LICENSE_RETRIES = 20
 LICENSE_PAUSE_S = 30.0
 # The SDF triples all belong to the one ss0p95v125c corner; the max field holds
 # the delays of DC's max (setup) analysis, the one the static timing reports.
@@ -200,13 +200,20 @@ def check_columns(cfg: Config, check: RunCheck) -> dict:
 # Harness runs (functional gate level and RTL reference)
 # --------------------------------------------------------------------------
 
+def is_license_failure(err: rtlsim.RtlSimError) -> bool:
+    """A compile that reports a failed checkout, or a run that never wrote its
+    log: a simv that gets no license exits before opening it."""
+    text = str(err)
+    return "license" in text.lower() or "sim.log is missing" in text
+
+
 def with_license_retry(fn: Callable[..., T], *args, **kwargs) -> T:
     """Call ``fn``; on a failed license checkout wait and try again."""
     for attempt in range(LICENSE_RETRIES):
         try:
             return fn(*args, **kwargs)
         except rtlsim.RtlSimError as err:
-            if "license" not in str(err).lower() or attempt == LICENSE_RETRIES - 1:
+            if not is_license_failure(err) or attempt == LICENSE_RETRIES - 1:
                 raise
             time.sleep(LICENSE_PAUSE_S)
     raise AssertionError("unreachable")

@@ -119,6 +119,13 @@ def test_scrub_log_removes_dates_cpu_times_and_cuts_long_logs():
     assert cut[-1] == "line 999"
 
 
+def test_license_failures_are_recognised():
+    assert glsim.is_license_failure(rtlsim.RtlSimError("compile failed\n Failed to obtain license..."))
+    assert glsim.is_license_failure(rtlsim.RtlSimError(
+        "vcs run of lut256 failed (exit 255); kept build/run/x\n(build/run/x/sim.log is missing)"))
+    assert not glsim.is_license_failure(rtlsim.RtlSimError("vcs run of lut256 failed (exit 1)\nError-[X]"))
+
+
 def test_random_stimulus_holds_the_requested_count_per_mode():
     commands = glsim.random_commands(LUT256, per_mode=50)
     requests = [c for c in commands if c[0] == "T"]
