@@ -89,6 +89,24 @@ def test_violations_are_deduplicated_and_classified():
     assert glsim.register_of(found[0].instance) == "u_dp/p_xc_reg_30_"
 
 
+def test_violations_split_at_reset_edges_and_count_by_kind():
+    found = glsim.parse_violations(VCS_LOG)            # edges 12, 13 and 14 of a 1900 ps clock
+    operational, at_reset = glsim.split_violations(found, [Reset(11), Reset(12)], 1900)
+    assert at_reset == found[:1] and operational == found[1:]
+    assert glsim.violation_columns(operational, at_reset) == {
+        "setup_violations": 0, "hold_violations": 1, "other_violations": 1, "violations_at_reset_edges": 1}
+    assert glsim.violation_columns([], []) == dict.fromkeys(
+        ("setup_violations", "hold_violations", "other_violations", "violations_at_reset_edges"), 0)
+
+
+def test_testbench_period_is_read_from_the_testbench():
+    assert glsim.testbench_period_ps("`timescale 1ns/1ps\n    localparam int CLK_HALF_PERIOD = 5;   // ns") == 10_000
+    assert glsim.testbench_period_ps("`timescale 1ps/1ps\nlocalparam int CLK_HALF_PERIOD = 950;") == 1900
+    with pytest.raises(SystemExit):
+        glsim.testbench_period_ps("`timescale 1ns/1ps\nlocalparam int HALF = 5;")
+    assert glsim.edge_of(5_000, glsim.testbench_period_ps()) == 0
+
+
 def test_register_groups_follow_dc_flop_names():
     assert glsim.register_group("u_dp/p_xc_reg_30_") == "u_dp/p_xc"
     assert glsim.register_group("u_dp/valid_d1_reg") == "u_dp/valid_d1"
@@ -395,9 +413,11 @@ def test_lut256_netlist_events_equal_the_rtl_events():
     if not netlist.is_file():
         pytest.skip("lut256 netlist not built (python syn/gls/netlists.py lut256)")
     commands = glsim.protocol_commands()
-    gls = glsim.harness_events(LUT256, commands, netlist)
+    gls = glsim.run_harness_gls(LUT256, netlist, commands)
     rtl = glsim.harness_events(LUT256, commands)
-    check = glsim.check_run(LUT256, commands, gls, rtl)
+    check = glsim.check_run(LUT256, commands, gls.events, rtl)
     assert check.ok, check.difference or check.report.summary()
+    operational, _ = glsim.split_violations(gls.violations, gls.events, glsim.testbench_period_ps())
+    assert not operational and "V C S   S i m u l a t i o n   R e p o r t" in gls.log
     assert check.latency_observed == [LUT256.latency] and check.ii_observed == [LUT256.ii]
     assert np.all(np.asarray(check.rtl_latency) == LUT256.latency)

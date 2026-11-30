@@ -73,11 +73,9 @@ def run_period(cfg: Config, simv: Path, commands: list[tuple], rtl_events: list,
                period_ps: int, stage: str) -> PeriodRun:
     sim = glsim.run_timing(cfg, simv, commands, period_ps, max_x_edges=MAX_X_EDGES,
                            edge_timeout=4 * (cfg.latency + cfg.ii))
-    resets = glsim.reset_edges(sim.events)
-    in_reset = [v for v in sim.violations if glsim.edge_of(v.clock_time_ps, period_ps) in resets]
-    operational = [v for v in sim.violations if glsim.edge_of(v.clock_time_ps, period_ps) not in resets]
+    operational, at_reset = glsim.split_violations(sim.violations, sim.events, period_ps)
     return PeriodRun(period_ps, stage, glsim.check_run(cfg, commands, sim.events, rtl_events),
-                     sim, operational, in_reset)
+                     sim, operational, at_reset)
 
 
 def min_passing(passed: dict[int, bool]) -> tuple[int | None, int | None]:
@@ -157,7 +155,6 @@ def violated_registers(violations: list[glsim.Violation]) -> str:
 
 
 def run_row(cfg: Config, run: PeriodRun) -> dict:
-    kinds = Counter(v.kind for v in run.operational)
     first = min(run.operational, key=lambda v: v.clock_time_ps, default=None)
     columns = glsim.check_columns(cfg, run.check)
     return {
@@ -167,9 +164,7 @@ def run_row(cfg: Config, run: PeriodRun) -> dict:
                                    "duplicates", "stale", "latency_errors", "testbench_errors",
                                    "latency_gls", "ii_gls", "events_equal_rtl")},
         "aborted_on_x_control": "yes" if run.sim.aborted else "no",
-        "setup_violations": kinds["setup"], "hold_violations": kinds["hold"],
-        "other_violations": sum(n for k, n in kinds.items() if k not in ("setup", "hold")),
-        "violations_at_reset_edges": len(run.at_reset),
+        **glsim.violation_columns(run.operational, run.at_reset),
         "first_violation_edge": glsim.edge_of(first.clock_time_ps, run.period_ps) if first else "",
         "first_violation": f"{first.kind} {glsim.register_of(first.instance)}" if first else "",
         "most_violated_registers": violated_registers(run.operational),
@@ -219,9 +214,10 @@ def record(configs: list[Config], common_ps: int, coarse_ps: int, fine_ps: int) 
         "python": platform.python_version(),
         "compile_command_first_config": glslib.scrub(" ".join(glsim.timing_compile_argv(
             first, *(glslib.netlist_files(first, common_ps)[k] for k in ("v", "sdf"))))),
-        "run_command": "<build>/simv +cmd=<run>/cmd.txt +rsp=<run>/rsp.txt +period_ps=<period> "
-                       f"+vcs+lic+wait -l <run>/sim.log +max_x_edges={MAX_X_EDGES} "
-                       "+timeout=<4 x (latency + II)>",
+        "run_command": " ".join(glsim.simv_argv(
+            "<build>/simv", "<run>/cmd.txt", "<run>/rsp.txt",
+            glsim.timing_plusargs("<period>", max_x_edges=MAX_X_EDGES,
+                                  edge_timeout="<4 x (latency + II)>"), "<run>/sim.log")),
         "build_directory": "build/gls/vcs/<config>-sdf",
         "sdf_corner": f"{glsim.SDF_CORNER}: the max-analysis field of DC's min:typ:max triples, "
                       "all of the single ss0p95v125c corner",

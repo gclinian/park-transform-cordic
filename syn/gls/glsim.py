@@ -5,9 +5,12 @@ seeded random streams of tests/test_random.py (both parts, full code range and
 unit disk, seeds from params/manifest.json), imported from those modules so
 the gate-level runs use exactly the regression's stimulus.
 
-Functional runs go through the harness: ``rtlsim.build(cfg, gls_netlist=...)``
-compiles the netlist with the SAED32 cell models and ``rtlsim.run_batch`` runs
-it with the testbench's 10 ns clock.
+Functional runs use the harness's gate-level build: ``rtlsim.build(cfg,
+gls_netlist=...)`` compiles the netlist with the SAED32 cell models, and
+:func:`run_harness_gls` runs that simulator with the testbench's own clock and
+the harness's plusargs.  Unlike ``rtlsim.run_batch``, which deletes the log of
+a clean run, it keeps the simulator log, so the timing-check violations of the
+cell models can be counted.  RTL reference runs use ``rtlsim.run_batch``.
 
 Timing runs need two things the harness does not offer: SDF annotation and a
 testbench clock other than 10 ns.  :func:`timing_build` therefore compiles the
@@ -309,36 +312,70 @@ class SimResult:
     violations: list["Violation"] = field(default_factory=list)
 
 
-def run_timing(cfg: Config, simv: Path, commands: list[tuple], period_ps: int, *,
-               saif: SaifWindow | None = None, max_x_edges: int = 0,
-               edge_timeout: int | None = None, vcd: Path | None = None) -> SimResult:
-    """One run of the SDF-annotated build at clock period ``period_ps``."""
+def simv_argv(simv: str, cmd: str, rsp: str, plusargs: list[str], log: str) -> list[str]:
+    """Command line of one simulator run: the harness's plusargs, then
+    ``plusargs``; the run waits for a license instead of failing."""
+    return [simv, f"+cmd={cmd}", f"+rsp={rsp}", *plusargs, "+vcs+lic+wait", "-l", log]
+
+
+def timing_plusargs(period_ps: int | str, *, saif: SaifWindow | None = None, max_x_edges: int = 0,
+                    edge_timeout: int | str | None = None, vcd: Path | None = None) -> list[str]:
+    """Plusargs of a run of the SDF-annotated build (gls_clock.sv and the testbench)."""
+    plusargs = [f"+period_ps={period_ps}"]
+    if saif is not None:
+        plusargs += [f"+saif={saif.path}", f"+saif_from={saif.first_edge}", f"+saif_to={saif.stop_edge}"]
+    if max_x_edges:
+        plusargs.append(f"+max_x_edges={max_x_edges}")
+    if edge_timeout is not None:
+        plusargs.append(f"+timeout={edge_timeout}")
+    if vcd is not None:
+        plusargs.append(f"+vcd={vcd}")
+    return plusargs
+
+
+def _run_simv(simv: Path, commands: list[tuple], plusargs: list[str], what: str,
+              wanted: Iterable[Path] = ()) -> SimResult:
+    """Run a built simulator over ``commands`` in a scratch directory and keep
+    its log.  ``wanted`` are files the run must write.  A failed run keeps the
+    directory."""
     (glslib.BUILD / "run").mkdir(parents=True, exist_ok=True)
-    run_dir = Path(tempfile.mkdtemp(prefix=f"sdf-{cfg.name}-{period_ps}-", dir=glslib.BUILD / "run"))
+    run_dir = Path(tempfile.mkdtemp(prefix=f"{what}-", dir=glslib.BUILD / "run"))
     cmd, rsp, log = run_dir / "cmd.txt", run_dir / "rsp.txt", run_dir / "sim.log"
     cmd.write_text(command_text(commands))
-    argv = [str(simv), f"+cmd={cmd}", f"+rsp={rsp}", f"+period_ps={period_ps}", "+vcs+lic+wait",
-            "-l", str(log)]
-    if saif is not None:
-        argv += [f"+saif={saif.path}", f"+saif_from={saif.first_edge}", f"+saif_to={saif.stop_edge}"]
-    if max_x_edges:
-        argv.append(f"+max_x_edges={max_x_edges}")
-    if edge_timeout is not None:
-        argv.append(f"+timeout={edge_timeout}")
-    if vcd is not None:
-        argv.append(f"+vcd={vcd}")
+    argv = simv_argv(str(simv), str(cmd), str(rsp), plusargs, str(log))
     result = subprocess.run(argv, cwd=run_dir, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,
                             stdin=subprocess.DEVNULL, timeout=rtlsim.RUN_TIMEOUT)
     text = log.read_text(errors="replace") if log.is_file() else ""
     if result.returncode != 0 or not rsp.is_file() or re.search(r"^(Fatal|Error)[:-]", text, re.M):
-        raise rtlsim.RtlSimError(f"timing run of {cfg.name} at {period_ps} ps failed; kept {run_dir}")
-    if saif is not None and not saif.path.is_file():
-        raise rtlsim.RtlSimError(f"timing run of {cfg.name} wrote no SAIF; kept {run_dir}")
+        raise rtlsim.RtlSimError(f"{what} run failed; kept {run_dir}")
+    missing = [p for p in wanted if not p.is_file()]
+    if missing:
+        raise rtlsim.RtlSimError(f"{what} run wrote no {missing[0].name}; kept {run_dir}")
     sim = SimResult(events=parse_events(rsp.read_text()), log=text.replace(str(run_dir), "<run>"),
                     aborted="gls_clock: stopped at" in text,
                     violations=parse_violations(text))
     shutil.rmtree(run_dir, ignore_errors=True)
     return sim
+
+
+def run_timing(cfg: Config, simv: Path, commands: list[tuple], period_ps: int, *,
+               saif: SaifWindow | None = None, max_x_edges: int = 0,
+               edge_timeout: int | None = None, vcd: Path | None = None) -> SimResult:
+    """One run of the SDF-annotated build at clock period ``period_ps``."""
+    plusargs = timing_plusargs(period_ps, saif=saif, max_x_edges=max_x_edges,
+                               edge_timeout=edge_timeout, vcd=vcd)
+    return _run_simv(simv, commands, plusargs, f"sdf-{cfg.name}-{period_ps}",
+                     [saif.path] if saif is not None else [])
+
+
+def run_harness_gls(cfg: Config, netlist: Path, commands: list[tuple],
+                    vcd: Path | None = None) -> SimResult:
+    """One run of the harness's gate-level build of ``netlist``
+    (``rtlsim.build(cfg, gls_netlist=netlist)``) with the testbench's own
+    clock and the harness's plusargs, keeping the simulator log."""
+    simv = with_license_retry(rtlsim.build, cfg, gls_netlist=netlist)
+    plusargs = [f"+vcd={Path(vcd).resolve()}"] if vcd is not None else []
+    return _run_simv(simv, commands, plusargs, f"gls-{cfg.name}")
 
 
 # --------------------------------------------------------------------------
@@ -406,6 +443,43 @@ def edge_of(time_ps: int, period_ps: int) -> int:
 
 def reset_edges(events: list[Event]) -> set[int]:
     return {e.cycle for e in events if isinstance(e, Reset)}
+
+
+def split_violations(violations: list[Violation], events: list[Event],
+                     period_ps: int) -> tuple[list[Violation], list[Violation]]:
+    """(operational, at_reset): violations at edges where the testbench did
+    not, and did, sample ``rst`` high.  VCS prints check times in the global
+    time precision, 1 ps in both builds (the finest of the testbench's and
+    the cell models' timescales)."""
+    resets = reset_edges(events)
+    operational: list[Violation] = []
+    at_reset: list[Violation] = []
+    for v in violations:
+        (at_reset if edge_of(v.clock_time_ps, period_ps) in resets else operational).append(v)
+    return operational, at_reset
+
+
+def violation_columns(operational: list[Violation], at_reset: list[Violation]) -> dict[str, int]:
+    """Counts of distinct violations as CSV columns: setup, hold and other
+    checks at non-reset edges, and all checks at reset edges."""
+    kinds = [v.kind for v in operational]
+    return {"setup_violations": kinds.count("setup"), "hold_violations": kinds.count("hold"),
+            "other_violations": sum(k not in ("setup", "hold") for k in kinds),
+            "violations_at_reset_edges": len(at_reset)}
+
+
+_TB_HALF_PERIOD = re.compile(r"localparam\s+int\s+CLK_HALF_PERIOD\s*=\s*(\d+)\s*;")
+_TB_TIME_UNIT = re.compile(r"`timescale\s+1\s*(ns|ps)\s*/")
+
+
+def testbench_period_ps(text: str | None = None) -> int:
+    """Clock period of tb/tb_park_core.sv (its CLK_HALF_PERIOD localparam in
+    the file's time unit), the clock of the harness's runs."""
+    text = rtlsim.TESTBENCH.read_text() if text is None else text
+    half, unit = _TB_HALF_PERIOD.search(text), _TB_TIME_UNIT.search(text)
+    if half is None or unit is None:
+        raise SystemExit(f"cannot read the clock period of {rtlsim.TESTBENCH.name}")
+    return 2 * int(half.group(1)) * {"ns": 1000, "ps": 1}[unit.group(1)]
 
 
 def register_group(path: str) -> str:
