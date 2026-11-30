@@ -2,17 +2,17 @@
  "simulator": "xrun 22.03-s003",
  "pytest_exit_status": 0,
  "pytest_outcomes": {
-  "passed": 75,
+  "passed": 226,
   "failed": 0,
   "error": 0,
-  "skipped": 0,
-  "deselected": 770
+  "skipped": 9,
+  "deselected": 2280
  },
  "regression_ok": true,
  "totals": {
-  "transactions": 361788,
-  "delivered": 361598,
-  "flushed_by_reset": 190,
+  "transactions": 909450,
+  "delivered": 909205,
+  "flushed_by_reset": 245,
   "mismatches": 0,
   "losses": 0,
   "duplicates": 0,
@@ -43,7 +43,7 @@
   "mode0": "accepted forward-mode requests",
   "mode1": "accepted inverse-mode requests",
   "clipped": "accepted requests with a component the integer oracle saturates",
-  "ties_u_pos": "requests whose u sum lies exactly half an output LSB between codes, sum > 0",
+  "ties_u_pos": "requests whose u before the output rounding (the datapath sum, a rotator's x_N) lies exactly half an output LSB between codes, and is > 0",
   "ties_u_neg": "as ties_u_pos, sum < 0",
   "ties_v_pos": "as ties_u_pos for v",
   "ties_v_neg": "as ties_u_pos for v, sum < 0"
@@ -54,9 +54,9 @@
    "role": "default",
    "ARCH": 0,
    "LUT_BITS": 8,
-   "transactions": 120516,
-   "delivered": 120482,
-   "flushed_by_reset": 34,
+   "transactions": 117026,
+   "delivered": 117009,
+   "flushed_by_reset": 17,
    "mismatches": 0,
    "losses": 0,
    "duplicates": 0,
@@ -72,9 +72,9 @@
    "ii_observed": [
     1
    ],
-   "tests_passed": 25,
+   "tests_passed": 26,
    "tests_failed": 0,
-   "tests_skipped": 0,
+   "tests_skipped": 1,
    "ok": true,
    "seeds": {
     "protocol": 271828,
@@ -84,10 +84,6 @@
    },
    "runs": [
     "directed",
-    "gls_directed",
-    "gls_protocol",
-    "gls_random_full_range",
-    "gls_random_unit_disk",
     "phase_sweep",
     "protocol",
     "random_full_range",
@@ -100,9 +96,10 @@
    "role": "default",
    "ARCH": 1,
    "N_ITER": 14,
-   "transactions": 120634,
-   "delivered": 120584,
-   "flushed_by_reset": 50,
+   "UNROLL": 1,
+   "transactions": 117085,
+   "delivered": 117060,
+   "flushed_by_reset": 25,
    "mismatches": 0,
    "losses": 0,
    "duplicates": 0,
@@ -118,9 +115,9 @@
    "ii_observed": [
     15
    ],
-   "tests_passed": 25,
+   "tests_passed": 27,
    "tests_failed": 0,
-   "tests_skipped": 0,
+   "tests_skipped": 1,
    "ok": true,
    "seeds": {
     "protocol": 271828,
@@ -130,10 +127,6 @@
    },
    "runs": [
     "directed",
-    "gls_directed",
-    "gls_protocol",
-    "gls_random_full_range",
-    "gls_random_unit_disk",
     "phase_sweep",
     "protocol",
     "random_full_range",
@@ -146,9 +139,10 @@
    "role": "default",
    "ARCH": 2,
    "N_ITER": 14,
-   "transactions": 120638,
-   "delivered": 120532,
-   "flushed_by_reset": 106,
+   "UNROLL": 1,
+   "transactions": 117087,
+   "delivered": 117034,
+   "flushed_by_reset": 53,
    "mismatches": 0,
    "losses": 0,
    "duplicates": 0,
@@ -164,9 +158,9 @@
    "ii_observed": [
     1
    ],
-   "tests_passed": 25,
+   "tests_passed": 26,
    "tests_failed": 0,
-   "tests_skipped": 0,
+   "tests_skipped": 1,
    "ok": true,
    "seeds": {
     "protocol": 271828,
@@ -176,10 +170,264 @@
    },
    "runs": [
     "directed",
-    "gls_directed",
-    "gls_protocol",
-    "gls_random_full_range",
-    "gls_random_unit_disk",
+    "phase_sweep",
+    "protocol",
+    "random_full_range",
+    "random_unit_disk"
+   ],
+   "failed_tests": []
+  },
+  {
+   "config": "fold14u4",
+   "role": "arch-extension",
+   "ARCH": 1,
+   "N_ITER": 14,
+   "UNROLL": 4,
+   "transactions": 81030,
+   "delivered": 81015,
+   "flushed_by_reset": 15,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_expected": 8,
+   "latency_observed": [
+    8
+   ],
+   "ii_expected": 5,
+   "ii_observed": [
+    5
+   ],
+   "tests_passed": 25,
+   "tests_failed": 0,
+   "tests_skipped": 1,
+   "ok": true,
+   "seeds": {
+    "protocol": 271828,
+    "random_regression": 20261130,
+    "stream_label": 6,
+    "unit_disk": 314159
+   },
+   "runs": [
+    "directed",
+    "phase_sweep",
+    "protocol",
+    "random_full_range",
+    "random_unit_disk"
+   ],
+   "failed_tests": []
+  },
+  {
+   "config": "pipe14u4",
+   "role": "arch-extension",
+   "ARCH": 2,
+   "N_ITER": 14,
+   "UNROLL": 4,
+   "transactions": 81032,
+   "delivered": 81004,
+   "flushed_by_reset": 28,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_expected": 8,
+   "latency_observed": [
+    8
+   ],
+   "ii_expected": 1,
+   "ii_observed": [
+    1
+   ],
+   "tests_passed": 24,
+   "tests_failed": 0,
+   "tests_skipped": 1,
+   "ok": true,
+   "seeds": {
+    "protocol": 271828,
+    "random_regression": 20261130,
+    "stream_label": 6,
+    "unit_disk": 314159
+   },
+   "runs": [
+    "directed",
+    "phase_sweep",
+    "protocol",
+    "random_full_range",
+    "random_unit_disk"
+   ],
+   "failed_tests": []
+  },
+  {
+   "config": "rfold14u4",
+   "role": "arch-extension",
+   "ARCH": 3,
+   "N_ITER": 14,
+   "UNROLL": 4,
+   "transactions": 81019,
+   "delivered": 81006,
+   "flushed_by_reset": 13,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_expected": 6,
+   "latency_observed": [
+    6
+   ],
+   "ii_expected": 5,
+   "ii_observed": [
+    5
+   ],
+   "tests_passed": 25,
+   "tests_failed": 0,
+   "tests_skipped": 1,
+   "ok": true,
+   "seeds": {
+    "protocol": 271828,
+    "random_regression": 20261130,
+    "stream_label": 6,
+    "unit_disk": 314159
+   },
+   "runs": [
+    "directed",
+    "phase_sweep",
+    "protocol",
+    "random_full_range",
+    "random_unit_disk"
+   ],
+   "failed_tests": []
+  },
+  {
+   "config": "rpipe14u4",
+   "role": "arch-extension",
+   "ARCH": 4,
+   "N_ITER": 14,
+   "UNROLL": 4,
+   "transactions": 81021,
+   "delivered": 80998,
+   "flushed_by_reset": 23,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_expected": 6,
+   "latency_observed": [
+    6
+   ],
+   "ii_expected": 1,
+   "ii_observed": [
+    1
+   ],
+   "tests_passed": 24,
+   "tests_failed": 0,
+   "tests_skipped": 1,
+   "ok": true,
+   "seeds": {
+    "protocol": 271828,
+    "random_regression": 20261130,
+    "stream_label": 6,
+    "unit_disk": 314159
+   },
+   "runs": [
+    "directed",
+    "phase_sweep",
+    "protocol",
+    "random_full_range",
+    "random_unit_disk"
+   ],
+   "failed_tests": []
+  },
+  {
+   "config": "rfold14",
+   "role": "arch-extension",
+   "ARCH": 3,
+   "N_ITER": 14,
+   "UNROLL": 1,
+   "transactions": 117074,
+   "delivered": 117051,
+   "flushed_by_reset": 23,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_expected": 16,
+   "latency_observed": [
+    16
+   ],
+   "ii_expected": 15,
+   "ii_observed": [
+    15
+   ],
+   "tests_passed": 25,
+   "tests_failed": 0,
+   "tests_skipped": 1,
+   "ok": true,
+   "seeds": {
+    "protocol": 271828,
+    "random_regression": 20261130,
+    "stream_label": 6,
+    "unit_disk": 314159
+   },
+   "runs": [
+    "directed",
+    "phase_sweep",
+    "protocol",
+    "random_full_range",
+    "random_unit_disk"
+   ],
+   "failed_tests": []
+  },
+  {
+   "config": "rpipe14",
+   "role": "arch-extension",
+   "ARCH": 4,
+   "N_ITER": 14,
+   "UNROLL": 1,
+   "transactions": 117076,
+   "delivered": 117028,
+   "flushed_by_reset": 48,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_expected": 16,
+   "latency_observed": [
+    16
+   ],
+   "ii_expected": 1,
+   "ii_observed": [
+    1
+   ],
+   "tests_passed": 24,
+   "tests_failed": 0,
+   "tests_skipped": 1,
+   "ok": true,
+   "seeds": {
+    "protocol": 271828,
+    "random_regression": 20261130,
+    "stream_label": 6,
+    "unit_disk": 314159
+   },
+   "runs": [
+    "directed",
     "phase_sweep",
     "protocol",
     "random_full_range",
@@ -214,126 +462,6 @@
    ],
    "ii_observed": [],
    "seeds": {},
-   "ok": true
-  },
-  {
-   "config": "lut256",
-   "run": "gls_directed",
-   "transactions": 1244,
-   "delivered": 1244,
-   "flushed_by_reset": 0,
-   "mode0": 622,
-   "mode1": 622,
-   "clipped": 202,
-   "ties_u_pos": 44,
-   "ties_u_neg": 44,
-   "ties_v_pos": 44,
-   "ties_v_neg": 44,
-   "mismatches": 0,
-   "losses": 0,
-   "duplicates": 0,
-   "stale": 0,
-   "latency_errors": 0,
-   "testbench_errors": 0,
-   "protocol_errors": 0,
-   "latency_observed": [
-    4
-   ],
-   "ii_observed": [],
-   "seeds": {},
-   "ok": true
-  },
-  {
-   "config": "lut256",
-   "run": "gls_protocol",
-   "transactions": 246,
-   "delivered": 229,
-   "flushed_by_reset": 17,
-   "mode0": 126,
-   "mode1": 120,
-   "clipped": 27,
-   "ties_u_pos": 0,
-   "ties_u_neg": 0,
-   "ties_v_pos": 0,
-   "ties_v_neg": 0,
-   "mismatches": 0,
-   "losses": 0,
-   "duplicates": 0,
-   "stale": 0,
-   "latency_errors": 0,
-   "testbench_errors": 0,
-   "protocol_errors": 0,
-   "latency_observed": [
-    4
-   ],
-   "ii_observed": [
-    1
-   ],
-   "seeds": {
-    "protocol": 271828
-   },
-   "ok": true
-  },
-  {
-   "config": "lut256",
-   "run": "gls_random_full_range",
-   "transactions": 1000,
-   "delivered": 1000,
-   "flushed_by_reset": 0,
-   "mode0": 500,
-   "mode1": 500,
-   "clipped": 113,
-   "ties_u_pos": 0,
-   "ties_u_neg": 0,
-   "ties_v_pos": 0,
-   "ties_v_neg": 0,
-   "mismatches": 0,
-   "losses": 0,
-   "duplicates": 0,
-   "stale": 0,
-   "latency_errors": 0,
-   "testbench_errors": 0,
-   "protocol_errors": 0,
-   "latency_observed": [
-    4
-   ],
-   "ii_observed": [
-    1
-   ],
-   "seeds": {
-    "random_regression": 20261130
-   },
-   "ok": true
-  },
-  {
-   "config": "lut256",
-   "run": "gls_random_unit_disk",
-   "transactions": 1000,
-   "delivered": 1000,
-   "flushed_by_reset": 0,
-   "mode0": 500,
-   "mode1": 500,
-   "clipped": 0,
-   "ties_u_pos": 0,
-   "ties_u_neg": 0,
-   "ties_v_pos": 0,
-   "ties_v_neg": 0,
-   "mismatches": 0,
-   "losses": 0,
-   "duplicates": 0,
-   "stale": 0,
-   "latency_errors": 0,
-   "testbench_errors": 0,
-   "protocol_errors": 0,
-   "latency_observed": [
-    4
-   ],
-   "ii_observed": [
-    1
-   ],
-   "seeds": {
-    "unit_disk": 314159
-   },
    "ok": true
   },
   {
@@ -490,126 +618,6 @@
   },
   {
    "config": "fold14",
-   "run": "gls_directed",
-   "transactions": 1228,
-   "delivered": 1228,
-   "flushed_by_reset": 0,
-   "mode0": 614,
-   "mode1": 614,
-   "clipped": 304,
-   "ties_u_pos": 76,
-   "ties_u_neg": 76,
-   "ties_v_pos": 76,
-   "ties_v_neg": 76,
-   "mismatches": 0,
-   "losses": 0,
-   "duplicates": 0,
-   "stale": 0,
-   "latency_errors": 0,
-   "testbench_errors": 0,
-   "protocol_errors": 0,
-   "latency_observed": [
-    18
-   ],
-   "ii_observed": [],
-   "seeds": {},
-   "ok": true
-  },
-  {
-   "config": "fold14",
-   "run": "gls_protocol",
-   "transactions": 321,
-   "delivered": 296,
-   "flushed_by_reset": 25,
-   "mode0": 154,
-   "mode1": 167,
-   "clipped": 35,
-   "ties_u_pos": 1,
-   "ties_u_neg": 0,
-   "ties_v_pos": 0,
-   "ties_v_neg": 0,
-   "mismatches": 0,
-   "losses": 0,
-   "duplicates": 0,
-   "stale": 0,
-   "latency_errors": 0,
-   "testbench_errors": 0,
-   "protocol_errors": 0,
-   "latency_observed": [
-    18
-   ],
-   "ii_observed": [
-    15
-   ],
-   "seeds": {
-    "protocol": 271828
-   },
-   "ok": true
-  },
-  {
-   "config": "fold14",
-   "run": "gls_random_full_range",
-   "transactions": 1000,
-   "delivered": 1000,
-   "flushed_by_reset": 0,
-   "mode0": 500,
-   "mode1": 500,
-   "clipped": 112,
-   "ties_u_pos": 0,
-   "ties_u_neg": 0,
-   "ties_v_pos": 0,
-   "ties_v_neg": 0,
-   "mismatches": 0,
-   "losses": 0,
-   "duplicates": 0,
-   "stale": 0,
-   "latency_errors": 0,
-   "testbench_errors": 0,
-   "protocol_errors": 0,
-   "latency_observed": [
-    18
-   ],
-   "ii_observed": [
-    15
-   ],
-   "seeds": {
-    "random_regression": 20261130
-   },
-   "ok": true
-  },
-  {
-   "config": "fold14",
-   "run": "gls_random_unit_disk",
-   "transactions": 1000,
-   "delivered": 1000,
-   "flushed_by_reset": 0,
-   "mode0": 500,
-   "mode1": 500,
-   "clipped": 0,
-   "ties_u_pos": 0,
-   "ties_u_neg": 0,
-   "ties_v_pos": 0,
-   "ties_v_neg": 0,
-   "mismatches": 0,
-   "losses": 0,
-   "duplicates": 0,
-   "stale": 0,
-   "latency_errors": 0,
-   "testbench_errors": 0,
-   "protocol_errors": 0,
-   "latency_observed": [
-    18
-   ],
-   "ii_observed": [
-    15
-   ],
-   "seeds": {
-    "unit_disk": 314159
-   },
-   "ok": true
-  },
-  {
-   "config": "fold14",
    "run": "phase_sweep",
    "transactions": 75536,
    "delivered": 75536,
@@ -762,126 +770,6 @@
   },
   {
    "config": "pipe14",
-   "run": "gls_directed",
-   "transactions": 1228,
-   "delivered": 1228,
-   "flushed_by_reset": 0,
-   "mode0": 614,
-   "mode1": 614,
-   "clipped": 304,
-   "ties_u_pos": 76,
-   "ties_u_neg": 76,
-   "ties_v_pos": 76,
-   "ties_v_neg": 76,
-   "mismatches": 0,
-   "losses": 0,
-   "duplicates": 0,
-   "stale": 0,
-   "latency_errors": 0,
-   "testbench_errors": 0,
-   "protocol_errors": 0,
-   "latency_observed": [
-    18
-   ],
-   "ii_observed": [],
-   "seeds": {},
-   "ok": true
-  },
-  {
-   "config": "pipe14",
-   "run": "gls_protocol",
-   "transactions": 323,
-   "delivered": 270,
-   "flushed_by_reset": 53,
-   "mode0": 154,
-   "mode1": 169,
-   "clipped": 37,
-   "ties_u_pos": 1,
-   "ties_u_neg": 0,
-   "ties_v_pos": 0,
-   "ties_v_neg": 0,
-   "mismatches": 0,
-   "losses": 0,
-   "duplicates": 0,
-   "stale": 0,
-   "latency_errors": 0,
-   "testbench_errors": 0,
-   "protocol_errors": 0,
-   "latency_observed": [
-    18
-   ],
-   "ii_observed": [
-    1
-   ],
-   "seeds": {
-    "protocol": 271828
-   },
-   "ok": true
-  },
-  {
-   "config": "pipe14",
-   "run": "gls_random_full_range",
-   "transactions": 1000,
-   "delivered": 1000,
-   "flushed_by_reset": 0,
-   "mode0": 500,
-   "mode1": 500,
-   "clipped": 112,
-   "ties_u_pos": 0,
-   "ties_u_neg": 0,
-   "ties_v_pos": 0,
-   "ties_v_neg": 0,
-   "mismatches": 0,
-   "losses": 0,
-   "duplicates": 0,
-   "stale": 0,
-   "latency_errors": 0,
-   "testbench_errors": 0,
-   "protocol_errors": 0,
-   "latency_observed": [
-    18
-   ],
-   "ii_observed": [
-    1
-   ],
-   "seeds": {
-    "random_regression": 20261130
-   },
-   "ok": true
-  },
-  {
-   "config": "pipe14",
-   "run": "gls_random_unit_disk",
-   "transactions": 1000,
-   "delivered": 1000,
-   "flushed_by_reset": 0,
-   "mode0": 500,
-   "mode1": 500,
-   "clipped": 0,
-   "ties_u_pos": 0,
-   "ties_u_neg": 0,
-   "ties_v_pos": 0,
-   "ties_v_neg": 0,
-   "mismatches": 0,
-   "losses": 0,
-   "duplicates": 0,
-   "stale": 0,
-   "latency_errors": 0,
-   "testbench_errors": 0,
-   "protocol_errors": 0,
-   "latency_observed": [
-    18
-   ],
-   "ii_observed": [
-    1
-   ],
-   "seeds": {
-    "unit_disk": 314159
-   },
-   "ok": true
-  },
-  {
-   "config": "pipe14",
    "run": "phase_sweep",
    "transactions": 75536,
    "delivered": 75536,
@@ -1004,6 +892,918 @@
     "unit_disk": 314159
    },
    "ok": true
+  },
+  {
+   "config": "fold14u4",
+   "run": "directed",
+   "transactions": 1228,
+   "delivered": 1228,
+   "flushed_by_reset": 0,
+   "mode0": 614,
+   "mode1": 614,
+   "clipped": 304,
+   "ties_u_pos": 76,
+   "ties_u_neg": 76,
+   "ties_v_pos": 76,
+   "ties_v_neg": 76,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    8
+   ],
+   "ii_observed": [],
+   "seeds": {},
+   "ok": true
+  },
+  {
+   "config": "fold14u4",
+   "run": "phase_sweep",
+   "transactions": 75536,
+   "delivered": 75536,
+   "flushed_by_reset": 0,
+   "mode0": 37708,
+   "mode1": 37828,
+   "clipped": 8912,
+   "ties_u_pos": 1,
+   "ties_u_neg": 2,
+   "ties_v_pos": 0,
+   "ties_v_neg": 1,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    8
+   ],
+   "ii_observed": [
+    5
+   ],
+   "seeds": {
+    "random_regression": 20261130,
+    "stream_label": 6
+   },
+   "ok": true
+  },
+  {
+   "config": "fold14u4",
+   "run": "protocol",
+   "transactions": 266,
+   "delivered": 251,
+   "flushed_by_reset": 15,
+   "mode0": 140,
+   "mode1": 126,
+   "clipped": 27,
+   "ties_u_pos": 1,
+   "ties_u_neg": 0,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    8
+   ],
+   "ii_observed": [
+    5
+   ],
+   "seeds": {
+    "protocol": 271828
+   },
+   "ok": true
+  },
+  {
+   "config": "fold14u4",
+   "run": "random_full_range",
+   "transactions": 2000,
+   "delivered": 2000,
+   "flushed_by_reset": 0,
+   "mode0": 1000,
+   "mode1": 1000,
+   "clipped": 254,
+   "ties_u_pos": 0,
+   "ties_u_neg": 0,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    8
+   ],
+   "ii_observed": [
+    5
+   ],
+   "seeds": {
+    "random_regression": 20261130
+   },
+   "ok": true
+  },
+  {
+   "config": "fold14u4",
+   "run": "random_unit_disk",
+   "transactions": 2000,
+   "delivered": 2000,
+   "flushed_by_reset": 0,
+   "mode0": 1000,
+   "mode1": 1000,
+   "clipped": 0,
+   "ties_u_pos": 0,
+   "ties_u_neg": 0,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    8
+   ],
+   "ii_observed": [
+    5
+   ],
+   "seeds": {
+    "unit_disk": 314159
+   },
+   "ok": true
+  },
+  {
+   "config": "pipe14u4",
+   "run": "directed",
+   "transactions": 1228,
+   "delivered": 1228,
+   "flushed_by_reset": 0,
+   "mode0": 614,
+   "mode1": 614,
+   "clipped": 304,
+   "ties_u_pos": 76,
+   "ties_u_neg": 76,
+   "ties_v_pos": 76,
+   "ties_v_neg": 76,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    8
+   ],
+   "ii_observed": [],
+   "seeds": {},
+   "ok": true
+  },
+  {
+   "config": "pipe14u4",
+   "run": "phase_sweep",
+   "transactions": 75536,
+   "delivered": 75536,
+   "flushed_by_reset": 0,
+   "mode0": 37708,
+   "mode1": 37828,
+   "clipped": 8912,
+   "ties_u_pos": 1,
+   "ties_u_neg": 2,
+   "ties_v_pos": 0,
+   "ties_v_neg": 1,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    8
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "random_regression": 20261130,
+    "stream_label": 6
+   },
+   "ok": true
+  },
+  {
+   "config": "pipe14u4",
+   "run": "protocol",
+   "transactions": 268,
+   "delivered": 240,
+   "flushed_by_reset": 28,
+   "mode0": 140,
+   "mode1": 128,
+   "clipped": 27,
+   "ties_u_pos": 1,
+   "ties_u_neg": 0,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    8
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "protocol": 271828
+   },
+   "ok": true
+  },
+  {
+   "config": "pipe14u4",
+   "run": "random_full_range",
+   "transactions": 2000,
+   "delivered": 2000,
+   "flushed_by_reset": 0,
+   "mode0": 1000,
+   "mode1": 1000,
+   "clipped": 254,
+   "ties_u_pos": 0,
+   "ties_u_neg": 0,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    8
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "random_regression": 20261130
+   },
+   "ok": true
+  },
+  {
+   "config": "pipe14u4",
+   "run": "random_unit_disk",
+   "transactions": 2000,
+   "delivered": 2000,
+   "flushed_by_reset": 0,
+   "mode0": 1000,
+   "mode1": 1000,
+   "clipped": 0,
+   "ties_u_pos": 0,
+   "ties_u_neg": 0,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    8
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "unit_disk": 314159
+   },
+   "ok": true
+  },
+  {
+   "config": "rfold14u4",
+   "run": "directed",
+   "transactions": 1228,
+   "delivered": 1228,
+   "flushed_by_reset": 0,
+   "mode0": 614,
+   "mode1": 614,
+   "clipped": 305,
+   "ties_u_pos": 8,
+   "ties_u_neg": 8,
+   "ties_v_pos": 8,
+   "ties_v_neg": 8,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    6
+   ],
+   "ii_observed": [],
+   "seeds": {},
+   "ok": true
+  },
+  {
+   "config": "rfold14u4",
+   "run": "phase_sweep",
+   "transactions": 75536,
+   "delivered": 75536,
+   "flushed_by_reset": 0,
+   "mode0": 37708,
+   "mode1": 37828,
+   "clipped": 8912,
+   "ties_u_pos": 158,
+   "ties_u_neg": 143,
+   "ties_v_pos": 156,
+   "ties_v_neg": 132,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    6
+   ],
+   "ii_observed": [
+    5
+   ],
+   "seeds": {
+    "random_regression": 20261130,
+    "stream_label": 6
+   },
+   "ok": true
+  },
+  {
+   "config": "rfold14u4",
+   "run": "protocol",
+   "transactions": 255,
+   "delivered": 242,
+   "flushed_by_reset": 13,
+   "mode0": 130,
+   "mode1": 125,
+   "clipped": 27,
+   "ties_u_pos": 0,
+   "ties_u_neg": 1,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    6
+   ],
+   "ii_observed": [
+    5
+   ],
+   "seeds": {
+    "protocol": 271828
+   },
+   "ok": true
+  },
+  {
+   "config": "rfold14u4",
+   "run": "random_full_range",
+   "transactions": 2000,
+   "delivered": 2000,
+   "flushed_by_reset": 0,
+   "mode0": 1000,
+   "mode1": 1000,
+   "clipped": 254,
+   "ties_u_pos": 1,
+   "ties_u_neg": 4,
+   "ties_v_pos": 7,
+   "ties_v_neg": 3,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    6
+   ],
+   "ii_observed": [
+    5
+   ],
+   "seeds": {
+    "random_regression": 20261130
+   },
+   "ok": true
+  },
+  {
+   "config": "rfold14u4",
+   "run": "random_unit_disk",
+   "transactions": 2000,
+   "delivered": 2000,
+   "flushed_by_reset": 0,
+   "mode0": 1000,
+   "mode1": 1000,
+   "clipped": 0,
+   "ties_u_pos": 6,
+   "ties_u_neg": 3,
+   "ties_v_pos": 4,
+   "ties_v_neg": 6,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    6
+   ],
+   "ii_observed": [
+    5
+   ],
+   "seeds": {
+    "unit_disk": 314159
+   },
+   "ok": true
+  },
+  {
+   "config": "rpipe14u4",
+   "run": "directed",
+   "transactions": 1228,
+   "delivered": 1228,
+   "flushed_by_reset": 0,
+   "mode0": 614,
+   "mode1": 614,
+   "clipped": 305,
+   "ties_u_pos": 8,
+   "ties_u_neg": 8,
+   "ties_v_pos": 8,
+   "ties_v_neg": 8,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    6
+   ],
+   "ii_observed": [],
+   "seeds": {},
+   "ok": true
+  },
+  {
+   "config": "rpipe14u4",
+   "run": "phase_sweep",
+   "transactions": 75536,
+   "delivered": 75536,
+   "flushed_by_reset": 0,
+   "mode0": 37708,
+   "mode1": 37828,
+   "clipped": 8912,
+   "ties_u_pos": 158,
+   "ties_u_neg": 143,
+   "ties_v_pos": 156,
+   "ties_v_neg": 132,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    6
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "random_regression": 20261130,
+    "stream_label": 6
+   },
+   "ok": true
+  },
+  {
+   "config": "rpipe14u4",
+   "run": "protocol",
+   "transactions": 257,
+   "delivered": 234,
+   "flushed_by_reset": 23,
+   "mode0": 132,
+   "mode1": 125,
+   "clipped": 29,
+   "ties_u_pos": 0,
+   "ties_u_neg": 1,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    6
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "protocol": 271828
+   },
+   "ok": true
+  },
+  {
+   "config": "rpipe14u4",
+   "run": "random_full_range",
+   "transactions": 2000,
+   "delivered": 2000,
+   "flushed_by_reset": 0,
+   "mode0": 1000,
+   "mode1": 1000,
+   "clipped": 254,
+   "ties_u_pos": 1,
+   "ties_u_neg": 4,
+   "ties_v_pos": 7,
+   "ties_v_neg": 3,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    6
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "random_regression": 20261130
+   },
+   "ok": true
+  },
+  {
+   "config": "rpipe14u4",
+   "run": "random_unit_disk",
+   "transactions": 2000,
+   "delivered": 2000,
+   "flushed_by_reset": 0,
+   "mode0": 1000,
+   "mode1": 1000,
+   "clipped": 0,
+   "ties_u_pos": 6,
+   "ties_u_neg": 3,
+   "ties_v_pos": 4,
+   "ties_v_neg": 6,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    6
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "unit_disk": 314159
+   },
+   "ok": true
+  },
+  {
+   "config": "rfold14",
+   "run": "directed",
+   "transactions": 1228,
+   "delivered": 1228,
+   "flushed_by_reset": 0,
+   "mode0": 614,
+   "mode1": 614,
+   "clipped": 305,
+   "ties_u_pos": 8,
+   "ties_u_neg": 8,
+   "ties_v_pos": 8,
+   "ties_v_neg": 8,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    16
+   ],
+   "ii_observed": [],
+   "seeds": {},
+   "ok": true
+  },
+  {
+   "config": "rfold14",
+   "run": "phase_sweep",
+   "transactions": 75536,
+   "delivered": 75536,
+   "flushed_by_reset": 0,
+   "mode0": 37708,
+   "mode1": 37828,
+   "clipped": 8912,
+   "ties_u_pos": 158,
+   "ties_u_neg": 143,
+   "ties_v_pos": 156,
+   "ties_v_neg": 132,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    16
+   ],
+   "ii_observed": [
+    15
+   ],
+   "seeds": {
+    "random_regression": 20261130,
+    "stream_label": 6
+   },
+   "ok": true
+  },
+  {
+   "config": "rfold14",
+   "run": "protocol",
+   "transactions": 310,
+   "delivered": 287,
+   "flushed_by_reset": 23,
+   "mode0": 152,
+   "mode1": 158,
+   "clipped": 31,
+   "ties_u_pos": 0,
+   "ties_u_neg": 1,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    16
+   ],
+   "ii_observed": [
+    15
+   ],
+   "seeds": {
+    "protocol": 271828
+   },
+   "ok": true
+  },
+  {
+   "config": "rfold14",
+   "run": "random_full_range",
+   "transactions": 20000,
+   "delivered": 20000,
+   "flushed_by_reset": 0,
+   "mode0": 10000,
+   "mode1": 10000,
+   "clipped": 2368,
+   "ties_u_pos": 42,
+   "ties_u_neg": 41,
+   "ties_v_pos": 42,
+   "ties_v_neg": 31,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    16
+   ],
+   "ii_observed": [
+    15
+   ],
+   "seeds": {
+    "random_regression": 20261130
+   },
+   "ok": true
+  },
+  {
+   "config": "rfold14",
+   "run": "random_unit_disk",
+   "transactions": 20000,
+   "delivered": 20000,
+   "flushed_by_reset": 0,
+   "mode0": 10000,
+   "mode1": 10000,
+   "clipped": 0,
+   "ties_u_pos": 48,
+   "ties_u_neg": 42,
+   "ties_v_pos": 34,
+   "ties_v_neg": 30,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    16
+   ],
+   "ii_observed": [
+    15
+   ],
+   "seeds": {
+    "unit_disk": 314159
+   },
+   "ok": true
+  },
+  {
+   "config": "rpipe14",
+   "run": "directed",
+   "transactions": 1228,
+   "delivered": 1228,
+   "flushed_by_reset": 0,
+   "mode0": 614,
+   "mode1": 614,
+   "clipped": 305,
+   "ties_u_pos": 8,
+   "ties_u_neg": 8,
+   "ties_v_pos": 8,
+   "ties_v_neg": 8,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    16
+   ],
+   "ii_observed": [],
+   "seeds": {},
+   "ok": true
+  },
+  {
+   "config": "rpipe14",
+   "run": "phase_sweep",
+   "transactions": 75536,
+   "delivered": 75536,
+   "flushed_by_reset": 0,
+   "mode0": 37708,
+   "mode1": 37828,
+   "clipped": 8912,
+   "ties_u_pos": 158,
+   "ties_u_neg": 143,
+   "ties_v_pos": 156,
+   "ties_v_neg": 132,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    16
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "random_regression": 20261130,
+    "stream_label": 6
+   },
+   "ok": true
+  },
+  {
+   "config": "rpipe14",
+   "run": "protocol",
+   "transactions": 312,
+   "delivered": 264,
+   "flushed_by_reset": 48,
+   "mode0": 152,
+   "mode1": 160,
+   "clipped": 31,
+   "ties_u_pos": 0,
+   "ties_u_neg": 1,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    16
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "protocol": 271828
+   },
+   "ok": true
+  },
+  {
+   "config": "rpipe14",
+   "run": "random_full_range",
+   "transactions": 20000,
+   "delivered": 20000,
+   "flushed_by_reset": 0,
+   "mode0": 10000,
+   "mode1": 10000,
+   "clipped": 2368,
+   "ties_u_pos": 42,
+   "ties_u_neg": 41,
+   "ties_v_pos": 42,
+   "ties_v_neg": 31,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    16
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "random_regression": 20261130
+   },
+   "ok": true
+  },
+  {
+   "config": "rpipe14",
+   "run": "random_unit_disk",
+   "transactions": 20000,
+   "delivered": 20000,
+   "flushed_by_reset": 0,
+   "mode0": 10000,
+   "mode1": 10000,
+   "clipped": 0,
+   "ties_u_pos": 48,
+   "ties_u_neg": 42,
+   "ties_v_pos": 34,
+   "ties_v_neg": 30,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    16
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "unit_disk": 314159
+   },
+   "ok": true
   }
  ],
  "checks": [
@@ -1043,6 +1843,84 @@
     "mismatches": 0
    },
    "test": "tests/test_arith.py::test_directed_run_matches_integer_oracle[xrun-pipe14]",
+   "outcome": "passed",
+   "spec": "both modes at 0/90/180/270 deg and +-1 code (with the 65535 -> 0 wrap) for zero, signed axes, extrema and mixed signs: zero oracle mismatches"
+  },
+  {
+   "check": "directed_angles",
+   "config": "fold14u4",
+   "measured": {
+    "phases": 12,
+    "vectors": 24,
+    "requests": 576,
+    "mismatches": 0
+   },
+   "test": "tests/test_arith.py::test_directed_run_matches_integer_oracle[xrun-fold14u4]",
+   "outcome": "passed",
+   "spec": "both modes at 0/90/180/270 deg and +-1 code (with the 65535 -> 0 wrap) for zero, signed axes, extrema and mixed signs: zero oracle mismatches"
+  },
+  {
+   "check": "directed_angles",
+   "config": "pipe14u4",
+   "measured": {
+    "phases": 12,
+    "vectors": 24,
+    "requests": 576,
+    "mismatches": 0
+   },
+   "test": "tests/test_arith.py::test_directed_run_matches_integer_oracle[xrun-pipe14u4]",
+   "outcome": "passed",
+   "spec": "both modes at 0/90/180/270 deg and +-1 code (with the 65535 -> 0 wrap) for zero, signed axes, extrema and mixed signs: zero oracle mismatches"
+  },
+  {
+   "check": "directed_angles",
+   "config": "rfold14u4",
+   "measured": {
+    "phases": 12,
+    "vectors": 24,
+    "requests": 576,
+    "mismatches": 0
+   },
+   "test": "tests/test_arith.py::test_directed_run_matches_integer_oracle[xrun-rfold14u4]",
+   "outcome": "passed",
+   "spec": "both modes at 0/90/180/270 deg and +-1 code (with the 65535 -> 0 wrap) for zero, signed axes, extrema and mixed signs: zero oracle mismatches"
+  },
+  {
+   "check": "directed_angles",
+   "config": "rpipe14u4",
+   "measured": {
+    "phases": 12,
+    "vectors": 24,
+    "requests": 576,
+    "mismatches": 0
+   },
+   "test": "tests/test_arith.py::test_directed_run_matches_integer_oracle[xrun-rpipe14u4]",
+   "outcome": "passed",
+   "spec": "both modes at 0/90/180/270 deg and +-1 code (with the 65535 -> 0 wrap) for zero, signed axes, extrema and mixed signs: zero oracle mismatches"
+  },
+  {
+   "check": "directed_angles",
+   "config": "rfold14",
+   "measured": {
+    "phases": 12,
+    "vectors": 24,
+    "requests": 576,
+    "mismatches": 0
+   },
+   "test": "tests/test_arith.py::test_directed_run_matches_integer_oracle[xrun-rfold14]",
+   "outcome": "passed",
+   "spec": "both modes at 0/90/180/270 deg and +-1 code (with the 65535 -> 0 wrap) for zero, signed axes, extrema and mixed signs: zero oracle mismatches"
+  },
+  {
+   "check": "directed_angles",
+   "config": "rpipe14",
+   "measured": {
+    "phases": 12,
+    "vectors": 24,
+    "requests": 576,
+    "mismatches": 0
+   },
+   "test": "tests/test_arith.py::test_directed_run_matches_integer_oracle[xrun-rpipe14]",
    "outcome": "passed",
    "spec": "both modes at 0/90/180/270 deg and +-1 code (with the 65535 -> 0 wrap) for zero, signed axes, extrema and mixed signs: zero oracle mismatches"
   },
@@ -1104,6 +1982,120 @@
    "spec": "at +90 deg forward maps (1, 0) to (0, -1) and inverse to (0, +1), within the axis tolerance in output codes"
   },
   {
+   "check": "signs_at_plus_90",
+   "config": "fold14u4",
+   "measured": {
+    "forward_uv": [
+     -1,
+     -16384
+    ],
+    "inverse_uv": [
+     -1,
+     16384
+    ],
+    "one": 16384,
+    "tolerance_codes": 3
+   },
+   "test": "tests/test_arith.py::test_signs_at_plus_90_degrees[xrun-fold14u4]",
+   "outcome": "passed",
+   "spec": "at +90 deg forward maps (1, 0) to (0, -1) and inverse to (0, +1), within the axis tolerance in output codes"
+  },
+  {
+   "check": "signs_at_plus_90",
+   "config": "pipe14u4",
+   "measured": {
+    "forward_uv": [
+     -1,
+     -16384
+    ],
+    "inverse_uv": [
+     -1,
+     16384
+    ],
+    "one": 16384,
+    "tolerance_codes": 3
+   },
+   "test": "tests/test_arith.py::test_signs_at_plus_90_degrees[xrun-pipe14u4]",
+   "outcome": "passed",
+   "spec": "at +90 deg forward maps (1, 0) to (0, -1) and inverse to (0, +1), within the axis tolerance in output codes"
+  },
+  {
+   "check": "signs_at_plus_90",
+   "config": "rfold14u4",
+   "measured": {
+    "forward_uv": [
+     1,
+     -16384
+    ],
+    "inverse_uv": [
+     -1,
+     16384
+    ],
+    "one": 16384,
+    "tolerance_codes": 3
+   },
+   "test": "tests/test_arith.py::test_signs_at_plus_90_degrees[xrun-rfold14u4]",
+   "outcome": "passed",
+   "spec": "at +90 deg forward maps (1, 0) to (0, -1) and inverse to (0, +1), within the axis tolerance in output codes"
+  },
+  {
+   "check": "signs_at_plus_90",
+   "config": "rpipe14u4",
+   "measured": {
+    "forward_uv": [
+     1,
+     -16384
+    ],
+    "inverse_uv": [
+     -1,
+     16384
+    ],
+    "one": 16384,
+    "tolerance_codes": 3
+   },
+   "test": "tests/test_arith.py::test_signs_at_plus_90_degrees[xrun-rpipe14u4]",
+   "outcome": "passed",
+   "spec": "at +90 deg forward maps (1, 0) to (0, -1) and inverse to (0, +1), within the axis tolerance in output codes"
+  },
+  {
+   "check": "signs_at_plus_90",
+   "config": "rfold14",
+   "measured": {
+    "forward_uv": [
+     1,
+     -16384
+    ],
+    "inverse_uv": [
+     -1,
+     16384
+    ],
+    "one": 16384,
+    "tolerance_codes": 3
+   },
+   "test": "tests/test_arith.py::test_signs_at_plus_90_degrees[xrun-rfold14]",
+   "outcome": "passed",
+   "spec": "at +90 deg forward maps (1, 0) to (0, -1) and inverse to (0, +1), within the axis tolerance in output codes"
+  },
+  {
+   "check": "signs_at_plus_90",
+   "config": "rpipe14",
+   "measured": {
+    "forward_uv": [
+     1,
+     -16384
+    ],
+    "inverse_uv": [
+     -1,
+     16384
+    ],
+    "one": 16384,
+    "tolerance_codes": 3
+   },
+   "test": "tests/test_arith.py::test_signs_at_plus_90_degrees[xrun-rpipe14]",
+   "outcome": "passed",
+   "spec": "at +90 deg forward maps (1, 0) to (0, -1) and inverse to (0, +1), within the axis tolerance in output codes"
+  },
+  {
    "check": "saturation",
    "config": "lut256",
    "measured": {
@@ -1136,6 +2128,78 @@
     "mismatches": 0
    },
    "test": "tests/test_arith.py::test_saturation_matches_oracle_including_the_clipped_component[xrun-pipe14]",
+   "outcome": "passed",
+   "spec": "directed saturation cases equal the integer oracle, each clipped component on its rail"
+  },
+  {
+   "check": "saturation",
+   "config": "fold14u4",
+   "measured": {
+    "requests": 76,
+    "clipped_components": 64,
+    "mismatches": 0
+   },
+   "test": "tests/test_arith.py::test_saturation_matches_oracle_including_the_clipped_component[xrun-fold14u4]",
+   "outcome": "passed",
+   "spec": "directed saturation cases equal the integer oracle, each clipped component on its rail"
+  },
+  {
+   "check": "saturation",
+   "config": "pipe14u4",
+   "measured": {
+    "requests": 76,
+    "clipped_components": 64,
+    "mismatches": 0
+   },
+   "test": "tests/test_arith.py::test_saturation_matches_oracle_including_the_clipped_component[xrun-pipe14u4]",
+   "outcome": "passed",
+   "spec": "directed saturation cases equal the integer oracle, each clipped component on its rail"
+  },
+  {
+   "check": "saturation",
+   "config": "rfold14u4",
+   "measured": {
+    "requests": 76,
+    "clipped_components": 64,
+    "mismatches": 0
+   },
+   "test": "tests/test_arith.py::test_saturation_matches_oracle_including_the_clipped_component[xrun-rfold14u4]",
+   "outcome": "passed",
+   "spec": "directed saturation cases equal the integer oracle, each clipped component on its rail"
+  },
+  {
+   "check": "saturation",
+   "config": "rpipe14u4",
+   "measured": {
+    "requests": 76,
+    "clipped_components": 64,
+    "mismatches": 0
+   },
+   "test": "tests/test_arith.py::test_saturation_matches_oracle_including_the_clipped_component[xrun-rpipe14u4]",
+   "outcome": "passed",
+   "spec": "directed saturation cases equal the integer oracle, each clipped component on its rail"
+  },
+  {
+   "check": "saturation",
+   "config": "rfold14",
+   "measured": {
+    "requests": 76,
+    "clipped_components": 64,
+    "mismatches": 0
+   },
+   "test": "tests/test_arith.py::test_saturation_matches_oracle_including_the_clipped_component[xrun-rfold14]",
+   "outcome": "passed",
+   "spec": "directed saturation cases equal the integer oracle, each clipped component on its rail"
+  },
+  {
+   "check": "saturation",
+   "config": "rpipe14",
+   "measured": {
+    "requests": 76,
+    "clipped_components": 64,
+    "mismatches": 0
+   },
+   "test": "tests/test_arith.py::test_saturation_matches_oracle_including_the_clipped_component[xrun-rpipe14]",
    "outcome": "passed",
    "spec": "directed saturation cases equal the integer oracle, each clipped component on its rail"
   },
@@ -1197,6 +2261,120 @@
    "spec": "exact output rounding ties of both signs on u and v equal the oracle"
   },
   {
+   "check": "rounding_ties",
+   "config": "fold14u4",
+   "measured": {
+    "requests": 32,
+    "mismatches": 0,
+    "ties_u_pos_mode0": 8,
+    "ties_u_neg_mode0": 8,
+    "ties_v_pos_mode0": 8,
+    "ties_v_neg_mode0": 8,
+    "ties_u_pos_mode1": 8,
+    "ties_u_neg_mode1": 8,
+    "ties_v_pos_mode1": 8,
+    "ties_v_neg_mode1": 8
+   },
+   "test": "tests/test_arith.py::test_rounding_ties_of_both_signs_match_oracle_on_rtl[xrun-fold14u4]",
+   "outcome": "passed",
+   "spec": "exact output rounding ties of both signs on u and v equal the oracle"
+  },
+  {
+   "check": "rounding_ties",
+   "config": "pipe14u4",
+   "measured": {
+    "requests": 32,
+    "mismatches": 0,
+    "ties_u_pos_mode0": 8,
+    "ties_u_neg_mode0": 8,
+    "ties_v_pos_mode0": 8,
+    "ties_v_neg_mode0": 8,
+    "ties_u_pos_mode1": 8,
+    "ties_u_neg_mode1": 8,
+    "ties_v_pos_mode1": 8,
+    "ties_v_neg_mode1": 8
+   },
+   "test": "tests/test_arith.py::test_rounding_ties_of_both_signs_match_oracle_on_rtl[xrun-pipe14u4]",
+   "outcome": "passed",
+   "spec": "exact output rounding ties of both signs on u and v equal the oracle"
+  },
+  {
+   "check": "rounding_ties",
+   "config": "rfold14u4",
+   "measured": {
+    "requests": 32,
+    "mismatches": 0,
+    "ties_u_pos_mode0": 4,
+    "ties_u_neg_mode0": 4,
+    "ties_v_pos_mode0": 4,
+    "ties_v_neg_mode0": 4,
+    "ties_u_pos_mode1": 4,
+    "ties_u_neg_mode1": 4,
+    "ties_v_pos_mode1": 4,
+    "ties_v_neg_mode1": 4
+   },
+   "test": "tests/test_arith.py::test_rounding_ties_of_both_signs_match_oracle_on_rtl[xrun-rfold14u4]",
+   "outcome": "passed",
+   "spec": "exact output rounding ties of both signs on u and v equal the oracle"
+  },
+  {
+   "check": "rounding_ties",
+   "config": "rpipe14u4",
+   "measured": {
+    "requests": 32,
+    "mismatches": 0,
+    "ties_u_pos_mode0": 4,
+    "ties_u_neg_mode0": 4,
+    "ties_v_pos_mode0": 4,
+    "ties_v_neg_mode0": 4,
+    "ties_u_pos_mode1": 4,
+    "ties_u_neg_mode1": 4,
+    "ties_v_pos_mode1": 4,
+    "ties_v_neg_mode1": 4
+   },
+   "test": "tests/test_arith.py::test_rounding_ties_of_both_signs_match_oracle_on_rtl[xrun-rpipe14u4]",
+   "outcome": "passed",
+   "spec": "exact output rounding ties of both signs on u and v equal the oracle"
+  },
+  {
+   "check": "rounding_ties",
+   "config": "rfold14",
+   "measured": {
+    "requests": 32,
+    "mismatches": 0,
+    "ties_u_pos_mode0": 4,
+    "ties_u_neg_mode0": 4,
+    "ties_v_pos_mode0": 4,
+    "ties_v_neg_mode0": 4,
+    "ties_u_pos_mode1": 4,
+    "ties_u_neg_mode1": 4,
+    "ties_v_pos_mode1": 4,
+    "ties_v_neg_mode1": 4
+   },
+   "test": "tests/test_arith.py::test_rounding_ties_of_both_signs_match_oracle_on_rtl[xrun-rfold14]",
+   "outcome": "passed",
+   "spec": "exact output rounding ties of both signs on u and v equal the oracle"
+  },
+  {
+   "check": "rounding_ties",
+   "config": "rpipe14",
+   "measured": {
+    "requests": 32,
+    "mismatches": 0,
+    "ties_u_pos_mode0": 4,
+    "ties_u_neg_mode0": 4,
+    "ties_v_pos_mode0": 4,
+    "ties_v_neg_mode0": 4,
+    "ties_u_pos_mode1": 4,
+    "ties_u_neg_mode1": 4,
+    "ties_v_pos_mode1": 4,
+    "ties_v_neg_mode1": 4
+   },
+   "test": "tests/test_arith.py::test_rounding_ties_of_both_signs_match_oracle_on_rtl[xrun-rpipe14]",
+   "outcome": "passed",
+   "spec": "exact output rounding ties of both signs on u and v equal the oracle"
+  },
+  {
    "check": "protocol",
    "config": "lut256",
    "measured": {
@@ -1235,6 +2413,90 @@
     "failures": 0
    },
    "test": "tests/test_protocol.py::test_protocol_run_passes_the_scoreboard[xrun-pipe14]",
+   "outcome": "passed",
+   "spec": "alternating modes, bubbles, bursts, mid-flight and multi-edge resets, requests during reset: no mismatch, loss, duplicate or stale result"
+  },
+  {
+   "check": "protocol",
+   "config": "fold14u4",
+   "measured": {
+    "segments": 22,
+    "accepted": 266,
+    "delivered": 251,
+    "flushed_by_reset": 15,
+    "failures": 0
+   },
+   "test": "tests/test_protocol.py::test_protocol_run_passes_the_scoreboard[xrun-fold14u4]",
+   "outcome": "passed",
+   "spec": "alternating modes, bubbles, bursts, mid-flight and multi-edge resets, requests during reset: no mismatch, loss, duplicate or stale result"
+  },
+  {
+   "check": "protocol",
+   "config": "pipe14u4",
+   "measured": {
+    "segments": 22,
+    "accepted": 268,
+    "delivered": 240,
+    "flushed_by_reset": 28,
+    "failures": 0
+   },
+   "test": "tests/test_protocol.py::test_protocol_run_passes_the_scoreboard[xrun-pipe14u4]",
+   "outcome": "passed",
+   "spec": "alternating modes, bubbles, bursts, mid-flight and multi-edge resets, requests during reset: no mismatch, loss, duplicate or stale result"
+  },
+  {
+   "check": "protocol",
+   "config": "rfold14u4",
+   "measured": {
+    "segments": 20,
+    "accepted": 255,
+    "delivered": 242,
+    "flushed_by_reset": 13,
+    "failures": 0
+   },
+   "test": "tests/test_protocol.py::test_protocol_run_passes_the_scoreboard[xrun-rfold14u4]",
+   "outcome": "passed",
+   "spec": "alternating modes, bubbles, bursts, mid-flight and multi-edge resets, requests during reset: no mismatch, loss, duplicate or stale result"
+  },
+  {
+   "check": "protocol",
+   "config": "rpipe14u4",
+   "measured": {
+    "segments": 20,
+    "accepted": 257,
+    "delivered": 234,
+    "flushed_by_reset": 23,
+    "failures": 0
+   },
+   "test": "tests/test_protocol.py::test_protocol_run_passes_the_scoreboard[xrun-rpipe14u4]",
+   "outcome": "passed",
+   "spec": "alternating modes, bubbles, bursts, mid-flight and multi-edge resets, requests during reset: no mismatch, loss, duplicate or stale result"
+  },
+  {
+   "check": "protocol",
+   "config": "rfold14",
+   "measured": {
+    "segments": 30,
+    "accepted": 310,
+    "delivered": 287,
+    "flushed_by_reset": 23,
+    "failures": 0
+   },
+   "test": "tests/test_protocol.py::test_protocol_run_passes_the_scoreboard[xrun-rfold14]",
+   "outcome": "passed",
+   "spec": "alternating modes, bubbles, bursts, mid-flight and multi-edge resets, requests during reset: no mismatch, loss, duplicate or stale result"
+  },
+  {
+   "check": "protocol",
+   "config": "rpipe14",
+   "measured": {
+    "segments": 30,
+    "accepted": 312,
+    "delivered": 264,
+    "flushed_by_reset": 48,
+    "failures": 0
+   },
+   "test": "tests/test_protocol.py::test_protocol_run_passes_the_scoreboard[xrun-rpipe14]",
    "outcome": "passed",
    "spec": "alternating modes, bubbles, bursts, mid-flight and multi-edge resets, requests during reset: no mismatch, loss, duplicate or stale result"
   },
@@ -1317,6 +2579,162 @@
    "spec": "seeded random vectors per mode (at least 10,000 on each default architecture) equal the oracle"
   },
   {
+   "check": "random_per_mode",
+   "config": "fold14u4",
+   "measured": {
+    "part": "full_range",
+    "forward": 1000,
+    "inverse": 1000,
+    "mismatches": 0
+   },
+   "test": "tests/test_random.py::test_full_range_stream_matches_integer_oracle[xrun-fold14u4]",
+   "outcome": "passed",
+   "spec": "seeded random vectors per mode (at least 10,000 on each default architecture) equal the oracle"
+  },
+  {
+   "check": "random_per_mode",
+   "config": "fold14u4",
+   "measured": {
+    "part": "unit_disk",
+    "forward": 1000,
+    "inverse": 1000,
+    "mismatches": 0
+   },
+   "test": "tests/test_random.py::test_unit_disk_stream_matches_integer_oracle_and_never_clips[xrun-fold14u4]",
+   "outcome": "passed",
+   "spec": "seeded random vectors per mode (at least 10,000 on each default architecture) equal the oracle"
+  },
+  {
+   "check": "random_per_mode",
+   "config": "pipe14u4",
+   "measured": {
+    "part": "full_range",
+    "forward": 1000,
+    "inverse": 1000,
+    "mismatches": 0
+   },
+   "test": "tests/test_random.py::test_full_range_stream_matches_integer_oracle[xrun-pipe14u4]",
+   "outcome": "passed",
+   "spec": "seeded random vectors per mode (at least 10,000 on each default architecture) equal the oracle"
+  },
+  {
+   "check": "random_per_mode",
+   "config": "pipe14u4",
+   "measured": {
+    "part": "unit_disk",
+    "forward": 1000,
+    "inverse": 1000,
+    "mismatches": 0
+   },
+   "test": "tests/test_random.py::test_unit_disk_stream_matches_integer_oracle_and_never_clips[xrun-pipe14u4]",
+   "outcome": "passed",
+   "spec": "seeded random vectors per mode (at least 10,000 on each default architecture) equal the oracle"
+  },
+  {
+   "check": "random_per_mode",
+   "config": "rfold14u4",
+   "measured": {
+    "part": "full_range",
+    "forward": 1000,
+    "inverse": 1000,
+    "mismatches": 0
+   },
+   "test": "tests/test_random.py::test_full_range_stream_matches_integer_oracle[xrun-rfold14u4]",
+   "outcome": "passed",
+   "spec": "seeded random vectors per mode (at least 10,000 on each default architecture) equal the oracle"
+  },
+  {
+   "check": "random_per_mode",
+   "config": "rfold14u4",
+   "measured": {
+    "part": "unit_disk",
+    "forward": 1000,
+    "inverse": 1000,
+    "mismatches": 0
+   },
+   "test": "tests/test_random.py::test_unit_disk_stream_matches_integer_oracle_and_never_clips[xrun-rfold14u4]",
+   "outcome": "passed",
+   "spec": "seeded random vectors per mode (at least 10,000 on each default architecture) equal the oracle"
+  },
+  {
+   "check": "random_per_mode",
+   "config": "rpipe14u4",
+   "measured": {
+    "part": "full_range",
+    "forward": 1000,
+    "inverse": 1000,
+    "mismatches": 0
+   },
+   "test": "tests/test_random.py::test_full_range_stream_matches_integer_oracle[xrun-rpipe14u4]",
+   "outcome": "passed",
+   "spec": "seeded random vectors per mode (at least 10,000 on each default architecture) equal the oracle"
+  },
+  {
+   "check": "random_per_mode",
+   "config": "rpipe14u4",
+   "measured": {
+    "part": "unit_disk",
+    "forward": 1000,
+    "inverse": 1000,
+    "mismatches": 0
+   },
+   "test": "tests/test_random.py::test_unit_disk_stream_matches_integer_oracle_and_never_clips[xrun-rpipe14u4]",
+   "outcome": "passed",
+   "spec": "seeded random vectors per mode (at least 10,000 on each default architecture) equal the oracle"
+  },
+  {
+   "check": "random_per_mode",
+   "config": "rfold14",
+   "measured": {
+    "part": "full_range",
+    "forward": 10000,
+    "inverse": 10000,
+    "mismatches": 0
+   },
+   "test": "tests/test_random.py::test_full_range_stream_matches_integer_oracle[xrun-rfold14]",
+   "outcome": "passed",
+   "spec": "seeded random vectors per mode (at least 10,000 on each default architecture) equal the oracle"
+  },
+  {
+   "check": "random_per_mode",
+   "config": "rfold14",
+   "measured": {
+    "part": "unit_disk",
+    "forward": 10000,
+    "inverse": 10000,
+    "mismatches": 0
+   },
+   "test": "tests/test_random.py::test_unit_disk_stream_matches_integer_oracle_and_never_clips[xrun-rfold14]",
+   "outcome": "passed",
+   "spec": "seeded random vectors per mode (at least 10,000 on each default architecture) equal the oracle"
+  },
+  {
+   "check": "random_per_mode",
+   "config": "rpipe14",
+   "measured": {
+    "part": "full_range",
+    "forward": 10000,
+    "inverse": 10000,
+    "mismatches": 0
+   },
+   "test": "tests/test_random.py::test_full_range_stream_matches_integer_oracle[xrun-rpipe14]",
+   "outcome": "passed",
+   "spec": "seeded random vectors per mode (at least 10,000 on each default architecture) equal the oracle"
+  },
+  {
+   "check": "random_per_mode",
+   "config": "rpipe14",
+   "measured": {
+    "part": "unit_disk",
+    "forward": 10000,
+    "inverse": 10000,
+    "mismatches": 0
+   },
+   "test": "tests/test_random.py::test_unit_disk_stream_matches_integer_oracle_and_never_clips[xrun-rpipe14]",
+   "outcome": "passed",
+   "spec": "seeded random vectors per mode (at least 10,000 on each default architecture) equal the oracle"
+  },
+  {
    "check": "every_phase",
    "config": "lut256",
    "measured": {
@@ -1349,6 +2767,78 @@
     "mismatches": 0
    },
    "test": "tests/test_equivalence.py::test_every_phase_matches_integer_oracle[xrun-pipe14]",
+   "outcome": "passed",
+   "spec": "all 65,536 phase codes plus a random tail equal the oracle"
+  },
+  {
+   "check": "every_phase",
+   "config": "fold14u4",
+   "measured": {
+    "phases": 65536,
+    "transactions": 75536,
+    "mismatches": 0
+   },
+   "test": "tests/test_equivalence.py::test_every_phase_matches_integer_oracle[xrun-fold14u4]",
+   "outcome": "passed",
+   "spec": "all 65,536 phase codes plus a random tail equal the oracle"
+  },
+  {
+   "check": "every_phase",
+   "config": "pipe14u4",
+   "measured": {
+    "phases": 65536,
+    "transactions": 75536,
+    "mismatches": 0
+   },
+   "test": "tests/test_equivalence.py::test_every_phase_matches_integer_oracle[xrun-pipe14u4]",
+   "outcome": "passed",
+   "spec": "all 65,536 phase codes plus a random tail equal the oracle"
+  },
+  {
+   "check": "every_phase",
+   "config": "rfold14u4",
+   "measured": {
+    "phases": 65536,
+    "transactions": 75536,
+    "mismatches": 0
+   },
+   "test": "tests/test_equivalence.py::test_every_phase_matches_integer_oracle[xrun-rfold14u4]",
+   "outcome": "passed",
+   "spec": "all 65,536 phase codes plus a random tail equal the oracle"
+  },
+  {
+   "check": "every_phase",
+   "config": "rpipe14u4",
+   "measured": {
+    "phases": 65536,
+    "transactions": 75536,
+    "mismatches": 0
+   },
+   "test": "tests/test_equivalence.py::test_every_phase_matches_integer_oracle[xrun-rpipe14u4]",
+   "outcome": "passed",
+   "spec": "all 65,536 phase codes plus a random tail equal the oracle"
+  },
+  {
+   "check": "every_phase",
+   "config": "rfold14",
+   "measured": {
+    "phases": 65536,
+    "transactions": 75536,
+    "mismatches": 0
+   },
+   "test": "tests/test_equivalence.py::test_every_phase_matches_integer_oracle[xrun-rfold14]",
+   "outcome": "passed",
+   "spec": "all 65,536 phase codes plus a random tail equal the oracle"
+  },
+  {
+   "check": "every_phase",
+   "config": "rpipe14",
+   "measured": {
+    "phases": 65536,
+    "transactions": 75536,
+    "mismatches": 0
+   },
+   "test": "tests/test_equivalence.py::test_every_phase_matches_integer_oracle[xrun-rpipe14]",
    "outcome": "passed",
    "spec": "all 65,536 phase codes plus a random tail equal the oracle"
   },
@@ -1407,61 +2897,186 @@
    "spec": "latency and II measured from the event logs equal the contract"
   },
   {
-   "check": "gate_level",
-   "config": "lut256",
+   "check": "cycle_contract",
+   "config": "fold14u4",
    "measured": {
-    "netlist_sha256": "61f6218ddea5578b7e33367ef5469d28a37ea87ff1f8f5d27afb7e449ef4bef7",
-    "synthesized_from_current_rtl": false,
-    "transactions": 3490,
-    "mismatches": 0,
-    "latency": [
-     4
-    ],
+    "latency": 8,
+    "latency_expected": 8,
+    "burst": 64,
     "ii": [
-     1
-    ]
+     5
+    ],
+    "ii_expected": 5,
+    "first_to_last_accept": 315,
+    "first_accept_to_last_output": 323
    },
-   "test": "tests/test_gls.py::test_netlist_matches_integer_oracle[xrun-lut256]",
+   "test": "tests/test_protocol.py::test_full_rate_burst_throughput[xrun-fold14u4]",
    "outcome": "passed",
-   "spec": "the synthesized netlist matches the integer oracle"
+   "spec": "latency and II measured from the event logs equal the contract"
   },
   {
-   "check": "gate_level",
-   "config": "fold14",
+   "check": "cycle_contract",
+   "config": "pipe14u4",
    "measured": {
-    "netlist_sha256": "82f31a6b982b9229b6e0aaacf6be31a4e81dd466697977f7efc652a8ccfe02a4",
-    "synthesized_from_current_rtl": false,
-    "transactions": 3549,
-    "mismatches": 0,
-    "latency": [
-     18
+    "latency": 8,
+    "latency_expected": 8,
+    "burst": 64,
+    "ii": [
+     1
     ],
+    "ii_expected": 1,
+    "first_to_last_accept": 63,
+    "first_accept_to_last_output": 71
+   },
+   "test": "tests/test_protocol.py::test_full_rate_burst_throughput[xrun-pipe14u4]",
+   "outcome": "passed",
+   "spec": "latency and II measured from the event logs equal the contract"
+  },
+  {
+   "check": "cycle_contract",
+   "config": "rfold14u4",
+   "measured": {
+    "latency": 6,
+    "latency_expected": 6,
+    "burst": 64,
+    "ii": [
+     5
+    ],
+    "ii_expected": 5,
+    "first_to_last_accept": 315,
+    "first_accept_to_last_output": 321
+   },
+   "test": "tests/test_protocol.py::test_full_rate_burst_throughput[xrun-rfold14u4]",
+   "outcome": "passed",
+   "spec": "latency and II measured from the event logs equal the contract"
+  },
+  {
+   "check": "cycle_contract",
+   "config": "rpipe14u4",
+   "measured": {
+    "latency": 6,
+    "latency_expected": 6,
+    "burst": 64,
+    "ii": [
+     1
+    ],
+    "ii_expected": 1,
+    "first_to_last_accept": 63,
+    "first_accept_to_last_output": 69
+   },
+   "test": "tests/test_protocol.py::test_full_rate_burst_throughput[xrun-rpipe14u4]",
+   "outcome": "passed",
+   "spec": "latency and II measured from the event logs equal the contract"
+  },
+  {
+   "check": "cycle_contract",
+   "config": "rfold14",
+   "measured": {
+    "latency": 16,
+    "latency_expected": 16,
+    "burst": 64,
     "ii": [
      15
-    ]
+    ],
+    "ii_expected": 15,
+    "first_to_last_accept": 945,
+    "first_accept_to_last_output": 961
    },
-   "test": "tests/test_gls.py::test_netlist_matches_integer_oracle[xrun-fold14]",
+   "test": "tests/test_protocol.py::test_full_rate_burst_throughput[xrun-rfold14]",
    "outcome": "passed",
-   "spec": "the synthesized netlist matches the integer oracle"
+   "spec": "latency and II measured from the event logs equal the contract"
   },
   {
-   "check": "gate_level",
-   "config": "pipe14",
+   "check": "cycle_contract",
+   "config": "rpipe14",
    "measured": {
-    "netlist_sha256": "2b005ec319dbc06a33316cc9bc238540d993edb596bf9be29bbb42eac5e9df6a",
-    "synthesized_from_current_rtl": false,
-    "transactions": 3551,
-    "mismatches": 0,
-    "latency": [
-     18
-    ],
+    "latency": 16,
+    "latency_expected": 16,
+    "burst": 64,
     "ii": [
      1
-    ]
+    ],
+    "ii_expected": 1,
+    "first_to_last_accept": 63,
+    "first_accept_to_last_output": 79
    },
-   "test": "tests/test_gls.py::test_netlist_matches_integer_oracle[xrun-pipe14]",
+   "test": "tests/test_protocol.py::test_full_rate_burst_throughput[xrun-rpipe14]",
    "outcome": "passed",
-   "spec": "the synthesized netlist matches the integer oracle"
+   "spec": "latency and II measured from the event logs equal the contract"
+  },
+  {
+   "check": "coefficient_hold",
+   "config": "fold14",
+   "measured": {
+    "stimuli": [
+     "protocol",
+     "directed",
+     "random",
+     "phase_sweep",
+     "harness_protocol",
+     "harness_random"
+    ],
+    "transactions": 137486,
+    "differing": []
+   },
+   "test": "tests/test_hold.py::test_hold_changes_no_event[xrun-fold14]",
+   "outcome": "passed",
+   "spec": "a folded core built with HOLD_COEF = 0 gives the event log of its HOLD_COEF = 1 build for every regression stimulus"
+  },
+  {
+   "check": "coefficient_hold",
+   "config": "fold14u4",
+   "measured": {
+    "stimuli": [
+     "protocol",
+     "directed",
+     "random",
+     "phase_sweep"
+    ],
+    "transactions": 81030,
+    "differing": []
+   },
+   "test": "tests/test_hold.py::test_hold_changes_no_event[xrun-fold14u4]",
+   "outcome": "passed",
+   "spec": "a folded core built with HOLD_COEF = 0 gives the event log of its HOLD_COEF = 1 build for every regression stimulus"
+  },
+  {
+   "check": "coefficient_hold",
+   "config": "rfold14u4",
+   "measured": {
+    "stimuli": [
+     "protocol",
+     "directed",
+     "random",
+     "phase_sweep",
+     "rotator_ties"
+    ],
+    "transactions": 81035,
+    "differing": []
+   },
+   "test": "tests/test_hold.py::test_hold_changes_no_event[xrun-rfold14u4]",
+   "outcome": "passed",
+   "spec": "a folded core built with HOLD_COEF = 0 gives the event log of its HOLD_COEF = 1 build for every regression stimulus"
+  },
+  {
+   "check": "coefficient_hold",
+   "config": "rfold14",
+   "measured": {
+    "stimuli": [
+     "protocol",
+     "directed",
+     "random",
+     "phase_sweep",
+     "rotator_ties",
+     "harness_protocol",
+     "harness_random"
+    ],
+    "transactions": 137491,
+    "differing": []
+   },
+   "test": "tests/test_hold.py::test_hold_changes_no_event[xrun-rfold14]",
+   "outcome": "passed",
+   "spec": "a folded core built with HOLD_COEF = 0 gives the event log of its HOLD_COEF = 1 build for every regression stimulus"
   }
  ]
 }
