@@ -464,8 +464,10 @@ leaves the committed evidence alone. The files, described in
   `scripts/portable_log.py`, which replaces the repository, interpreter and
   Python installation locations by `.`, `python`, `<venv>` and `<python>`.
 
-`tests/test_gls.py` runs the gate-level netlists that `make synth` (its
-common campaign) leaves in `build/syn/gls/<config>/park_core.v`, beside
+`tests/test_gls.py` runs the gate-level netlists that `make netlists` (also
+part of `make synth`) leaves in `build/syn/gls/<config>/park_core.v` (the
+default configurations, `rfold14`, `rpipe14`, `fold14u4` and `rfold14u4`,
+each at a period it meets), beside
 `rtl_sources.json` with the SHA-256 of the RTL they were synthesised from,
 through the same protocol, directed and random stimuli; its runs are
 recorded as `gls_*`, and its check `gate_level` says whether a netlist is of
