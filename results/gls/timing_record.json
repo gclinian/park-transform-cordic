@@ -1,0 +1,40 @@
+{
+ "build_directory": "build/gls/vcs/<config>-sdf",
+ "compile_command_first_config": "vcs -full64 -sverilog -timescale=1ns/1ps -licwait 30 -Mdir=<repo>/build/gls/vcs/lut256-sdf/csrc -o <repo>/build/gls/vcs/lut256-sdf/simv -top tb_park_core -top gls_clock +define+GLS +neg_tchk -negdelay +sdfverbose -sdf max:tb_park_core.dut:<repo>/build/syn/gls-netlists/lut256_1900ps/park_core.sdf $SAED32_ROOT/lib/stdcell_rvt/verilog/saed32nm.v <repo>/build/syn/gls-netlists/lut256_1900ps/park_core.v <repo>/tb/tb_park_core.sv <repo>/syn/gls/gls_clock.sv",
+ "parameter_sets": {
+  "fold14": {
+   "ARCH": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 14
+  },
+  "lut256": {
+   "ARCH": 0,
+   "LUT_BITS": 8,
+   "N_ITER": 14
+  },
+  "pipe14": {
+   "ARCH": 2,
+   "LUT_BITS": 8,
+   "N_ITER": 14
+  }
+ },
+ "pass_rule": "events equal to the RTL run and no timing-check violation at a non-reset edge",
+ "periods": {
+  "coarse_batch": 4,
+  "coarse_step_ps": 50,
+  "common_ps": 1900,
+  "fine_step_ps": 10,
+  "floor_fraction": 0.5
+ },
+ "python": "3.12.13",
+ "run_command": "<build>/simv +cmd=<run>/cmd.txt +rsp=<run>/rsp.txt +period_ps=<period> +vcs+lic+wait -l <run>/sim.log +max_x_edges=100 +timeout=<4 x (latency + II)>",
+ "sdf_corner": "max: the max-analysis field of DC's min:typ:max triples, all of the single ss0p95v125c corner",
+ "seeds": {
+  "protocol": 271828,
+  "random_regression": 20261130,
+  "unit_disk": 314159
+ },
+ "simulator": "VCS Q-2020.03",
+ "step": "timing-annotated gate-level simulation",
+ "stimulus": "glsim.protocol_commands() + glsim.random_commands(cfg): the protocol scenario of tests/test_harness.py, then both random parts of tests/test_random.py with 10000 requests per mode each"
+}

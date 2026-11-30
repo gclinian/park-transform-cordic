@@ -1,0 +1,41 @@
+ 
+****************************************
+Report : power
+        -hier
+        -analysis_effort low
+Design : park_core
+Version: V-2023.12
+Date   : <date>
+****************************************
+
+
+Library(s) Used:
+
+    saed32rvt_ss0p95v125c (File: $SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db)
+
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+Design        Wire Load Model            Library
+------------------------------------------------
+park_core              ForQA             saed32rvt_ss0p95v125c
+
+
+Global Operating Voltage = 0.95 
+Power-specific unit information :
+    Voltage Units = 1V
+    Capacitance Units = 1.000000ff
+    Time Units = 1ns
+    Dynamic Power Units = 1uW    (derived from V,C,T units)
+    Leakage Power Units = 1pW
+
+
+--------------------------------------------------------------------------------
+                                       Switch   Int      Leak     Total
+Hierarchy                              Power    Power    Power    Power    %
+--------------------------------------------------------------------------------
+park_core                              5.87e-02 4.98e+03 2.21e+09 7.19e+03 100.0
+  u_dp (park_datapath)                 4.56e-02  543.424 6.88e+08 1.23e+03  17.1
+  g_pipe_u_trig (trig_cordic_pipe_N_ITER14) 1.42e-02 4.43e+03 1.53e+09 5.96e+03  82.9
+1

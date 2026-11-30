@@ -1,0 +1,46 @@
+{
+ "cell_models": "$SAED32_ROOT/lib/stdcell_rvt/verilog/saed32nm.v (built-in specify delays and timing checks, no SDF)",
+ "compile_commands": {
+  "fold14": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=<repo>/build/vcs/fold14-gls-eac06be5/csrc -o <repo>/build/vcs/fold14-gls-eac06be5/simv -top tb_park_core +define+GLS $SAED32_ROOT/lib/stdcell_rvt/verilog/saed32nm.v <repo>/build/syn/gls-netlists/fold14_1900ps/park_core.v <repo>/tb/tb_park_core.sv",
+  "lut256": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=<repo>/build/vcs/lut256-gls-86bb646d/csrc -o <repo>/build/vcs/lut256-gls-86bb646d/simv -top tb_park_core +define+GLS $SAED32_ROOT/lib/stdcell_rvt/verilog/saed32nm.v <repo>/build/syn/gls-netlists/lut256_1900ps/park_core.v <repo>/tb/tb_park_core.sv",
+  "pipe14": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=<repo>/build/vcs/pipe14-gls-5301da9e/csrc -o <repo>/build/vcs/pipe14-gls-5301da9e/simv -top tb_park_core +define+GLS $SAED32_ROOT/lib/stdcell_rvt/verilog/saed32nm.v <repo>/build/syn/gls-netlists/pipe14_1900ps/park_core.v <repo>/tb/tb_park_core.sv"
+ },
+ "netlists": {
+  "fold14": "build/syn/gls-netlists/fold14_1900ps/park_core.v",
+  "lut256": "build/syn/gls-netlists/lut256_1900ps/park_core.v",
+  "pipe14": "build/syn/gls-netlists/pipe14_1900ps/park_core.v"
+ },
+ "numpy": "2.2.6",
+ "parameter_sets": {
+  "fold14": {
+   "ARCH": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 14
+  },
+  "lut256": {
+   "ARCH": 0,
+   "LUT_BITS": 8,
+   "N_ITER": 14
+  },
+  "pipe14": {
+   "ARCH": 2,
+   "LUT_BITS": 8,
+   "N_ITER": 14
+  }
+ },
+ "python": "3.12.13",
+ "reference": "the same commands on the RTL (rtlsim.run_batch without gls_netlist)",
+ "run": "rtlsim.run_batch(cfg, commands, gls_netlist=<netlist>, allow_errors=True); the protocol run also with vcd=build/gls/vcd/<config>-protocol.vcd",
+ "seeds": {
+  "protocol": 271828,
+  "random_regression": 20261130,
+  "unit_disk": 314159
+ },
+ "simulator": "VCS Q-2020.03",
+ "step": "functional gate-level simulation",
+ "stimulus": {
+  "protocol": "tests/test_harness.py PROTOCOL, each segment followed by a drain",
+  "random": "tests/test_random.py stream_part(part, 10000, II + 4) for parts ['full_range', 'unit_disk'], after a 2-edge reset"
+ },
+ "testbench_clock_ns": 10
+}
