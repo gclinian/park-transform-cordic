@@ -1,5 +1,5 @@
 {
- "date_utc": "2026-11-30T15:22:08+00:00",
+ "date_utc": "2026-11-30T17:38:23+00:00",
  "simulator": "xrun 22.03-s003",
  "python": "3.12.13",
  "platform": "Linux-3.10.0-1160.36.2.el7.x86_64-x86_64-with-glibc2.17",
@@ -12,13 +12,14 @@
   "imageio-ffmpeg": "0.7.0",
   "pytest": "9.2.0"
  },
- "pytest_command": "python -m pytest -v --sim=xrun --record=results/tests",
+ "pytest_command": "python -m pytest -v --sim=xrun --record=build/test_record/xrun",
  "compile_commands": {
   "lut256": "xrun -64bit -sv -timescale 1ns/1ps -elaborate -access +r -nowarn DSEMEL -xmlibdirpath build/xrun/lut256 -snapshot tb_park_core -top tb_park_core +define+ARCH=0 +define+LUT_BITS=8 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
   "fold14": "xrun -64bit -sv -timescale 1ns/1ps -elaborate -access +r -nowarn DSEMEL -xmlibdirpath build/xrun/fold14 -snapshot tb_park_core -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
   "pipe14": "xrun -64bit -sv -timescale 1ns/1ps -elaborate -access +r -nowarn DSEMEL -xmlibdirpath build/xrun/pipe14 -snapshot tb_park_core -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv"
  },
  "compile_directory": "build/xrun/<config> (the paths above are absolute when run)",
+ "gate_level_compile_command": "xrun -64bit -sv -timescale 1ns/1ps -elaborate -access +r -nowarn DSEMEL -xmlibdirpath build/xrun/<config>-gls-<netlist hash> -snapshot tb_park_core -top tb_park_core +define+GLS $SAED32_ROOT/lib/stdcell_rvt/verilog/saed32nm.v build/syn/gls/<config>/park_core.v tb/tb_park_core.sv",
  "run_command": "xrun -64bit -R -xmlibdirpath build/xrun/<config> -snapshot tb_park_core -nowarn DSEM2009 -l <run>/sim.log +cmd=<run>/cmd.txt +rsp=<run>/rsp.txt",
  "run_directory": "<run> = a fresh directory under build/run/",
  "parameter_sets": {
@@ -46,13 +47,13 @@
  "sources_sha256": {
   "rtl/gen/park_const_pkg.sv": "7c31e6f1d9a240d97f1e6a17452a589c267fef9ae0b6ccea8315f329861b2f06",
   "rtl/park_pkg.sv": "a97bee79f469418e279fb745510e106f5687a57274b88c5884e579a95091c49d",
-  "rtl/cordic_common.sv": "37ab7bbd88159acc02bb34872e6868bb8cb900a200f42be760683440d0b24676",
-  "rtl/sin_rom.sv": "c2f5d7a2e0ad705570890eea51a38908e21b05434b66ec4f9d72fc8dbfeb8a39",
-  "rtl/trig_lut.sv": "5b74110e19de5f809a9cde2ae9c433f0bfcc383896237c469912f23584b1e778",
-  "rtl/trig_cordic_folded.sv": "a072718f0f711199b3f981c9459d535808197cca230144f7e8b033cf38f88060",
-  "rtl/trig_cordic_pipe.sv": "984ec808faf741ed9d25ab02b34524ab716cf590caeb269fc83e8e1a1c74c41c",
-  "rtl/park_datapath.sv": "f10e41b28b87ed80baee2593df24c64677ac2c6aa8cfe79e8b46824cda1410f2",
-  "rtl/park_core.sv": "e3dc248ae67cf3977bf2a6c42a43c36f3dbc1f9d9cc55eea3692c51ea9a8f6ea",
-  "tb/tb_park_core.sv": "b02d4714943a02f84f16d78b39095cb6922b86e054ca2314803338686dfd1a01"
+  "rtl/cordic_common.sv": "6cf6a56ea3c93de4fa493ebf0612dd1e69f95ef9fea5983f5187bf6d5c22a4f8",
+  "rtl/sin_rom.sv": "afd9b09ba58e96939a52a63aec49d35dc7416dff90103f593fb6a976663e6b11",
+  "rtl/trig_lut.sv": "a980f55f5449e85a3f5c69843e32a2fb86342bf594754f8a02fac781ec664099",
+  "rtl/trig_cordic_folded.sv": "2752cae9d35063df4a5ad246a5de4deb39a1ffc0d14878a25426fc7d37233fe1",
+  "rtl/trig_cordic_pipe.sv": "244beccb9e711cbf16561e9c43ac3d15e0ff3d619fd08785d5adb87bcc6541fc",
+  "rtl/park_datapath.sv": "df24c1dd61d913e54413091147197e15dc86701f000f83c8855da0d04782ae99",
+  "rtl/park_core.sv": "11decfa1fe6789b1d79fbac068e568ecb6224bd96a8e2ea4b4db484e298a30e5",
+  "tb/tb_park_core.sv": "8781c0fa3d14cdb1480a0248982f5b08eb70ae36de91a25aeb0a9b2f4a98b9fd"
  }
 }
