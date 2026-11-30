@@ -2,26 +2,28 @@
 
     source env.sh && python -m pytest tests/test_gls.py
 
-``make synth`` leaves the netlist of each default configuration in
-``build/syn/gls/<config>/park_core.v`` (``syn/run_synth.py``).  For every
-manifest configuration with a netlist there, the netlist (SAED32 cell models,
-``+define+GLS``) runs the regression's own stimuli: the protocol scenario of
-tests/test_protocol.py, the directed batch of tests/test_arith.py and the
-seeded random streams of tests/test_random.py, shortened to GLS_PER_MODE
-requests per mode and part (a gate-level cycle costs far more than an RTL
-one).  Every output must equal the
-integer oracle at the contract latency and II, and the testbench's checks
-(unknown values, the in_ready probe) must stay quiet.  A configuration with
-no netlist is skipped with that reason.  The record notes each netlist's
-SHA-256 and whether ``results/synth/rtl_sources.csv`` says it was synthesized
-from the RTL as it is now.  Under ``--sim=xrun`` the default configurations
-run (``cross_sim``).
+``make synth`` (its common campaign, ``syn/run_synth.py common``) leaves the
+netlist of each default configuration in ``build/syn/gls/<config>/park_core.v``
+with ``rtl_sources.json``, the SHA-256 of the RTL it was synthesised from.
+For every manifest configuration with a netlist there, the netlist (SAED32
+cell models, ``+define+GLS``) runs the regression's own stimuli: the protocol
+scenario of tests/test_protocol.py, the directed batch of tests/test_arith.py
+and the seeded random streams of tests/test_random.py, shortened to
+GLS_PER_MODE requests per mode and part (a gate-level cycle costs far more
+than an RTL one).  Every output must equal the integer oracle at the contract
+latency and II, and the testbench's checks (unknown values, the in_ready
+probe) must stay quiet.  A configuration with no netlist is skipped with that
+reason; but where Design Compiler is on PATH, a default configuration without
+a netlist fails, so that the committed record never silently loses the
+gate-level check.  The record notes each netlist's SHA-256 and whether its
+``rtl_sources.json`` names the RTL as it is now.  Under ``--sim=xrun`` the
+default configurations run (``cross_sim``).
 """
 from __future__ import annotations
 
-import csv
 import hashlib
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -31,13 +33,11 @@ import scoreboard
 import test_arith
 import test_protocol
 import test_random
-from parkfx import Config, load_manifest
+from parkfx import DEFAULTS, Config, load_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
 SEEDS = json.loads((ROOT / "params" / "manifest.json").read_text())["seeds"]
 NETLISTS = ROOT / "build" / "syn" / "gls"
-SYNTH_SOURCES = ROOT / "results" / "synth" / "rtl_sources.csv"
-SYNTH_CAMPAIGN = "common"          # the campaign syn/run_synth.py takes the netlists from
 GLS_PER_MODE = 500
 
 
@@ -53,8 +53,7 @@ def config_param(cfg: Config):
     return pytest.param(cfg, marks=marks, id=cfg.name)
 
 
-pytestmark = [pytest.mark.rtl, pytest.mark.cross_sim,
-              pytest.mark.parametrize("cfg", [config_param(e.config) for e in load_manifest()])]
+CONFIGS = [config_param(entry.config) for entry in load_manifest()]
 
 
 def random_parts(cfg: Config) -> dict[str, dict]:
@@ -81,17 +80,35 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def synthesized_from_current_rtl() -> bool:
-    """True when the synthesis record lists exactly the current RTL sources."""
-    if not SYNTH_SOURCES.is_file():
-        return False
-    with open(SYNTH_SOURCES, newline="") as handle:
-        recorded = {row["file"]: row["sha256"] for row in csv.DictReader(handle)
-                    if row["campaign"] == SYNTH_CAMPAIGN}
+def synthesized_from_current_rtl(cfg: Config) -> bool | str:
+    """Whether the netlist's own synthesis record (rtl_sources.json, written
+    beside it by syn/run_synth.py) lists exactly the current RTL sources;
+    "unknown" for a netlist without one."""
+    record = netlist(cfg).with_name("rtl_sources.json")
+    if not record.is_file():
+        return "unknown"
     current = {str(p.relative_to(ROOT)): sha256(p) for p in [rtlsim.FILELIST, *rtlsim.rtl_sources()]}
-    return recorded == current
+    return json.loads(record.read_text())["sha256"] == current
 
 
+@pytest.mark.rtl
+@pytest.mark.skipif(shutil.which("dc_shell") is None,
+                    reason="Design Compiler is not on PATH, so no netlist can be made")
+def test_the_default_configurations_have_netlists():
+    """The regression record carries the gate-level check of the default
+    configurations; a run without their netlists would drop it silently
+    (every gate-level test skips), as the first record after the merge with
+    the extensions did.  Marked rtl: it guards the simulator run, and a
+    model-only run (-m "not rtl") needs no netlist."""
+    missing = [cfg.name for cfg in DEFAULTS if not netlist(cfg).is_file()]
+    assert not missing, (f"no gate-level netlist for {', '.join(missing)} in "
+                         f"{NETLISTS.relative_to(ROOT)}; make them with make synth, or with "
+                         f"python syn/run_synth.py common --period-ns 1.9")
+
+
+@pytest.mark.rtl
+@pytest.mark.cross_sim
+@pytest.mark.parametrize("cfg", CONFIGS)
 def test_netlist_matches_integer_oracle(gate_level, cfg, sim, evidence, measure):
     protocol = scoreboard.check_events(cfg, gate_level["protocol"])
     segments = test_protocol.split_segments(cfg, gate_level["protocol"])
@@ -112,7 +129,7 @@ def test_netlist_matches_integer_oracle(gate_level, cfg, sim, evidence, measure)
         reports[part] = report
     latencies = sorted({int(n) for r in reports.values() for n in r.latencies})
     measure("gate_level", cfg, sim, netlist_sha256=sha256(netlist(cfg)),
-            synthesized_from_current_rtl=synthesized_from_current_rtl(),
+            synthesized_from_current_rtl=synthesized_from_current_rtl(cfg),
             transactions=sum(r.accepted for r in reports.values()),
             mismatches=sum(len(r.mismatches) for r in reports.values()),
             latency=latencies, ii=sorted(set(full_rate.tolist())))

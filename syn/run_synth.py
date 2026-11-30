@@ -400,13 +400,20 @@ def campaign_common(args, manifest) -> None:
 
 
 def collect_netlists(camp_dir: Path, manifest: dict, period_ps: int) -> None:
-    """Copy the default configurations' netlists to build/syn/gls/<config>/."""
+    """Copy the default configurations' netlists to build/syn/gls/<config>/,
+    with rtl_sources.json: the campaign, the period and the SHA-256 of the
+    RTL snapshot they were synthesised from (tests/test_gls.py reports from
+    it whether a netlist is of the current RTL)."""
+    hashes = json.loads((camp_dir / "rtl_snapshot" / "hashes.json").read_text())
     for name in manifest["defaults"]:
         src = camp_dir / f"{name}_{period_ps}ps"
         dst = BUILD_DIR / "gls" / name
         dst.mkdir(parents=True, exist_ok=True)
         for ext in ("v", "sdf", "sdc"):
             shutil.copy2(src / f"park_core.{ext}", dst / f"park_core.{ext}")
+        (dst / "rtl_sources.json").write_text(json.dumps(
+            {"campaign": camp_dir.name, "period_ps": period_ps, "sha256": hashes},
+            indent=1, sort_keys=True) + "\n")
         print(f"[common] gate-level netlist of {name}: {dst / 'park_core.v'}")
 
 

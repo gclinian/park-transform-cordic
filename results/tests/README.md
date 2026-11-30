@@ -35,7 +35,7 @@ of `tests/test_hold.py`, which are compared with them and not counted.
 | Latency and II against the contract (docs/DESIGN.md 3.6 and 9.3) | `cycle_contract` | every run (`latency_observed`, `ii_observed`) | `tests/test_protocol.py` |
 | The register after a folded core's rotation loads only with a result at `HOLD_COEF = 1`, and on other edges too at `HOLD_COEF = 0` (docs/DESIGN.md 3.5, 9.2) | `hold_register` (results, value changes of each output of the register per setting, and how many fall on edges without a result) | not counted | `tests/test_hold.py` |
 | The coefficient hold of the folded cores (docs/DESIGN.md 3.5) changes no event | `coefficient_hold` (stimuli compared, transactions, differing stimuli) | not counted | `tests/test_hold.py` |
-| The synthesized netlist computes the same integers | `gate_level` (netlist SHA-256, and whether `results/synth/rtl_sources.csv` names the current RTL) | `gls_*` | `tests/test_gls.py` (skipped for a configuration without a netlist in `build/syn/gls/`) |
+| The synthesized netlist computes the same integers | `gate_level` (netlist SHA-256, and whether the `rtl_sources.json` beside the netlist names the current RTL; `unknown` without one) | `gls_*` | `tests/test_gls.py` (skipped for a configuration without a netlist in `build/syn/gls/`; where Design Compiler is installed, a default configuration without one fails) |
 
 The integer oracle itself is pinned to the SPEC and DESIGN text by
 `tests/test_models.py` (section "Known answers", the rotator of

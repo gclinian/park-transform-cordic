@@ -463,10 +463,14 @@ leaves the committed evidence alone. The files, described in
   `scripts/portable_log.py`, which replaces the repository, interpreter and
   Python installation locations by `.`, `python`, `<venv>` and `<python>`.
 
-`tests/test_gls.py` runs the gate-level netlists that `make synth` leaves in
-`build/syn/gls/<config>/park_core.v` through the same protocol, directed and
-random stimuli, and is skipped for a configuration without one; its runs are
-recorded as `gls_*`.
+`tests/test_gls.py` runs the gate-level netlists that `make synth` (its
+common campaign) leaves in `build/syn/gls/<config>/park_core.v`, beside
+`rtl_sources.json` with the SHA-256 of the RTL they were synthesised from,
+through the same protocol, directed and random stimuli; its runs are
+recorded as `gls_*`, and its check `gate_level` says whether a netlist is of
+the current RTL. A configuration without a netlist is skipped, but where
+Design Compiler is on `PATH` a default configuration without one fails the
+regression, so that the record cannot lose their gate-level check unnoticed.
 
 `tests/test_hold.py` builds every folded configuration of the regression a
 second time with `+define+HOLD_COEF=0` (section 3.5). In a VCD of one short
