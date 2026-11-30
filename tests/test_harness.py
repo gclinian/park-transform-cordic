@@ -31,6 +31,7 @@ from rtlsim import Accept, Drained, Output, Reset, Stream, TbError
 
 ROOT = Path(__file__).resolve().parents[1]
 READY_FOLLOWS_VALID = ROOT / "tests" / "fixtures" / "park_core_ready_follows_valid.v"
+UNKNOWN_OUTPUTS = ROOT / "tests" / "fixtures" / "park_core_unknown_outputs.v"
 MANIFEST = json.loads((ROOT / "params" / "manifest.json").read_text())
 SEEDS = MANIFEST["seeds"]
 TOLERANCE = MANIFEST["accuracy_target_pu"] * (1 << 14)   # 0.01 p.u. in output codes
@@ -156,6 +157,13 @@ def run_with_edge_timeout(cfg: Config, sim: str) -> list[rtlsim.Event]:
     return rtlsim.run_batch(cfg, commands, sim=sim, edge_timeout=5, allow_errors=True)
 
 
+def run_unknown_outputs(cfg: Config, sim: str) -> list[rtlsim.Event]:
+    """A stand-in netlist whose in_ready and out_valid are X on every edge: one
+    request (abandoned after 5 edges) and 40 idle edges, 45 edges with X."""
+    return rtlsim.run_batch(cfg, ["R 2", "T 0 0 100 200 0", "I 40", "D"], sim=sim,
+                            gls_netlist=UNKNOWN_OUTPUTS, edge_timeout=5, allow_errors=True)
+
+
 def run_ready_follows_valid(cfg: Config, sim: str) -> list[rtlsim.Event]:
     """A stand-in netlist whose in_ready is in_valid, compiled like a gate-level
     netlist: one request, a short idle and a drain that times out."""
@@ -179,6 +187,7 @@ SIM_JOBS = {
     "timeout_events": run_with_edge_timeout,
     "vcd_run": run_with_vcd,
     "ready_follows_valid_events": run_ready_follows_valid,
+    "unknown_outputs_events": run_unknown_outputs,
 }
 
 
@@ -711,6 +720,35 @@ def test_testbench_reports_in_ready_following_in_valid(ready_follows_valid_event
     errors = [e.text for e in ready_follows_valid_events if isinstance(e, TbError)]
     probe = [text for text in errors if "in_ready follows in_valid" in text]
     assert probe == ["in_ready follows in_valid combinationally before edge 1"]
+
+
+@pytest.fixture
+def unknown_outputs_events(sim_jobs, cfg, sim):
+    return sim_jobs.get("unknown_outputs_events", cfg, sim)
+
+
+@pytest.mark.rtl
+@on_both_simulators
+@pytest.mark.parametrize("cfg", [LUT256], ids=str)
+def test_testbench_reports_unknown_values_a_bounded_number_of_times(unknown_outputs_events,
+                                                                    sim, cfg):
+    """docs/DESIGN.md 5: a netlist that never leaves X gets 8 unknown-value
+    reports and one more line saying that later ones go unreported (it once
+    gave one line per edge, 22 GB for a long stream).  The run still fails:
+    the scoreboard counts the E events, and the run functions the gate-level
+    regression (tests/test_gls.py) calls raise on them."""
+    errors = [e.text for e in unknown_outputs_events if isinstance(e, TbError)]
+    unknown = [t for t in errors if t.startswith("unknown value on in_ready or out_valid")]
+    assert unknown == [f"unknown value on in_ready or out_valid at edge {k}" for k in range(2, 10)]
+    assert [t for t in errors if t.startswith("unknown values reported")] == [
+        "unknown values reported 8 times; those from edge 10 on are not reported"]
+    assert len(errors) == 8 + 1 + 1                 # and the abandoned request
+    assert isinstance(unknown_outputs_events[-1], Drained)
+    assert len(scoreboard.check_events(cfg, unknown_outputs_events).tb_errors) == len(errors)
+    assert not scoreboard.check_events(cfg, unknown_outputs_events).ok
+    with pytest.raises(rtlsim.RtlSimError, match="unknown value on in_ready or out_valid"):
+        rtlsim.run_batch(cfg, ["R 2", "T 0 0 100 200 0", "D"], sim=sim,
+                         gls_netlist=UNKNOWN_OUTPUTS, edge_timeout=5)
 
 
 @pytest.mark.rtl

@@ -55,6 +55,19 @@ def test_unknown_output_counts_as_mismatch_and_difference():
     assert glsim.check_run(LUT256, commands, rtl, rtl).ok
 
 
+def test_a_run_stuck_at_x_fails_with_a_bounded_event_log():
+    """The testbench reports unknown values 8 times and then once more that
+    it stops (docs/DESIGN.md 5); such a run still fails the gate-level check."""
+    rtl = [Reset(0), Reset(1), Accept(2, 0, 0, 16384, 16384, 0), Output(6, 0, -16384), Drained(6)]
+    stuck = [Reset(0), Reset(1),
+             *(TbError(f"unknown value on in_ready or out_valid at edge {k}") for k in range(2, 10)),
+             TbError("unknown values reported 8 times; those from edge 10 on are not reported"),
+             TbError("request not accepted within 5 edges, abandoned at edge 6"), Drained(46)]
+    commands = [("R", 2), ("T", 0, 16384, 16384, 0, 0), ("D",)]
+    check = glsim.check_run(LUT256, commands, stuck, rtl)
+    assert not check.ok and len(check.report.tb_errors) == 10 and check.report.accepted == 0
+
+
 def test_full_rate_mask_marks_back_to_back_requests_only():
     commands = [("R", 2), ("T", 0, 0, 0, 0, 0), ("T", 0, 0, 0, 0, 0), ("T", 0, 0, 0, 0, 2),
                 ("D",), ("T", 0, 0, 0, 0, 0), ("T", 1, 0, 0, 0, 0)]

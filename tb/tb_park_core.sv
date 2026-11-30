@@ -34,7 +34,9 @@
 //             D cycle                      drain complete; cycle = last edge simulated
 //             E text                       testbench error (timeout, unknown value,
 //                                          in_ready following in_valid, malformed
-//                                          command)
+//                                          command); unknown values are reported
+//                                          MAX_UNKNOWN_REPORTS times, then once more
+//                                          to say that later ones go unreported
 //
 // Edge convention (docs/DESIGN.md 4.1).  A single process does all the work,
 // so monitor and driver cannot race.  At every rising edge it samples the pins
@@ -75,6 +77,8 @@ module tb_park_core;
     localparam int CLK_HALF_PERIOD = 5;      // ns; 10 ns clock
     localparam int DEFAULT_TIMEOUT = 1000;   // edges
     localparam int PROBE_NS        = 1;      // in_ready probe window, < CLK_HALF_PERIOD
+    // A netlist stuck at X would otherwise write an E line on every edge.
+    localparam int MAX_UNKNOWN_REPORTS = 8;
 
     // ---- DUT ---------------------------------------------------------------
     logic               clk      = 1'b0;
@@ -117,6 +121,20 @@ module tb_park_core;
         $fflush(rsp_fd);
     endfunction
 
+    // An unknown value on a checked output: reported MAX_UNKNOWN_REPORTS
+    // times, then once more to say that later ones are not reported, so a run
+    // that cannot leave X still fails (E events) with a short event log.
+    int unknown_reports = 0;
+
+    function automatic void report_unknown(input string what);
+        if (unknown_reports < MAX_UNKNOWN_REPORTS)
+            emit($sformatf("E unknown value on %s at edge %0d", what, cycle));
+        else if (unknown_reports == MAX_UNKNOWN_REPORTS)
+            emit($sformatf({"E unknown values reported %0d times; those from edge %0d on ",
+                            "are not reported"}, MAX_UNKNOWN_REPORTS, cycle));
+        if (unknown_reports <= MAX_UNKNOWN_REPORTS) unknown_reports++;
+    endfunction
+
     // Wait for the next rising edge and report its transfers.  A reset edge
     // carries no transfer and discards everything outstanding.
     task automatic tick();
@@ -127,7 +145,7 @@ module tb_park_core;
             outstanding = 0;
         end else begin
             if ($isunknown({in_ready, out_valid}))
-                emit($sformatf("E unknown value on in_ready or out_valid at edge %0d", cycle));
+                report_unknown("in_ready or out_valid");
             if (in_valid && in_ready === 1'b1) begin
                 emit($sformatf("A %0d %0d %0d %0d %0d %0d", cycle, seq, mode, theta, x, y));
                 seq++;
@@ -136,7 +154,7 @@ module tb_park_core;
             end
             if (out_valid === 1'b1) begin
                 if ($isunknown({u, v}))
-                    emit($sformatf("E unknown value on u or v at edge %0d", cycle));
+                    report_unknown("u or v");
                 emit($sformatf("O %0d %0d %0d", cycle, u, v));
                 if (outstanding > 0) outstanding--;
             end

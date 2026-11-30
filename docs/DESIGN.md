@@ -343,6 +343,13 @@ Events:
 | `D cycle` | drain complete |
 | `E text` | testbench error (timeout, unknown value on a control or data output, `in_ready` following `in_valid`, malformed command) |
 
+The testbench checks `in_ready` and `out_valid` for unknown values at every
+edge outside reset, and `u`, `v` at every output transfer. It reports the
+first 8 unknown values one `E` line each, and the 9th with one more `E` line
+saying that later ones are not reported; a run that cannot leave X (a broken
+gate-level netlist) therefore still fails, with a short event log instead of
+one line per edge.
+
 Integers are decimal; `x y u v` are signed. `D cycle` is the last edge
 simulated, which is the edge of the final output when the drain had work to
 wait for. `+timeout=<edges>` (default 1000) bounds both the wait for an
