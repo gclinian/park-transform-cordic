@@ -258,7 +258,7 @@ Commands:
 
 | Command | Meaning |
 |---|---|
-| `T mode theta x y gap` | hold `in_valid` low for `gap` edges, then offer the transaction and hold it stable until accepted. Consecutive `T ... 0` commands offer a request on every available cycle. |
+| `T mode theta x y gap` | hold `in_valid` low for `gap` edges, then offer the transaction and hold it stable until accepted. Consecutive `T ... 0` commands offer a request on every available cycle. The gap counts from the edge that ended the previous command (for a `T`, its acceptance), so on the folded engine a gap shorter than its II only shortens the wait for `in_ready` and leaves no idle cycle at the core. |
 | `R n` | assert `rst` for `n >= 1` edges with `in_valid` low |
 | `X mode theta x y n` | assert `rst` **and** `in_valid` together for `n` edges (must not be accepted) |
 | `I n` | idle `n` edges |
@@ -340,3 +340,12 @@ report/         REPORT.md and its figures
 
 Every number in the report comes from a file under `results/`. Measured values,
 estimates and targets are kept in separate columns or files and labelled.
+
+`make test` runs every test under `tests/` with VCS (`pytest --sim=vcs
+--record=results/tests`); `make test SIM=xrun` runs the cross-simulator subset
+(tests marked `cross_sim`, on the default configurations) under Xcelium. Each
+writes to `results/tests/`: `summary_<sim>.json` and `.csv` (per configuration:
+transactions, mismatches, losses, duplicates, stale results, flushed requests,
+latency and II observed against the contract values, seeds), `versions_<sim>.json`
+(simulator, compiler, Python and package versions, the exact compile and run
+commands, parameter sets, seeds and source hashes) and `pytest_<sim>.log`.
