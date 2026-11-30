@@ -372,7 +372,7 @@ blocks until the other side is there.
 |---|---|
 | `fixed.py` | format constants, `rha`, `sat`, `quantize(value, frac_bits, width)`, `decode` |
 | `constants.py` | `sin_rom(lut_bits)`, `atan_table(nmax)`, `cordic_gain(n)`, `cordic_x0(n)` |
-| `config.py` | `Config(arch, lut_bits=8, n_iter=14, unroll=1)` with `arch` in `lut`, `fold`, `pipe`, `rfold`, `rpipe`; names `lut256`, `fold14`, `pipe14u2`, `rfold14`, ... (section 9.3), `Config.from_name`, `.name`, `.arch_code`, `.latency`, `.ii`, `.rotation_cycles` (`C`, 0 for the LUT), `.defines` (every compile macro), `.parameters` (ARCH, the precision parameter of the family and, where there are micro-rotations, UNROLL). Four properties group configurations: `.family` (`lut`, `cordic` or `rotator`: the integer model; configurations of one family with equal precision are schedules of one recurrence and compute bit-identical results), `.precision` (its `LUT_BITS` or `N_ITER`), `.has_datapath` (a trig engine feeds `park_datapath`: the `lut` and `cordic` families) and `.folded` (one stage reused per transaction, `in_ready = ~busy`: `fold`, `rfold`). `supported_configs()` lists every configuration `park_core` accepts (1,205). Everything architecture-specific lives here. |
+| `config.py` | `Config(arch, lut_bits=8, n_iter=14, unroll=1)` with `arch` in `lut`, `fold`, `pipe`, `rfold`, `rpipe` (`unroll` in 1..`n_iter`, and 1 for `lut`); names `lut256`, `fold14`, `pipe14u2`, `rfold14`, ... (section 9.3), `Config.from_name`, `.name`, `.arch_code`, `.latency`, `.ii`, `.rotation_cycles` (`C`, 0 for the LUT), `.defines` (the compile macros a configuration sets: `ARCH`, `LUT_BITS`, `N_ITER`, `UNROLL`; `HOLD_COEF` is none of them and reaches the testbench only as an `extra_defines` macro of `rtlsim`, sections 4 and 5), `.parameters` (ARCH, the precision parameter of the family and, where there are micro-rotations, UNROLL). Four properties group configurations: `.family` (`lut`, `cordic` or `rotator`: the integer model; configurations of one family with equal precision are schedules of one recurrence and compute bit-identical results), `.precision` (its `LUT_BITS` or `N_ITER`), `.has_datapath` (a trig engine feeds `park_datapath`: the `lut` and `cordic` families) and `.folded` (one stage reused per transaction, `in_ready = ~busy`: `fold`, `rfold`). `supported_configs()` lists every configuration `park_core` accepts (1,205). Everything architecture-specific lives here. |
 | `engines.py` | scalar integer `trig_lut`, `trig_cordic`; vectorised NumPy equivalents |
 | `datapath.py` | scalar `park_dp(mode, x, y, c, s) -> (u, v, sat_u, sat_v)`; vectorised equivalent |
 | `rotator.py` | the rotator cores of section 9.2: `rot_pre`, `rot_step`, `rot_post` (the stages, checking every word width), `park_rot` chaining them, `*_vec` NumPy twins, and `rot_final_vec` (the words `x_N, y_N` that `post` rounds) |
@@ -418,15 +418,16 @@ rtl/            park_pkg.sv park_core.sv park_datapath.sv trig_lut.sv sin_rom.sv
                 cordic_common.sv trig_cordic_folded.sv trig_cordic_pipe.sv
                 rot_common.sv park_rot_folded.sv park_rot_pipe.sv gen/park_const_pkg.sv
 rtl/files.f     compile order
-scripts/        gen_constants.py and small utilities
+scripts/        gen_constants.py, portable_log.py
 model/parkfx/   numeric models          sim/   simulator harness
-tb/             tb_park_core.sv         tests/ pytest regressions
+tb/             tb_park_core.sv         tests/ pytest regressions (fixtures/: stand-in netlists)
 experiments/    accuracy, cycle behaviour, waveform, workload scripts
-syn/            Design Compiler scripts and report parsers
+syn/            Design Compiler scripts and report parsers; syn/gls/ gate-level simulation and power
+pnr/            IC Compiler and PrimeTime scripts, report parsers, layout figures
 robot/          plant, controllers, RTL-in-the-loop run, renderer
-params/         manifest.json, constants.json
-results/        tests/ accuracy/ cycle/ synth/ robot/   committed measurements (CSV, logs, figures)
-report/         REPORT.md and its figures
+params/         manifest.json, constants.json, robot.json
+docs/           DESIGN.md, related work and references; figures/ architecture and timing diagrams
+results/        tests/ accuracy/ cycle/ synth/ gls/ pnr/ robot/   committed measurements (CSV, logs, figures)
 ```
 
 Every number in the report comes from a file under `results/`. Measured values,
@@ -493,13 +494,20 @@ multiplier datapath. Synthesis of those three shows that the datapath's four
 16 x 18 multipliers set both the clock period and most of the area
 (`results/synth/`). The two extensions below explore what that finding
 suggests. They are additions: with `UNROLL = 1` and `ARCH` 0..2 the core is
-the core of sections 3 and 4, bit for bit and cycle for cycle. Five files of
-that core change in text (`cordic_common.sv`, `trig_cordic_folded.sv`,
-`trig_cordic_pipe.sv`, `park_core.sv`, `files.f`), and Design Compiler names
-the engines `..._UNROLL1`. Their hardware did not change when the extensions
-were written: Formality proved that RTL equivalent to the RTL before them for
-every baseline row of the manifest and for `N_ITER` 1, 2 and 24, and
-re-synthesis of lut256, fold14 and pipe14 at 1.9 ns gave the area, cells,
+the core of sections 3 and 4, bit for bit and cycle for cycle. Six files of
+that core differ from the core without the extensions: `cordic_common.sv`,
+`trig_cordic_pipe.sv`, `park_core.sv` and `files.f` in text,
+`park_datapath.sv` by `$signed` casts on its one-adder operands (the same
+bits), and `trig_cordic_folded.sv` in text and by the coefficient hold of
+section 3.5. Design Compiler names the engines after their parameter
+values: `trig_cordic_pipe_N_ITER<N>_UNROLL<U>` and
+`park_rot_pipe_N_ITER<N>_UNROLL<U>`, but positionally for the folded
+engines, which have a `bit` parameter: `trig_cordic_folded_<N>_<U>_<HOLD_COEF>`
+and `park_rot_folded_<N>_<U>_<HOLD_OUT>` (the synthesis parsers find a block
+by instance path and name prefix only). Their hardware did not change when
+the extensions were written: Formality proved that RTL equivalent to the
+RTL before them for every baseline row of the manifest and for `N_ITER` 1, 2
+and 24, and re-synthesis of lut256, fold14 and pipe14 at 1.9 ns gave the area, cells,
 flip-flops, slack and cell list then recorded in `results/synth/`. The same
 was shown again after the extensions joined the single-adder and reset
 revision of sections 3 and 4.1, against that revision without them (the
@@ -620,12 +628,11 @@ flip-flops and of whatever the pins drive; it is not measured yet.
 `R(C+1)` registers `post`. Every stage carries `valid`; no other alignment
 registers exist, because `x` and `y` are the data being rotated.
 
-Both rotators mark `rst` for Design Compiler
-(`// synopsys sync_set_reset "rst"`), which keeps the reset next to each
-flip-flop. Without it, Design Compiler built the reset of the cycle counter of
-`rfold14` as a multiplexer selected by the counter bit itself, both data
-inputs 0 under reset: the silicon resets, but the SAED32 multiplexer model
-keeps an X select at X, so a gate-level simulation from X never left X.
+Both rotators follow the reset rule of section 4.1. Before they did, Design
+Compiler built the reset of `rfold14`'s cycle counter as a multiplexer
+selected by the counter bit itself, both data inputs 0 under reset: the
+silicon resets, but the SAED32 multiplexer model keeps an X select at X, so a
+gate-level simulation from X never left X.
 
 Hierarchy: `g_rfold.u_rot : park_rot_folded`, `g_rpipe.u_rot : park_rot_pipe`
 (shared combinational functions in `rtl/rot_common.sv`). The rotator drives
@@ -648,12 +655,10 @@ simulation and synthesis removes every cell of it.
 | 4 | `rpipe<N>[u<UNROLL>]` | C + 2 | 1 | constant 1 |
 
 The `u<UNROLL>` suffix is omitted when `UNROLL = 1`, so every baseline name is
-unchanged. `Config` (section 6) gives these names, `rotation_cycles` (`C`)
-and the cycle numbers of this table, and rejects `unroll != 1` for the LUT;
-`Config.defines` adds `UNROLL`, and the testbench takes `+define+UNROLL=..`.
-`parkfx.core.park_int` dispatches on `Config.family` and returns
-`(u, v, sat_u, sat_v)` for all five architectures; the rotator oracle is
-`model/parkfx/rotator.py`.
+unchanged. At `UNROLL = 1` (`C = N`) the rows of ARCH 0..2 are table 3.6.
+Names, these cycle numbers and the integer oracle of every architecture come
+from `parkfx` (section 6), and the testbench takes `UNROLL` like the other
+parameters (section 5).
 
 ### 9.4 Extension configurations (`params/manifest.json`, role `arch-extension`)
 
