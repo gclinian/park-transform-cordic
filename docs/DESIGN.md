@@ -74,7 +74,10 @@ Inputs (registered by the trig engine): `x, y` (Q2.14), `cos, sin` (Q2.16), `mod
   | 1 | `p_xc - p_ys` | `p_xs + p_yc` |
 
   then `u = sat(rha(su, 16), 16)`, `v = sat(rha(sv, 16), 16)`, and registers
-  `u`, `v`, `out_valid`. Rounding happens exactly once, after the sum.
+  `u`, `v`, `out_valid`. Rounding happens exactly once, after the sum. Each sum
+  is one adder: the product that `mode` subtracts is sign-extended, inverted
+  and added with a carry-in of 1 (`a - b = a + ~b + 1`), so the hardware has
+  no separate subtractor and multiplexer.
 
 The integer oracle also returns `sat_u`, `sat_v` flags (clamp happened). They are
 verification-only; the RTL has no saturation pin.
@@ -149,7 +152,16 @@ post:  xr = rha(x_N, 6), yr = rha(y_N, 6)     18-bit signed Q2.16 (round before 
 axes: `theta = 0` runs the same recurrence, so CORDIC axis results are
 approximate (bounded by the residual angle) while LUT axis results are exact.
 Negation uses a 19-bit intermediate. The integer model asserts that no
-intermediate overflows 24 bits and that coefficients fit 18 bits.
+intermediate overflows 24 bits and that coefficients fit 18 bits. In the RTL
+each of `x'`, `y'`, `z'` is one adder whose second operand is inverted, with a
+carry-in of 1, where `d` asks for a subtraction.
+
+`z0 >= 0`, so micro-rotation 0 always has `d = +1` and leaves `x = y = X0[N]`:
+it carries no information. Synthesis finds the resulting constant registers
+(stage `P1` of the pipelined engine), and the folded engine spends one of its
+`N + 1` cycles on it. The contract keeps the step so that both schedules run
+the plain recurrence; starting from `(X0, X0, z0 - ATAN[0])` would save that
+cycle but change latency and II.
 
 `N_ITER` up to `NMAX = 24` is accepted, but with `ZW = 24` the late arctangents
 are a unit or less (`ATAN[21] = ATAN[22] = 1`, `ATAN[23] = 0`): from `N = 21`

@@ -50,15 +50,12 @@ module park_datapath
     // ---- stage D2: sums, rounding, saturation ------------------------------
     logic signed [SW-1:0] sum_u, sum_v;
 
-    always_comb begin
-        if (!mode_d1) begin
-            sum_u = SW'(p_xc) + SW'(p_ys);
-            sum_v = SW'(p_yc) - SW'(p_xs);
-        end else begin
-            sum_u = SW'(p_xc) - SW'(p_ys);
-            sum_v = SW'(p_xs) + SW'(p_yc);
-        end
-    end
+    // One adder per output: the product that mode subtracts is sign-extended
+    // to SW bits, inverted, and the carry-in adds the 1 of a - b = a + ~b + 1
+    // (an if/else on mode would build an adder, a subtractor and a
+    // multiplexer per output).
+    assign sum_u = SW'(p_xc) + (SW'(p_ys) ^ {SW{mode_d1}})  + SW'(mode_d1);    // mode 1: - y sin
+    assign sum_v = SW'(p_yc) + (SW'(p_xs) ^ {SW{!mode_d1}}) + SW'(!mode_d1);   // mode 0: - x sin
 
     always_ff @(posedge clk) begin
         if (rst) out_valid <= 1'b0;
