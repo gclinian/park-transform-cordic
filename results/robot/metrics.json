@@ -1,0 +1,518 @@
+{
+  "provenance": {
+    "command": "python -m robot.run_demo",
+    "params_file": "params/robot.json",
+    "params_sha256": "ffda3c9fe8cc5cd2e0bfedfe34f8848a74cd1f47a8dc3a6225f5b28eef9e5620",
+    "versions": {
+      "python": "3.12.13",
+      "numpy": "2.2.6",
+      "matplotlib": "3.11.2",
+      "pillow": "12.2.0",
+      "imageio-ffmpeg": "0.7.0"
+    }
+  },
+  "policy": {
+    "sample_rate_hz": 10000,
+    "command_delay_ticks": 1,
+    "sample_and_hold": "plant sampled at tick k; forward transform, controllers and inverse transform run during tick k; returned stationary voltages applied from tick k+1 for one period (zero-order hold)",
+    "rk4_substeps_per_tick": 10,
+    "rk4_step_s": 1e-05,
+    "transform_budget_s": 0.0001,
+    "cycles_per_tick_definition": "forward latency + inverse latency (output transfer edge minus input transfer edge, summed); excludes software controller time, the turnaround between the two dependent transactions and transfer time to and from the core",
+    "clock_assumptions": [
+      {
+        "name": "assumed_100MHz",
+        "kind": "assumed",
+        "frequency_hz": 100000000.0
+      },
+      {
+        "name": "achieved_post_synthesis",
+        "kind": "achieved",
+        "source": "results/synth/synth_summary.csv",
+        "config_column": "config",
+        "frequency_column": "fmax_mhz",
+        "frequency_scale_hz": 1000000.0
+      }
+    ]
+  },
+  "criteria": {
+    "peak_tracking_error_deg": 2.0,
+    "lift_window_s": [
+      0.8,
+      1.2
+    ],
+    "lift_tolerance_deg": 1.0,
+    "return_window_s": [
+      1.8,
+      2.0
+    ],
+    "return_tolerance_deg": 1.0,
+    "model_deviation_theta_peak_deg": 0.01,
+    "model_deviation_iq_peak_a": 0.04
+  },
+  "runs": [
+    {
+      "run": "float",
+      "config": "float",
+      "backend": "float",
+      "trace_csv": "results/robot/trace_float.csv",
+      "trace_sha256": "c8a3e06a07de965b62b59bc7164d111e1050c6602ea54be8caa044c5d9059967",
+      "ticks": 20000,
+      "measured": {
+        "tracking_rmse_deg": 0.16390941039033755,
+        "tracking_peak_deg": 0.36530562028179364,
+        "deviation_from_float": null,
+        "current_limit_active_ticks": 0,
+        "voltage_limit_active_ticks": 0
+      },
+      "checks": {
+        "two_transactions_per_tick": {
+          "passed": null,
+          "note": "float reference: no transactions"
+        },
+        "finite": {
+          "passed": true,
+          "non_finite_columns": []
+        },
+        "follows_command": {
+          "peak_tracking_error_deg": 0.36530562028179364,
+          "peak_tracking_error_limit_deg": 2.0,
+          "peak_ok": true,
+          "lift_window_s": [
+            0.8,
+            1.2
+          ],
+          "lift_window_max_error_deg": 0.18803555257454999,
+          "lift_tolerance_deg": 1.0,
+          "lift_completed": true,
+          "return_window_s": [
+            1.8,
+            2.0
+          ],
+          "return_window_max_error_deg": 1.6311839909464864e-05,
+          "return_tolerance_deg": 1.0,
+          "return_completed": true,
+          "passed": true
+        },
+        "regenerates_identically": {
+          "passed": true,
+          "arrays_bit_identical": true,
+          "csv_identical": true
+        }
+      },
+      "checks_passed": true
+    },
+    {
+      "run": "lut256_model",
+      "config": "lut256",
+      "backend": "model",
+      "trace_csv": "results/robot/trace_lut256_model.csv",
+      "trace_sha256": "846190b38a9b9fcd6dcd4463ecf7d5526db2a65d393f5a1dcddd8806ce6264ec",
+      "ticks": 20000,
+      "measured": {
+        "tracking_rmse_deg": 0.16389836010810724,
+        "tracking_peak_deg": 0.3653056292365181,
+        "deviation_from_float": {
+          "theta_rms_deg": 1.866112715912043e-05,
+          "theta_peak_deg": 3.89648922819935e-05,
+          "iq_rms_a": 5.337264877656845e-05,
+          "iq_peak_a": 0.0003061903956510792
+        },
+        "current_limit_active_ticks": 0,
+        "voltage_limit_active_ticks": 0,
+        "quantisation_clip_ticks": {
+          "forward_input": 0,
+          "inverse_input": 0
+        }
+      },
+      "checks": {
+        "two_transactions_per_tick": {
+          "passed": true,
+          "ticks": 20000,
+          "completed_transactions": 40000,
+          "first_seq": 0,
+          "violations": {
+            "fwd_seq_not_consecutive": 0,
+            "inv_seq_not_consecutive": 0,
+            "output_not_after_accept": 0,
+            "inverse_overlaps_forward": 0,
+            "next_tick_overlaps_inverse": 0
+          }
+        },
+        "finite": {
+          "passed": true,
+          "non_finite_columns": []
+        },
+        "follows_command": {
+          "peak_tracking_error_deg": 0.3653056292365181,
+          "peak_tracking_error_limit_deg": 2.0,
+          "peak_ok": true,
+          "lift_window_s": [
+            0.8,
+            1.2
+          ],
+          "lift_window_max_error_deg": 0.18800103316054315,
+          "lift_tolerance_deg": 1.0,
+          "lift_completed": true,
+          "return_window_s": [
+            1.8,
+            2.0
+          ],
+          "return_window_max_error_deg": 8.085207082742443e-06,
+          "return_tolerance_deg": 1.0,
+          "return_completed": true,
+          "passed": true
+        },
+        "regenerates_identically": {
+          "passed": true,
+          "arrays_bit_identical": true,
+          "csv_identical": true
+        }
+      },
+      "cycles": {
+        "cycles_per_tick_min": 8,
+        "cycles_per_tick_max": 8,
+        "forward_latency_min": 4,
+        "forward_latency_max": 4,
+        "inverse_latency_min": 4,
+        "inverse_latency_max": 4,
+        "source": "synthesised by ModelPark from the design latency (not a measurement)"
+      },
+      "budget": {
+        "transform_budget_s": 0.0001,
+        "clocks": [
+          {
+            "clock": "assumed_100MHz",
+            "kind": "assumed",
+            "available": true,
+            "frequency_hz": 100000000.0,
+            "budget_cycles": 10000.0,
+            "missed_ticks": 0
+          },
+          {
+            "clock": "achieved_post_synthesis",
+            "kind": "achieved",
+            "available": false,
+            "frequency_hz": null,
+            "reason": "results/synth/synth_summary.csv not found",
+            "budget_cycles": null,
+            "missed_ticks": null
+          }
+        ],
+        "slowest_clock_meeting_budget_hz": 80000.0
+      },
+      "checks_passed": true
+    },
+    {
+      "run": "fold14_model",
+      "config": "fold14",
+      "backend": "model",
+      "trace_csv": "results/robot/trace_fold14_model.csv",
+      "trace_sha256": "11136356eff63d810c0539b63f6d47b48132e1abfcf40b556ba390ffca574b1a",
+      "ticks": 20000,
+      "measured": {
+        "tracking_rmse_deg": 0.1639030951326301,
+        "tracking_peak_deg": 0.3653037314981583,
+        "deviation_from_float": {
+          "theta_rms_deg": 1.1156460548980757e-05,
+          "theta_peak_deg": 2.3995816488684724e-05,
+          "iq_rms_a": 4.999635625683649e-05,
+          "iq_peak_a": 0.0003184982160077676
+        },
+        "current_limit_active_ticks": 0,
+        "voltage_limit_active_ticks": 0,
+        "quantisation_clip_ticks": {
+          "forward_input": 0,
+          "inverse_input": 0
+        }
+      },
+      "checks": {
+        "two_transactions_per_tick": {
+          "passed": true,
+          "ticks": 20000,
+          "completed_transactions": 40000,
+          "first_seq": 0,
+          "violations": {
+            "fwd_seq_not_consecutive": 0,
+            "inv_seq_not_consecutive": 0,
+            "output_not_after_accept": 0,
+            "inverse_overlaps_forward": 0,
+            "next_tick_overlaps_inverse": 0
+          }
+        },
+        "finite": {
+          "passed": true,
+          "non_finite_columns": []
+        },
+        "follows_command": {
+          "peak_tracking_error_deg": 0.3653037314981583,
+          "peak_tracking_error_limit_deg": 2.0,
+          "peak_ok": true,
+          "lift_window_s": [
+            0.8,
+            1.2
+          ],
+          "lift_window_max_error_deg": 0.18802215738697903,
+          "lift_tolerance_deg": 1.0,
+          "lift_completed": true,
+          "return_window_s": [
+            1.8,
+            2.0
+          ],
+          "return_window_max_error_deg": 1.0447387100713724e-05,
+          "return_tolerance_deg": 1.0,
+          "return_completed": true,
+          "passed": true
+        },
+        "regenerates_identically": {
+          "passed": true,
+          "arrays_bit_identical": true,
+          "csv_identical": true
+        }
+      },
+      "cycles": {
+        "cycles_per_tick_min": 36,
+        "cycles_per_tick_max": 36,
+        "forward_latency_min": 18,
+        "forward_latency_max": 18,
+        "inverse_latency_min": 18,
+        "inverse_latency_max": 18,
+        "source": "synthesised by ModelPark from the design latency (not a measurement)"
+      },
+      "budget": {
+        "transform_budget_s": 0.0001,
+        "clocks": [
+          {
+            "clock": "assumed_100MHz",
+            "kind": "assumed",
+            "available": true,
+            "frequency_hz": 100000000.0,
+            "budget_cycles": 10000.0,
+            "missed_ticks": 0
+          },
+          {
+            "clock": "achieved_post_synthesis",
+            "kind": "achieved",
+            "available": false,
+            "frequency_hz": null,
+            "reason": "results/synth/synth_summary.csv not found",
+            "budget_cycles": null,
+            "missed_ticks": null
+          }
+        ],
+        "slowest_clock_meeting_budget_hz": 360000.0
+      },
+      "checks_passed": true
+    },
+    {
+      "run": "pipe14_model",
+      "config": "pipe14",
+      "backend": "model",
+      "trace_csv": "results/robot/trace_pipe14_model.csv",
+      "trace_sha256": "e6280e4a6165ff77a839c89338f60eb19821d5b72778bd2928031e66d2b6df1b",
+      "ticks": 20000,
+      "measured": {
+        "tracking_rmse_deg": 0.1639030951326301,
+        "tracking_peak_deg": 0.3653037314981583,
+        "deviation_from_float": {
+          "theta_rms_deg": 1.1156460548980757e-05,
+          "theta_peak_deg": 2.3995816488684724e-05,
+          "iq_rms_a": 4.999635625683649e-05,
+          "iq_peak_a": 0.0003184982160077676
+        },
+        "current_limit_active_ticks": 0,
+        "voltage_limit_active_ticks": 0,
+        "quantisation_clip_ticks": {
+          "forward_input": 0,
+          "inverse_input": 0
+        }
+      },
+      "checks": {
+        "two_transactions_per_tick": {
+          "passed": true,
+          "ticks": 20000,
+          "completed_transactions": 40000,
+          "first_seq": 0,
+          "violations": {
+            "fwd_seq_not_consecutive": 0,
+            "inv_seq_not_consecutive": 0,
+            "output_not_after_accept": 0,
+            "inverse_overlaps_forward": 0,
+            "next_tick_overlaps_inverse": 0
+          }
+        },
+        "finite": {
+          "passed": true,
+          "non_finite_columns": []
+        },
+        "follows_command": {
+          "peak_tracking_error_deg": 0.3653037314981583,
+          "peak_tracking_error_limit_deg": 2.0,
+          "peak_ok": true,
+          "lift_window_s": [
+            0.8,
+            1.2
+          ],
+          "lift_window_max_error_deg": 0.18802215738697903,
+          "lift_tolerance_deg": 1.0,
+          "lift_completed": true,
+          "return_window_s": [
+            1.8,
+            2.0
+          ],
+          "return_window_max_error_deg": 1.0447387100713724e-05,
+          "return_tolerance_deg": 1.0,
+          "return_completed": true,
+          "passed": true
+        },
+        "regenerates_identically": {
+          "passed": true,
+          "arrays_bit_identical": true,
+          "csv_identical": true
+        }
+      },
+      "cycles": {
+        "cycles_per_tick_min": 36,
+        "cycles_per_tick_max": 36,
+        "forward_latency_min": 18,
+        "forward_latency_max": 18,
+        "inverse_latency_min": 18,
+        "inverse_latency_max": 18,
+        "source": "synthesised by ModelPark from the design latency (not a measurement)"
+      },
+      "budget": {
+        "transform_budget_s": 0.0001,
+        "clocks": [
+          {
+            "clock": "assumed_100MHz",
+            "kind": "assumed",
+            "available": true,
+            "frequency_hz": 100000000.0,
+            "budget_cycles": 10000.0,
+            "missed_ticks": 0
+          },
+          {
+            "clock": "achieved_post_synthesis",
+            "kind": "achieved",
+            "available": false,
+            "frequency_hz": null,
+            "reason": "results/synth/synth_summary.csv not found",
+            "budget_cycles": null,
+            "missed_ticks": null
+          }
+        ],
+        "slowest_clock_meeting_budget_hz": 360000.0
+      },
+      "checks_passed": true
+    }
+  ],
+  "fault_injection": {
+    "run": "fault_lut256_model",
+    "config": "lut256",
+    "backend": "model",
+    "duration_s": 1.2,
+    "injection": "stationary voltages returned by the inverse transform replaced by zero",
+    "trace_csv": "results/robot/trace_fault_lut256_model.csv",
+    "trace_sha256": "1102e381d097c547bbe65c2c99c1e6d92d17e0bfd5775c63c3363c25aff4a4e8",
+    "measured": {
+      "max_angle_deg": 0.0,
+      "lift_window_max_error_deg": 45.0,
+      "final_angle_deg": 0.0,
+      "current_limit_active_ticks": 9668,
+      "voltage_limit_active_ticks": 9884
+    },
+    "criterion": {
+      "peak_tracking_error_deg": 45.0,
+      "peak_tracking_error_limit_deg": 2.0,
+      "peak_ok": false,
+      "lift_window_s": [
+        0.8,
+        1.2
+      ],
+      "lift_window_max_error_deg": 45.0,
+      "lift_tolerance_deg": 1.0,
+      "lift_completed": false,
+      "return_completed": null,
+      "passed": false
+    },
+    "two_transactions_per_tick": {
+      "passed": true,
+      "ticks": 12000,
+      "completed_transactions": 24000,
+      "first_seq": 0,
+      "violations": {
+        "fwd_seq_not_consecutive": 0,
+        "inv_seq_not_consecutive": 0,
+        "output_not_after_accept": 0,
+        "inverse_overlaps_forward": 0,
+        "next_tick_overlaps_inverse": 0
+      }
+    },
+    "finite": {
+      "passed": true,
+      "non_finite_columns": []
+    },
+    "lift_completed": false,
+    "passed": true
+  },
+  "convergence": {
+    "substeps_used": 10,
+    "rk4_step_s": 1e-05,
+    "step_halving": [
+      {
+        "substeps": 1,
+        "rk4_step_s": 0.0001,
+        "compared_with_substeps": 2,
+        "theta_peak_diff_deg": 1.8295822749650733e-10,
+        "omega_peak_diff_rad_s": 3.147917482237972e-10,
+        "iq_peak_diff_a": 1.0611768130885935e-09
+      },
+      {
+        "substeps": 2,
+        "rk4_step_s": 5e-05,
+        "compared_with_substeps": 4,
+        "theta_peak_diff_deg": 1.1551774603075493e-11,
+        "omega_peak_diff_rad_s": 1.940501925812299e-11,
+        "iq_peak_diff_a": 6.541467367782161e-11
+      },
+      {
+        "substeps": 5,
+        "rk4_step_s": 2e-05,
+        "compared_with_substeps": 10,
+        "theta_peak_diff_deg": 2.1118883084917752e-12,
+        "omega_peak_diff_rad_s": 1.1622527959237402e-12,
+        "iq_peak_diff_a": 3.1700753133634407e-12
+      },
+      {
+        "substeps": 10,
+        "rk4_step_s": 1e-05,
+        "compared_with_substeps": 20,
+        "theta_peak_diff_deg": 4.230137726346477e-12,
+        "omega_peak_diff_rad_s": 2.3280161907608157e-12,
+        "iq_peak_diff_a": 6.3457572530012385e-12
+      }
+    ],
+    "criterion_theta_peak_diff_deg": 1e-06,
+    "passed": true
+  },
+  "rtl_vs_model": [],
+  "all_checks_passed": true,
+  "animation": {
+    "frames": 101,
+    "fps": 25,
+    "playback_speed": 0.5,
+    "video_size_px": [
+      960,
+      544
+    ],
+    "gif_size_px": [
+      720,
+      408
+    ],
+    "mp4_bytes": 82289,
+    "gif_bytes": 339393,
+    "mp4": "results/robot/arm_lut256_model.mp4",
+    "gif": "results/robot/arm_lut256_model.gif",
+    "summary_png": "results/robot/summary.png"
+  }
+}
