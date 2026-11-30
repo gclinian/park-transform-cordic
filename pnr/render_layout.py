@@ -246,10 +246,10 @@ def render_combined(exts: list[dict], summary: dict, out: Path, mode: str = "blo
                    columnspacing=1.2)
     else:
         sm = plt.cm.ScalarMappable(cmap="Blues", norm=plt.Normalize(0, vmax))
-        cax = fig.add_axes([(W - MARGIN_PX["right"] - 420) / W, 62 / H, 400 / W, 14 / H])
+        cax = fig.add_axes([(W - MARGIN_PX["right"] - 420) / W, 78 / H, 400 / W, 14 / H])
         cb = fig.colorbar(sm, cax=cax, orientation="horizontal", extend="max")
-        cb.set_label(f"signal wire per area (um / um²), all metal layers; capped at the "
-                     f"{DENSITY_CAP_PERCENTILE:g}th percentile", fontsize=12)
+        cb.set_label(f"signal wire per area (um / um²), all metal layers\n"
+                     f"scale capped at the {DENSITY_CAP_PERCENTILE:g}th percentile of the bins", fontsize=12)
         cb.ax.tick_params(labelsize=11)
     scale_bar(fig, fig.axes[0], 50.0, "50 um")
     fig.savefig(out, dpi=DPI, facecolor=SURFACE, metadata={"Software": None})
