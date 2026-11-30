@@ -23,13 +23,16 @@ Synthesis and layout are separate stages in build/pnr/<campaign>/:
 
 Commands (from the repository root, after `source env.sh`):
 
-  python pnr/run_pnr.py ladder [--configs lut256 fold14 pipe14]
+  python pnr/run_pnr.py ladder [--configs lut256 fold14 pipe14 rfold14 rpipe14]
         Walk the clock ladder per configuration, starting at --start-ns
         (1.900 ns, the synthesis track's common clock): downwards while runs
         close, upwards while they fail, until a closing period has a failing
         ladder neighbour below it (or the ladder ends).  Then find the common
         period: the smallest ladder period at which every configuration closes,
         running any configuration that has no run there yet.
+
+  python pnr/run_pnr.py ladder --campaign repeat --at-common-of ladder
+        Repeat the runs of campaign ladder at its common period from scratch.
 
   python pnr/run_pnr.py run --config NAME --period-ns P [--arch A --lut-bits M --n-iter N]
         One run.  NAME is a configuration of params/manifest.json; --arch,
@@ -78,20 +81,21 @@ import run_synth  # noqa: E402  (same DC invocation, snapshot and license handli
 import parse_pnr  # noqa: E402  (owns the report formats and the outcome rule)
 
 DC_SCRIPT = REPO_ROOT / "syn" / "dc_synth.tcl"
-# Architectures this flow does not place yet, and why: its block split (layout.py,
-# parse_pnr.py), colours (render_layout.py) and README know u_dp, u_trig and the
-# ROMs, and would book a rotator core's u_rot (docs/DESIGN.md 9.2) as top level.
-UNSUPPORTED_ARCHS = {arch: "place and route of the rotator cores is not supported yet: the block "
-                           "split, layout colours and README know u_dp, u_trig and the ROMs only"
-                     for arch in ("rfold", "rpipe")}
 ICC_SCRIPT = REPO_ROOT / "pnr" / "icc_flow.tcl"
 PT_SCRIPT = REPO_ROOT / "pnr" / "pt_signoff.tcl"
 MANIFEST = REPO_ROOT / "params" / "manifest.json"
 BUILD_DIR = REPO_ROOT / "build" / "pnr"
 
-# Declared clock ladder (ps).  The walk starts at START_PS.
-LADDER_PS = [1700, 1800, 1900, 2000, 2100, 2200, 2400, 2600, 2800, 3000]
+# Declared clock ladder (ps).  The walk starts at START_PS.  It reaches down to
+# 0.8 ns so that a core that closes faster than the multiplier designs (the
+# rotators of docs/DESIGN.md 9.2) finds its own limit instead of stopping at
+# theirs; a walk only visits the steps it needs.
+LADDER_PS = [800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900, 2000, 2100, 2200,
+             2400, 2600, 2800, 3000]
 START_PS = 1900          # the synthesis track's common clock
+# The five default designs: the brief's three defaults (params/manifest.json)
+# and their rotator counterparts (docs/DESIGN.md 9.4).
+ROTATOR_DEFAULTS = ["rfold14", "rpipe14"]
 MARGIN_OVERRIDE: str | None = None   # --impl-margin-ns; None keeps pnr/icc_flow.tcl's MARGIN_NS
 LICENSE_RETRY_PAUSE_S = 60
 MAX_LICENSE_RETRIES = 5
@@ -100,6 +104,16 @@ STAGES = ("syn", "icc", "pt")
 
 def load_manifest() -> dict:
     return json.loads(MANIFEST.read_text())
+
+
+def default_configs(manifest: dict) -> list[str]:
+    """The configurations a ladder campaign places by default: the manifest's
+    defaults and their rotator counterparts."""
+    names = {c["name"] for c in manifest["configs"]}
+    missing = [n for n in ROTATOR_DEFAULTS if n not in names]
+    if missing:
+        sys.exit(f"{missing} not in params/manifest.json")
+    return list(manifest["defaults"]) + ROTATOR_DEFAULTS
 
 
 def resolve_config(name: str, manifest: dict, arch: str | None = None,
@@ -123,8 +137,6 @@ def resolve_config(name: str, manifest: dict, arch: str | None = None,
     if row["arch"] not in manifest["arch_codes"]:
         sys.exit(f"unknown architecture {row['arch']!r}; params/manifest.json knows "
                  f"{sorted(manifest['arch_codes'])}")
-    if row["arch"] in UNSUPPORTED_ARCHS:
-        sys.exit(f"{name}: {UNSUPPORTED_ARCHS[row['arch']]}")
     params = run_synth.config_params(row, manifest)
     row["lut_bits"], row["n_iter"], row["unroll"] = params["LUT_BITS"], params["N_ITER"], params["UNROLL"]
     row["arch_code"] = params["ARCH"]
@@ -487,10 +499,13 @@ def main() -> None:
                             "clock in ns for every run of the campaign")
     lad = sub.choices["ladder"]
     lad.add_argument("--configs", nargs="+", default=None,
-                     help="configuration names (default: the manifest's defaults)")
+                     help="configuration names (default: the manifest's defaults and rfold14, rpipe14)")
     lad.add_argument("--ladder-ns", default=",".join(f"{p / 1000:.3f}" for p in LADDER_PS),
                      help="comma-separated clock periods in ns")
     lad.add_argument("--start-ns", type=float, default=START_PS / 1000)
+    lad.add_argument("--at-common-of", metavar="CAMPAIGN", default=None,
+                     help="a one-step ladder at the common period of CAMPAIGN (build/pnr/CAMPAIGN/campaign.json), "
+                          "e.g. to repeat its figure runs; overrides --ladder-ns and --start-ns")
     one = sub.choices["run"]
     one.add_argument("--config", required=True)
     one.add_argument("--period-ns", required=True)
@@ -513,9 +528,15 @@ def main() -> None:
     if args.impl_margin_ns is not None:
         MARGIN_OVERRIDE = f"{float(args.impl_margin_ns):.3f}"
     if args.command == "ladder":
-        args.configs = args.configs or manifest["defaults"]
+        args.configs = args.configs or default_configs(manifest)
         args.ladder_ps = [round(float(x) * 1000) for x in args.ladder_ns.split(",")]
         args.start_ps = round(args.start_ns * 1000)
+        if args.at_common_of:
+            record = BUILD_DIR / args.at_common_of / "campaign.json"
+            common = json.loads(record.read_text()).get("common_ps") if record.exists() else None
+            if not common:
+                sys.exit(f"campaign {args.at_common_of} has no common period ({record})")
+            args.ladder_ps, args.start_ps = [common], common
         campaign_ladder(args, manifest)
     else:
         campaign_single(args, manifest)

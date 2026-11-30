@@ -5,10 +5,12 @@ render_layout.py (which can also draw straight from a DEF).  Only the subset of
 LEF/DEF 5.7 that IC Compiler writes for this flow is understood; anything else
 raises instead of being skipped silently.
 
-Block of a cell, from its hierarchical instance name (docs/DESIGN.md section 4):
-    u_dp/...                       datapath
-    <g_*_u_trig>/u_rom_<x>/...     rom_<x>   (one block per ROM copy)
+Block of a cell, from its hierarchical instance name (docs/DESIGN.md sections 4
+and 9.2):
+    u_dp/...                       datapath  (the multiplier datapath of ARCH 0..2)
+    <g_*_u_trig>/u_rom_<x>/...     rom_<x>   (one block per ROM copy of ARCH 0)
     <g_*_u_trig>/...               trig      (trig engine without its ROMs)
+    <g_*_u_rot>/...                rotator   (the rotator core of ARCH 3, 4)
     anything else                  top       (top-level glue, e.g. tie cells)
 Clock-tree cells and fillers are classified by the flow's cell table, not by
 name, and override the hierarchical block.
@@ -22,13 +24,15 @@ import re
 from pathlib import Path
 
 # Drawing / table order of the categories.
-CATEGORIES = ("datapath", "trig", "rom_a", "rom_b", "clock", "top")
+CATEGORIES = ("datapath", "trig", "rom_a", "rom_b", "rotator", "clock", "top")
 
 
 def block_of(name: str) -> str:
     parts = name.split("/")
     if parts[0] == "u_dp":
         return "datapath"
+    if parts[0].endswith("u_rot"):
+        return "rotator"
     if parts[0].endswith("u_trig"):
         if len(parts) > 2 and parts[1].startswith("u_rom_"):
             return "rom_" + parts[1][len("u_rom_"):]

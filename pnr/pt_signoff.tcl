@@ -8,6 +8,9 @@
 #                capacitance, max transition, with the library limits)
 #   fast corner  NLDM ff1p16vn40c, Cmin SPEF: hold
 #
+# The slow corner also reports the worst setup path of each path group
+# (reg2reg, in2reg, reg2out: timing_groups.rpt).
+#
 # After the slow-corner reports, the worst setup path is timed a second time
 # with every wire's resistance and capacitance removed (interconnect.rpt), to
 # measure what the interconnect costs on that path; this is for reading only.
@@ -100,6 +103,27 @@ redirect [file join $rpt_dir timing_blocks.rpt] {
     }
     puts "BLOCK outputs: worst setup path ending at an output port"
     report_timing -to [all_outputs] -delay_type max -max_paths 1 -significant_digits 3 -nosplit
+}
+
+# Worst setup path per path group, for reading only: register to register,
+# input port to register, register to output port.  The rotator cores (ARCH 3,
+# 4) scale their inputs by a constant between the input pins and their first
+# register, so their clock is compared with the other cores only with this
+# split (docs/DESIGN.md 9.2).
+set reg_clock_pins [all_registers -clock_pins]
+set reg_data_pins  [all_registers -data_pins]
+set data_inputs    [remove_from_collection [all_inputs] [get_ports clk]]
+set data_outputs   [all_outputs]
+redirect [file join $rpt_dir timing_groups.rpt] {
+    puts "GROUP reg2reg: worst setup path from a register to a register"
+    report_timing -from $reg_clock_pins -to $reg_data_pins -delay_type max -max_paths 1 \
+        -input_pins -nets -significant_digits 3 -nosplit
+    puts "GROUP in2reg: worst setup path from a data input port to a register"
+    report_timing -from $data_inputs -to $reg_data_pins -delay_type max -max_paths 1 \
+        -input_pins -nets -significant_digits 3 -nosplit
+    puts "GROUP reg2out: worst setup path from a register to an output port"
+    report_timing -from $reg_clock_pins -to $data_outputs -delay_type max -max_paths 1 \
+        -input_pins -nets -significant_digits 3 -nosplit
 }
 
 set wns_max [get_attribute [get_timing_paths -delay_type max] slack]
