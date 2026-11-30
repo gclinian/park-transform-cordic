@@ -14,7 +14,10 @@ measures what each costs at comparable accuracy:
 All three share one multiply/add/round/saturate datapath and are verified bit
 for bit against an integer model, synthesized to a 32 nm standard-cell library,
 and run inside a closed-loop simulation of a motor-driven one-link robot arm
-with the RTL simulator in the loop.
+with the RTL simulator in the loop. Two extensions
+([`docs/DESIGN.md`](docs/DESIGN.md) section 9) go beyond the brief: `UNROLL`
+micro-rotations per clock for every CORDIC-based core, and two rotator cores
+(`rfold`, `rpipe`) that turn the input vector itself and need no multiplier.
 
 ![One-link arm with the LUT core in the loop](results/robot/arm_lut256_rtl.gif)
 
@@ -25,21 +28,25 @@ the design contract everything is written against is
 | Part | State | Where |
 |---|---|---|
 | RTL, integer and float64 models, testbench, scoreboard | done, independently reviewed | `rtl/`, `model/`, `tb/`, `sim/` |
-| Arithmetic and protocol regression (VCS and Xcelium) | done, 0 mismatches in 1,496,874 transactions on VCS | `tests/`, [`results/tests/`](results/tests/README.md) |
+| Arithmetic and protocol regression (VCS and Xcelium) | done, 0 mismatches in 5,788,114 transactions on VCS (71 configurations) and 909,450 on Xcelium | `tests/`, [`results/tests/`](results/tests/README.md) |
 | Accuracy and precision sweep, predicted against measured | done | [`results/accuracy/`](results/accuracy/README.md) |
-| Cycle behaviour, labelled waveforms, workload interpretation | done | [`results/cycle/`](results/cycle/README.md) |
+| Cycle behaviour, labelled waveforms, workload interpretation | done, all 43 manifest rows | [`results/cycle/`](results/cycle/README.md) |
 | Synthesis: 17 configurations, area and timing | done for the previous RTL revision, rerun pending | [`results/synth/`](results/synth/README.md) |
 | Place and route, two-corner sign-off timing, layouts | done for the previous RTL revision, rerun pending | [`results/pnr/`](results/pnr/README.md) |
 | Robot arm with RTL in the loop | done | [`results/robot/`](results/robot/metrics.md) |
 | Architecture and timing diagrams | done | [`docs/figures/`](docs/figures/README.md) |
 | Comparison with published architectures | done | [`docs/related_work.md`](docs/related_work.md), [`docs/references.md`](docs/references.md) |
-| Gate-level power, architecture extensions, final report | in progress | |
+| Architecture extensions (`UNROLL`, rotator cores) | RTL, models, regression and cycle behaviour done; synthesis, gate level, layout and accuracy pending | [`docs/DESIGN.md`](docs/DESIGN.md) section 9 |
+| Gate-level power, final report | in progress | |
 
 The review of the RTL replaced each add-or-subtract pair by a single adder,
 which changes no output and no cycle count but makes every design smaller.
-The synthesis and place-and-route numbers in `results/` still describe the RTL
-before that change (their recorded source hashes say which) and are being
-regenerated.
+Since then the folded engine's coefficient register also holds its result
+between transforms (`HOLD_COEF`, DESIGN 3.5), so the datapath multipliers no
+longer switch through every intermediate rotation state, and the extensions
+joined the code base. The synthesis, gate-level and place-and-route numbers in
+`results/` still describe the RTL before these changes (their recorded source
+hashes say which) and are being regenerated.
 
 ![Placed and routed cores at one scale](results/pnr/layout_all.png)
 
