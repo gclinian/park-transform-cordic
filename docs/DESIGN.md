@@ -230,7 +230,8 @@ x, y` in; registered `out_valid, cos[17:0], sin[17:0], mode, x, y` out.
   cleared, all work in flight is discarded, and a result sampled at a reset edge
   is not delivered. `out_valid` is low from just after the reset edge until a
   transaction accepted after reset completes. Data registers need no reset.
-- `in_ready` must not depend combinationally on `in_valid`.
+- `in_ready` must not depend combinationally on `in_valid` (the testbench
+  probes this in every cycle, section 5).
 - Latency = output transfer edge - input transfer edge. II = distance between
   consecutive input transfer edges when a request is offered on every cycle.
 
@@ -259,6 +260,12 @@ The testbench drives DUT inputs with nonblocking assignments on `posedge clk` an
 samples DUT outputs in the same `posedge clk` process region, i.e. it sees
 exactly what the DUT flops see. `cycle` counts rising edges from 0.
 
+In the middle of every low clock phase after edge 0 the testbench inverts the
+`in_valid` the DUT sees for 1 ns and reports an `E` event (once per run) if
+`in_ready` moves meanwhile, which enforces the rule of section 4.1 on RTL and
+gate-level runs alike. No flop is clocked during the probe. It is switched off
+while a VCD is dumped, so the waveform shows `in_valid` exactly as driven.
+
 Commands:
 
 | Command | Meaning |
@@ -278,7 +285,7 @@ Events:
 | `O cycle u v` | output transfer at edge `cycle` (signed decimal codes) |
 | `Z cycle` | `rst` sampled high at edge `cycle` |
 | `D cycle` | drain complete |
-| `E text` | testbench error (timeout, protocol violation) |
+| `E text` | testbench error (timeout, unknown value on a control or data output, `in_ready` following `in_valid`, malformed command) |
 
 Integers are decimal; `x y u v` are signed. `D cycle` is the last edge
 simulated, which is the edge of the final output when the drain had work to

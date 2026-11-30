@@ -25,6 +25,7 @@ from parkfx import DEFAULTS, Config, park_int, park_int_vec, trig_int
 from rtlsim import Accept, Drained, Output, Reset, Stream, TbError
 
 ROOT = Path(__file__).resolve().parents[1]
+READY_FOLLOWS_VALID = ROOT / "tests" / "fixtures" / "park_core_ready_follows_valid.v"
 MANIFEST = json.loads((ROOT / "params" / "manifest.json").read_text())
 SEEDS = MANIFEST["seeds"]
 TOLERANCE = MANIFEST["accuracy_target_pu"] * (1 << 14)   # 0.01 p.u. in output codes
@@ -149,6 +150,14 @@ def run_with_edge_timeout(cfg: Config, sim: str) -> list[rtlsim.Event]:
     return rtlsim.run_batch(cfg, commands, sim=sim, edge_timeout=5, allow_errors=True)
 
 
+def run_ready_follows_valid(cfg: Config, sim: str) -> list[rtlsim.Event]:
+    """A stand-in netlist whose in_ready is in_valid, compiled like a gate-level
+    netlist: one request, a short idle and a drain that times out."""
+    commands = ["R 2", "T 0 0 100 200 0", "I 2", "D"]
+    return rtlsim.run_batch(cfg, commands, sim=sim, gls_netlist=READY_FOLLOWS_VALID,
+                            edge_timeout=5, allow_errors=True)
+
+
 def open_session_with_short_timeout(cfg: Config, sim: str) -> rtlsim.RtlSession:
     return rtlsim.RtlSession(cfg, sim, timeout=2.0)
 
@@ -163,6 +172,7 @@ SIM_JOBS = {
     "random_stream": run_random_stream,
     "timeout_events": run_with_edge_timeout,
     "vcd_run": run_with_vcd,
+    "ready_follows_valid_events": run_ready_follows_valid,
 }
 
 
@@ -204,6 +214,11 @@ def timeout_events(sim_jobs, cfg, sim):
 @pytest.fixture
 def vcd_run(sim_jobs, cfg, sim):
     return sim_jobs.get("vcd_run", cfg, sim)
+
+
+@pytest.fixture
+def ready_follows_valid_events(sim_jobs, cfg, sim):
+    return sim_jobs.get("ready_follows_valid_events", cfg, sim)
 
 
 # --------------------------------------------------------------------------
@@ -562,6 +577,18 @@ def test_vcd_dump_covers_testbench_and_dut(vcd_run, sim, cfg):
         assert f"$scope module {scope} $end" in vcd
     for signal in ("in_valid", "out_valid", "p_xc", "valid_l1"):
         assert f" {signal} $end" in vcd or f" {signal} [" in vcd
+
+
+@pytest.mark.rtl
+@on_both_simulators
+@pytest.mark.parametrize("cfg", [LUT256], ids=str)
+def test_testbench_reports_in_ready_following_in_valid(ready_follows_valid_events, sim, cfg):
+    """docs/DESIGN.md 4.1: in_ready must not depend combinationally on in_valid.
+    The probe reports a violation once, before the first edge; every run of
+    the real RTL (all other tests) must not report it."""
+    errors = [e.text for e in ready_follows_valid_events if isinstance(e, TbError)]
+    probe = [text for text in errors if "in_ready follows in_valid" in text]
+    assert probe == ["in_ready follows in_valid combinationally before edge 1"]
 
 
 @pytest.mark.rtl
