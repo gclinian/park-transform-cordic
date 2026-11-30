@@ -8,11 +8,14 @@ No simulator is needed.
 """
 from __future__ import annotations
 
+import csv
+import hashlib
 import json
+from fractions import Fraction
 
 import pytest
 
-from experiments import cycle, waveform
+from experiments import cycle, waveform, workload
 from experiments import cycle_metrics as cm
 from experiments import cycle_record as rec
 from experiments import waveform_plot as wp
@@ -150,3 +153,102 @@ def test_committed_waveforms_show_the_rotation_cycles_of_their_design():
                 == str(cfg.rotation_cycles)
     extract = json.loads((waveform.EXTRACT_DIR / "rfold14.json").read_text())
     assert not any("u_dp" in s["path"] or s["label"] == "trig_valid" for s in extract["signals"])
+
+
+# --------------------------------------------------------------------------
+# Workload: RTL revision check and input record
+# --------------------------------------------------------------------------
+
+def write_rtl_sources(path, campaigns: dict[str, dict[str, str]]) -> None:
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(["campaign", "file", "sha256"])
+        for c, files in campaigns.items():
+            for name, digest in files.items():
+                w.writerow([c, name, digest])
+
+
+def test_revisions_compare_every_rtl_file(tmp_path, monkeypatch):
+    current = {"rtl/files.f": "a", "rtl/x.sv": "b"}
+    path = tmp_path / "rtl_sources.csv"
+    write_rtl_sources(path, {"sweep": current, "common": {"rtl/files.f": "a", "rtl/x.sv": "c"},
+                             "extension": {"rtl/files.f": "a"}})
+    monkeypatch.setattr(workload, "RTL_SOURCES_PATH", path)
+    monkeypatch.setattr(rec, "ROOT", tmp_path)
+    r = workload.load_revisions(current)
+    assert r["sweep"].current and r["sweep"].why() == ""
+    assert not r["common"].current and r["common"].differing == ("rtl/x.sv",)
+    assert r["extension"].differing == ("rtl/x.sv",)       # a file the campaign lacks
+    assert "1 files differ (rtl/x.sv)" in r["common"].why()
+    path.unlink()
+    missing = workload.load_revisions(current)
+    assert not missing["sweep"].current and "no RTL record" in missing["sweep"].why()
+
+
+def test_a_clock_of_other_rtl_is_left_out():
+    row = {"achieved_period_ns": "1.800", "stage": "s",
+           "_file": rec.relative(workload.ACHIEVED_EXTENSION_PATH)}
+    other = {"extension": workload.Revision("extension", False, ("rtl/x.sv",)),
+             "sweep": workload.Revision("sweep", True, ())}
+    left = workload.achieved_clock("rfold14", {"rfold14": row}, other)
+    assert left.hz is None and "left out" in left.source and left.rtl == workload.OTHER_RTL
+    used = workload.achieved_clock("rfold14", {"rfold14": {**row, "_file": rec.relative(
+        workload.ACHIEVED_PATH)}}, other)
+    assert used.hz == Fraction(10**9) / Fraction("1.8") and used.rtl == workload.CURRENT_RTL
+    common = workload.CommonPeriod("1.900", frozenset({"lut256"}), frozenset({"lut256"}))
+    assert workload.common_clock("lut256", common, "s",
+                                 workload.Revision("common", False, ("a",))).hz is None
+    assert workload.common_clock("lut256", common, "s",
+                                 workload.Revision("common", True, ())).rtl == "current"
+
+
+def test_missing_clocks_are_grouped_by_reason():
+    rows = [{"config": "a", "clock_mhz": "", "clock_source": "r1"},
+            {"config": "b", "clock_mhz": "", "clock_source": "r1"},
+            {"config": "c", "clock_mhz": "", "clock_source": "r2"},
+            {"config": "d", "clock_mhz": "100.0", "clock_source": "r1"}]
+    assert workload.missing_clocks(rows) == ["a, b: r1", "c: r2"]
+
+
+def test_load_achieved_reads_both_files_and_refuses_a_duplicate(tmp_path, monkeypatch):
+    base, ext = tmp_path / "achieved_clock.csv", tmp_path / "achieved_clock_extension.csv"
+    base.write_text("config,achieved_period_ns,stage\nlut256,1.800,s\n")
+    ext.write_text("config,achieved_period_ns,stage\nrfold14,2.000,t\n")
+    monkeypatch.setattr(workload, "ACHIEVED_CAMPAIGN", {base: "sweep", ext: "extension"})
+    monkeypatch.setattr(rec, "ROOT", tmp_path)
+    got = workload.load_achieved()
+    assert set(got) == {"lut256", "rfold14"} and got["rfold14"]["_file"] == ext.name
+    ext.write_text("config,achieved_period_ns,stage\nlut256,2.000,t\n")
+    with pytest.raises(SystemExit, match="two files"):
+        workload.load_achieved()
+
+
+def test_tick_idle_is_the_rest_of_the_tick():
+    m = workload.Measured(Config.from_name("fold14"), "default", 18, 18, 15, cm.PASS)
+    clock = workload.Clock("assumed 100 MHz", "assumed", Fraction(10**8), "test")
+    row = workload.workload_row(m, clock, workload.Tick(Fraction(10_000), Fraction(1)), {})
+    assert (row["tick_share_pct"], row["tick_idle_pct"]) == ("0.3600", "99.6400")
+    assert row["clock_rtl"] == ""
+
+
+def test_workload_record_hashes_the_files_read_now():
+    record = json.loads(workload.RECORD_PATH.read_text())
+    paths = workload.inputs_read(bool(workload.load_closed_loops()))
+    assert record["inputs_sha256"] == {
+        rec.relative(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}, \
+        "stale: run python -m experiments.workload"
+    assert record["current_rtl_sha256"] == workload.current_rtl()
+    assert rec.relative(workload.RTL_SOURCES_PATH) in record["inputs_sha256"]
+    revisions = workload.load_revisions(workload.current_rtl())
+    assert {k: v["read_current_rtl"] for k, v in record["synthesis_campaigns"].items()} == {
+        k: v.current for k, v in revisions.items()}
+
+
+def test_committed_workload_uses_no_clock_of_other_rtl():
+    revisions = workload.load_revisions(workload.current_rtl())
+    for r in rec.read_csv(workload.CSV_PATH):
+        if r["clock_kind"] == "assumed":
+            assert r["clock_rtl"] == ""
+        elif r["clock_mhz"]:
+            assert r["clock_rtl"] == workload.CURRENT_RTL, r
+    assert set(revisions) == {"sweep", "extension", "common"}

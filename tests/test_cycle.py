@@ -536,10 +536,22 @@ def test_common_clock_needs_met_timing():
     common = workload.CommonPeriod("1.900", frozenset({"lut128"}))
     met, failed = (workload.common_clock(n, common, "stage") for n in ("lut128", "fold12"))
     assert met.hz == Fraction(10**9) / Fraction("1.9") and met.stage == "stage"
-    assert failed.hz is None and "not met by fold12" in failed.source
+    assert failed.hz is None and "not met" in failed.source and "fold12" not in failed.source
     assert met.label == failed.label == "common post-synthesis 526.3 MHz"
+    sweep = rec.relative(workload.ACHIEVED_PATH)
     with pytest.raises(SystemExit, match="one timing stage"):
-        workload.synthesis_stage({"a": {"stage": "x"}, "b": {"stage": "y"}})
+        workload.synthesis_stage({"a": {"stage": "x", "_file": sweep},
+                                  "b": {"stage": "y", "_file": sweep}})
+    # The extension sweep may name its stage differently; the common clock
+    # takes the baseline sweep's.
+    assert workload.synthesis_stage({"a": {"stage": "x", "_file": sweep},
+                                     "b": {"stage": "y", "_file": "other.csv"}}) == "x"
+
+
+def test_common_clock_of_a_configuration_the_campaign_did_not_run():
+    common = workload.CommonPeriod("1.900", frozenset({"lut128"}), frozenset({"lut128", "fold6"}))
+    assert "not run" in workload.common_clock("rfold14", common, "s").source
+    assert "not met" in workload.common_clock("fold6", common, "s").source
 
 
 def test_closed_loop_reads_the_transfer_edges_of_a_robot_trace(tmp_path):
@@ -625,8 +637,9 @@ def test_waveform_transfers_are_the_start_of_the_measured_stream():
 def test_workload_csv_is_regenerated_from_its_inputs():
     measured_rows, unmeasured = workload.load_measured(None)
     tick, assumed = workload.load_tick_and_assumed()
+    revisions = workload.load_revisions(workload.current_rtl())
     rows = workload.build_rows(measured_rows, tick, assumed, workload.load_achieved(),
-                               workload.load_common(), workload.load_closed_loops())
+                               workload.load_common(), workload.load_closed_loops(), revisions)
     assert not unmeasured
     assert rows == rec.read_csv(workload.CSV_PATH), "stale: run python -m experiments.workload"
 

@@ -4,8 +4,11 @@
     python -m experiments.workload --configs lut256 fold14 pipe14
 
 Inputs, no simulator needed: ``results/cycle/cycle.csv`` (measured latencies
-and II, reference simulator rows); ``results/synth/achieved_clock.csv``,
-``campaigns.csv`` and ``synth_summary.csv`` (post-synthesis clocks);
+and II, reference simulator rows); ``results/synth/achieved_clock.csv`` and,
+when the synthesis track has run its extension campaign,
+``achieved_clock_extension.csv``, ``campaigns.csv`` and ``synth_summary.csv``
+(post-synthesis clocks), ``rtl_sources.csv`` (the RTL each synthesis campaign
+read);
 ``params/robot.json`` (control tick, transform budget per tick and the assumed
 clock, the declarations the robot demo uses); ``results/robot/metrics.json``
 and the RTL-in-the-loop traces it names (the robot demo's closed loop).
@@ -41,18 +44,31 @@ h = HANDOFF_EDGES: estimate):
 * independent transforms finished within B: (n - 1) II + L <= B.
 
 Clocks are labelled: *assumed* (``params/robot.json``, 100 MHz); *achieved*
-(``achieved_clock.csv``: f = 1 / achieved_period_ns, the smallest sweep period
-with non-negative worst slack, at the stage named in its ``stage`` column);
-*common* (``campaigns.csv``: the period of the common-clock campaign, met by a
+(``achieved_clock.csv``, ``achieved_clock_extension.csv``: f = 1 /
+achieved_period_ns, the smallest period of a timing sweep with non-negative
+worst slack, at the stage named in its ``stage`` column); *common*
+(``campaigns.csv``: the period of the common-clock campaign, met by a
 configuration when its row of that campaign in ``synth_summary.csv`` says so;
 same timing stage).  A configuration without a clock keeps its row with the
 time columns empty.
 
-Writes ``results/cycle/workload.csv``, ``workload.md`` and ``workload.png``.
+Revisions.  The cycle counts are measured on the RTL as it is now.  A
+post-synthesis clock is used only when the synthesis campaign it comes from
+(``sweep`` for ``achieved_clock.csv``, ``extension`` for
+``achieved_clock_extension.csv``, ``common``) read exactly the current RTL:
+``rtl/files.f`` and every file it lists, by SHA-256 in ``rtl_sources.csv``.
+Otherwise the clock's columns stay empty and ``clock_source`` says which RTL
+files differ, so that no time mixes the cycles of one RTL revision with the
+clock of another.  ``workload_record.json`` keeps the SHA-256 of every file
+read and the outcome of this check per campaign.
+
+Writes ``results/cycle/workload.csv``, ``workload.md``, ``workload.png`` and
+``workload_record.json``.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from dataclasses import dataclass
@@ -69,20 +85,27 @@ from experiments import cycle_record as rec
 from experiments import cycle_style as st
 from experiments.cycle_markdown import spread, table, thousands
 from parkfx import Config
+import rtlsim
 
 OUT_DIR = rec.ROOT / "results" / "cycle"
 CSV_PATH = OUT_DIR / "workload.csv"
 MD_PATH = OUT_DIR / "workload.md"
 FIGURE_PATH = OUT_DIR / "workload.png"
+RECORD_PATH = OUT_DIR / "workload_record.json"
 SYNTH_DIR = rec.ROOT / "results" / "synth"
 ACHIEVED_PATH = SYNTH_DIR / "achieved_clock.csv"
+ACHIEVED_EXTENSION_PATH = SYNTH_DIR / "achieved_clock_extension.csv"
 CAMPAIGNS_PATH = SYNTH_DIR / "campaigns.csv"
 SYNTH_SUMMARY_PATH = SYNTH_DIR / "synth_summary.csv"
+RTL_SOURCES_PATH = SYNTH_DIR / "rtl_sources.csv"
+# Achieved-clock file -> the synthesis campaign whose timing sweep it summarises.
+ACHIEVED_CAMPAIGN = {ACHIEVED_PATH: "sweep", ACHIEVED_EXTENSION_PATH: "extension"}
 ROBOT_PATH = rec.ROOT / "params" / "robot.json"
 ROBOT_METRICS_PATH = rec.ROOT / "results" / "robot" / "metrics.json"
 ACHIEVED_LABEL = "achieved post-synthesis"
 COMMON_CAMPAIGN = "common"   # synthesis campaign that ran every configuration at one period
 HANDOFF_EDGES = 1            # edges from a result to the dependent request's transfer, at least
+CURRENT_RTL, OTHER_RTL = "current", "other revision"
 
 
 @dataclass(frozen=True)
@@ -92,6 +115,7 @@ class Clock:
     hz: Fraction | None  # None: not available for this configuration
     source: str
     stage: str = ""      # timing stage of a post-synthesis clock
+    rtl: str = ""        # post-synthesis clock: "current" or "other revision" of the RTL
 
 
 @dataclass(frozen=True)
@@ -141,6 +165,24 @@ class ClosedLoop:
 class CommonPeriod:
     period_ns: str
     met: frozenset[str]  # configurations that met timing at it
+    run: frozenset[str] = frozenset()  # configurations the campaign ran at it
+
+
+@dataclass(frozen=True)
+class Revision:
+    """Whether a synthesis campaign read the current RTL (``rtl_sources.csv``)."""
+    campaign: str
+    current: bool
+    differing: tuple[str, ...]   # RTL files whose hash differs, or that one side lacks
+
+    def why(self) -> str:
+        if self.current:
+            return ""
+        if not self.differing:
+            return f"no RTL record of campaign {self.campaign} in {rec.relative(RTL_SOURCES_PATH)}"
+        return (f"campaign {self.campaign} of {rec.relative(RTL_SOURCES_PATH)} synthesised "
+                f"another RTL revision: {len(self.differing)} files differ "
+                f"({', '.join(self.differing)})")
 
 
 # --------------------------------------------------------------------------
@@ -199,49 +241,105 @@ def load_closed_loops() -> dict[str, ClosedLoop]:
             for r in runs if r.get("backend") == "rtl"}
 
 
+def achieved_files() -> list[Path]:
+    """The achieved-clock files the synthesis track has written."""
+    return [p for p in ACHIEVED_CAMPAIGN if p.is_file()]
+
+
 def load_achieved() -> dict[str, dict[str, str]]:
-    return {r["config"]: r for r in rec.read_csv(ACHIEVED_PATH)}
+    """Achieved-clock rows by configuration, from every achieved-clock file;
+    each row remembers its file in ``_file``."""
+    out: dict[str, dict[str, str]] = {}
+    for path in achieved_files():
+        for r in rec.read_csv(path):
+            if r["config"] in out:
+                raise SystemExit(f"{r['config']} has an achieved clock in two files")
+            out[r["config"]] = {**r, "_file": rec.relative(path)}
+    return out
 
 
 def load_common() -> CommonPeriod:
-    """Period of the common-clock campaign and the configurations that met it."""
+    """Period of the common-clock campaign, the configurations it ran at that
+    period and those that met it."""
     row = next(r for r in rec.read_csv(CAMPAIGNS_PATH) if r["campaign"] == COMMON_CAMPAIGN)
     period = Fraction(row["common_period_ns"])
-    met = frozenset(r["config"] for r in rec.read_csv(SYNTH_SUMMARY_PATH)
-                    if r["campaign"] == COMMON_CAMPAIGN and r["met"] == "yes"
-                    and Fraction(r["period_constraint_ns"]) == period)
-    return CommonPeriod(row["common_period_ns"], met)
+    rows = [r for r in rec.read_csv(SYNTH_SUMMARY_PATH)
+            if r["campaign"] == COMMON_CAMPAIGN and Fraction(r["period_constraint_ns"]) == period]
+    return CommonPeriod(row["common_period_ns"], frozenset(r["config"] for r in rows
+                                                            if r["met"] == "yes"),
+                        frozenset(r["config"] for r in rows))
+
+
+def current_rtl() -> dict[str, str]:
+    """SHA-256 of ``rtl/files.f`` and of every file it lists, as they are now."""
+    files = [rtlsim.FILELIST, *rtlsim.rtl_sources()]
+    return {rec.relative(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+
+
+def load_revisions(current: dict[str, str]) -> dict[str, Revision]:
+    """Per synthesis campaign of ``rtl_sources.csv``: did it read ``current``?
+    A campaign missing from the file maps to a not-current revision."""
+    recorded: dict[str, dict[str, str]] = {}
+    if RTL_SOURCES_PATH.is_file():
+        for r in rec.read_csv(RTL_SOURCES_PATH):
+            recorded.setdefault(r["campaign"], {})[r["file"]] = r["sha256"]
+    out = {}
+    for campaign in (*ACHIEVED_CAMPAIGN.values(), COMMON_CAMPAIGN):
+        files = recorded.get(campaign)
+        if files is None:
+            out[campaign] = Revision(campaign, False, ())
+            continue
+        differ = tuple(sorted(f for f in set(files) | set(current)
+                              if files.get(f) != current.get(f)))
+        out[campaign] = Revision(campaign, not differ, differ)
+    return out
 
 
 def synthesis_stage(achieved: dict[str, dict[str, str]]) -> str:
-    """The one timing stage of the synthesis results (results/synth/README.md)."""
-    stages = {r["stage"] for r in achieved.values()}
+    """The timing stage of the baseline sweep (``achieved_clock.csv``), which is
+    the flow of the common campaign as well (results/synth/README.md)."""
+    rows = [r for r in achieved.values() if r["_file"] == rec.relative(ACHIEVED_PATH)]
+    stages = {r["stage"] for r in rows}
     if len(stages) != 1:
         raise SystemExit(f"expected one timing stage in {rec.relative(ACHIEVED_PATH)}, "
                          f"found {sorted(stages)}")
     return stages.pop()
 
 
-def achieved_clock(name: str, achieved: dict[str, dict[str, str]]) -> Clock:
-    source = rec.relative(ACHIEVED_PATH)
+def achieved_clock(name: str, achieved: dict[str, dict[str, str]],
+                   revisions: dict[str, Revision] | None = None) -> Clock:
     row = achieved.get(name)
     if row is None or not row["achieved_period_ns"]:
-        return Clock(ACHIEVED_LABEL, "achieved", None, f"no row for {name} in {source}")
+        files = " or ".join(rec.relative(p) for p in ACHIEVED_CAMPAIGN)
+        return Clock(ACHIEVED_LABEL, "achieved", None, f"no achieved clock in {files}")
+    source = row.get("_file", rec.relative(ACHIEVED_PATH))
+    campaign = ACHIEVED_CAMPAIGN.get(rec.ROOT / source, "sweep")
+    revision = (revisions or {}).get(campaign)
+    if revision is not None and not revision.current:
+        return Clock(ACHIEVED_LABEL, "achieved", None,
+                     f"{source} left out: {revision.why()}", row["stage"], OTHER_RTL)
     hz = Fraction(10**9) / Fraction(row["achieved_period_ns"])
     return Clock(ACHIEVED_LABEL, "achieved", hz,
                  f"{source}: 1 / achieved_period_ns = 1 / {row['achieved_period_ns']} ns",
-                 row["stage"])
+                 row["stage"], CURRENT_RTL if revision is not None else "")
 
 
-def common_clock(name: str, common: CommonPeriod, stage: str) -> Clock:
+def common_clock(name: str, common: CommonPeriod, stage: str,
+                 revision: Revision | None = None) -> Clock:
     hz = Fraction(10**9) / Fraction(common.period_ns)
     label = f"common post-synthesis {float(hz) / 10**6:.1f} MHz"
     source = (f"{rec.relative(CAMPAIGNS_PATH)}: campaign {COMMON_CAMPAIGN}, "
               f"1 / common_period_ns = 1 / {common.period_ns} ns")
     summary = rec.relative(SYNTH_SUMMARY_PATH)
+    if common.run and name not in common.run:
+        return Clock(label, "common", None, f"{source}; not run in that campaign ({summary})")
     if name not in common.met:
-        return Clock(label, "common", None, f"{source}; not met by {name} in {summary}")
-    return Clock(label, "common", hz, f"{source}; met = yes in {summary}", stage)
+        return Clock(label, "common", None, f"{source}; not met (met = no in {summary})")
+    if revision is not None and not revision.current:
+        return Clock(label, "common", None, f"{source} left out: {revision.why()}", stage,
+                     OTHER_RTL)
+    return Clock(label, "common", hz, f"{source}; met = yes in {summary}", stage,
+                 CURRENT_RTL if revision is not None else "")
 
 
 # --------------------------------------------------------------------------
@@ -333,6 +431,11 @@ COLUMNS: dict[str, str] = {
                              "latencies measured here (n/a without a robot run)",
     "check_robot_handoff": "robot hand-off, span and period equal the hand-off model "
                            "(n/a without a robot run)",
+    "clock_rtl": "post-synthesis clock: whether its synthesis campaign read the current RTL "
+                 "(current) or another revision (other revision: the clock is left out); "
+                 "empty for the assumed clock",
+    "tick_idle_pct": "100 - tick_share_pct: share of the tick budget in which the core has no "
+                     "transform of a single joint in flight",
 }
 
 
@@ -369,6 +472,7 @@ def clock_cells(m: Measured, clock: Clock, tick: Tick) -> dict[str, str]:
         "joint_update_ns": _fixed(Fraction(m.joint_cycles * 10**9) / clock.hz, 1),
         "tick_budget_cycles": str(floor(budget)),
         "tick_share_pct": _fixed(100 * m.joint_cycles / budget, 4),
+        "tick_idle_pct": _fixed(100 - 100 * m.joint_cycles / budget, 4),
         "max_control_rate_khz": _fixed(clock.hz / m.period(0) / 1000, 1),
         "max_control_rate_handoff_khz": _fixed(clock.hz / m.period(HANDOFF_EDGES) / 1000, 1),
         "stream_throughput_mtps": _fixed(clock.hz / m.ii / 10**6, 2),
@@ -393,7 +497,7 @@ def workload_row(m: Measured, clock: Clock, tick: Tick,
         "joint_update_handoff_cycles": str(m.span(HANDOFF_EDGES)),
         "joint_period_handoff_cycles": str(m.period(HANDOFF_EDGES)),
         "clock": clock.label, "clock_kind": clock.kind, "clock_source": clock.source,
-        "clock_stage": clock.stage,
+        "clock_stage": clock.stage, "clock_rtl": clock.rtl,
     })
     if clock.hz is not None:
         row.update(clock_cells(m, clock, tick))
@@ -402,11 +506,42 @@ def workload_row(m: Measured, clock: Clock, tick: Tick,
 
 def build_rows(measured: list[Measured], tick: Tick, assumed: list[Clock],
                achieved: dict[str, dict[str, str]], common: CommonPeriod,
-               loops: dict[str, ClosedLoop]) -> list[dict[str, str]]:
+               loops: dict[str, ClosedLoop],
+               revisions: dict[str, Revision] | None = None) -> list[dict[str, str]]:
+    """Rows for every configuration and clock.  With ``revisions`` a
+    post-synthesis clock of a campaign that read other RTL is left out."""
     stage = synthesis_stage(achieved)
+    common_revision = (revisions or {}).get(COMMON_CAMPAIGN)
     return [workload_row(m, clock, tick, loops) for m in measured
-            for clock in [*assumed, achieved_clock(m.cfg.name, achieved),
-                          common_clock(m.cfg.name, common, stage)]]
+            for clock in [*assumed, achieved_clock(m.cfg.name, achieved, revisions),
+                          common_clock(m.cfg.name, common, stage, common_revision)]]
+
+
+def inputs_read(loops_present: bool) -> list[Path]:
+    """Every file this step reads, in a fixed order."""
+    paths = [cycle.CSV_PATH, cycle.RECORD_PATH, *achieved_files(), CAMPAIGNS_PATH,
+             SYNTH_SUMMARY_PATH, RTL_SOURCES_PATH, ROBOT_PATH]
+    if loops_present:
+        runs = json.loads(ROBOT_METRICS_PATH.read_text())["runs"]
+        paths += [ROBOT_METRICS_PATH, *(rec.ROOT / r["trace_csv"] for r in runs
+                                        if r.get("backend") == "rtl")]
+    return [p for p in paths if p.is_file()]
+
+
+def make_record(paths: list[Path], current: dict[str, str],
+                revisions: dict[str, Revision]) -> dict:
+    return {
+        "step": "python -m experiments.workload",
+        "inputs_sha256": {rec.relative(p): hashlib.sha256(p.read_bytes()).hexdigest()
+                          for p in paths},
+        "current_rtl_sha256": current,
+        "synthesis_campaigns": {
+            name: {"read_current_rtl": r.current, "differing_files": list(r.differing),
+                   "clocks": "used" if r.current else "left out"}
+            for name, r in revisions.items()},
+        "rule": "a post-synthesis clock is used only when its campaign's RTL "
+                "(results/synth/rtl_sources.csv) equals the current RTL file by file",
+    }
 
 
 # --------------------------------------------------------------------------
@@ -468,6 +603,16 @@ def robot_table(rows: list[dict[str, str]]) -> str:
     return table(headers, body, [False, True, True, True, True, True, False, False])
 
 
+def missing_clocks(rows: list[dict[str, str]]) -> list[str]:
+    """Why rows have no clock: one entry per reason (``clock_source``), naming
+    the configurations it applies to."""
+    reasons: dict[str, list[str]] = {}
+    for r in rows:
+        if not r["clock_mhz"]:
+            reasons.setdefault(r["clock_source"], []).append(r["config"])
+    return [f"{', '.join(dict.fromkeys(names))}: {reason}" for reason, names in reasons.items()]
+
+
 def clock_notes(rows: list[dict[str, str]]) -> str:
     """One line per clock label: where it comes from and, if post-synthesis, its stage."""
     lines = []
@@ -479,22 +624,22 @@ def clock_notes(rows: list[dict[str, str]]) -> str:
                          "(`clocks`), the same one the robot demo uses.")
             continue
         stages = sorted({r["clock_stage"] for r in mine if r["clock_stage"]})
-        missing = [r["config"] for r in mine if not r["clock_mhz"]]
+        missing = missing_clocks(mine)
         if kind == "achieved":
             line = (f"- *{label}*: f = 1 / `achieved_period_ns` of "
-                    "`results/synth/achieved_clock.csv`, the smallest period of the synthesis "
-                    "timing sweep with non-negative worst slack, per configuration.")
-            gap = (f" No row there, so no achieved clock (columns n/a): {', '.join(missing)}; "
-                   "the common clock below covers them.")
+                    "`results/synth/achieved_clock.csv` (baseline rows) or "
+                    "`achieved_clock_extension.csv` (section 9 rows), the smallest period of the "
+                    "synthesis timing sweep with non-negative worst slack, per configuration, "
+                    "used only when that sweep read the current RTL (`workload_record.json`).")
         else:
             line = (f"- *{label}*: f = 1 / `common_period_ns` of the `{COMMON_CAMPAIGN}` "
                     "campaign in `results/synth/campaigns.csv`, the period at which the "
                     "synthesis track compared all configurations (the shortest of its grid "
                     "that every configuration met, `results/synth/README.md`); a configuration "
                     f"has it when its `{COMMON_CAMPAIGN}` row in `synth_summary.csv` met timing.")
-            gap = f" Not met (columns n/a): {', '.join(missing)}."
         line += f" Stage: {'; '.join(stages)}." if stages else ""
-        lines.append(line + (gap if missing else ""))
+        line += "".join(f"\n  - No clock (columns n/a) for {m}." for m in missing)
+        lines.append(line)
     return "\n".join(lines) + "\n"
 
 
@@ -591,9 +736,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     measured, unmeasured = load_measured(args.configs)
     tick, assumed = load_tick_and_assumed()
-    rows = build_rows(measured, tick, assumed, load_achieved(), load_common(),
-                      load_closed_loops())
+    current = current_rtl()
+    revisions = load_revisions(current)
+    loops = load_closed_loops()
+    rows = build_rows(measured, tick, assumed, load_achieved(), load_common(), loops, revisions)
     rec.write_csv(CSV_PATH, list(COLUMNS), rows)
+    rec.write_json(RECORD_PATH, make_record(inputs_read(bool(loops)), current, revisions))
     rec.write_text(MD_PATH, markdown(rows, tick, unmeasured))
     st.save(figure(measured, assumed[0]), FIGURE_PATH)
     print(f"{len(rows)} rows written to {rec.relative(CSV_PATH)}"

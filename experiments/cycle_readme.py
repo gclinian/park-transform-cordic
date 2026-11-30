@@ -403,7 +403,6 @@ otherwise.
 """
 
 def limitations(s: Sources) -> str:
-    no_achieved = [r["config"] for r in s.load_rows("achieved") if not r["clock_mhz"]]
     items = [
         "Cycle numbers come from zero-delay RTL simulation; this experiment runs no gate-level "
         "simulation.",
@@ -415,10 +414,11 @@ def limitations(s: Sources) -> str:
         "turnaround; the streamed bound (an upper bound for any schedule on one core) also "
         "assumes that the controllers of all joints cost nothing.",
         "The post-synthesis clocks (achieved and common) are pre-layout static timing (stage "
-        "quoted in `workload.md`), not post-layout frequencies."
-        + (f" {_join(no_achieved)} have no row in `results/synth/achieved_clock.csv`, which "
-           "covers the synthesis timing sweep only: no achieved clock (n/a); the assumed and the "
-           "common clock convert their cycles." if no_achieved else ""),
+        "quoted in `workload.md`), not post-layout frequencies. A post-synthesis clock is "
+        "used only when its synthesis campaign read the current RTL (`workload_record.json`); "
+        "clocks left out (n/a): "
+        + "; ".join(workload.missing_clocks([r for r in s.load if r["clock_kind"] != "assumed"]))
+        + ".",
         "The waveforms are drawn from Xcelium because its VCD contains unpacked arrays (the "
         "pipeline valid bits `vld[k]`); VCS omits them without `+memcbk`, which the shared "
         "harness does not pass. Both simulators agree on every signal they both dump.",
