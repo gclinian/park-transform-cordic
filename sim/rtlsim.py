@@ -11,7 +11,9 @@
 gets a fresh scratch directory under ``build/run/``, removed after a clean run
 and kept, with its simulator log and the simulator's own console output
 (``stdout.log``), when the run fails.  Compiles and runs wait in the license
-queue instead of failing when every license is checked out.
+queue when every license is checked out, and a compile, run or session start
+whose license checkout fails anyway (the server refuses a burst of checkouts
+now and then) is retried a few times after a pause.
 
 Events come back as the small named tuples :class:`Accept`, :class:`Output`,
 :class:`Reset`, :class:`Drained` and :class:`TbError`, one per line of the
@@ -22,6 +24,7 @@ from __future__ import annotations
 import fcntl
 import functools
 import hashlib
+import itertools
 import json
 import operator
 import os
@@ -59,6 +62,12 @@ _LOG_FAILURE = re.compile(r"^(?:Fatal|Error)[:-]|\*[EF],", re.MULTILINE)
 # A simulator that cannot start (no license, say) reports it only on its
 # console, before it opens its -l log; runs keep that output here.
 CONSOLE_LOG = "stdout.log"
+# How VCS and Xcelium report a failed license checkout, and how often such a
+# start is retried (after LICENSE_PAUSE, LICENSE_PAUSE * 2, ... seconds).
+_LICENSE_FAILURE = re.compile(r"Failed to obtain license|Cannot connect to the license server|"
+                              r"Unable to checkout license|\*F,NOLICN", re.IGNORECASE)
+LICENSE_RETRIES = 4
+LICENSE_PAUSE = 5.0
 
 
 class RtlSimError(RuntimeError):
@@ -275,12 +284,15 @@ def build(cfg: Config, sim: str = "vcs", gls_netlist: Path | str | None = None,
         if not force and stamp.is_file() and json.loads(stamp.read_text()) == record:
             return built
 
-        shutil.rmtree(out, ignore_errors=True)
-        out.mkdir(parents=True)
         log = out / "compile.log"
-        with open(log, "wb") as handle:
-            result = subprocess.run(argv, cwd=out, stdout=handle, stderr=subprocess.STDOUT,
-                                    stdin=subprocess.DEVNULL, timeout=BUILD_TIMEOUT)
+        for attempt in itertools.count(1):
+            shutil.rmtree(out, ignore_errors=True)
+            out.mkdir(parents=True)
+            with open(log, "wb") as handle:
+                result = subprocess.run(argv, cwd=out, stdout=handle, stderr=subprocess.STDOUT,
+                                        stdin=subprocess.DEVNULL, timeout=BUILD_TIMEOUT)
+            if result.returncode == 0 or not _retry_license(log, attempt):
+                break
         failure = _log_failure(log)
         if result.returncode != 0 or failure:
             raise RtlSimError(f"{sim} compile of {out.name} failed (exit {result.returncode})"
@@ -326,6 +338,17 @@ def _log_failure(path: Path) -> str | None:
     return "\n".join(text[start:].splitlines()[:4])
 
 
+def _retry_license(log: Path, attempt: int) -> bool:
+    """After a failed start: when the simulator log or its console blames the
+    license checkout and attempts remain, pause and return True (retry)."""
+    texts = [path.read_text(errors="replace")
+             for path in (log, log.with_name(CONSOLE_LOG)) if path.is_file()]
+    if attempt > LICENSE_RETRIES or not any(_LICENSE_FAILURE.search(text) for text in texts):
+        return False
+    time.sleep(LICENSE_PAUSE * attempt)
+    return True
+
+
 def _diagnosis(log: Path) -> str:
     """Why a run failed: the first failure line of its simulator log, else the
     log's tail; the tail of the console output when the log was never opened."""
@@ -364,24 +387,27 @@ def _simulate(cfg: Config, sim: str, command_text: str, vcd, gls_netlist,
               edge_timeout: int | None, timeout: float) -> bytes:
     """Run the simulator over ``command_text``; return the raw event stream."""
     built = build(cfg, sim, gls_netlist)
-    run_dir = _new_run_dir(sim, cfg)
-    cmd, rsp, log = run_dir / "cmd.txt", run_dir / "rsp.txt", run_dir / "sim.log"
-    cmd.write_text(command_text)
-    argv = _run_command(sim, built, _plusargs(cmd, rsp, vcd, edge_timeout), log)
-    try:
-        with open(run_dir / CONSOLE_LOG, "wb") as console:
-            result = subprocess.run(argv, cwd=run_dir, stdout=console,
-                                    stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                    timeout=timeout)
-    except subprocess.TimeoutExpired:
-        raise RtlSimError(f"{sim} run of {cfg.name} exceeded {timeout:.0f} s; "
-                          f"kept {run_dir}") from None
-    if result.returncode != 0 or _log_failure(log) or not rsp.is_file():
-        raise RtlSimError(f"{sim} run of {cfg.name} failed (exit {result.returncode}); "
-                          f"kept {run_dir}\n{_diagnosis(log)}")
-    data = rsp.read_bytes()
-    shutil.rmtree(run_dir, ignore_errors=True)
-    return data
+    for attempt in itertools.count(1):
+        run_dir = _new_run_dir(sim, cfg)
+        cmd, rsp, log = run_dir / "cmd.txt", run_dir / "rsp.txt", run_dir / "sim.log"
+        cmd.write_text(command_text)
+        argv = _run_command(sim, built, _plusargs(cmd, rsp, vcd, edge_timeout), log)
+        try:
+            with open(run_dir / CONSOLE_LOG, "wb") as console:
+                result = subprocess.run(argv, cwd=run_dir, stdout=console,
+                                        stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                        timeout=timeout)
+        except subprocess.TimeoutExpired:
+            raise RtlSimError(f"{sim} run of {cfg.name} exceeded {timeout:.0f} s; "
+                              f"kept {run_dir}") from None
+        if result.returncode == 0 and not _log_failure(log) and rsp.is_file():
+            data = rsp.read_bytes()
+            shutil.rmtree(run_dir, ignore_errors=True)
+            return data
+        if not _retry_license(log, attempt):
+            raise RtlSimError(f"{sim} run of {cfg.name} failed (exit {result.returncode}); "
+                              f"kept {run_dir}\n{_diagnosis(log)}")
+        shutil.rmtree(run_dir, ignore_errors=True)
 
 
 def _raise_on_errors(events: list[Event], what: str) -> None:
@@ -419,6 +445,9 @@ class Stream(NamedTuple):
 
 
 STREAM_RESET_EDGES = 2
+# Quiet edges beyond the latency, after the last result of a stream or a
+# session, in which no output may appear (a duplicate or spurious out_valid).
+QUIET_TAIL = 4
 
 
 def _stream_inputs(mode, theta, x, y, gap) -> np.ndarray:
@@ -452,7 +481,8 @@ def run_stream(cfg: Config, mode, theta, x, y, gap=0, sim: str = "vcs", *,
     The fields are integer arrays (or scalars) that broadcast to one length;
     ``gap`` is the number of idle edges before each request (0 offers a
     request on every available cycle).  The run is a reset of
-    ``STREAM_RESET_EDGES`` edges, the transactions, and a drain.  Commands are
+    ``STREAM_RESET_EDGES`` edges, the transactions, a drain, and
+    ``cfg.latency + QUIET_TAIL`` idle edges that must stay quiet.  Commands are
     written and events parsed in bulk, so Python costs about 2 s per million
     transactions.  Outputs are paired with inputs in order, which holds
     because nothing is reset mid-stream; any loss, extra output, field
@@ -463,7 +493,7 @@ def run_stream(cfg: Config, mode, theta, x, y, gap=0, sim: str = "vcs", *,
     table = _stream_inputs(mode, theta, x, y, gap)
     n = len(table)
     body = "".join(map("T %d %d %d %d %d\n".__mod__, map(tuple, table.tolist())))
-    text = f"R {STREAM_RESET_EDGES}\n{body}D\n"
+    text = f"R {STREAM_RESET_EDGES}\n{body}D\nI {cfg.latency + QUIET_TAIL}\nD\n"
     data = _simulate(cfg, sim, text, None, gls_netlist, None, timeout)
 
     what = f"{sim} stream of {n} transactions on {cfg.name}"
@@ -572,8 +602,19 @@ class RtlSession:
         self.events: list[Event] = []
         self._buffer = b""
         built = build(cfg, sim, gls_netlist)
+        for attempt in itertools.count(1):
+            try:
+                self._start(built, vcd, reset_edges, start_timeout)
+                return
+            except RtlSimError:
+                if not _retry_license(self._log, attempt):
+                    raise
+                shutil.rmtree(self.run_dir, ignore_errors=True)
+                self.events.clear()
 
-        self.run_dir = _new_run_dir(sim, cfg)
+    def _start(self, built: Path, vcd, reset_edges: int, start_timeout: float) -> None:
+        """Start the simulator in a fresh run directory and reset the core."""
+        self.run_dir = _new_run_dir(self.sim, self.cfg)
         self._res = _SimProcess(self.run_dir)
         self._finalizer = weakref.finalize(self, self._res.release)
         self._log = self.run_dir / "sim.log"
@@ -585,7 +626,7 @@ class RtlSession:
             self._res.cmd_fd = os.open(cmd, os.O_RDWR | os.O_NONBLOCK)
             with open(self.run_dir / CONSOLE_LOG, "wb") as console:
                 self._res.proc = subprocess.Popen(
-                    _run_command(sim, built, _plusargs(cmd, rsp, vcd, None), self._log),
+                    _run_command(self.sim, built, _plusargs(cmd, rsp, vcd, None), self._log),
                     cwd=self.run_dir, stdout=console, stderr=subprocess.STDOUT,
                     stdin=subprocess.DEVNULL)
             self._reset(reset_edges, start_timeout)
@@ -618,9 +659,12 @@ class RtlSession:
             raise RtlSimError(f"{self.cfg.name}: idle gave {[str(e) for e in events]}")
 
     def close(self) -> None:
-        """Finish the simulation and clean up; raises if the simulator failed."""
+        """Watch ``cfg.latency + QUIET_TAIL`` idle edges for a spurious output,
+        finish the simulation and clean up; raises if an output appeared or
+        the simulator failed."""
         if not self._finalizer.alive:
             return
+        self.idle(self.cfg.latency + QUIET_TAIL)
         try:
             self._send(b"Q\n", time.monotonic() + self.timeout)
         except RtlSimError:
