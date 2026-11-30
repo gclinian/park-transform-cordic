@@ -184,3 +184,47 @@ def test_the_netlist_guard_names_the_make_target():
     recipe = re.search(r"^netlists:.*\n((?:\t.*\n)+)", makefile, re.M)
     assert recipe and "syn/run_synth.py netlists" in recipe.group(1)
     assert set(MANIFEST["defaults"]) <= set(run_synth.REGRESSION_NETLISTS)
+
+
+# ---------------------------------------------------------------------------
+# The committed directory is generated, not edited
+# ---------------------------------------------------------------------------
+import shutil  # noqa: E402
+
+import write_readme  # noqa: E402
+
+COMMITTED = ROOT / "results" / "synth"
+ANALYSIS_TABLES = ("area_common.csv", "rotator_vs_datapath.csv", "fold_vs_pipe.csv", "performance.csv",
+                   "critical_paths.csv", "inputs_ablation.csv", "unroll.csv", "hold.csv", "analysis_sources.csv")
+
+
+@pytest.mark.skipif(not (COMMITTED / "performance.csv").exists(), reason="no committed analysis tables")
+def test_the_analysis_tables_are_regenerated_from_the_committed_csv(tmp_path, monkeypatch):
+    work = tmp_path / "synth"
+    shutil.copytree(COMMITTED, work)
+    for name in ANALYSIS_TABLES:
+        (work / name).unlink()
+    monkeypatch.setattr(analyse_synth, "RESULTS_DIR", work)
+    analyse_synth.main()
+    for name in ANALYSIS_TABLES:
+        assert (work / name).read_text() == (COMMITTED / name).read_text(), name
+
+
+@pytest.mark.skipif(not (COMMITTED / "performance.csv").exists(), reason="no committed analysis tables")
+def test_the_readme_is_generated_from_the_committed_csv(tmp_path, monkeypatch):
+    work = tmp_path / "synth"
+    shutil.copytree(COMMITTED, work)
+    (work / "README.md").unlink()
+    monkeypatch.setattr(write_readme, "RESULTS_DIR", work)
+    write_readme.main()
+    assert (work / "README.md").read_text() == (COMMITTED / "README.md").read_text()
+    # a file the README does not describe is refused
+    (work / "stale.csv").write_text("x\n")
+    with pytest.raises(SystemExit, match="stale.csv"):
+        write_readme.main()
+
+
+def test_committed_results_name_no_site_path_host_or_user():
+    texts = [p for p in COMMITTED.rglob("*") if p.is_file() and p.suffix != ".png"]
+    assert texts
+    parse_reports.assert_clean(texts)      # exits with the offending text otherwise

@@ -1,12 +1,24 @@
 #!/usr/bin/env python3
 """Figures of the synthesis results, drawn from the CSV files in results/synth/.
 
-  area_common.png          cell area per configuration at the common clock,
+  area_common.png          cell area of every UNROLL = 1 row at the common clock,
                            stacked by cell class and by block
-  area_vs_period.png       cell area against the clock-period constraint,
-                           default configurations
-  area_vs_period_all.png   the same for all nine required configurations,
-                           one panel per architecture
+  area_vs_period.png       cell area against the clock constraint: lut256, fold14,
+                           pipe14 and their rotator counterparts rfold14, rpipe14
+  area_vs_period_all.png   the same for every UNROLL = 1 row, one panel per architecture
+  critical_paths.png       register-to-register and input-to-register path delay
+                           at the achieved clock, and the rotators without input paths
+  unroll.png               achieved period, time per transform and area against
+                           UNROLL for the four CORDIC kinds at N = 14
+  pareto.png               area against time per transform of all 43 configurations
+                           at their achieved clocks, with the Pareto front
+  hold.png                 fold14 and rfold14 with HOLD_COEF = 1 and 0
+  scaling.png              area against N_ITER at the common clock, CORDIC and rotator cores
+
+Colours follow the architecture: an architecture takes the categorical slot
+of its ARCH code (LUT blue, folded CORDIC orange, pipelined CORDIC aqua,
+folded rotator yellow, pipelined rotator magenta), as in the cycle and robot
+figures.  Every figure states the stage of its timing numbers.
 """
 
 from __future__ import annotations
@@ -23,13 +35,20 @@ import matplotlib.ticker  # noqa: E402
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RESULTS_DIR = REPO_ROOT / "results" / "synth"
 
-# Categorical slots in fixed order (validated light-mode palette), text inks.
-SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600"]
+# Categorical slots in fixed order (reference light-mode palette), text inks.
+SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
 TEXT = "#191919"
 TEXT_MUTED = "#666666"
 GRID = "#e6e6e6"
+AXIS = "#c2c2c2"
 SURFACE = "#ffffff"
-FAMILY_TITLE = {"lut": "Quarter-wave LUT", "fold": "Folded CORDIC", "pipe": "Pipelined CORDIC"}
+ARCHS = ("lut", "fold", "pipe", "rfold", "rpipe")
+ARCH_COLOR = {a: SERIES[i] for i, a in enumerate(ARCHS)}          # slot = ARCH code
+ARCH_MARKER = {"lut": "o", "fold": "s", "pipe": "D", "rfold": "^", "rpipe": "v"}
+FAMILY_TITLE = {"lut": "Quarter-wave LUT", "fold": "Folded CORDIC", "pipe": "Pipelined CORDIC",
+                "rfold": "Folded rotator", "rpipe": "Pipelined rotator"}
+STAGE = "post-synthesis, pre-layout, ss0p95v125c, ideal clock"
+DPI = 150
 
 
 def load(name: str) -> list[dict]:
@@ -37,54 +56,92 @@ def load(name: str) -> list[dict]:
         return list(csv.DictReader(fh))
 
 
-def style_axes(ax) -> None:
+def style_axes(ax, grid: str = "both") -> None:
     ax.set_facecolor(SURFACE)
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)
     for side in ("left", "bottom"):
-        ax.spines[side].set_color(GRID)
-    ax.tick_params(colors=TEXT_MUTED, labelcolor=TEXT, length=0)
-    ax.grid(color=GRID, linewidth=1)
+        ax.spines[side].set_color(AXIS)
+    ax.tick_params(colors=TEXT_MUTED, labelcolor=TEXT, length=0, labelsize=9)
+    if grid:
+        ax.grid(True, axis=grid, color=GRID, linewidth=1)
     ax.set_axisbelow(True)
 
 
-def common_rows(summary: list[dict]) -> tuple[list[dict], str]:
-    campaigns = {r["campaign"]: r for r in load("campaigns.csv")}
-    period = campaigns["common"]["common_period_ns"]
-    rows = [r for r in summary if r["campaign"] == "common" and r["period_constraint_ns"] == period]
-    return rows, period
+def thousands(ax, axis: str = "y") -> None:
+    fmt = matplotlib.ticker.StrMethodFormatter("{x:,.0f}")
+    (ax.yaxis if axis == "y" else ax.xaxis).set_major_formatter(fmt)
+
+
+def log_axis(ax, axis: str, ticks: list[float]) -> None:
+    """A log-scale axis with plain-number ticks at ``ticks`` (inside the data range)."""
+    getattr(ax, f"set_{axis}scale")("log")
+    lo, hi = getattr(ax, f"get_{axis}lim")()
+    target = ax.xaxis if axis == "x" else ax.yaxis
+    target.set_major_locator(matplotlib.ticker.FixedLocator([v for v in ticks if lo <= v <= hi]))
+    target.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
+    target.set_minor_formatter(matplotlib.ticker.NullFormatter())
+
+
+def end_labels(ax, items: list[tuple[float, float, str]], gap: float = 0.045) -> None:
+    """Direct labels right of each series' last point, nudged apart vertically
+    (gap in axes fraction) so that they do not overlap."""
+    to_axes = ax.transData + ax.transAxes.inverted()
+    height_pt = ax.bbox.height * 72 / ax.figure.dpi
+    last = -1.0
+    for x, y, text in sorted(items, key=lambda it: to_axes.transform((it[0], it[1]))[1]):
+        actual = to_axes.transform((x, y))[1]
+        target = max(actual, last + gap)
+        last = target
+        ax.annotate(text, (x, y), xytext=(8, (target - actual) * height_pt), textcoords="offset points",
+                    va="center", fontsize=8.5, color=TEXT, annotation_clip=False)
+
+
+TIME_TICKS = [0.5, 1, 2, 5, 10, 20, 50, 100, 200]
+
+
+def save(fig, name: str) -> None:
+    """PNG without a software tag, so reruns are byte-identical."""
+    fig.savefig(RESULTS_DIR / name, dpi=DPI, facecolor=SURFACE, metadata={"Software": None})
+    plt.close(fig)
+
+
+def common_period() -> str:
+    return {r["campaign"]: r for r in load("campaigns.csv")}["common"]["common_period_ns"]
 
 
 def family_order(row: dict) -> tuple[int, int]:
-    """LUT, folded, pipelined; within a family by increasing precision."""
-    return (["lut", "fold", "pipe"].index(row["arch"]), int(row["lut_bits"] or row["n_iter"]))
+    return (ARCHS.index(row["arch"]), int(row.get("precision") or row.get("lut_bits") or row.get("n_iter")))
 
 
-def plot_area_common(summary: list[dict]) -> None:
-    rows, period = common_rows(summary)
-    # First configuration at the top of a horizontal bar chart.
-    rows = sorted(rows, key=family_order, reverse=True)
-    role_note = {"default": "  (default)", "extension": "  (ext.)", "sweep": ""}
-    names = [r["config"] + role_note[r["role"]] for r in rows]
+# ---------------------------------------------------------------------------
+def plot_area_common() -> None:
+    rows = sorted(load("area_common.csv"), key=family_order, reverse=True)
+    period = common_period()
+    names = [r["config"] + ("  (default)" if r["role"] == "default" else "") for r in rows]
     y = range(len(rows))
+
+    def dp_rest(r):
+        return float(r["area_datapath_um2"]) - float(r["area_multipliers_um2"] or 0)
     panels = [
-        ("By cell class", [("Combinational (excl. buf/inv)", "area_comb_excl_bufinv_um2"),
-                           ("Buffers / inverters", "area_bufinv_um2"),
-                           ("Sequential (flip-flops)", "area_seq_um2")]),
-        ("By block", [("Datapath u_dp", "area_datapath_um2"),
-                      ("Trig engine (excl. ROM)", "area_trig_engine_um2"),
-                      ("Sine ROMs u_rom_a + u_rom_b", "area_rom_um2"),
-                      ("Top level", "area_remainder_um2")]),
+        ("By cell class", [("Combinational (excl. buf/inv)", lambda r: float(r["area_comb_excl_bufinv_um2"])),
+                           ("Buffers / inverters", lambda r: float(r["area_bufinv_um2"])),
+                           ("Sequential (flip-flops)", lambda r: float(r["area_seq_um2"]))]),
+        ("By block", [("Four 16 x 18 multipliers (u_dp product cone)", lambda r: float(r["area_multipliers_um2"] or 0)),
+                      ("Rest of datapath u_dp (sums, rounding, registers)", dp_rest),
+                      ("Trig engine u_trig (excl. ROM)", lambda r: float(r["area_engine_um2"] or 0)),
+                      ("Sine ROMs u_rom_a + u_rom_b", lambda r: float(r["area_table_um2"] or 0)),
+                      ("Rotator u_rot", lambda r: float(r["area_rotator_um2"] or 0)),
+                      ("Top level", lambda r: float(r["area_remainder_um2"] or 0))]),
     ]
-    fig, axes = plt.subplots(1, 2, figsize=(13, 8.2), sharey=True, facecolor=SURFACE)
+    fig, axes = plt.subplots(1, 2, figsize=(14, 10), sharey=True, facecolor=SURFACE)
     for ax, (title, segments) in zip(axes, panels):
-        style_axes(ax)
-        ax.grid(axis="y", visible=False)
+        style_axes(ax, "x")
         left = [0.0] * len(rows)
-        for color, (label, col) in zip(SERIES, segments):
-            width = [float(r[col] or 0) for r in rows]
+        for color, (label, value) in zip(SERIES, segments):
+            width = [value(r) for r in rows]
             # A white edge leaves the 2 px surface gap between stacked segments.
-            ax.barh(y, width, left=left, height=0.62, color=color, label=label,
+            ax.barh(y, width, left=left, height=0.64, color=color, label=label,
                     edgecolor=SURFACE, linewidth=1.5)
             left = [a + b for a, b in zip(left, width)]
         for yi, total in zip(y, left):
@@ -92,28 +149,31 @@ def plot_area_common(summary: list[dict]) -> None:
         ax.set_title(title, loc="left", color=TEXT, fontsize=11)
         ax.set_xlabel("Cell area (um$^2$)", color=TEXT)
         ax.set_xlim(0, max(left) * 1.14)
-        ax.xaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
-        ax.legend(loc="upper left", bbox_to_anchor=(0, -0.09), ncol=2, frameon=False,
+        thousands(ax, "x")
+        ax.legend(loc="upper left", bbox_to_anchor=(0, -0.06), ncol=2, frameon=False,
                   fontsize=8.5, labelcolor=TEXT)
     axes[0].set_yticks(list(y))
     axes[0].set_yticklabels(names, fontsize=9)
-    fig.suptitle(f"park_core cell area at the common clock ({float(period):.3f} ns), "
-                 "SAED32 RVT ss0p95v125c, DC compile_ultra (measured, post-synthesis)",
-                 x=0.01, ha="left", color=TEXT, fontsize=11)
+    fig.suptitle(f"park_core cell area of every UNROLL = 1 configuration at the common clock "
+                 f"({float(period):.3f} ns); measured, {STAGE}", x=0.01, ha="left", color=TEXT, fontsize=11)
     fig.tight_layout()
-    fig.savefig(RESULTS_DIR / "area_common.png", dpi=150)
-    plt.close(fig)
+    save(fig, "area_common.png")
 
 
-def sweep_series(summary: list[dict], config: str) -> tuple[list[float], list[float], list[bool]]:
-    rows = sorted((r for r in summary if r["campaign"] == "sweep" and r["config"] == config),
-                  key=lambda r: float(r["period_constraint_ns"]))
-    return ([float(r["period_constraint_ns"]) for r in rows], [float(r["area_total_cell_um2"]) for r in rows],
-            [r["met"] == "yes" for r in rows])
+def ladder(summary: list[dict], config: str) -> list[dict]:
+    """The ladder runs of a configuration: the sweep's, else the extension's."""
+    for campaign in ("sweep", "extension", "hold", "inputs"):
+        rows = [r for r in summary if r["campaign"] == campaign and r["config"] == config]
+        if rows:
+            return sorted(rows, key=lambda r: float(r["period_constraint_ns"]))
+    return []
 
 
 def draw_series(ax, summary, achieved, config, color, label) -> None:
-    xs, ys, met = sweep_series(summary, config)
+    rows = ladder(summary, config)
+    xs = [float(r["period_constraint_ns"]) for r in rows]
+    ys = [float(r["area_total_cell_um2"]) for r in rows]
+    met = [r["met"] == "yes" for r in rows]
     ax.plot(xs, ys, color=color, linewidth=2, solid_capstyle="round", label=label, zorder=2)
     ax.scatter([x for x, m in zip(xs, met) if m], [v for v, m in zip(ys, met) if m],
                s=36, color=color, edgecolor=SURFACE, linewidth=1.5, zorder=3)
@@ -125,56 +185,229 @@ def draw_series(ax, summary, achieved, config, color, label) -> None:
                    facecolor="none", edgecolor=TEXT, linewidth=1.2, zorder=4)
 
 
+def achieved_all() -> dict[str, dict]:
+    return {r["config"]: r for name in ("achieved_clock.csv", "achieved_clock_extension.csv",
+                                        "achieved_clock_ablation.csv") for r in load(name)}
+
+
 def plot_area_vs_period(summary: list[dict]) -> None:
-    achieved = {r["config"]: r for r in load("achieved_clock.csv")}
-    defaults = [r["config"] for r in achieved.values() if r["role"] == "default"]
-    common_period = float({r["campaign"]: r for r in load("campaigns.csv")}["common"]["common_period_ns"])
-    fig, ax = plt.subplots(figsize=(8.5, 5.2), facecolor=SURFACE)
+    achieved = achieved_all()
+    period = float(common_period())
+    fig, ax = plt.subplots(figsize=(9, 5.6), facecolor=SURFACE)
     style_axes(ax)
-    ax.axvline(common_period, color=TEXT_MUTED, linewidth=1, zorder=1)
-    ax.annotate(f"common clock {common_period:.3f} ns", (common_period, 1.0), xycoords=("data", "axes fraction"),
+    ax.axvline(period, color=TEXT_MUTED, linewidth=1, zorder=1)
+    ax.annotate(f"common clock {period:.3f} ns", (period, 1.0), xycoords=("data", "axes fraction"),
                 xytext=(4, -12), textcoords="offset points", fontsize=8, color=TEXT_MUTED)
-    for color, config in zip(SERIES, defaults):
-        draw_series(ax, summary, achieved, config, color, config)
+    for config in ("lut256", "fold14", "pipe14", "rfold14", "rpipe14"):
+        arch = config.rstrip("0123456789")
+        draw_series(ax, summary, achieved, config, ARCH_COLOR[arch], f"{config} ({FAMILY_TITLE[arch].lower()})")
     ax.set_xlabel("Clock period constraint (ns)", color=TEXT)
     ax.set_ylabel("Total cell area (um$^2$)", color=TEXT)
-    ax.yaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
-    ax.set_title("Area against clock constraint, default configurations\n"
-                 "filled = timing met, hollow = violated, ring = smallest passing period "
-                 "(achieved post-synthesis clock)", loc="left", color=TEXT, fontsize=10)
-    ax.legend(frameon=False, labelcolor=TEXT)
+    thousands(ax)
+    ax.set_title("Area against clock constraint (measured)\nfilled = timing met, hollow = violated, "
+                 f"ring = achieved period; {STAGE}", loc="left", color=TEXT, fontsize=10)
+    ax.legend(frameon=False, labelcolor=TEXT, fontsize=9)
     fig.tight_layout()
-    fig.savefig(RESULTS_DIR / "area_vs_period.png", dpi=150)
-    plt.close(fig)
+    save(fig, "area_vs_period.png")
 
 
 def plot_area_vs_period_all(summary: list[dict]) -> None:
-    achieved = {r["config"]: r for r in load("achieved_clock.csv")}
-    fig, axes = plt.subplots(1, 3, figsize=(15, 4.8), facecolor=SURFACE)
-    for ax, family in zip(axes, ("lut", "fold", "pipe")):
+    achieved = achieved_all()
+    area = load("area_common.csv")
+    fig, axes = plt.subplots(1, 5, figsize=(22, 5), facecolor=SURFACE)
+    for ax, arch in zip(axes, ARCHS):
         style_axes(ax)
-        configs = [r for r in achieved.values() if r["arch"] == family]
+        configs = sorted((r for r in area if r["arch"] == arch), key=family_order)
         for color, row in zip(SERIES, configs):
             label = row["config"] + (" (default)" if row["role"] == "default" else "")
             draw_series(ax, summary, achieved, row["config"], color, label)
-        ax.set_title(FAMILY_TITLE[family], loc="left", color=TEXT, fontsize=11)
+        ax.set_title(FAMILY_TITLE[arch], loc="left", color=TEXT, fontsize=11)
         ax.set_xlabel("Clock period constraint (ns)", color=TEXT)
-        ax.yaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
+        thousands(ax)
         ax.legend(frameon=False, fontsize=8, labelcolor=TEXT)
     axes[0].set_ylabel("Total cell area (um$^2$)", color=TEXT)
-    fig.suptitle("Area against clock constraint, required configurations "
-                 "(filled = met, hollow = violated, ring = achieved period); each panel has its own scale",
+    fig.suptitle("Area against clock constraint, every UNROLL = 1 configuration (measured; filled = met, "
+                 f"hollow = violated, ring = achieved period); each panel has its own scale; {STAGE}",
                  x=0.01, ha="left", color=TEXT, fontsize=10)
     fig.tight_layout()
-    fig.savefig(RESULTS_DIR / "area_vs_period_all.png", dpi=150)
-    plt.close(fig)
+    save(fig, "area_vs_period_all.png")
+
+
+def plot_critical_paths() -> None:
+    paths = {r["config"]: r for r in load("critical_paths.csv") if r["clock"] == "achieved"}
+    ablation = {r["config"]: r for r in load("inputs_ablation.csv")} if (RESULTS_DIR / "inputs_ablation.csv").exists() else {}
+    configs = [c for c in ("lut256", "fold14", "pipe14", "rfold14", "rpipe14") if c in paths]
+    fig, ax = plt.subplots(figsize=(9.5, 5.2), facecolor=SURFACE)
+    style_axes(ax, "y")
+    x = range(len(configs))
+    width = 0.36
+    classes = (("reg2reg", "Register to register", SERIES[0]), ("in2reg", "Input pin to register", SERIES[1]))
+    for k, (cls, label, color) in enumerate(classes):
+        vals = [float(paths[c][f"{cls}_arrival_ns"] or 0) for c in configs]
+        xs = [i + (k - 0.5) * width for i in x]
+        ax.bar(xs, vals, width=width - 0.04, color=color, label=f"{label}: data arrival", edgecolor=SURFACE,
+               linewidth=1.5)
+        for xi, v in zip(xs, vals):
+            ax.text(xi, v + 0.03, f"{v:.2f}", ha="center", fontsize=8, color=TEXT_MUTED)
+    periods = [float(paths[c]["period_constraint_ns"]) for c in configs]
+    ax.scatter(list(x), periods, marker="_", s=900, color=TEXT, linewidth=2, zorder=4,
+               label="achieved period (constraint)")
+    abl = [(i, float(ablation[c]["achieved_period_inputs_false_ns"])) for i, c in enumerate(configs) if c in ablation]
+    if abl:
+        ax.scatter([i for i, _ in abl], [p for _, p in abl], marker="_", s=900, color=SERIES[3], linewidth=2,
+                   zorder=4, label="achieved period with the input paths false (ablation)")
+    ax.set_xticks(list(x))
+    ax.set_xticklabels(configs)
+    ax.set_ylabel("ns", color=TEXT)
+    ax.set_ylim(0, max(periods) * 1.25)
+    ax.set_title("What limits the clock: worst path per class at the achieved clock (measured)\n"
+                 f"input delay 0.2 x period is part of the input path's arrival; {STAGE}",
+                 loc="left", color=TEXT, fontsize=10)
+    ax.legend(frameon=False, fontsize=8.5, labelcolor=TEXT, loc="upper left", ncol=2)
+    fig.tight_layout()
+    save(fig, "critical_paths.png")
+
+
+def plot_unroll() -> None:
+    rows = load("unroll.csv")
+    panels = (("achieved_period_ns", "Achieved clock period (ns)"),
+              ("time_per_transform_ns", "Time per transform = II x period (ns)"),
+              ("area_um2", "Cell area at the achieved clock (um$^2$)"))
+    fig, axes = plt.subplots(1, 3, figsize=(16, 5.2), facecolor=SURFACE)
+    for ax, (col, title) in zip(axes, panels):
+        style_axes(ax)
+        ends = []
+        for kind in ("fold", "pipe", "rfold", "rpipe"):
+            pts = sorted((int(r["unroll"]), float(r[col]), r) for r in rows if r["kind"] == kind)
+            if not pts:
+                continue
+            xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+            ax.plot(xs, ys, color=ARCH_COLOR[kind], linewidth=2, marker=ARCH_MARKER[kind], markersize=8,
+                    markeredgecolor=SURFACE, markeredgewidth=1.5, label=f"{kind}14u<U>", zorder=3)
+            if col == "time_per_transform_ns":
+                best = min(pts, key=lambda p: p[1])
+                ax.scatter([best[0]], [best[1]], s=180, facecolor="none", edgecolor=TEXT, linewidth=1.2, zorder=4)
+            ends.append((xs[-1], ys[-1], kind))
+        ax.set_xscale("log", base=2)
+        ax.set_xticks([1, 2, 4, 7, 14])
+        ax.get_xaxis().set_major_formatter(matplotlib.ticker.ScalarFormatter())
+        ax.minorticks_off()
+        ax.set_xlim(0.85, 22)
+        ax.set_xlabel("UNROLL (micro-rotations per clock), N = 14", color=TEXT)
+        ax.set_title(title, loc="left", color=TEXT, fontsize=10.5)
+        if col == "area_um2":
+            thousands(ax)
+        if col == "time_per_transform_ns":
+            log_axis(ax, "y", TIME_TICKS)
+        end_labels(ax, ends)
+    axes[0].legend(frameon=False, fontsize=8.5, labelcolor=TEXT)
+    fig.suptitle("Unfolding the micro-rotations: each configuration at its own achieved clock (measured "
+                 f"periods and areas; II from the regression); ring = fastest transform per kind; {STAGE}",
+                 x=0.01, ha="left", color=TEXT, fontsize=10)
+    fig.tight_layout()
+    save(fig, "unroll.png")
+
+
+def plot_pareto() -> None:
+    rows = load("performance.csv")
+    fig, ax = plt.subplots(figsize=(11, 6.8), facecolor=SURFACE)
+    style_axes(ax)
+    for arch in ARCHS:
+        pts = [r for r in rows if r["arch"] == arch]
+        ax.scatter([float(r["time_per_transform_ns"]) for r in pts], [float(r["area_um2"]) for r in pts],
+                   s=60, marker=ARCH_MARKER[arch], color=ARCH_COLOR[arch], edgecolor=SURFACE, linewidth=1.5,
+                   label=FAMILY_TITLE[arch], zorder=3)
+    front = sorted((float(r["time_per_transform_ns"]), float(r["area_um2"]), r["config"])
+                   for r in rows if r["pareto"] == "yes")
+    xs, ys = [], []
+    for i, (t, a, _) in enumerate(front):
+        if i:
+            xs.append(t)
+            ys.append(front[i - 1][1])
+        xs.append(t)
+        ys.append(a)
+    ax.plot(xs, ys, color=TEXT, linewidth=1.2, linestyle="--", zorder=2, label="Pareto front (area, time)")
+    for t, a, name in front:
+        ax.annotate(name, (t, a), xytext=(6, 4), textcoords="offset points", fontsize=8.5, color=TEXT)
+    log_axis(ax, "x", TIME_TICKS)
+    ax.set_xlabel("Time per transform at full rate = II x achieved period (ns, log scale)", color=TEXT)
+    ax.set_ylabel("Cell area at the achieved clock (um$^2$)", color=TEXT)
+    thousands(ax)
+    ax.set_title(f"All {len(rows)} configurations at their own achieved clock (measured area and period; "
+                 f"II from the regression)\nlower left is better; labelled points are on the front; {STAGE}",
+                 loc="left", color=TEXT, fontsize=10)
+    ax.legend(frameon=False, fontsize=9, labelcolor=TEXT, loc="upper right")
+    fig.tight_layout()
+    save(fig, "pareto.png")
+
+
+def plot_hold() -> None:
+    rows = [r for r in load("hold.csv")]
+    groups = [(c, clk) for clk in ("common", "achieved") for c in ("fold14", "rfold14")]
+    fig, axes = plt.subplots(1, len(groups), figsize=(15, 4.8), sharey=False, facecolor=SURFACE)
+    for ax, (config, clock) in zip(axes, groups):
+        style_axes(ax, "y")
+        pair = sorted((r for r in rows if r["config"] == config and r["clock"] == clock),
+                      key=lambda r: -int(r["hold_coef"]))
+        bottom = [0.0] * len(pair)
+        for color, (label, col) in zip(SERIES, (("Combinational (excl. buf/inv)", "area_comb_excl_bufinv_um2"),
+                                                ("Buffers / inverters", "area_bufinv_um2"),
+                                                ("Sequential", "area_seq_um2"))):
+            vals = [float(r[col]) for r in pair]
+            ax.bar(range(len(pair)), vals, bottom=bottom, color=color, width=0.6, label=label,
+                   edgecolor=SURFACE, linewidth=1.5)
+            bottom = [a + b for a, b in zip(bottom, vals)]
+        for i, (r, total) in enumerate(zip(pair, bottom)):
+            ax.text(i, total * 1.01, f"{total:,.0f}", ha="center", fontsize=8.5, color=TEXT_MUTED)
+        ax.set_xticks(range(len(pair)))
+        ax.set_xticklabels([f"HOLD_COEF = {r['hold_coef']}\n{float(r['period_constraint_ns']):.3f} ns"
+                            for r in pair], fontsize=8.5)
+        ax.set_title(f"{config}, {clock} clock", loc="left", color=TEXT, fontsize=10)
+        ax.set_ylim(0, max(bottom) * 1.12)
+        thousands(ax)
+    axes[0].set_ylabel("Cell area (um$^2$)", color=TEXT)
+    axes[0].legend(frameon=False, fontsize=8, labelcolor=TEXT, loc="lower left")
+    fig.suptitle(f"Coefficient hold (HOLD_COEF) of the folded cores: area at the common clock and at each "
+                 f"variant's own achieved clock (measured); {STAGE}", x=0.01, ha="left", color=TEXT, fontsize=10)
+    fig.tight_layout()
+    save(fig, "hold.png")
+
+
+def plot_scaling() -> None:
+    rows = load("area_common.csv")
+    fig, ax = plt.subplots(figsize=(9, 5.4), facecolor=SURFACE)
+    style_axes(ax)
+    ends = []
+    for arch in ("fold", "pipe", "rfold", "rpipe"):
+        pts = sorted((int(r["precision"]), float(r["area_total_cell_um2"])) for r in rows if r["arch"] == arch)
+        if not pts:
+            continue
+        ax.plot([p[0] for p in pts], [p[1] for p in pts], color=ARCH_COLOR[arch], linewidth=2,
+                marker=ARCH_MARKER[arch], markersize=8, markeredgecolor=SURFACE, markeredgewidth=1.5,
+                label=FAMILY_TITLE[arch])
+        ends.append((pts[-1][0], pts[-1][1], arch))
+    end_labels(ax, ends)
+    ax.set_xlabel("N_ITER (micro-rotations)", color=TEXT)
+    ax.set_ylabel("Total cell area (um$^2$)", color=TEXT)
+    thousands(ax)
+    ax.set_title(f"Area against N_ITER at the common clock ({float(common_period()):.3f} ns; measured; "
+                 f"{STAGE})\nfolding keeps one stage, pipelining adds one per micro-rotation",
+                 loc="left", color=TEXT, fontsize=10)
+    ax.legend(frameon=False, fontsize=9, labelcolor=TEXT)
+    fig.tight_layout()
+    save(fig, "scaling.png")
 
 
 def main() -> None:
     summary = load("synth_summary.csv")
-    plot_area_common(summary)
+    plot_area_common()
     plot_area_vs_period(summary)
     plot_area_vs_period_all(summary)
+    plot_critical_paths()
+    plot_unroll()
+    plot_pareto()
+    plot_hold()
+    plot_scaling()
     print(f"figures written to {RESULTS_DIR.relative_to(REPO_ROOT)}/")
 
 
