@@ -16,10 +16,16 @@ duplicates and stale results:
              modes, gaps 0..2, checked by scoreboard.check_stream
 
 Kind of simulation: VCS with the SAED32 Verilog cell models and the
-post-route SDF of IC Compiler (cell and interconnect delays of the extracted
-layout at ss0p95v125c; $sdf_annotate, maximum delays), timing checks of the
-cell models enabled, at the run's clock period.  Two changes against the
-harness's defaults make that possible, both in build/ only:
+post-route SDF of IC Compiler (cell and interconnect delays and timing-check
+limits of the extracted layout), timing checks of the cell models enabled, at
+the run's clock period, once per corner of the SDF's min:typ:max triplets:
+
+  max   the slow corner ss0p95v125c with Cmax ($sdf_annotate "MAXIMUM")
+  min   the fast corner ff1p16vn40c with Cmin ($sdf_annotate "MINIMUM"),
+        where hold is tightest
+
+Two changes against the harness's defaults make that possible, both in
+build/ only:
 
   * the testbench is copied with its fixed 10 ns clock replaced by the run's
     period (CLK_HALF_PERIOD becomes a realtime of period/2) and the clock
@@ -91,7 +97,10 @@ def top_ports(netlist: str) -> list[tuple[str, str, str]]:
     return ports
 
 
-def write_wrapper(netlist_path: Path, sdf_path: Path, out_dir: Path, period_ns: float) -> Path:
+SDF_CORNERS = {"max": ("MAXIMUM", "ss0p95v125c, Cmax"), "min": ("MINIMUM", "ff1p16vn40c, Cmin")}
+
+
+def write_wrapper(netlist_path: Path, sdf_path: Path, out_dir: Path, period_ns: float, corner: str = "max") -> Path:
     """Routed netlist renamed park_core_pnr, plus a park_core wrapper with input delays and SDF."""
     text = netlist_path.read_text()
     if text.count("\nmodule park_core (") != 1:
@@ -125,7 +134,8 @@ def write_wrapper(netlist_path: Path, sdf_path: Path, out_dir: Path, period_ns: 
         else:
             conns.append(f".{name}({name})")
     lines.append(f"    park_core_pnr u_pnr ({', '.join(conns)});")
-    lines.append(f'    initial $sdf_annotate("{sdf_copy}", u_pnr, , "{out_dir / "sdf_annotate.log"}", "MAXIMUM");')
+    lines.append(f'    initial $sdf_annotate("{sdf_copy}", u_pnr, , "{out_dir / "sdf_annotate.log"}", '
+                 f'"{SDF_CORNERS[corner][0]}");')
     lines.append("endmodule")
     out = out_dir / "park_core_gls.v"
     out.write_text("\n".join(lines) + "\n")
@@ -156,6 +166,8 @@ def main() -> None:
                     help="checkout holding model/, sim/, tb/, tests/ (default: this repository)")
     ap.add_argument("--random", type=int, default=4000, help="random transactions per netlist")
     ap.add_argument("--seed", type=int, default=None, help="random seed (default: manifest random_regression)")
+    ap.add_argument("--corners", nargs="+", default=list(SDF_CORNERS), choices=list(SDF_CORNERS),
+                    help="SDF delay corners to simulate (default: both)")
     ap.add_argument("--run", action="append", default=[],
                     help="CAMPAIGN/CONFIG_PERIODps under build/pnr/ instead of the figure runs (repeatable); "
                          "results then go to build/pnr/gls/ only")
@@ -202,9 +214,9 @@ def main() -> None:
     scrub = parse_pnr.make_scrubber()
     out_rows, log_lines = [], []
     import numpy as np
-    for campaign, run_name, config, period_text in targets:
+    for (campaign, run_name, config, period_text), corner in [(tg, c) for tg in targets for c in args.corners]:
         run_dir = parse_pnr.BUILD_DIR / campaign / run_name
-        row = {"campaign": campaign, "config": config, "period_constraint_ns": period_text}
+        row = {"campaign": campaign, "config": config, "period_constraint_ns": period_text, "sdf_corner": corner}
         period = float(period_text)
         runner = json.loads((run_dir / "runner.json").read_text())["config"]
         try:
@@ -212,13 +224,13 @@ def main() -> None:
         except (ValueError, TypeError) as exc:
             print(f"{run_name}: no integer oracle for this configuration ({exc}); skipped")
             continue
-        work = BUILD_DIR / run_name
+        work = BUILD_DIR / f"{run_name}_{corner}"
         work.mkdir(parents=True, exist_ok=True)
         netlist = write_wrapper(run_dir / "icc" / "park_core_pnr.v", run_dir / "icc" / "park_core_pnr.sdf",
-                                work, period)
+                                work, period, corner)
         rtlsim.TESTBENCH = write_testbench(tb_original, work, period)
         kind = (f"SDF-annotated gate level (VCS, SAED32 cell models, IC Compiler post-route SDF, "
-                f"max delays, ss0p95v125c), cell timing checks on, clock {period:.3f} ns, "
+                f"{corner} delays, {SDF_CORNERS[corner][1]}), cell timing checks on, clock {period:.3f} ns, "
                 f"inputs {IO_DELAY_FRACTION * period:.3f} ns after the edge")
         t0 = time.time()
         captured.clear()
@@ -228,7 +240,7 @@ def main() -> None:
         logs = list(captured)
         out_rows.append({**result_row(row, "protocol (tests/test_harness.py)", kind, rep, logs, time.time() - t0),
                          **sdf_stats(work / "sdf_annotate.log")})
-        print(f"{run_name}: protocol {'ok' if rep.ok else 'FAILED'}\n{rep.summary()}")
+        print(f"{run_name} {corner}: protocol {'ok' if rep.ok else 'FAILED'}\n{rep.summary()}")
 
         rng = np.random.default_rng(seed)
         n = args.random
@@ -244,15 +256,15 @@ def main() -> None:
             out_rows.append({**result_row(row, f"random ({n} transactions, seed {seed}, gaps 0..2)", kind, rep,
                                           list(captured), time.time() - t0),
                              **sdf_stats(work / "sdf_annotate.log")})
-            print(f"{run_name}: random {'ok' if rep.ok else 'FAILED'}\n{rep.summary()}")
+            print(f"{run_name} {corner}: random {'ok' if rep.ok else 'FAILED'}\n{rep.summary()}")
         except rtlsim.RtlSimError as exc:
             out_rows.append({**base_cols(row), "scenario": f"random ({n} transactions, seed {seed})",
                              "simulation": kind, "ok": "no", "error": scrub(str(exc).splitlines()[0])})
-            print(f"{run_name}: random FAILED: {exc}")
+            print(f"{run_name} {corner}: random FAILED: {exc}")
         for text in captured or logs:
             for line in text.splitlines():
                 if KEEP_LOG.search(line):
-                    log_lines.append(f"{run_name}: {scrub(line.strip())}")
+                    log_lines.append(f"{run_name} {corner}: {scrub(line.strip())}")
     columns: list[str] = []
     for r in out_rows:
         columns += [k for k in r if k not in columns]
@@ -291,7 +303,7 @@ def sdf_stats(log: Path) -> dict:
 
 def base_cols(row: dict) -> dict:
     return {"campaign": row["campaign"], "config": row["config"],
-            "period_constraint_ns": row["period_constraint_ns"]}
+            "period_constraint_ns": row["period_constraint_ns"], "sdf_corner": row["sdf_corner"]}
 
 
 def result_row(row: dict, scenario: str, kind: str, rep, logs: list[str], wall: float) -> dict:
