@@ -13,6 +13,10 @@
 2. Area scaling at the common clock: the pipelined CORDIC should grow about
    linearly with N_ITER (one micro-rotation stage per iteration), the folded
    CORDIC should stay nearly flat (one stage reused).
+3. Library analysis: no run of any campaign compiled with only a placeholder
+   alib of the target library (OPT-1311).  Such a run analyses the library
+   during compile and can map identical inputs to a different netlist;
+   syn/dc_synth.tcl analyses it before compile so that this cannot happen.
 
 Writes results/synth/ff_count_check.csv and results/synth/scaling_check.csv and
 exits non-zero if a check fails.
@@ -172,19 +176,35 @@ def scaling_check(common: list[dict]) -> tuple[list[dict], bool]:
     return rows, ok
 
 
+# DC's warning that it found only a placeholder alib and analyses the library
+# during compile instead.
+PLACEHOLDER_ALIB = "OPT-1311"
+
+
+def placeholder_alib_runs(runs: dict[str, list[dict]]) -> list[str]:
+    """Runs, as campaign/config_period, whose compile found only a placeholder alib."""
+    return [f"{campaign}/{r['config']}_{round(float(r['period_constraint_ns']) * 1000)}ps"
+            for campaign, rows in runs.items() for r in rows if PLACEHOLDER_ALIB in r["_messages"]]
+
+
 def main() -> None:
     manifest = load_manifest()
     order = {c["name"]: i for i, c in enumerate(manifest["configs"])}
-    common = sorted(collect_runs(manifest)["common"], key=lambda r: order[r["config"]])
+    runs = collect_runs(manifest)
+    common = sorted(runs["common"], key=lambda r: order[r["config"]])
     if not common:
         sys.exit("the common-clock campaign has not run yet")
     ff_rows, ff_ok = ff_check(common, manifest)
     sc_rows, sc_ok = scaling_check(common)
+    placeholder = placeholder_alib_runs(runs)
     write_csv(RESULTS_DIR / "ff_count_check.csv", ff_rows)
     write_csv(RESULTS_DIR / "scaling_check.csv", sc_rows)
-    for name, ok in (("flip-flop hand count", ff_ok), ("area scaling", sc_ok)):
+    for name, ok in (("flip-flop hand count", ff_ok), ("area scaling", sc_ok),
+                     ("library analysis", not placeholder)):
         print(f"{name}: {'pass' if ok else 'FAIL'}")
-    if not (ff_ok and sc_ok):
+    for run in placeholder:
+        print(f"  {run}: compiled with a placeholder alib ({PLACEHOLDER_ALIB}); rerun it")
+    if not (ff_ok and sc_ok) or placeholder:
         sys.exit(1)
 
 

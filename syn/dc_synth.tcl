@@ -86,6 +86,19 @@ set_app_var hdlin_check_no_latch true
 # differently sized designs different wire models.
 set_app_var auto_wire_load_selection false
 
+# Analyse the target library (its alib) now, before anything is compiled,
+# into a directory of this run that holds no earlier analysis.  Left to
+# compile_ultra, the analysis starts at compile and races the compile
+# itself: a compile that gets there first finds only a placeholder alib
+# (OPT-1311), analyses the library on the spot and stores a different alib,
+# and a netlist mapped with that alib differs (lut256: 17,569.23 against
+# 17,568.47 um^2 from identical inputs).  Analysed here, every run maps with
+# the same complete alib.
+set alib_dir [file join $OUT_DIR alib]
+file delete -force $alib_dir
+set_app_var alib_library_analysis_path $alib_dir
+must alib_analyze_libs
+
 define_design_lib WORK -path ./WORK
 
 # ---------------------------------------------------------------------------
