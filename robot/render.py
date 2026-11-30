@@ -29,7 +29,9 @@ GRID = "#e7e7e7"
 AXIS = "#c2c2c2"
 REFERENCE = "#8c8c8c"
 SERIES_SLOTS = ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647")
-FAMILY_SLOT = {"lut": 0, "fold": 1, "pipe": 2}
+# Slot of each architecture (Config.arch), in ARCH order; the rotator cores of
+# docs/DESIGN.md section 9.2 take the next two.
+FAMILY_SLOT = {"lut": 0, "fold": 1, "pipe": 2, "rfold": 3, "rpipe": 4}
 LINE_WIDTH = 1.5           # points; about 2 px at the figure resolutions below
 
 
