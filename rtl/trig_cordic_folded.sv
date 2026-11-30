@@ -1,26 +1,34 @@
 `default_nettype none
 // trig_cordic_folded -- word-serial (folded) circular CORDIC: one micro-rotation
-// datapath reused N_ITER times per angle (docs/DESIGN.md section 3.5).
+// datapath reused N_ITER times per angle (docs/DESIGN.md section 3.5), or a
+// chain of UNROLL of them reused C = ceil(N_ITER/UNROLL) times (section 9.1).
 //
-// Latency N_ITER+2 register stages (load, N_ITER iterations, coefficient
-// register), initiation interval N_ITER+1, in_ready = ~busy.
+// Latency C+2 register stages (load, C rotation cycles, coefficient
+// register), initiation interval C+1, in_ready = ~busy.  UNROLL = 1 gives
+// C = N_ITER, the baseline schedule.
 //
 //   theta --pre--> [rot x,y,z] --cordic_post(q)--> [out_cos, out_sin]
 //                    ^      |
-//                    +------+  cordic_step(rot, cnt), applied N_ITER times
+//                    +------+  UNROLL chained cordic_step copies, applied C times
 //   q, mode, x, y --> [held] -----------------------> [out_mode, out_x, out_y]
 //
 //   edge E          accept: rot <= (X0[N], 0, z0), cnt <= 0, busy <= 1, held <= inputs
-//   edge E+1..E+N   rot <= cordic_step(rot, cnt), cnt <= cnt+1; last one: busy <= 0, done <= 1
-//   edge E+N+1      out_* <= cordic_post(rot, q), out_valid <= done; may accept again
+//   edge E+1..E+C   rot <= micro-rotations cnt*U .. cnt*U+U-1 of rot, cnt <= cnt+1;
+//                   last one: busy <= 0, done <= 1
+//   edge E+C+1      out_* <= cordic_post(rot, q), out_valid <= done; may accept again
 //
-// The shift amount and arctangent of the shared step come from the iteration
-// counter, so the engine has one variable shifter and one ATAN multiplexer.
+// Copy j of the chain applies micro-rotation cnt*UNROLL + j; its shift amount
+// and arctangent come from the cycle counter through cordic_unrolled_index,
+// so with UNROLL = 1 the engine has one variable shifter and one ATAN
+// multiplexer, and with more each copy serves only the C indices it can see.
+// When UNROLL does not divide N_ITER, the copies past micro-rotation N_ITER-1
+// pass their input through in the last cycle.
 module trig_cordic_folded
     import park_pkg::*;
     import cordic_common::*;
 #(
-    parameter int N_ITER = 14
+    parameter int N_ITER = 14,
+    parameter int UNROLL = 1      // micro-rotations per clock, 1 .. N_ITER
 ) (
     input  wire                  clk,
     input  wire                  rst,
@@ -38,15 +46,17 @@ module trig_cordic_folded
     output logic signed [W-1:0]  out_y
 );
 
-    localparam int               CNT_W = (N_ITER > 1) ? $clog2(N_ITER) : 1;
-    localparam logic [CNT_W-1:0] LAST  = CNT_W'(N_ITER - 1);
+    localparam int               C     = (N_ITER + UNROLL - 1) / UNROLL;  // rotation cycles
+    localparam int               CNT_W = (C > 1) ? $clog2(C) : 1;
+    localparam logic [CNT_W-1:0] LAST  = CNT_W'(C - 1);
 
     logic             busy;    // micro-rotations in progress
     logic             done;    // rot holds a finished rotation for one cycle
-    logic [CNT_W-1:0] cnt;     // index of the micro-rotation applied at the next edge
+    logic [CNT_W-1:0] cnt;     // rotation cycle applied at the next edge
     logic             accept;  // input transfer at this edge
 
     cordic_state_t rot;
+    cordic_state_t chain [0:UNROLL];  // chain[j] enters copy j; chain[UNROLL] is the next rot
     cordic_tag_t   held;
     trig_coef_t    coef;
 
@@ -71,6 +81,22 @@ module trig_cordic_folded
         end
     end
 
+    // ---- one rotation cycle: UNROLL chained micro-rotations ----------------
+    assign chain[0] = rot;
+
+    for (genvar j = 0; j < UNROLL; j++) begin : g_copy
+        cordic_state_t step_out;
+
+        assign step_out = cordic_step(chain[j],
+                                      cordic_unrolled_index(ITER_W'(cnt), j, UNROLL, N_ITER));
+
+        if ((C - 1) * UNROLL + j < N_ITER) begin : g_rotate
+            assign chain[j+1] = step_out;
+        end else begin : g_pass_last   // micro-rotation >= N_ITER in the last cycle
+            assign chain[j+1] = (cnt == LAST) ? chain[j] : step_out;
+        end
+    end
+
     // ---- rotation registers and the held transaction -----------------------
     always_ff @(posedge clk) begin
         if (accept) begin
@@ -80,7 +106,7 @@ module trig_cordic_folded
             held.x    <= x;
             held.y    <= y;
         end else if (busy) begin
-            rot <= cordic_step(rot, ITER_W'(cnt));
+            rot <= chain[UNROLL];
         end
     end
 

@@ -3,7 +3,8 @@
 // (docs/DESIGN.md section 3.5), shared by trig_cordic_folded and
 // trig_cordic_pipe.  Both schedules call exactly these functions, so equal
 // N_ITER gives bit-identical coefficients by construction; they differ only
-// in where the registers sit.
+// in where the registers sit.  UNROLL (section 9.1) only changes how many
+// steps one clock period chains, never the steps themselves.
 //
 // Combinational only: no registers, latency 0.
 //
@@ -11,6 +12,7 @@
 //          units (first quadrant), start vector (X0[N], 0)
 //   step i (x, y, z) -> (x - d(y>>>i), y + d(x>>>i), z - d ATAN[i]), d = sign(z)
 //   post   round x_N, y_N to Q2.16, then rotate by q * 90 degrees
+//   index  micro-rotation of copy j in rotation cycle c of an unrolled folded engine
 package cordic_common;
 
     import park_pkg::*;
@@ -84,6 +86,30 @@ package cordic_common;
             n.z = z + angle;
         end
         return n;
+    endfunction
+
+    // Micro-rotation applied in rotation cycle c by copy j of a folded engine
+    // (trig_cordic_folded, park_rot_folded) that chains `unroll` copies of the
+    // step per clock (docs/DESIGN.md section 9.1): c*unroll + j.  With one copy
+    // the cycle counter is the index itself (one shifter and one ATAN
+    // multiplexer over all n_iter indices).  With several, copy j only ever
+    // applies j, j+unroll, j+2*unroll, ... < n_iter, so its index is a table of
+    // those few values on c and its shifter and arctangent serve only them.
+    // The cycle in which copy j passes its input through, and counter values
+    // that never occur while rotating, read the c = 0 entry.
+    function automatic logic [ITER_W-1:0] cordic_unrolled_index(input logic [ITER_W-1:0] c,
+                                                                input int unsigned       j,
+                                                                input int unsigned       unroll,
+                                                                input int unsigned       n_iter);
+        logic [ITER_W-1:0] i;
+        if (unroll == 1) begin
+            i = c;
+        end else begin
+            i = ITER_W'(j);
+            for (int unsigned k = 1; k < NMAX; k++)
+                if (k * unroll + j < n_iter && c == ITER_W'(k)) i = ITER_W'(k * unroll + j);
+        end
+        return i;
     endfunction
 
     // Post-rotation.  x_N and y_N are rounded from Q2.22 to Q2.16 before any
