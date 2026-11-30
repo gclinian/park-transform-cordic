@@ -484,7 +484,13 @@ the engines `..._UNROLL1`. Their hardware did not change when the extensions
 were written: Formality proved that RTL equivalent to the RTL before them for
 every baseline row of the manifest and for `N_ITER` 1, 2 and 24, and
 re-synthesis of lut256, fold14 and pipe14 at 1.9 ns gave the area, cells,
-flip-flops, slack and cell list then recorded in `results/synth/`.
+flip-flops, slack and cell list then recorded in `results/synth/`. The same
+was shown again after the extensions joined the single-adder and reset
+revision of sections 3 and 4.1, against that revision without them (the
+folded engine at `HOLD_COEF = 0`, section 3.5): Formality equivalence for the
+same 23 parameter sets, identical event logs on VCS and Xcelium for every
+regression stimulus of the 17 baseline rows, and the same area and cell
+count from `syn/dc_synth.tcl` at 1.9 ns for lut256, fold14 and pipe14.
 
 ### 9.1 `UNROLL`: micro-rotations per clock (ARCH 1, 2, 3, 4)
 
