@@ -71,12 +71,13 @@ ARROWHEAD = "arrowhead"
 GRID = "grid"
 
 
-def sheet(height: float):
-    """A figure SHEET_W x height units whose axes span the whole canvas."""
+def sheet(height: float, bottom: float = 0.0):
+    """A figure SHEET_W x height units whose axes span the whole canvas; y runs
+    from bottom to bottom + height."""
     fig = plt.figure(figsize=(SHEET_W * UNIT_IN, height * UNIT_IN))
     ax = fig.add_axes((0.0, 0.0, 1.0, 1.0))
     ax.set_xlim(0.0, SHEET_W)
-    ax.set_ylim(0.0, height)
+    ax.set_ylim(bottom, bottom + height)
     ax.set_aspect("equal")
     ax.axis("off")
     return fig, ax

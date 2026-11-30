@@ -280,7 +280,7 @@ def draw_folded_core():
     n = cfg.n_iter
     cw = cnt_bits(cfg)
     stages = stage_labels(cfg)
-    fig, ax = sc.sheet(96.0)
+    fig, ax = sc.sheet(102.0, bottom=-6.0)
     sc.title(ax, 95.2, f"Folded CORDIC core (ARCH 1), drawn for {cfg.name}: N = N_ITER = {n}",
              f"One micro-rotation stage reused N times per angle (folding).  "
              f"Latency N+4 = {cfg.latency}, II N+1 = {cfg.ii}.")
@@ -393,7 +393,7 @@ def draw_folded_core():
     text(ax, held_x + reg_w / 2, y_y - 3.2, f"en: accept\nloads at {edge_label(0, cfg)}",
          va="top", style="italic")
 
-    post = sc.block(ax, 36.0, 37.6, 11.0, 7.0,
+    post = sc.block(ax, 36.0, 37.6, 10.4, 7.0,
                     f"post-rotation\nrha(·, {XF - CF}) → {q_format(CW, CF)}\n"
                     "rotate by q · 90°")
     drop_x, drop_y = 34.2, 43.4
@@ -407,16 +407,23 @@ def draw_folded_core():
     reg_sin = register(ax, coef_x, y_sin - 1.3, reg_w, 2.6, "sin", size=sc.FS)
     wire(ax, [(post.r, y_cos), reg_cos.left()])
     wire(ax, [(post.r, y_sin), reg_sin.left()])
-    bus_width(ax, 48.2, y_cos, CW)
-    bus_width(ax, 48.2, y_sin, CW, side=-1)
+    bus_width(ax, 47.4, y_cos, CW)
+    bus_width(ax, 47.4, y_sin, CW, side=-1)
     for name, yy in (("mode", y_mode), ("x", y_x), ("y", y_y)):
         register(ax, coef_x, yy - 1.3, reg_w, 2.6, name, align=True)
         wire(ax, [held[name].right(), (coef_x, yy)])
     register(ax, coef_x, y_valid - 1.3, reg_w, 2.6, "valid", reset=True)
-    wire(ax, [(coef_x - 2.6, y_valid), (coef_x, y_valid)])
-    net_label(ax, coef_x - 2.9, y_valid, "done", ha="right")
-    text(ax, 50.3, y_valid - 1.8, "en: done;\nholds result", va="top",
-         color=sc.NOTE_INK)
+    wire(ax, [(coef_x - 3.8, y_valid), (coef_x, y_valid)])
+    net_label(ax, coef_x - 4.1, y_valid, "done", ha="right")
+
+    # HOLD_COEF = 1 (g_hold): done is the load enable of cos, sin, mode, x and
+    # y; valid loads done on every edge.
+    en_x, en_dy = 48.5, 1.0
+    dot(ax, en_x, y_valid)
+    wire(ax, [(en_x, y_valid), (en_x, y_cos - en_dy)], arrow=False)
+    for yy in (y_cos, y_sin, y_mode, y_x, y_y):
+        wire(ax, [(en_x, yy - en_dy), (coef_x, yy - en_dy)], arrow=False)
+    text(ax, en_x - 0.4, (y_sin + y_mode) / 2 - 0.4, "en", ha="right", style="italic")
 
     stage_top = 44.4
     name, edge = stages["coefficient register"]
@@ -431,8 +438,15 @@ def draw_folded_core():
     header, rows_s, busy_cols = folded_schedule(cfg)
     text(ax, 0.8, 16.6, "Schedule of one transaction with a request offered on every cycle "
          "(shaded: rot busy, in_ready = 0):", ha="left", va="bottom", weight="bold")
-    schedule_strip(ax, 0.8, 7.6, 6.65, 8.4, header, rows_s, row_h=2.2, shade_cols=busy_cols)
-    sc.legend(ax, 0.8, 5.0, ("reg", "align", "reset", "comb", "shared", "stage"))
+    schedule_strip(ax, 0.8, 16.4 - 2.2 * (len(rows_s) + 1), 6.65, 8.4, header, rows_s, row_h=2.2,
+                   shade_cols=busy_cols)
+    last = sc.legend(ax, 0.8, 3.0, ("reg", "align", "reset", "comb", "shared", "stage"))
+    sc.notes(ax, 0.8, last - 1.8, [
+        f"HOLD_COEF = 1 (the default, drawn): done enables cos, sin, mode, x and y, which load at "
+        f"{edge_label(n + 1, cfg)} only and hold the result,",
+        "so the four multipliers of park_datapath see constant operands between results.  "
+        "HOLD_COEF = 0 loads them on every edge;",
+        "outputs and cycles are the same either way (out_valid marks the result)."])
     return fig
 
 

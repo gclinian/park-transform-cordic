@@ -121,7 +121,9 @@ def pipe_stage_steps(cfg: Config) -> list[range]:
 
 def folded_schedule(cfg: Config):
     """Columns and rows of a folded core's per-edge schedule table, from the
-    stage plan: what rot loads, in_ready and where the result is."""
+    stage plan: what rot loads, in_ready, where the result is, and what the
+    register after the rotation does: with HOLD_COEF = 1 it loads only with a
+    result (at E+C+1) and holds it at every other edge."""
     c, plan = cfg.rotation_cycles, stage_plan(cfg)
     shown = [0, 1, 2, None, c] + list(range(c + 1, cfg.latency + 1))   # None: ellipsis
     short = {"coefficient register": "coef. reg.", "output register": "out. reg."}
@@ -142,10 +144,14 @@ def folded_schedule(cfg: Config):
             return "output"
         return short.get(plan[k].name, plan[k].name) if k >= c else ""
 
+    def held(k):
+        return "loads" if k == c + 1 else "holds"
+
     header = [cell(k, lambda k: edge_label(k, cfg)) for k in shown]
     rows = (("rot loads", [cell(k, rot_load) for k in shown]),
             ("in_ready", [cell(k, lambda k: "1" if k % cfg.ii == 0 else "0") for k in shown]),
-            ("result in", [cell(k, result) for k in shown]))
+            ("result in", [cell(k, result) for k in shown]),
+            (short[plan[c + 1].name], [cell(k, held) for k in shown]))
     busy_cols = [col for col, k in enumerate(shown) if k is None or 1 <= k <= c]
     return header, rows, busy_cols
 
