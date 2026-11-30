@@ -87,14 +87,14 @@ def render_summary(path: Path, reference: Trace, runs: list[Trace], params: Robo
         return _run_label(run) + (f", identical to {twin}" if twin else "")
 
     ax_th.plot(t, np.degrees(reference["theta_ref_rad"]), color=REFERENCE, lw=LINE_WIDTH,
-               ls="--", label="command")
+               ls="--", label="command (angle panel) / i_q reference of the float run (current panel)")
     for ax, column, scale in ((ax_th, "theta_rad", 180 / math.pi), (ax_iq, "iq_true_a", 1.0),
                               (ax_v, "vq_cmd_v", 1.0)):
         ax.plot(t, reference[column] * scale, color=INK, lw=LINE_WIDTH, label=_run_label(reference))
         for run in runs:
             ax.plot(t, run[column] * scale, color=colors[run.config], lw=LINE_WIDTH, label=label(run))
     ax_iq.plot(t, reference["iq_ref_a"], color=REFERENCE, lw=LINE_WIDTH, ls="--",
-               label="i_q reference (float run)")
+               label="_nolegend_")
 
     err_ref = reference["theta_rad"] - reference["theta_ref_rad"]
     ax_err.plot(t, np.degrees(err_ref), color=INK, lw=LINE_WIDTH, label=_run_label(reference))
@@ -113,14 +113,17 @@ def render_summary(path: Path, reference: Trace, runs: list[Trace], params: Robo
     _style_axes(ax_iq, "Plant q-axis current", "i_q (A)")
     _style_axes(ax_diq, "Plant i_q deviation from the float run", "deviation (mA)")
     _style_axes(ax_v, "q-axis voltage command", "v_q (V)")
-    for ax in axes.flat:
-        ax.legend(fontsize=7.5, frameon=False, labelcolor=INK, loc="best")
+    # Every panel shows the same runs: one shared legend row instead of six
+    # per-panel legends that would sit on top of the curves.
+    handles, labels = ax_th.get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper left", bbox_to_anchor=(0.01, 0.965), ncol=3,
+               fontsize=8.5, frameon=False, labelcolor=INK)
     for ax in axes[-1]:
         ax.set_xlabel("time (s)", fontsize=9, color=INK_SECONDARY)
     fig.suptitle(f"Robot joint, {params.trajectory.amplitude_rad * 180 / math.pi:.0f} degree lift: "
                  "float reference and fixed-point cores in the loop", x=0.01, ha="left",
                  fontsize=12, color=INK)
-    fig.tight_layout(rect=(0, 0, 1, 0.97))
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
     FigureCanvasAgg(fig).print_png(str(path))
 
 
