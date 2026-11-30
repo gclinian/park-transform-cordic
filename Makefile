@@ -77,11 +77,12 @@ figures-check: ## fail if a committed diagram is stale or breaks the layout rule
 
 sweep: accuracy ## the brief's name for the accuracy and precision sweep
 
-accuracy: ## accuracy and precision sweep on the RTL (VCS); writes results/accuracy
+accuracy: ## accuracy sweep of all five architectures and schedule variants on the RTL (VCS); writes results/accuracy
 	$(ENV) python -m experiments.accuracy run
 	$(MAKE) accuracy-report
 
-accuracy-report: ## rebuild results/accuracy tables, figures and README (no simulator)
+accuracy-report: ## rebuild results/accuracy: word-length model study, synthesis join, tables, figures, README (no simulator)
+	$(ENV) python -m experiments.accuracy wordlength
 	$(ENV) python -m experiments.accuracy report
 
 cycle: ## cycle behaviour, labelled waveforms and workload; writes results/cycle

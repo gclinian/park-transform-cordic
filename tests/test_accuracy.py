@@ -2,8 +2,10 @@
 
     source env.sh && python -m pytest tests/test_accuracy.py
 
-Everything except ``test_rtl_accuracy_*`` runs on the models alone, in a few
-seconds.  The bound tests pin the recomputed predictions to the tables of
+Everything except ``test_rtl_*`` runs on the models alone, in well under a
+minute.  The rotator derivation, the schedule variants, the word-length model
+study and the synthesis provenance have their own module,
+tests/test_accuracy_extensions.py.  The bound tests pin the recomputed predictions to the tables of
 docs/related_work.md section 3 at their printed precision; the model tests
 check that the integer model (bit-exact with the RTL) lands inside them.
 """
@@ -39,6 +41,7 @@ from experiments.accuracy_metrics import (SetResult, concatenate, config_fields,
 from experiments.accuracy_plots import (bounds_series, color, cost_error_range, error_limits,
                                         finite_runs, panel_title, panels, representatives,
                                         window_visible)
+from experiments.accuracy_schedule import HOLD_COEF
 from experiments.accuracy_readme import (finding_cost, finding_verdicts, short, table, twins)
 from experiments.accuracy_stimulus import (AXIS_VECTORS, CODE_MAX, CODE_MIN, DISK_VECTORS, ONE,
                                            Stimulus, axis_sweep, describe, saturation_set,
@@ -48,6 +51,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SYNTH = ROOT / "results" / "synth"
 # The manifest rows this track measures (experiments.accuracy.unsupported_reason).
 CONFIGS = [cfg for cfg, _ in accuracy.selected_configs(None)]
+BASELINE = [cfg for cfg in CONFIGS if cfg.has_datapath]
 SEED = accuracy.manifest()["seeds"]["unit_disk"]
 TARGET = accuracy.manifest()["accuracy_target_pu"]
 
@@ -145,6 +149,7 @@ def test_predicted_verdicts_and_unknown_architectures():
     verdicts = {cfg.name: predicted_bounds(cfg).verdict(TARGET) for cfg in CONFIGS}
     assert verdicts["lut128"] == "fail" and verdicts["lut256"] == "pass"
     assert verdicts["fold6"] == "fail" and verdicts["pipe8"] == "pass"
+    assert verdicts["rfold8"] == "pass" and verdicts["rpipe16"] == "pass"
     assert predicted_bounds(types.SimpleNamespace(arch="new_engine")) is None
 
 
@@ -399,7 +404,7 @@ def test_family_trend_reproduces_the_synthesis_scaling_check():
 def test_common_clock_reads_the_committed_synthesis_campaign():
     period, rows = common_clock(SYNTH)
     assert float(period) > 0
-    assert {cfg.name for cfg in CONFIGS} <= set(rows)
+    assert {cfg.name for cfg in BASELINE} <= set(rows)
     assert 0 < datapath_spread_um2(rows) < 1000
 
 
@@ -427,8 +432,8 @@ def test_csv_round_trip_keeps_column_order_and_blanks(tmp_path):
 def test_presentation_helpers():
     assert precision(Config.from_name("lut256")) == 256 and precision(Config.from_name("pipe8")) == 8
     keys = [key for key, _ in panels(CONFIGS)]
-    assert keys == ["lut", "cordic"]
-    assert len({color(a) for a in ("lut", "fold", "pipe")}) == 3
+    assert keys == ["lut", "cordic", "rotator"]
+    assert len({color(a) for a in ("lut", "fold", "pipe", "rfold", "rpipe")}) == 5
     assert short("6.068706011234e-03") == "6.069e-03" and short("none") == "none"
     assert table([{"a": 1}], [("A", lambda r: r["a"])]) == "| A |\n|---|\n| 1 |"
 
@@ -465,11 +470,13 @@ def test_bound_series_leave_the_window_open_where_no_lb_is_derived():
 
 def test_representatives_fall_back_to_the_least_precise_passing_configuration():
     items = [(Config.from_name(n), "t", None, None, None) for n in ("lut64", "lut512", "fold8",
-                                                                     "fold14", "pipe6")]
+                                                                     "fold14", "pipe6", "rfold8",
+                                                                     "rfold14", "rpipe8")]
     verdicts = {"lut64": "fail", "lut512": "pass", "fold8": "pass", "fold14": "pass",
-                "pipe6": "fail"}
+                "pipe6": "fail", "rfold8": "pass", "rfold14": "pass", "rpipe8": "pass"}
     chosen = representatives(items, ["fold14"], verdicts)
-    assert [c.name for c, *_ in chosen] == ["lut512", "fold14", "pipe6"]
+    # rfold has no default: its member at the default's N_ITER stands for it.
+    assert [c.name for c, *_ in chosen] == ["lut512", "fold14", "pipe6", "rfold14", "rpipe8"]
 
 
 def test_findings_agree_in_number_and_separate_unsynthesised_from_failing():
@@ -482,8 +489,11 @@ def test_findings_agree_in_number_and_separate_unsynthesised_from_failing():
     failing = {"family": "lut", "qualifying_by_area": "", "non_qualifying": "lut64",
                "not_synthesised": ""}
     texts = finding_cost([unsynthesised, failing], "0.01")
-    assert texts[0].startswith("fold: not synthesised")
+    assert texts[0].startswith("fold: no synthesis of the measured RTL")
     assert texts[1] == "lut: no synthesised configuration meets the target with timing met."
+    # Every family without any synthesis of the measured RTL: one sentence.
+    (text,) = finding_cost([unsynthesised, {**unsynthesised, "family": "rfold"}], "0.01")
+    assert text.startswith("No family (fold and rfold) has a synthesis of the measured RTL")
 
 
 def _summary_rows(name: str, mismatches: str = "0") -> list[dict]:
@@ -508,12 +518,43 @@ def test_twins_need_identical_codes_and_clean_runs():
 # --------------------------------------------------------------------------
 
 def model_record(results: dict) -> dict:
-    """The parts of ``run_record.json`` that the report reads."""
+    """The parts of ``run_record.json`` that the report reads; the RTL hashes are
+    the checkout's, as if the model outputs had been simulated on it."""
     return {"simulator": "integer model (test)", "command": "test", "python": "test",
             "packages": {}, "seeds": {"unit_disk": SEED},
             "stimulus_sets": {**describe(), "aimed": describe_aimed()},
+            "sources_sha256": accuracy.rtl_hashes(),
             "scoreboard": [{"transactions": len(r.stimulus), "mismatches": 0, "latency_errors": 0}
                            for r in results.values()]}
+
+
+def current_synth(tmp_path: Path, extension: dict[str, str] | None = None) -> Path:
+    """A results/synth stand-in that describes the checkout's RTL: the committed
+    summary and campaigns with the RTL hashes of the checkout, plus, for each
+    ``extension`` config -> template config, a campaign-``extension`` row copied
+    from the template's common row at the common period."""
+    out = tmp_path / "synth"
+    out.mkdir()
+    shutil.copy(SYNTH / "campaigns.csv", out)
+    campaigns = read_csv(SYNTH / "campaigns.csv")
+    period = next(r["common_period_ns"] for r in campaigns if r["campaign"] == "common")
+    rows = read_csv(SYNTH / "synth_summary.csv")
+    for name, template in (extension or {}).items():
+        base = next(r for r in rows if r["config"] == template and r["campaign"] == "common"
+                    and r["period_constraint_ns"] == period)
+        cfg = Config.from_name(name)
+        rows.append({**base, "config": name, "arch": cfg.arch, "campaign": "extension",
+                     "area_datapath_um2": "0.00"})
+    write_csv(out / "synth_summary.csv", rows, list(rows[0]))
+    if extension:
+        write_csv(out / "campaigns.csv", campaigns + [{**campaigns[0], "campaign": "extension",
+                                                        "common_period_ns": ""}],
+                  list(campaigns[0]))
+    hashes = accuracy.rtl_hashes()
+    write_csv(out / "rtl_sources.csv",
+              [{"campaign": c, "file": f, "sha256": h} for c in ("common", "extension")
+               for f, h in hashes.items() if f.startswith("rtl/")], ["campaign", "file", "sha256"])
+    return out
 
 
 @pytest.fixture(scope="module")
@@ -534,10 +575,29 @@ FIGURES = ("accuracy_vs_precision.png", "error_decomposition.png", "error_vs_pha
 def test_report_runs_on_a_subset_without_a_manifest_default(model_files, tmp_path):
     out = tmp_path / "subset"
     shutil.copytree(model_files, out)
-    accuracy.report(out, SYNTH)
+    accuracy.report(out, current_synth(tmp_path))
     readme = (out / "README.md").read_text()
     assert all((out / name).exists() and f"]({name})" in readme for name in FIGURES)
     assert "lut512 meets it" in readme and "fold8 meets it" in readme
+    assert "## UNROLL and HOLD_COEF" not in readme          # no variants were run
+
+
+def test_report_leaves_out_areas_of_another_rtl_revision(model_files, tmp_path):
+    """A synthesis campaign whose RTL hashes differ from the measured RTL gives no
+    area anywhere, and the report says why."""
+    out = tmp_path / "stale"
+    shutil.copytree(model_files, out)
+    synth = current_synth(tmp_path)
+    rows = read_csv(synth / "rtl_sources.csv")
+    rows[0]["sha256"] = "0" * 64
+    write_csv(synth / "rtl_sources.csv", rows, list(rows[0]))
+    accuracy.report(out, synth)
+    costs = read_csv(out / "cost_accuracy.csv")
+    assert all(not r["area_total_cell_um2"] and r["qualifies"] == "no" for r in costs)
+    assert all(r["synth_rtl"].startswith("other RTL revision (1 files differ)") for r in costs)
+    readme = (out / "README.md").read_text()
+    assert "does not describe the RTL measured here (1 RTL files differ" in readme
+    assert not (out / "cost_vs_accuracy.png").exists() or "](cost_vs_accuracy.png)" not in readme
 
 
 def _relabel(src: Path, dst: Path, rename: dict[str, str], arch: str) -> None:
@@ -554,14 +614,19 @@ def _relabel(src: Path, dst: Path, rename: dict[str, str], arch: str) -> None:
                        {rename.get(k, k): v for k, v in codes.items()}, vectors)
 
 
-def test_rotator_and_unrolled_rows_are_left_out_with_their_reason():
-    """The manifest's section 9.4 rows: rotators have no derivation or
-    coefficients here, and UNROLL changes no value; naming one is refused."""
+def test_unrolled_rows_get_no_error_row_and_run_as_schedule_variants():
+    """Every manifest row with UNROLL > 1 is left out of the error tables (its
+    outputs are its UNROLL = 1 row's) and runs as a schedule variant; naming one
+    is refused.  The rotators are measured like every other architecture."""
     skipped = dict((cfg.name, reason) for cfg, reason in accuracy.skipped_configs())
-    assert set(skipped) == {e.config.name for e in load_manifest() if e.role == "arch-extension"}
-    assert "rotator core" in skipped["rfold14"] and "pipe14 stands for it" in skipped["pipe14u2"]
-    with pytest.raises(SystemExit, match="rpipe8 is not supported"):
-        accuracy.selected_configs(["lut256", "rpipe8"])
+    assert set(skipped) == {e.config.name for e in load_manifest() if e.config.unroll > 1}
+    assert "compared with pipe14's on the RTL" in skipped["pipe14u2"]
+    with pytest.raises(SystemExit, match="rpipe14u4 is not supported"):
+        accuracy.selected_configs(["lut256", "rpipe14u4"])
+    assert {"rfold8", "rpipe16"} <= {cfg.name for cfg in CONFIGS}
+    variants = accuracy.selected_variants(accuracy.selected_configs(None))
+    assert [v.label for v in variants] == [*skipped, f"fold14 {HOLD_COEF}=0", f"rfold14 {HOLD_COEF}=0"]
+    assert accuracy.selected_variants(accuracy.selected_configs(["lut256", "fold8"])) == []
     assert precision(Config.from_name("fold14u7")) == 14
     assert "UNROLL" not in config_fields(Config.from_name("fold14u7"), "r")
 
@@ -579,9 +644,10 @@ def test_report_runs_for_an_architecture_without_derivation_or_synthesis(model_f
                         re.compile(r"(lut|fold|pipe|rfold|rpipe|hyb)([1-9][0-9]*)(?:u([1-9][0-9]*))?"))
     out = tmp_path / "newarch"
     _relabel(model_files, out, {"fold8": "hyb8"}, "hyb")
-    accuracy.report(out, SYNTH)
+    accuracy.report(out, current_synth(tmp_path))
     readme = (out / "README.md").read_text()
-    assert "hyb: not synthesised" in readme and "No derivation covers hyb8" in readme
+    assert "hyb: no synthesis of the measured RTL" in readme
+    assert "No derivation covers hyb8" in readme
     (row,) = [r for r in read_csv(out / "error_decomposition.csv") if r["config"] == "hyb8"]
     assert row["phase_term_peak_pu"] == "" and row["word_term_peak_pu"]
     (pred,) = [r for r in read_csv(out / "prediction_check.csv") if r["config"] == "hyb8"]
@@ -590,7 +656,7 @@ def test_report_runs_for_an_architecture_without_derivation_or_synthesis(model_f
 
 
 def test_selected_configs_follow_the_manifest_or_the_names_given():
-    supported = [e.config.name for e in load_manifest() if e.role != "arch-extension"]
+    supported = [e.config.name for e in load_manifest() if e.config.unroll == 1]
     assert [c.name for c, _ in accuracy.selected_configs(None)] == supported
     assert accuracy.selected_configs(["fold20", "lut256"]) == [
         (Config.from_name("fold20"), "explicit"), (Config.from_name("lut256"), "default")]
@@ -615,8 +681,11 @@ def rtl_results(sim_jobs, cfg, sim):
     return sim_jobs.get("rtl_results", cfg, sim)
 
 
+RTL_CONFIGS = [*DEFAULTS, Config.from_name("rfold14"), Config.from_name("rpipe14")]
+
+
 @pytest.mark.rtl
-@pytest.mark.parametrize("cfg", DEFAULTS, ids=str)
+@pytest.mark.parametrize("cfg", RTL_CONFIGS, ids=str)
 def test_rtl_accuracy_runs_match_the_oracle_and_stay_inside_the_bounds(rtl_results, cfg, sim):
     bounds = predicted_bounds(cfg)
     for result in rtl_results:
@@ -627,3 +696,35 @@ def test_rtl_accuracy_runs_match_the_oracle_and_stay_inside_the_bounds(rtl_resul
         row = error_row(result, TARGET)
         assert float(row["peak_abs_err_pu"]) <= min(bounds.ub, computed_bound(cfg))
         assert row["clipped_components"] == 0 and row["meets_target"] == "pass"
+
+
+def rtl_variant(cfg: Config, sim: str) -> list[SetResult]:
+    """The thinned sets on a schedule variant: an UNROLL row as it is, a
+    UNROLL = 1 folded row built with HOLD_COEF = 0."""
+    extra = {HOLD_COEF: 0} if cfg.unroll == 1 else {}
+    reference = Config(cfg.arch, n_iter=cfg.n_iter)
+    sets = [small(axis_sweep(), 61), small(unit_disk(SEED), 16), small(aimed_set(reference), 61)]
+    return [accuracy.simulate(cfg, "test", stim, sim, extra) for stim in sets]
+
+
+SIM_JOBS["rtl_variant_results"] = rtl_variant
+
+
+@pytest.fixture
+def rtl_variant_results(sim_jobs, cfg, sim):
+    return sim_jobs.get("rtl_variant_results", cfg, sim)
+
+
+@pytest.mark.rtl
+@pytest.mark.parametrize("cfg", [Config.from_name(n) for n in ("fold14u4", "rpipe14u7", "fold14",
+                                                                "rfold14")], ids=str)
+def test_rtl_schedule_variant_gives_its_reference_outputs(rtl_variant_results, cfg, sim):
+    """``accuracy.simulate`` on a variant (UNROLL > 1, or HOLD_COEF = 0 for the
+    folded UNROLL = 1 rows): the outputs are the UNROLL = 1 integer model's, at the
+    variant's own latency and II."""
+    reference = Config(cfg.arch, n_iter=cfg.n_iter)
+    for result in rtl_variant_results:
+        assert result.mismatches == 0 and result.latency_errors == 0
+        assert result.latencies == (cfg.latency,) and result.intervals == (cfg.ii,)
+        model = model_result(reference, result.stimulus)
+        assert np.array_equal(result.u, model.u) and np.array_equal(result.v, model.v)

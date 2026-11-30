@@ -6,6 +6,7 @@ sentences built from those values, and each states only what the code checks.
 """
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import Callable
 
@@ -13,14 +14,15 @@ import numpy as np
 
 from parkfx import Config
 
-from experiments.accuracy_bounds import E_OUT, engine_of
+from experiments.accuracy_bounds import E_COEF, E_OUT, atan_halving_violations, engine_of
+from experiments.accuracy_diagnosis import term_labels
 from experiments.accuracy_metrics import TIE_TOLERANCE, precision
 from experiments.accuracy_stimulus import ONE
 
 Column = tuple[str, Callable[[dict], object]]
 MODE = {"0": "fwd", "1": "inv"}
 SET_TITLES = {"axis_sweep": "axis sweep", "unit_disk": "unit disk", "aimed": "aimed"}
-PRECISION_UNIT = {"lut": "ROM interval", "cordic": "iteration"}
+PRECISION_UNIT = {"lut": "ROM interval", "cordic": "iteration", "rotator": "iteration"}
 
 
 def table(rows: list[dict], columns: list[Column]) -> str:
@@ -143,8 +145,9 @@ def finding_coverage(predictions: list[dict]) -> list[str]:
                if raised else "")
             + ". The peak over the tested vectors lies within "
             f"{max(gap.values()):.2f} half output LSB ({max(gap, key=gap.get)}) below the "
-            "computed bound max |coefficient error| + 2^-15, which no input of norm <= 1 can "
-            "exceed")
+            "computed bound (max |coefficient error| + 2^-15; for a rotator with its effective "
+            "coefficients and the derived word-arithmetic terms added), which no input of "
+            "norm <= 1 can exceed")
     passing = [r for r in predictions if r["measured_verdict"] == "pass"]
     covered = [r["config"] for r in passing if r["computed_bound_verdict"] == "pass"]
     open_ = [r["config"] for r in passing if r["computed_bound_verdict"] != "pass"]
@@ -295,12 +298,17 @@ def _unresolved(r: dict) -> str:
     return f"{r['family']}: {base}, so the two are not resolved."
 
 
-def _no_cost_point(r: dict) -> str:
+def _unsynthesised(r: dict) -> bool:
+    """True when no member of the family has a synthesis of the measured RTL."""
     members = [*r["qualifying_by_area"].split(), *r["non_qualifying"].split()]
+    return bool(members) and set(r["not_synthesised"].split()) == set(members)
+
+
+def _no_cost_point(r: dict) -> str:
     missing = r["not_synthesised"].split()
-    if members and set(missing) == set(members):
-        return (f"{r['family']}: not synthesised (no row in campaign `common` of "
-                "`results/synth`), so it has no cost point.")
+    if _unsynthesised(r):
+        return (f"{r['family']}: no synthesis of the measured RTL at the common clock in "
+                "`results/synth`, so it has no cost point.")
     text = f"{r['family']}: no synthesised configuration meets the target with timing met"
     return text + (f"; not synthesised: {listing(missing)}." if missing else ".")
 
@@ -316,12 +324,18 @@ def finding_cost(lowest: list[dict], target: str) -> list[str]:
                  + f"; contract II {r['ii_contract']}, latency {r['latency_contract']} cycles)"
                  for r in best]
         out.append(f"Lowest-area configuration meeting {target} p.u., per family, at the common "
-                   f"{best[0]['common_period_ns']} ns clock: " + "; ".join(parts) + ".")
+                   f"{best[0]['common_period_ns']} ns clock (post-synthesis, "
+                   "`results/synth`): " + "; ".join(parts) + ".")
     for r in lowest:
         if r.get("cheapest_resolved") == "no":
             out.append(_unresolved(r))
-        if not r.get("cheapest_qualifying"):
-            out.append(_no_cost_point(r))
+    none = [r for r in lowest if not r.get("cheapest_qualifying")]
+    if len(none) > 1 and len(none) == len(lowest) and all(map(_unsynthesised, none)):
+        out.append(f"No family ({listing([r['family'] for r in none])}) has a synthesis of the "
+                   "measured RTL at the common clock in `results/synth`, so no cost point is "
+                   "given.")
+    else:
+        out += [_no_cost_point(r) for r in none]
     return out
 
 
@@ -350,6 +364,171 @@ def finding_clipping(combined: list[dict], saturation: list[dict]) -> list[str]:
     return [text + "."]
 
 
+def finding_transactions(record: dict) -> list[str]:
+    runs = record["scoreboard"]
+    variants = [r for r in runs if r.get("variant")]
+    total = sum(r["transactions"] for r in runs)
+    bad = sum(r["mismatches"] + r["latency_errors"] for r in runs)
+    text = (f"{total:,} RTL transactions in {len(runs)} simulator runs "
+            f"({len(runs) - len(variants)} runs of the configurations in the tables, "
+            f"{len(variants)} of the schedule variants), every output compared bit for bit with "
+            "the integer model of its architecture: "
+            + ("all bit-exact, no latency error" if bad == 0
+               else f"{bad} mismatches or latency errors")
+            + f" (`run_record.json`, {record['simulator']}).")
+    return [text]
+
+
+def finding_tightness(predictions: list[dict]) -> list[str]:
+    """How much of UB the measured peak uses, per derivation family."""
+    out = []
+    groups: dict[str, list[dict]] = {}
+    for r in predictions:
+        if r.get("combined_peak_over_ub"):
+            groups.setdefault(r["engine"], []).append(r)
+    for engine, rows in groups.items():
+        rows = by_precision(rows)
+        ratios = [float(r["combined_peak_over_ub"]) for r in rows]
+        low, high = rows[ratios.index(min(ratios))], rows[ratios.index(max(ratios))]
+        where = (f"{low['config']}" if low is high
+                 else f"lowest {low['config']}, highest {high['config']}")
+        out.append(f"Tightness of UB, {engine} ({rows[0]['derivation']}): the peak over all "
+                   f"tested vectors is {span([100 * r for r in ratios], '.1f')} % of UB "
+                   f"({where}; `prediction_check.csv`).")
+    return out
+
+
+def finding_rotator_vs_cordic(comparison: list[dict]) -> list[str]:
+    if not comparison:
+        return []
+    better = [r for r in comparison if r["more_accurate"] == "rotator"]
+    worse = [r for r in comparison if r["more_accurate"] == "cordic"]
+    largest = max(comparison, key=lambda r: float(r["difference_cordic_minus_rotator_pu"]))
+    parts = []
+    if better:
+        parts.append(f"the rotator is more accurate at N = {listing([r['n_iter'] for r in better])}")
+    if worse:
+        parts.append(f"the multiplier CORDIC at N = {listing([r['n_iter'] for r in worse])} "
+                     f"(by at most {max(-float(r['difference_cordic_minus_rotator_pu']) for r in worse):.1e} "
+                     "p.u.)")
+    word = [(float(r["cordic_word_term_peak_pu"]), float(r["rotator_word_term_peak_pu"]))
+            for r in comparison if r.get("cordic_word_term_peak_pu")]
+    text = (f"Rotator against multiplier CORDIC at equal N ({comparison[0]['n_iter']} to "
+            f"{comparison[-1]['n_iter']}): " + "; ".join(parts)
+            + f". The largest difference is at N = {largest['n_iter']}: rotator "
+            f"{short(largest['rotator_peak_pu'])} against CORDIC {short(largest['cordic_peak_pu'])} "
+            f"p.u. peak over all tested vectors, {float(largest['difference_cordic_minus_rotator_pu']):.2e} "
+            f"p.u. ({largest['difference_half_output_lsb']} half output LSB, "
+            f"{largest['difference_pct_of_cordic']} %)")
+    same_phase = all(math.isclose(float(r["cordic_phase_term_peak_pu"]),
+                                  float(r["rotator_phase_term_peak_pu"]), rel_tol=1e-9)
+                     for r in comparison if r.get("cordic_phase_term_peak_pu"))
+    if word:
+        text += (". " + ("Both turn by the same residual angle (phase-term peaks equal to 1e-9 "
+                         "at every N), which dominates the peak; the word term"
+                         if same_phase else "The word term")
+                 + f" is {min(c for c, _ in word):.2e} to "
+                 f"{max(c for c, _ in word):.2e} p.u. for the CORDIC and "
+                 f"{min(r for _, r in word):.2e} to {max(r for _, r in word):.2e} for the rotator. "
+                 "The CORDIC's larger word term is its rounding of the coefficients to Q2.16: "
+                 "kept at 22 fractional bits (model), the CORDIC gives the rotator's axis-sweep "
+                 f"outputs in {span([float(r['axis_identical_to_cordic_unrounded_pct']) for r in comparison], '.1f')} % "
+                 f"of the transactions, against {span([float(r['axis_identical_to_cordic_rtl_pct']) for r in comparison], '.1f')} % "
+                 "for the RTL CORDIC. Where the residual angle is large the difference in peak "
+                 "is where the final rounding happens to fall, a fraction of an output LSB "
+                 "either way (`rotator_vs_cordic.csv`)")
+    return [text + "."]
+
+
+def schedule_summary(schedule: list[dict]) -> list[dict]:
+    """One row per variant, aggregated over its stimulus sets."""
+    out: dict[str, dict] = {}
+    for r in schedule:
+        v = out.setdefault(r["variant"], {**r, "sets": 0, "transactions": 0, "outputs_compared": 0,
+                                          "outputs_differing": 0, "rtl_vs_oracle_mismatches": 0,
+                                          "latency_errors": 0, "identical": "yes",
+                                          "latency": set(), "interval": set()})
+        v["sets"] += 1
+        for key in ("transactions", "outputs_compared", "outputs_differing",
+                    "rtl_vs_oracle_mismatches", "latency_errors"):
+            v[key] += int(r[key])
+        v["identical"] = "yes" if v["identical"] == "yes" and r["identical"] == "yes" else "no"
+        v["latency"] |= set(r["latency_observed"].split())
+        v["interval"] |= set(r["accept_interval_observed"].split())
+    for v in out.values():
+        v["latency_observed"] = " ".join(sorted(v.pop("latency"), key=int))
+        v["accept_interval_observed"] = " ".join(sorted(v.pop("interval"), key=int))
+        v["cycles_as_contract"] = ("yes" if v["latency_observed"] == str(v["latency_contract"])
+                                   and v["accept_interval_observed"] == str(v["ii_contract"])
+                                   else "no")
+        for key in ("sets", "rtl_vs_oracle_mismatches", "latency_errors", "outputs_differing"):
+            v[key] = str(v[key])
+    return list(out.values())
+
+
+def finding_schedule(schedule: list[dict]) -> list[str]:
+    if not schedule:
+        return []
+    rows = schedule_summary(schedule)
+    out = []
+    for parameter in dict.fromkeys(r["parameter"] for r in rows):
+        group = [r for r in rows if r["parameter"] == parameter]
+        same = [r for r in group if r["identical"] == "yes"]
+        total = sum(r["transactions"] for r in group)
+        differing = sum(int(r["outputs_differing"]) for r in group)
+        off = [r["variant"] for r in group if r["cycles_as_contract"] != "yes"]
+        text = (f"{parameter} changes no output value on the RTL: "
+                if len(same) == len(group) else f"{parameter} changes outputs on the RTL: ")
+        text += (f"{len(same)} of {len(group)} variants ({listing([r['variant'] for r in group])}) "
+                 f"give output sequences identical to their reference's, {total:,} transactions "
+                 f"over the four stimulus sets, {differing} outputs differing; "
+                 + ("each observed latency and accept interval is the variant's own contract "
+                    "value" if not off else f"latency or accept interval off the contract: "
+                                            f"{listing(off)}")
+                 + " (`schedule_equivalence.csv`).")
+        out.append(text)
+    return out
+
+
+def wordlength_series(rows: list[dict]) -> list[list[dict]]:
+    series: dict[tuple[str, str], list[dict]] = {}
+    for r in rows:
+        series.setdefault((r["study"], r["config"]), []).append(r)
+    return list(series.values())
+
+
+def finding_wordlength(rows: list[dict]) -> list[str]:
+    if not rows:
+        return []
+    parts = []
+    for points in wordlength_series(rows):
+        first = points[0]
+        contract = next(r for r in points if r["is_contract"] == "yes")
+        parts.append(f"{first['config']} {first['parameter']} = {first['contract_bits']} "
+                     f"bits is {first['contract_bits_beyond_knee']} beyond its knee at "
+                     f"{first['knee_bits']} and {float(contract['above_floor_half_lsb']):.2f} "
+                     "half output LSB above the floor")
+    return ["Word length (model study, not RTL; `word_length_sweep.csv`): "
+            + "; ".join(parts) + "."]
+
+
+def finding_synth(provenance: dict | None) -> list[str]:
+    if not provenance:
+        return []
+    out = []
+    for name, check in provenance["campaigns"].items():
+        if check["rtl_matches_measured"] != "yes":
+            out.append(f"Synthesis campaign `{name}` of `results/synth` does not describe the RTL "
+                       f"measured here ({len(check['files_differing_from_measured'])} RTL files "
+                       "differ, `synth_inputs.json`), so its areas are left out of every cost "
+                       "table; `make accuracy-report` must be rerun after results/synth is "
+                       "regenerated.")
+    if provenance.get("measured_rtl_matches_checkout") == "no":
+        out.append("The accuracy run measured RTL other than the checkout: "
+                   f"{listing(provenance['files_differing_measured_vs_checkout'])} differ.")
+    return out
+
+
 # --------------------------------------------------------------------------
 # Sections
 # --------------------------------------------------------------------------
@@ -360,14 +539,21 @@ def section_method(record: dict, target: str) -> str:
     transactions = sum(r["transactions"] for r in runs)
     mismatches = sum(r["mismatches"] for r in runs)
     latency = sum(r["latency_errors"] for r in runs)
+    variants = [r for r in runs if r.get("variant")]
     return f"""## What was measured, and how
 
 **Measured:** the output codes of the `park_core` RTL, simulated with
 {record['simulator']} through `rtlsim.run_stream` (one simulator run per
-configuration and stimulus set, a request offered on every cycle). Every
-output was checked bit for bit against the integer oracle by
-`scoreboard.check_stream`: {transactions:,} transactions in {len(runs)} runs,
-{mismatches} mismatches, {latency} latency errors (`run_record.json`). The
+configuration and stimulus set, a request offered on every cycle), for all
+five architectures: the LUT (ARCH 0), the folded and pipelined coefficient
+CORDIC (ARCH 1, 2) that feed the multiplier datapath, and the folded and
+pipelined rotators (ARCH 3, 4, docs/DESIGN.md 9.2) that turn the input vector
+itself. Every output was checked bit for bit against the integer oracle of its
+architecture (`parkfx.park_int_vec`: trig engine and datapath, or
+`parkfx.rotator`) by `scoreboard.check_stream`: {transactions:,} transactions
+in {len(runs)} runs, {mismatches} mismatches, {latency} latency errors
+(`run_record.json`). {len(variants)} of those runs are the schedule variants
+of the section "UNROLL and HOLD_COEF change no value". The
 errors below are errors **of the RTL outputs**, against
 `parkfx.park_float_vec`: a float64 rotation of the exactly decoded input
 codes, without coefficient quantisation, rounding or saturation.
@@ -401,11 +587,20 @@ vectors rarely hit. The same algebra gives the **computed bound**
 max over theta of |(dc, ds)| + 2^-15, which no input of norm <= 1 can exceed
 (`experiments/accuracy_aimed.py`).
 
+For a rotator the "coefficient error" is that of its *effective* coefficients
+G_N cos(phi_eff), -+G_N sin(phi_eff): its output before the final rounding is
+G_N R(phi_eff) v plus the rounding inside the recurrence, so the aimed set
+uses those rows, and its computed bound adds the derived bounds of that
+rounding (steps R3 and R4 below) to the enumerated linear term.
+
 **Computed, not measured:** the predicted bounds and the computed bound
-(`prediction_check.csv`), and the phase and word terms of the decomposition
-(`error_decomposition.csv`), come from the design constants and the integer
-model. **Taken from another experiment:** cell areas, from
-`results/synth/synth_summary.csv`. Latency and II columns named `*_contract`
+(`prediction_check.csv`, `rotator_bounds.csv`), the phase and word terms of
+the decomposition (`error_decomposition.csv`), the CORDIC-without-rounding
+comparison of `rotator_vs_cordic.csv` and the whole word-length study
+(`word_length_sweep.csv`) come from the design constants and integer models.
+**Taken from another experiment:** cell areas, from
+`results/synth/synth_summary.csv`, read when the report runs
+(`synth_inputs.json` records the SHA-256 of each file read). Latency and II columns named `*_contract`
 are the `parkfx.Config` contract values; `*_observed` are what the scoreboard
 measured on these streams (a request on every cycle). Columns `ARCH`,
 `LUT_BITS`, `N_ITER` are the compile defines; the precision define an
@@ -464,16 +659,19 @@ def section_prediction(predictions: list[dict], decomposition: list[dict],
         ("All tested <= UB", col("combined_peak_at_most_ub")),
         ("Position in [LB, UB]", col("axis_position_in_window")),
         ("Measured verdict", col("measured_verdict")), ("Verdicts agree", col("verdict_agrees")),
+        ("Peak, all tested / UB", col("combined_peak_over_ub")),
         ("Computed bound (p.u.)", num("computed_bound_pu")),
         ("Verdict from computed bound", col("computed_bound_verdict"))])
     return f"""## Predicted against measured
 
-`docs/related_work.md` section 3 derives, for each engine, an upper bound UB on
-the peak error of any input of norm <= 1 and a lower bound LB on the peak of
-the unit-axis sweep (sources in `docs/references.md`). `accuracy_bounds.py`
-recomputes both from the stated formulas and the design constants; the
-recomputed values equal the tables of related_work.md to their printed
-digits (`tests/test_accuracy.py`). A peak "in [LB, UB]" is compared with a
+`docs/related_work.md` section 3 derives, for the LUT and the coefficient
+CORDIC, an upper bound UB on the peak error of any input of norm <= 1 and a
+lower bound LB on the peak of the unit-axis sweep (sources in
+`docs/references.md`); the section "Rotator bounds" below derives both for the
+rotators in the same way. `accuracy_bounds.py` computes all of them from the
+stated formulas and the design constants; the LUT and CORDIC values equal the
+tables of related_work.md to their printed digits (`tests/test_accuracy.py`).
+"Peak, all tested / UB" is the tightness of UB. A peak "in [LB, UB]" is compared with a
 relative allowance of 1e-12 for float64 evaluation noise only. "Position" is
 0 at LB and 1 at UB. The computed bound is not a formula of related_work.md:
 it is evaluated on the integer model's coefficients (see the method section),
@@ -552,11 +750,16 @@ The axis-sweep error of every transaction is split into three terms
   CORDIC: the residual angle, i.e. the angle sum d_i atan(2^-i) that the
   micro-rotations actually turn (directions from the integer residual
   recurrence) differs from theta.
-- **word**: the finite coefficient word at that angle. LUT: rounding of the
-  ROM words to Q2.16. CORDIC: the internal word length (floor shifts in
-  Q2.22, the rounded start value X0 and gain), then rounding to Q2.16.
-- **output**: rounding the exact product sum once to Q2.14; at most half an
-  output LSB, {E_OUT:.4e} p.u.
+  Rotator: the same, for the rotation angle phi = theta (inverse) or -theta
+  (forward).
+- **word**: the finite word at that angle. LUT: rounding of the ROM words to
+  Q2.16. CORDIC: the internal word length (floor shifts in Q2.22, the rounded
+  start value X0 and gain), then rounding to Q2.16. Rotator: the gain left by
+  the rounded X0, the rounding of the scaled inputs and the floor shifts, all
+  on its Q3.22 word (its result before the final rounding minus the exact
+  rotation by its effective angle).
+- **output**: rounding once to Q2.14 (the exact product sum, or the rotator's
+  Q3.22 result); at most half an output LSB, {E_OUT:.4e} p.u.
 
 The phase and word terms are computed from the integer model and the
 constants; the output term is the measured RTL output minus that computed
@@ -582,7 +785,7 @@ signed terms add up to the measured error:
 
 
 def section_cost(lowest: list[dict], costs: list[dict], figures: dict[str, str | None],
-                 target: str) -> str:
+                 target: str, provenance: dict | None = None) -> str:
     best = table(lowest, [
         ("Family", col("family")), ("Lowest-area qualifying", col("cheapest_qualifying")),
         ("Area (um^2)", col("area_total_cell_um2")),
@@ -600,46 +803,358 @@ def section_cost(lowest: list[dict], costs: list[dict], figures: dict[str, str |
         ("Family R^2", col("family_fit_r2")), ("Slope p", col("family_slope_p_value")),
         ("Area tracks precision", col("family_area_tracks_precision")),
         ("Cheapest resolved", col("cheapest_resolved"))])
-    every = table(by_precision(costs), [
+    every = table(sorted(costs, key=lambda r: (Config.from_name(r["config"]).arch_code,
+                                               precision(Config.from_name(r["config"])),
+                                               Config.from_name(r["config"]).unroll)), [
         ("Config", bold_if_default), ("Measured peak (p.u.)", num("measured_peak_pu")),
+        ("Accuracy of", lambda r: r.get("accuracy_from") or "itself"),
         ("Meets target", col("meets_target")), ("Timing met", col("timing_met")),
         ("Qualifies", col("qualifies")), ("Total area (um^2)", col("area_total_cell_um2")),
         ("Trig engine (um^2)", col("area_trig_engine_um2")), ("Sine ROMs (um^2)", col("area_rom_um2")),
-        ("Datapath (um^2)", col("area_datapath_um2")), ("Flip-flops", col("ff_count")),
+        ("Datapath (um^2)", col("area_datapath_um2")), ("Rotator (um^2)", col("area_rotator_um2")),
+        ("Flip-flops", col("ff_count")),
         ("Latency, contract", col("latency_contract")), ("Latency, observed", col("latency_observed")),
-        ("II, contract", col("ii_contract")), ("Accept interval, observed", col("accept_interval_observed"))])
+        ("II, contract", col("ii_contract")), ("Accept interval, observed", col("accept_interval_observed")),
+        ("Synthesis", lambda r: (f"{r['synth_campaign']}: {r.get('synth_rtl', '')}"
+                                 if r.get("synth_campaign") else r.get("synth_rtl", "")))])
     first = next((r for r in costs if r.get("dc_version")), costs[0])
+    tool = (f"by Design Compiler {first['dc_version']} (`compile_ultra`) with library "
+            f"{first['library']}" if first.get("dc_version") else "by `syn/dc_synth.tcl`")
     return f"""## Lowest-cost qualifying point per family
 
-Conditions of the comparison: cost is the total cell area of
-`results/synth/synth_summary.csv`, campaign `common`: the whole `park_core`,
-registers and alignment buffering included, synthesised by Design Compiler
-{first.get('dc_version', '')} (`compile_ultra`) with library {first.get('library', '')} and
-identical constraints at one common clock period of {first['common_period_ns']} ns;
-post-synthesis, no layout (see `results/synth/README.md`). Accuracy is the
+Conditions of the comparison: cost is the total cell area in
+`results/synth/synth_summary.csv` at the common clock period of
+`campaigns.csv` ({first['common_period_ns'] or 'none recorded'} ns): campaign `common` for the
+baseline rows and campaign `extension` for the rotators and the UNROLL rows,
+the run at that same period. In both, the whole `park_core`, registers and
+alignment buffering included, is synthesised {tool}, with the same script and
+constraints; post-synthesis, no layout (see `results/synth/README.md`). A
+rotator's clock is limited by its input-to-register path, not a rotation
+stage (docs/DESIGN.md 9.2); "timing met" here is the whole core at the common
+period. Accuracy is the
 measured peak over all tested norm <= 1 vectors against the same {target} p.u.
 target for every family, at the same input scale (vectors of norm <= 1) and the
-same Q2.14 output word. A configuration qualifies when it meets the target and
-its synthesis met timing.
+same Q2.14 output word; an UNROLL row takes the measured peak of its UNROLL = 1
+row, whose outputs it reproduces (previous section). A configuration
+qualifies when it meets the target, its synthesis met timing, and that
+synthesis is of the measured RTL.
+
+{section_provenance(provenance)}
 
 Is the cheapest point really cheaper than the next one? Two pieces of
-evidence from the same campaign, both in um^2: the **datapath spread**
-(max - min of the datapath area; its RTL is identical in every configuration,
-so the spread is what synthesis alone varies near the timing limit), and the
-**family trend**, a least-squares line of total area against the precision
-number of the name (ROM intervals, iterations) over every synthesised member
-of the family. When the slope is not significantly different from zero
+evidence from the same synthesis results, both in um^2: the **datapath spread**
+(max - min of the datapath area over the configurations that have one; its
+RTL is identical in all of them, so the spread is what synthesis alone varies
+near the timing limit; the rotators have no datapath and are judged with the
+same spread), and the **family trend**, a least-squares line of total area
+against the precision number of the name (ROM intervals, iterations) over
+every synthesised UNROLL = 1 member of the family. When the slope is not significantly different from zero
 (two-sided p >= 0.05), the family's area does not measurably depend on
 precision. "Cheapest resolved" requires a margin above the spread *and* an
 area that tracks precision. From `lowest_cost_qualifying.csv`:
 
-{best}
+{best if any(r.get("cheapest_qualifying") for r in lowest) else "No family has a qualifying configuration with a synthesis of the measured RTL (see the provenance above and the table below)."}
 
 All configurations, from `cost_accuracy.csv`:
 
 {every}
 
 {figure(figures, 'cost', 'Cell area against measured peak error')}
+"""
+
+
+def section_rotator_bounds(bounds: list[dict], predictions: list[dict]) -> str:
+    if not bounds:
+        return ""
+    terms = table(bounds, [
+        ("N", col("n_iter")), ("m_N (units)", col("m_n_units")),
+        ("ATAN[N-1] (units)", col("atan_last_units")),
+        ("max abs(z_N), enumerated (units)", col("residual_enumerated_units")),
+        ("eps_max (rad), R2", num("eps_max_rad")), ("eps*_N enumerated (rad)", num("eps_star_rad")),
+        ("Sum of ATAN errors (rad)", num("atan_table_error_rad")),
+        ("abs(G_N - 1), R3", num("gain_error")), ("Scaling rounding (p.u.), R3", num("scaling_rounding_pu")),
+        ("E_dp (p.u.), R4", num("shift_error_pu")), ("UB (p.u.), R5", num("rotator_ub_pu")),
+        ("LB, axis sweep (p.u.), R6", num("rotator_lb_axis_pu")),
+        ("CORDIC UB, related_work 3.2 (p.u.)", num("cordic_ub_pu")),
+        ("CORDIC UB - rotator UB (p.u.)", num("ub_difference_cordic_minus_rotator_pu"))])
+    rows = by_precision([r for r in predictions if r["engine"] == "rotator"])
+    measured = table(rows, [
+        ("Config", bold_if_default), ("Predicted LB, axis (p.u.)", num("predicted_lb_axis_pu")),
+        ("Measured peak, axis (p.u.)", num("measured_peak_axis_pu")),
+        ("Measured peak, all tested (p.u.)", num("measured_peak_combined_pu")),
+        ("Computed bound (p.u.)", num("computed_bound_pu")),
+        ("Predicted UB (p.u.)", num("predicted_ub_pu")),
+        ("Axis peak in [LB, UB]", col("axis_peak_within_lb_ub")),
+        ("Position in [LB, UB]", col("axis_position_in_window")),
+        ("Peak, all tested / UB", col("combined_peak_over_ub")),
+        ("Verdicts agree", col("verdict_agrees"))])
+    halving = listing([str(i) for i in atan_halving_violations()])
+    first = bounds[0]
+    tightness = ""
+    if rows:
+        ratio = {r["config"]: float(r["combined_peak_over_ub"]) for r in rows}
+        low, high = min(ratio, key=ratio.get), max(ratio, key=ratio.get)
+        fixed = {r["n_iter"]: sum(float(r[k]) for k in ("gain_error", "scaling_rounding_pu",
+                                                         "shift_error_pu", "output_rounding_pu"))
+                 / float(r["rotator_ub_pu"]) for r in bounds}
+        angle = {r["n_iter"]: float(r["eps_star_rad"]) / float(r["eps_max_rad"]) for r in bounds}
+        tightness = (
+            f"Tightness: the peak over all tested vectors is {100 * ratio[low]:.1f} % of UB for "
+            f"{low} and {100 * ratio[high]:.1f} % for {high}. The angle term is nearly reached: "
+            f"the enumerated eps*_N is {span([100 * a for a in angle.values()], '.1f')} % of "
+            f"eps_max. What UB loses is the rounding terms R3 to R5, which it adds at their "
+            f"worst at once; they are {100 * min(fixed.values()):.1f} % of UB at "
+            f"N = {min(fixed, key=fixed.get)} and {100 * max(fixed.values()):.1f} % at "
+            f"N = {max(fixed, key=fixed.get)}.")
+    return f"""## Rotator bounds (derivation, docs/DESIGN.md 9.2)
+
+The rotators turn the input vector itself. The derivation follows
+`docs/related_work.md` 3.2 step by step; the numbers are computed by
+`accuracy_bounds.rotator_terms` from the design constants
+(`rotator_bounds.csv`) and are predictions, not measurements. Notation: N
+micro-rotations on the Q3.22 word (LSB 2^-22); u = 2 pi / 2^24 rad, one unit of
+the residual phase; v = (x, y) / 2^14 the decoded input, norm(v) <= 1; the exact
+result is R(phi) v with phi = theta (inverse) or -theta (forward); phi_eff is
+the angle the core actually turns the vector by (the quarter turns of R1 plus
+the micro-rotations of R2).
+
+- **R1, angle reduction.** phi is formed exactly on the 16-bit code (forward:
+  its two's-complement negation). Its quadrant field becomes an exact quarter
+  turn of the scaled inputs (negation in 25 bits), its 14-bit residue the start
+  residual z0 = phi[13:0] 2^8 in [0, pi/2): the same 2^14 residues as the
+  coefficient CORDIC, so its convergence argument (3.2 step 1) holds unchanged.
+- **R2, residual angle.** The vector turns by sum d_i atan(2^-i) while z books
+  sum d_i ATAN[i] u, so (3.2 steps 2, 3) abs(eps) <= eps_max = m_N u + sum
+  abs(ATAN[i] u - atan(2^-i)), with m_N = max_i (ATAN[i] - sum_(j>i) ATAN[j]).
+  The textbook abs(z_N) <= ATAN[N-1] assumes every entry is at most the sum
+  of the later ones plus the last, which a table that halves at each step
+  satisfies; the rounded table does not halve strictly (ATAN[i-1] >
+  2 ATAN[i] at i = {halving}), and at N = 16 m_N exceeds ATAN[15] (table).
+  Enumerating all 2^14 start residues (z does not depend on the vector) gives
+  the residual the table actually leaves, max abs(z_N); it never exceeds
+  ATAN[N-1] here (`tests/test_models.py`,
+  `test_rotator_residual_phase_converges`). UB uses m_N, LB the enumerated
+  maximum eps*_N of abs(eps).
+- **R3, gain and input scaling.** x X0[N] and y X0[N] are exact products,
+  each rounded once to Q3.22: the scaled input is v X0 2^-22 + delta with
+  abs(delta_k) <= 2^-23. In exact arithmetic N micro-rotations multiply by
+  K_N R(phi_eff), so the word the post stage rounds is
+  G_N R(phi_eff) v + K_N R(phi_eff) delta + e_dp, with G_N = K_N X0[N] 2^-22:
+  abs(G_N - 1) <= K_N 2^-23, and the scaling rounding adds at most
+  K_N sqrt(2) 2^-23 ({short(first['scaling_rounding_pu'])} p.u. at N = {first['n_iter']}).
+- **R4, shift truncation.** Step 0 shifts by 0 and is exact. In step i >= 1
+  each floor shift errs by less than one LSB, a vector error below
+  sqrt(2) 2^-22, and step j > i grows it by at most sqrt(1 + 2^-2j):
+  e_dp <= E_dp = sum_(i=1..N-1) sqrt(2) 2^-22 K_N / K_(i+1). This term grows
+  with N; it is the CORDIC's E_dp on the rotator word (same LSB, same steps).
+- **R5, output and UB.** The operator norm of G R(phi_eff) - R(phi) is
+  abs(G e^(i eps) - 1) <= 2 sin(abs(eps)/2) + abs(G_N - 1). One rounding to
+  Q2.14 adds at most 2^-15 per component, and for norm(v) <= 1 no output
+  saturates. Per component, **UB = 2 sin(eps_max/2) + abs(G_N - 1) +
+  K_N sqrt(2) 2^-23 + E_dp + 2^-15**.
+- **R6, LB for the unit-axis sweep** (3.2 step 9): at the residue of eps*_N
+  the vector error is at least
+  2 sin(eps*_N/2) - abs(G_N - 1) - K_N sqrt(2) 2^-23 - E_dp,
+  its larger component at least that over sqrt(2), and the output rounding
+  takes at most 2^-15 off it.
+
+Every term but one is the coefficient CORDIC's: where the CORDIC rounds its
+coefficient vector to Q2.16 (sqrt(2) 2^-17 = {E_COEF:.4e} p.u.), the rotator
+rounds the scaled inputs at 22 fractional bits. Its UB is therefore lower by
+the difference of those two terms at every N (last column).
+
+{terms}
+
+Prediction against measurement for every rotator row (from
+`prediction_check.csv`; "position" is 0 at LB and 1 at UB):
+
+{measured}
+
+{tightness}
+"""
+
+
+def section_rotator_vs_cordic(comparison: list[dict]) -> str:
+    if not comparison:
+        return ""
+    body = table(comparison, [
+        ("N", col("n_iter")), ("CORDIC", col("cordic_configs")), ("Rotator", col("rotator_configs")),
+        ("CORDIC peak, all tested (p.u.)", num("cordic_peak_pu")),
+        ("Rotator peak, all tested (p.u.)", num("rotator_peak_pu")),
+        ("CORDIC - rotator (p.u.)", num("difference_cordic_minus_rotator_pu")),
+        ("CORDIC - rotator (half output LSB)", col("difference_half_output_lsb")),
+        ("More accurate", col("more_accurate")),
+        ("Phase term peak, CORDIC / rotator (p.u.)",
+         lambda r: f"{short(r['cordic_phase_term_peak_pu'])} / {short(r['rotator_phase_term_peak_pu'])}"),
+        ("Word term peak, CORDIC / rotator (p.u.)",
+         lambda r: f"{short(r['cordic_word_term_peak_pu'])} / {short(r['rotator_word_term_peak_pu'])}"),
+        ("Axis sweep identical to RTL CORDIC (%)", col("axis_identical_to_cordic_rtl_pct")),
+        ("Axis sweep identical to CORDIC without Q2.16 rounding (%)",
+         col("axis_identical_to_cordic_unrounded_pct"))])
+    return f"""## Rotator against the multiplier CORDIC at equal N
+
+Both arithmetic families run the same recurrence with the same constants on a
+word with 22 fractional bits. The coefficient CORDIC rotates the unit vector
+(X0[N], 0), rounds the result to the Q2.16 coefficients, and the datapath
+multiplies the input by them and rounds the product sum once to Q2.14. The
+rotator scales the input by X0[N], rounding at 22 fractional bits, rotates it
+and rounds once to Q2.14. On a unit axis input the rotator's scaled start
+vector is exactly the CORDIC's (X0[N], 0) up to a quarter turn, so on the axis
+sweep the two differ only where the quarter turn and the angle negation of
+forward mode change which floor shifts fall where, and by the CORDIC's
+rounding to Q2.16. The last two columns separate those: the share of axis-sweep
+transactions where the rotator's RTL outputs equal the CORDIC's RTL outputs,
+and where they equal a CORDIC that keeps its coefficients at 22 fractional
+bits (`accuracy_wordlength` with cf = 22: a model, not RTL). Peaks are measured
+(RTL, all tested vectors of norm <= 1); the term peaks are the axis-sweep
+decomposition of `error_decomposition.csv`. From `rotator_vs_cordic.csv`:
+
+{body}
+"""
+
+
+def section_schedule(schedule: list[dict]) -> str:
+    if not schedule:
+        return ""
+    rows = schedule_summary(schedule)
+    body = table(rows, [
+        ("Variant", col("variant")), ("Parameter", lambda r: f"{r['parameter']} = {r['value']}"),
+        ("Reference", lambda r: f"{r['reference']} ({r['parameter']} = {r['reference_value']})"),
+        ("Stimulus sets", col("sets")), ("Transactions", lambda r: f"{r['transactions']:,}"),
+        ("Outputs compared", lambda r: f"{r['outputs_compared']:,}"),
+        ("Outputs differing", col("outputs_differing")), ("Identical", col("identical")),
+        ("Latency, observed / contract", lambda r: f"{r['latency_observed']} / {r['latency_contract']}"),
+        ("Accept interval, observed / contract (II)",
+         lambda r: f"{r['accept_interval_observed']} / {r['ii_contract']}"),
+        ("Cycles as contract", col("cycles_as_contract")),
+        ("RTL vs oracle mismatches", col("rtl_vs_oracle_mismatches"))])
+    return f"""## UNROLL and HOLD_COEF change no value
+
+`UNROLL` (micro-rotations per clock, docs/DESIGN.md 9.1) and `HOLD_COEF`
+(whether the register after a folded core's rotation loads only with a
+result, 3.5 and 9.2) are meant to change the schedule or the switching, never
+an output. Each variant below (manifest rows with UNROLL > 1, and folded
+cores built with `+define+HOLD_COEF=0`) ran the four stimulus sets of
+its reference (the same configuration at UNROLL = 1 and HOLD_COEF = 1: axis
+sweep, unit disk, the reference's aimed set and the saturation set) on the
+RTL; its output sequence was compared code for code with the reference's, and
+each of its runs was also checked against the integer model by the
+scoreboard. `schedule_equivalence.csv` has one row per set, with the SHA-256
+of both output sequences. These variants have no error rows of their own; the
+cost table gives an UNROLL row the accuracy of its reference.
+
+{body}
+"""
+
+
+def contract_agreement(summary: list[dict], combined: dict[str, dict]) -> str:
+    """Whether each contract point's model peak equals the RTL peak of the main table."""
+    same, differ = [], []
+    for row in summary:
+        rtl = combined.get(row["config"])
+        if rtl is None:
+            continue
+        equal = math.isclose(float(row["peak_combined_pu"]), float(rtl["peak_abs_err_pu"]),
+                             rel_tol=1e-12)
+        (same if equal else differ).append(f"{row['config']} ({row['parameter']})")
+    if not same and not differ:
+        return "The study's configurations have no RTL row in this directory to compare with."
+    text = (f"At the contract point the model's peak equals the RTL peak of the main table for "
+            f"{listing(same)}" if same else "")
+    if differ:
+        text += ("; it" if same else "At the contract point the model's peak") + \
+            f" differs from the RTL peak for {listing(differ)}"
+    return text + "."
+
+
+def section_wordlength(rows: list[dict], decomposition: list[dict],
+                       figures: dict[str, str | None], combined: dict[str, dict]) -> str:
+    if not rows:
+        return ""
+    series = wordlength_series(rows)
+    summary = []
+    for points in series:
+        contract = next(r for r in points if r["is_contract"] == "yes")
+        knee = next(r for r in points if r["is_knee"] == "yes")
+        summary.append({**contract, "peak_at_knee": knee["peak_combined_pu"]})
+    body = table(summary, [
+        ("Swept", col("title")), ("Config", col("config")),
+        ("Range (bits)", lambda r: span([int(x["bits"]) for x in rows
+                                         if x["study"] == r["study"] and x["config"] == r["config"]], "d")),
+        ("Floor (p.u.)", num("floor_pu")), ("Knee (bits)", col("knee_bits")),
+        ("Peak at knee (p.u.)", num("peak_at_knee")), ("Contract (bits)", col("contract_bits")),
+        ("Peak at contract (p.u.)", num("peak_combined_pu")),
+        ("Contract above floor (half output LSB)", col("above_floor_half_lsb")),
+        ("Contract bits beyond knee", col("contract_bits_beyond_knee")),
+        ("Contract point = parkfx", col("matches_contract_model"))])
+    decomp = {r["config"]: r for r in decomposition}
+    sources = []
+    for row in summary:
+        d = decomp.get(row["config"])
+        if not d or not d.get("phase_term_peak_pu"):
+            continue
+        floor, phase = float(row["floor_pu"]), float(d["phase_term_peak_pu"])
+        sources.append(
+            f"- {row['config']}, {row['title']}: floor {short(row['floor_pu'])} p.u.; the phase "
+            f"term ({term_labels(Config.from_name(row['config']))['phase']}) alone peaks at "
+            f"{short(d['phase_term_peak_pu'])} (axis sweep at the contract, "
+            f"`error_decomposition.csv`), and that plus half an output LSB is "
+            f"{short(str(phase + E_OUT))}, {round((floor - phase - E_OUT) / E_OUT, 2) + 0.0:+.2f} "
+            f"half LSB from the floor. Knee {row['knee_bits']} bits; the contract's "
+            f"{row['contract_bits']} bits "
+            f"lie {row['contract_bits_beyond_knee']} beyond it and "
+            f"{float(row['above_floor_half_lsb']):.2f} half LSB above the floor.")
+    return f"""## Word length against error (model study, not RTL)
+
+The contract fixes the coefficient word at Q2.16, the CORDIC's internal word
+at Q2.22 and the rotator's word at Q3.22. `experiments/accuracy_wordlength.py`
+holds a parameterised copy of the integer arithmetic in which each of the
+three fraction-bit counts is free; at the contract's values it reproduces
+`parkfx.park_int_vec` (the model the RTL matches bit for bit) code for code on
+every stimulus set of the study, which the study checks before it writes a
+row. One count is swept at a time, the others at the contract's value, at
+N = 14 and 256 ROM intervals; each point's peak is taken, on the model, over
+the axis sweep, the unit-disk vectors and an aimed set built for that point's
+own arithmetic. The **floor** is the smallest peak of a sweep; the **knee** is
+the first word length from which every peak is within 2^-15 p.u. (half an
+output LSB) of the floor. {contract_agreement(summary, combined)} Below the knee the error grows quickly: the
+coefficient rounding (2^-(cf+1) per coefficient), or the floor shifts and
+input rounding at 2^-xf, 2^-rf per step, overtake the angle error. Above it,
+the floor is what the word length cannot remove: the LUT's phase truncation
+to the 256-interval grid, and for N = 14 the residual angle of the
+micro-rotations, each plus the final rounding to Q2.14:
+
+{chr(10).join(sources)}
+
+From `word_length_sweep.csv`:
+
+{body}
+
+{figure(figures, 'wordlength', 'Peak error against word length, model study')}
+"""
+
+
+def section_provenance(provenance: dict | None) -> str:
+    if not provenance:
+        return ""
+    files = table([{"file": k, "sha256": v} for k, v in provenance["files_sha256"].items()],
+                  [("File read", lambda r: f"`{provenance['directory']}/{r['file']}`"),
+                   ("SHA-256", col("sha256"))])
+    campaigns = table([{"campaign": k, **v} for k, v in provenance["campaigns"].items()], [
+        ("Campaign", col("campaign")), ("RTL = measured RTL", col("rtl_matches_measured")),
+        ("RTL = checkout", col("rtl_matches_checkout")),
+        ("Files differing from the measured RTL",
+         lambda r: ", ".join(f"`{f}`" for f in r["files_differing_from_measured"]) or "none")])
+    return f"""Provenance of the synthesis numbers (`synth_inputs.json`): the files read
+when this report was generated, and whether each synthesis campaign used for
+cost describes the RTL that the accuracy run measured (`run_record.json`)
+and the RTL of the checkout. Areas are used only from a campaign of the
+measured RTL. The RTL the accuracy run measured equals the checkout:
+**{provenance['measured_rtl_matches_checkout']}**.
+
+{files}
+
+{campaigns}
 """
 
 
@@ -679,11 +1194,13 @@ def section_files(record: dict) -> str:
 
 ```
 source env.sh
-python -m experiments.accuracy run      # RTL simulation of every configuration (VCS)
-python -m experiments.accuracy report   # no simulator: bounds, diagnosis, cost join, figures, README
+python -m experiments.accuracy run          # RTL simulation of every configuration (VCS)
+python -m experiments.accuracy wordlength   # no simulator: the word-length model study
+python -m experiments.accuracy report       # no simulator: bounds, diagnosis, cost join, figures, README
 ```
 
-`python -m experiments.accuracy` runs both; `--configs lut256 fold8 ...`
+`make accuracy` runs all three, `make accuracy-report` the last two (after
+results/synth changes); `python -m experiments.accuracy` runs all three; `--configs lut256 fold8 ...`
 selects configurations (default: every row of `params/manifest.json`, so new
 configurations run unchanged) and `--out DIR` writes elsewhere. The run that
 produced these files: `{record['command']}`; {record['simulator']}, Python
@@ -697,9 +1214,14 @@ every run.
 | `accuracy_summary.csv` | measured peak, RMSE, worst-case input, verdict, clipping and scoreboard counts per configuration and set (`axis_sweep`, `unit_disk`, `aimed`, `combined`) |
 | `saturation_summary.csv` | the directed norm > 1 set: clipping and error, per configuration |
 | `axis_sweep_rtl.npz` | RTL output codes of the whole axis sweep, every configuration (`numpy.load`; arrays (transaction, u/v, phase code), delta-coded along phase: `numpy.cumsum(a, axis=-1)`) |
-| `prediction_check.csv` | predicted [LB, UB] and the computed bound against measured peaks |
+| `schedule_equivalence.csv` | UNROLL and HOLD_COEF variants against their reference, per stimulus set: outputs compared and differing, SHA-256 of both output sequences, scoreboard counts |
+| `prediction_check.csv` | predicted [LB, UB], the computed bound and the tightness of UB against measured peaks |
+| `rotator_bounds.csv` | every term of the rotator derivation (computed), beside the coefficient CORDIC's UB |
+| `rotator_vs_cordic.csv` | rotator against coefficient CORDIC at equal N: measured peaks, term peaks, axis-sweep agreement |
 | `error_decomposition.csv` | phase, word and output terms: peak and RMS over the axis sweep, and their split at its worst-case input |
+| `word_length_sweep.csv` | the word-length model study (not RTL): peaks per word length, floor, knee, contract point |
 | `cost_accuracy.csv`, `lowest_cost_qualifying.csv` | the join with the synthesis results |
+| `synth_inputs.json` | the synthesis files read (SHA-256) and the RTL check of each campaign |
 | `run_record.json` | tools, commands, parameters, seeds, source hashes, scoreboard |
 | `*.png` | figures, drawn from the files above |
 """
@@ -707,16 +1229,21 @@ every run.
 
 def write(out: Path, record: dict, target: float, summary: list[dict], saturation: list[dict],
           predictions: list[dict], decomposition: list[dict], costs: list[dict],
-          lowest: list[dict], figures: dict[str, str | None], axis: list) -> None:
+          lowest: list[dict], figures: dict[str, str | None], axis: list, *,
+          schedule: list[dict] = (), bounds: list[dict] = (), comparison: list[dict] = (),
+          wordlength: list[dict] = (), provenance: dict | None = None) -> None:
     combined = [r for r in summary if r["stimulus_set"] == "combined"]
     by_set: dict[str, dict[str, dict]] = {}
     for r in summary:
         by_set.setdefault(r["config"], {})[r["stimulus_set"]] = r
     goal = f"{target:g}"
     same_as = twins(summary, axis)
-    findings = (finding_verdicts(combined, goal) + finding_coverage(predictions)
-                + finding_prediction(predictions) + finding_lb_edge(predictions)
-                + finding_identical(same_as) + finding_dominant(decomposition, same_as)
+    findings = (finding_transactions(record) + finding_verdicts(combined, goal)
+                + finding_coverage(predictions) + finding_prediction(predictions)
+                + finding_tightness(predictions) + finding_lb_edge(predictions)
+                + finding_identical(same_as) + finding_rotator_vs_cordic(list(comparison))
+                + finding_schedule(list(schedule)) + finding_dominant(decomposition, same_as)
+                + finding_wordlength(list(wordlength)) + finding_synth(provenance)
                 + finding_cost(lowest, goal) + finding_clipping(combined, saturation))
     text = "\n".join([
         "# Accuracy and precision of park_core",
@@ -731,8 +1258,13 @@ def write(out: Path, record: dict, target: float, summary: list[dict], saturatio
         section_method(record, goal),
         section_main(combined, by_set),
         section_prediction(predictions, decomposition, figures),
+        section_rotator_bounds(list(bounds), predictions),
+        section_rotator_vs_cordic(list(comparison)),
         section_diagnosis(decomposition, figures),
-        section_cost(lowest, costs, figures, goal),
+        section_schedule(list(schedule)),
+        section_wordlength(list(wordlength), decomposition, figures,
+                           {r["config"]: r for r in combined}),
+        section_cost(lowest, costs, figures, goal, provenance),
         section_saturation(saturation),
         section_files(record),
     ])

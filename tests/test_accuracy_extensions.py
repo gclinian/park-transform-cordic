@@ -1,0 +1,458 @@
+"""Tests of the accuracy track's extensions (docs/DESIGN.md section 9).
+
+    source env.sh && python -m pytest tests/test_accuracy_extensions.py
+
+Model-only, no simulator: the rotator derivation and its aimed set and
+decomposition, the schedule-variant comparison, the word-length model study
+(its copy of the integer arithmetic reproduces ``parkfx`` at the contract's
+word lengths), the provenance check of the synthesis results, the cost join
+with rotator and UNROLL rows, and an end-to-end report on model-made
+measurement files that must not contain site paths.
+"""
+from __future__ import annotations
+
+import dataclasses
+import json
+import math
+import shutil
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from parkfx import Config, park_float_vec, park_int_vec
+from parkfx.config import supported_configs
+from parkfx.constants import atan_table, cordic_x0, sin_rom
+from parkfx.fixed import CF, PHASE_CODES, RF, ZW
+
+from experiments import accuracy
+from experiments.accuracy_aimed import aimed_set, computed_bound
+from experiments.accuracy_bounds import (E_COEF, E_OUT, atan_halving_violations, cordic_bounds,
+                                         engine_of, predicted_bounds, residual_phase_enumerated,
+                                         rotator_bounds, rotator_terms)
+from experiments.accuracy_cost import (cost_rows, datapath_spread_um2, family_trend,
+                                       lowest_cost_rows)
+from experiments.accuracy_diagnosis import decompose, decomposition_row
+from experiments.accuracy_files import read_csv, write_csv
+from experiments.accuracy_metrics import SetResult
+from experiments.accuracy_rotator import axis_agreement, bound_rows, comparison_rows
+from experiments.accuracy_schedule import (HOLD_COEF, UNROLL, Variant, equivalence_row,
+                                           identical_variants, outputs_sha256,
+                                           schedule_variants)
+from experiments.accuracy_stimulus import (ONE, Stimulus, axis_sweep, describe, saturation_set,
+                                           unit_disk)
+from experiments.accuracy_synth import MEASURED, compare_rtl, read_synth, rtl_only
+from experiments import accuracy_wordlength as wl
+
+ROOT = Path(__file__).resolve().parents[1]
+SYNTH = ROOT / "results" / "synth"
+SEED = accuracy.manifest()["seeds"]["unit_disk"]
+TARGET = accuracy.manifest()["accuracy_target_pu"]
+ROTATOR_N = sorted({e.n_iter for e, _ in accuracy.selected_configs(None) if e.family == "rotator"})
+
+
+def model_result(cfg: Config, stim: Stimulus, role: str = "test") -> SetResult:
+    u, v = park_int_vec(cfg, stim.mode, stim.theta, stim.x, stim.y)[:2]
+    return SetResult(cfg, role, stim, u, v, 0, 0, (cfg.latency,), (cfg.ii,))
+
+
+def thin(stim: Stimulus, step: int) -> Stimulus:
+    return Stimulus(stim.name, *(getattr(stim, f)[::step] for f in ("mode", "theta", "x", "y")))
+
+
+def peak(cfg: Config, stim: Stimulus) -> float:
+    u, v = park_int_vec(cfg, stim.mode, stim.theta, stim.x, stim.y)[:2]
+    fu, fv = park_float_vec(stim.mode, stim.theta, stim.x, stim.y)
+    return float(max(np.max(np.abs(u / ONE - fu)), np.max(np.abs(v / ONE - fv))))
+
+
+# --------------------------------------------------------------------------
+# Rotator derivation (README "Rotator bounds", R1-R6)
+# --------------------------------------------------------------------------
+
+def test_derivations_are_keyed_by_arithmetic_family():
+    assert [engine_of(Config.from_name(n)) for n in ("lut64", "fold8", "pipe14u2", "rfold8",
+                                                     "rpipe16u4")] == \
+        ["lut", "cordic", "cordic", "rotator", "rotator"]
+    assert rotator_bounds(3) is None and rotator_bounds(6) is not None
+
+
+def test_rounded_arctangent_table_does_not_halve_and_its_residual_is_enumerated():
+    """R2: the comments of tests/test_models.py, recomputed from the table."""
+    atan = atan_table()
+    assert atan_halving_violations() == [15, 17, 21, 23]
+    t16 = rotator_terms(16)
+    assert (t16["m_n_units"], t16["atan_last_units"]) == (82, 81)       # m_16 > ATAN[15]
+    for n in range(6, 25):
+        assert residual_phase_enumerated(n) <= atan[n - 1] <= rotator_terms(n)["m_n_units"]
+    # The enumeration is the z recurrence of the rotator model itself.
+    z = np.arange(1 << 14) << (ZW - 16)
+    for a in atan[:14]:
+        z = z - np.where(z >= 0, 1, -1) * a
+    assert residual_phase_enumerated(14) == int(np.abs(z).max()) == 325
+
+
+@pytest.mark.parametrize("n_iter", ROTATOR_N)
+def test_rotator_bound_terms_add_up_and_differ_from_cordic_by_the_coefficient_rounding(n_iter):
+    t = rotator_terms(n_iter)
+    ub = (2 * math.sin(t["eps_max_rad"] / 2) + t["gain_error"] + t["scaling_rounding_pu"]
+          + t["shift_error_pu"] + E_OUT)
+    assert ub == pytest.approx(t["ub_pu"], rel=1e-15)
+    # Only the rounding term differs: Q2.16 coefficients against the scaled inputs at Q3.22.
+    assert cordic_bounds(n_iter).ub - t["ub_pu"] == pytest.approx(
+        E_COEF - t["scaling_rounding_pu"], rel=1e-9)
+    # Tighter than the looser bound of tests/test_models.py (rotator_error_bound).
+    loose = (math.atan(2.0 ** (1 - n_iter)) + (n_iter + 1) * math.pi / (1 << ZW)
+             + (1.5 * n_iter + 1) * 2.0 ** -22 + 2.0 ** -15)
+    assert t["ub_pu"] <= loose
+    assert 0 <= t["lb_pu"] < t["ub_pu"]
+
+
+@pytest.mark.parametrize("n_iter", ROTATOR_N)
+def test_rotator_model_lies_between_lb_and_the_computed_bound_below_ub(n_iter):
+    """On the full axis sweep and the aimed set, as the RTL is tested."""
+    cfg = Config("rpipe", n_iter=n_iter)
+    bounds = predicted_bounds(cfg)
+    axis = peak(cfg, axis_sweep())
+    aimed = peak(cfg, aimed_set(cfg))
+    computed = computed_bound(cfg)
+    assert bounds.lb <= axis <= bounds.ub
+    assert max(axis, aimed) <= computed <= bounds.ub
+    assert aimed > axis                                     # the aimed set finds more
+
+
+def test_rotator_aimed_set_stays_inside_the_unit_disk():
+    aimed = aimed_set(Config.from_name("rfold10"))
+    assert len(aimed) == 4 * PHASE_CODES
+    assert np.all(aimed.x ** 2 + aimed.y ** 2 <= ONE * ONE)
+
+
+@pytest.mark.parametrize("name", ["rfold8", "rpipe14"])
+def test_rotator_decomposition_adds_up_and_shares_the_cordic_phase_term(name):
+    cfg = Config.from_name(name)
+    stim = thin(axis_sweep(), 3)
+    result = model_result(cfg, stim)
+    terms = decompose(cfg, stim, result.u, result.v)
+    assert np.max(np.abs(terms["total"] - terms["phase"] - terms["word"] - terms["output"])) < 1e-15
+    assert np.max(np.abs(terms["output"])) <= E_OUT * (1 + 1e-12)
+    # The word term is R3 + R4 at most.
+    t = rotator_terms(cfg.n_iter)
+    assert np.max(np.abs(terms["word"])) <= t["gain_error"] + t["scaling_rounding_pu"] + \
+        t["shift_error_pu"]
+    cordic = Config("fold", n_iter=cfg.n_iter)
+    full = axis_sweep()
+    rot, cor = model_result(cfg, full), model_result(cordic, full)
+    rot_row = decomposition_row(cfg, "t", full, rot.u, rot.v)
+    cor_row = decomposition_row(cordic, "t", full, cor.u, cor.v)
+    assert rot_row["phase_term_peak_pu"] == cor_row["phase_term_peak_pu"]
+    assert float(rot_row["word_term_peak_pu"]) < float(cor_row["word_term_peak_pu"])
+
+
+def test_rotator_bound_rows_and_comparison_rows():
+    configs = [Config.from_name(n) for n in ("fold14", "pipe14", "rfold14", "rpipe14", "rfold8")]
+    rows = bound_rows(configs)
+    assert [r["n_iter"] for r in rows] == [8, 14] and rows[1]["configs"] == "rfold14 rpipe14"
+    axis = axis_sweep()
+    items = [(cfg, "t", axis, (r := model_result(cfg, axis)).u, r.v) for cfg in configs]
+    combined = {cfg.name: {"peak_abs_err_pu": f"{peak(cfg, axis):.12e}"} for cfg in configs}
+    decomposition = {it[0].name: decomposition_row(*it) for it in items}
+    (row,) = comparison_rows(combined, decomposition, {}, items)
+    assert row["n_iter"] == 14 and row["more_accurate"] == "rotator"
+    assert row["cordic_configs"] == "fold14 pipe14" and row["rotator_configs"] == "rfold14 rpipe14"
+    assert float(row["axis_identical_to_cordic_unrounded_pct"]) > 98
+    assert float(row["axis_identical_to_cordic_rtl_pct"]) < 80
+    # Agreement counts compare codes, not peaks.
+    same = axis_agreement(Config.from_name("fold14"), items[0], items[0])
+    assert same["axis_identical_to_cordic_rtl"] == len(axis)
+
+
+# --------------------------------------------------------------------------
+# Schedule variants
+# --------------------------------------------------------------------------
+
+def test_schedule_variants_follow_the_manifest_and_need_their_reference():
+    entries = accuracy.manifest_entries()
+    every = schedule_variants(entries, {c.name for c, _ in entries})
+    unroll = [v for v in every if v.parameter == UNROLL]
+    assert len(unroll) == 16 and all(v.reference.unroll == 1 for v in unroll)
+    assert {v.reference.name for v in unroll} == {"fold14", "pipe14", "rfold14", "rpipe14"}
+    hold = [v for v in every if v.parameter == HOLD_COEF]
+    assert [(v.label, v.extra_defines) for v in hold] == [
+        ("fold14 HOLD_COEF=0", {HOLD_COEF: 0}), ("rfold14 HOLD_COEF=0", {HOLD_COEF: 0})]
+    assert all(v.cfg.folded for v in hold)
+    assert schedule_variants(entries, {"pipe14"}) == [v for v in unroll if v.reference.arch == "pipe"]
+
+
+def _variant(label: str = "fold14u2") -> Variant:
+    cfg = Config.from_name(label)
+    return Variant(label, cfg, "arch-extension", dataclasses.replace(cfg, unroll=1), UNROLL,
+                   cfg.unroll, 1)
+
+
+def test_equivalence_row_counts_differing_outputs_and_records_both_hashes():
+    stim = thin(axis_sweep(), 101)
+    reference = model_result(Config.from_name("fold14"), stim)
+    same = model_result(Config.from_name("fold14u2"), stim)
+    row = equivalence_row(_variant(), same, reference)
+    assert (row["identical"], row["outputs_differing"]) == ("yes", 0)
+    assert row["variant_outputs_sha256"] == row["reference_outputs_sha256"]
+    assert row["latency_contract"] == 11 and row["ii_contract"] == 8
+    u = same.u.copy()
+    u[3] += 1
+    other = dataclasses.replace(same, u=u, mismatches=1)
+    bad = equivalence_row(_variant(), other, reference)
+    assert (bad["identical"], bad["outputs_differing"]) == ("no", 1)
+    assert bad["variant_outputs_sha256"] != bad["reference_outputs_sha256"]
+    assert identical_variants([row]) == {"fold14u2": "fold14"}
+    assert identical_variants([row, bad]) == {}
+    with pytest.raises(ValueError, match="differs from the reference"):
+        equivalence_row(_variant(), model_result(Config.from_name("fold14u2"), thin(stim, 2)),
+                        reference)
+
+
+def test_outputs_hash_is_of_little_endian_int32_codes():
+    u, v = np.array([1, -2]), np.array([3, 32767])
+    expected = __import__("hashlib").sha256(
+        np.array([1, -2, 3, 32767], dtype="<i4").tobytes()).hexdigest()
+    assert outputs_sha256(u, v) == expected
+
+
+# --------------------------------------------------------------------------
+# Word-length model study
+# --------------------------------------------------------------------------
+
+def test_shift_round_is_rha_no_rounding_or_an_exact_left_shift():
+    v = np.array([-6, -5, -3, -2, 2, 3, 5, 6])
+    assert wl.shift_round(v, 2).tolist() == [-2, -1, -1, -1, 1, 1, 1, 2]   # ties away from zero
+    assert wl.shift_round(v, 0).tolist() == v.tolist()
+    assert wl.shift_round(v, -3).tolist() == (v * 8).tolist()
+
+
+def test_word_length_constants_equal_the_contract_constants():
+    for m in range(6, 11):
+        assert wl.sin_rom(m, CF).tolist() == list(sin_rom(m))
+    for n in range(1, 25):
+        assert wl.start_value(n, 22) == cordic_x0(n)
+
+
+CONTRACT_CHECK = [*(Config("lut", lut_bits=m) for m in range(6, 11)),
+                  *(Config(a, n_iter=n) for a in ("fold", "rfold") for n in (1, 2, 5, 8, 14, 16, 24))]
+
+
+@pytest.mark.parametrize("cfg", CONTRACT_CHECK, ids=str)
+def test_word_length_model_reproduces_parkfx_at_the_contract(cfg):
+    """Every phase code with the unit axis vectors, and seeded full-range vectors
+    (saturation included)."""
+    rng = np.random.default_rng(SEED)
+    n = 20_000
+    full = Stimulus("full", rng.integers(0, 2, n), rng.integers(0, PHASE_CODES, n),
+                    rng.integers(-32768, 32768, n), rng.integers(-32768, 32768, n))
+    wl.validate(cfg, [axis_sweep(), full, saturation_set()])
+
+
+def test_word_length_model_differs_from_parkfx_off_the_contract():
+    stim = thin(axis_sweep(), 7)
+    cfg = Config.from_name("fold14")
+    ref = park_int_vec(cfg, stim.mode, stim.theta, stim.x, stim.y)[0]
+    assert not np.array_equal(wl.outputs(cfg, wl.Words(xf=16), stim)[0], ref)
+    rot = Config.from_name("rfold14")
+    ref = park_int_vec(rot, stim.mode, stim.theta, stim.x, stim.y)[0]
+    assert not np.array_equal(wl.outputs(rot, wl.Words(rf=16), stim)[0], ref)
+
+
+def test_knee_is_the_first_word_length_from_which_every_peak_is_near_the_floor():
+    floor = 1e-4
+    peaks = [1e-2, 1e-3, floor + 2 * E_OUT, floor + 0.5 * E_OUT, floor + 1.5 * E_OUT,
+             floor + 0.2 * E_OUT, floor]
+    assert wl.knee_bits(list(range(10, 17)), peaks) == 15
+    assert wl.knee_bits([1, 2], [floor, floor]) == 1
+
+
+def test_sweep_rows_mark_the_contract_and_the_knee():
+    sweeps = (wl.Sweep("coefficient", "coefficient fraction bits (Q2.cf)", "lut64", "cf", (12, 16)),
+              wl.Sweep("rotator_word", "rotator word fraction bits (Q3.rf)", "rfold8", "rf", (14, 22)))
+    rows = wl.sweep_rows(SEED, TARGET, sweeps)
+    contract = [r for r in rows if r["is_contract"] == "yes"]
+    assert [(r["config"], r["bits"]) for r in contract] == [("lut64", 16), ("rfold8", 22)]
+    assert all(r["matches_contract_model"] == "yes" for r in contract)
+    # The contract point is the parkfx model on the same sets: its peak is the model's.
+    lut = Config.from_name("lut64")
+    sets = [axis_sweep(), unit_disk(SEED), aimed_set(lut)]
+    assert float(contract[0]["peak_combined_pu"]) == pytest.approx(max(peak(lut, s) for s in sets),
+                                                                   rel=1e-12)
+    assert {r["knee_bits"] for r in rows if r["config"] == "rfold8"} == {22}
+    assert set(rows[0]) == set(wl.COLUMNS)
+    with pytest.raises(ValueError, match="misses the contract point"):
+        wl.sweep_rows(SEED, TARGET, (dataclasses.replace(sweeps[0], bits=(12, 13)),))
+
+
+# --------------------------------------------------------------------------
+# Synthesis provenance and the cost join
+# --------------------------------------------------------------------------
+
+SUMMARY_COLUMNS = ["config", "arch", "campaign", "period_constraint_ns", "hold_coef", "met",
+                   "area_total_cell_um2", "area_trig_engine_um2", "area_rom_um2",
+                   "area_datapath_um2", "area_rotator_um2", "ff_count", "dc_version", "library",
+                   "worst_slack_ns"]
+RTL = {"rtl/a.sv": "1" * 64, "rtl/b.sv": "2" * 64}
+
+
+def synth_dir(tmp_path: Path, rows: list[dict], rtl: dict[str, dict[str, str]],
+              period: str = "1.900") -> Path:
+    out = tmp_path / "synth"
+    out.mkdir(exist_ok=True)
+    full = [{"hold_coef": "", "met": "yes", "area_trig_engine_um2": "1", "area_rom_um2": "",
+             "area_datapath_um2": "100.00", "area_rotator_um2": "0.00", "ff_count": "1",
+             "dc_version": "V", "library": "L", "worst_slack_ns": "0.000",
+             "period_constraint_ns": period, **r} for r in rows]
+    write_csv(out / "synth_summary.csv", full, SUMMARY_COLUMNS)
+    write_csv(out / "campaigns.csv", [{"campaign": "common", "common_period_ns": period},
+                                      {"campaign": "extension", "common_period_ns": ""}],
+              ["campaign", "common_period_ns"])
+    write_csv(out / "rtl_sources.csv",
+              [{"campaign": c, "file": f, "sha256": h} for c, files in rtl.items()
+               for f, h in {**files, "rtl/files.f": "f" * 64}.items()],
+              ["campaign", "file", "sha256"])
+    return out
+
+
+def _row(config: str, campaign: str = "common", area: float = 100.0, **extra) -> dict:
+    return {"config": config, "arch": Config.from_name(config).arch, "campaign": campaign,
+            "area_total_cell_um2": f"{area:.2f}", **extra}
+
+
+def test_read_synth_uses_only_campaigns_of_the_measured_rtl(tmp_path):
+    rows = [_row("lut256"), _row("fold14", area=120),
+            _row("rfold14", "extension", 90, area_datapath_um2="0.00"),
+            _row("rfold14", "extension", 95, period_constraint_ns="2.000"),
+            _row("fold14u2", "extension", 130),
+            _row("fold14", "extension_ablation"),
+            {**_row("rfold8", "extension", 80, area_datapath_um2="0.00"), "hold_coef": "0"}]
+    other = {**RTL, "rtl/b.sv": "3" * 64}
+    inputs = read_synth(synth_dir(tmp_path, rows, {"common": RTL, "extension": other}),
+                        RTL, RTL, "results/synth")
+    assert inputs.period == "1.900"
+    assert set(inputs.rows) == {"lut256", "fold14"}                     # common: measured RTL
+    assert set(inputs.stale) == {"rfold14", "fold14u2"}                 # extension: other RTL
+    assert inputs.status("common") == MEASURED
+    assert inputs.status("extension") == "other RTL revision (1 files differ)"
+    assert inputs.campaigns["extension"]["files_differing_from_measured"] == ["rtl/b.sv"]
+    assert inputs.stale["rfold14"]["area_total_cell_um2"] == "90.00"    # the common period
+    assert all(len(h) == 64 for h in inputs.files.values())
+    assert inputs.record()["directory"] == "results/synth"
+
+
+def test_read_synth_without_rtl_record_or_files(tmp_path):
+    out = synth_dir(tmp_path, [_row("lut256")], {"common": RTL})
+    (out / "rtl_sources.csv").unlink()
+    inputs = read_synth(out, RTL, RTL)
+    assert inputs.files["rtl_sources.csv"] == "missing" and not inputs.rows
+    assert inputs.status("common") == "RTL of the campaign not recorded"
+    empty = read_synth(tmp_path / "nowhere", RTL, RTL)
+    assert empty.period == "" and set(empty.files.values()) == {"missing"}
+
+
+def test_rtl_comparison_ignores_the_file_list_and_names_every_difference():
+    assert rtl_only({"rtl/files.f": "x", "rtl/a.sv": "1", "tb/t.sv": "2"}) == {"rtl/a.sv": "1"}
+    assert compare_rtl({"rtl/a.sv": "1", "rtl/b.sv": "2"}, {"rtl/a.sv": "1", "rtl/c.sv": "3"}) == \
+        ["rtl/b.sv", "rtl/c.sv"]
+
+
+def _combined(peak_pu: str = "1.0e-04", verdict: str = "pass") -> dict:
+    return {"role": "r", "peak_abs_err_pu": peak_pu, "meets_target": verdict,
+            "latency_observed": "1", "accept_interval_observed": "1"}
+
+
+def test_cost_rows_take_unroll_accuracy_and_skip_areas_of_another_revision(tmp_path):
+    rows = [_row("fold14", area=120), _row("fold8", area=118), _row("fold10", area=119),
+            _row("rfold14", "extension", 90, area_datapath_um2="0.00"),
+            _row("rfold8", "extension", 85, area_datapath_um2="0.00"),
+            _row("fold14u2", "extension", 125)]
+    inputs = read_synth(synth_dir(tmp_path, rows, {"common": RTL, "extension": RTL}), RTL, RTL)
+    configs = [(Config.from_name(n), _combined(), "") for n in ("fold14", "fold8", "rfold14",
+                                                               "rfold8", "rpipe8")]
+    configs.append((Config.from_name("fold14u2"), _combined(), "fold14"))
+    costs = cost_rows(configs, inputs)
+    by = {r["config"]: r for r in costs}
+    assert by["fold14u2"]["accuracy_from"] == "fold14" and by["fold14u2"]["unroll"] == 2
+    assert by["rfold14"]["synth_campaign"] == "extension" and by["rfold14"]["qualifies"] == "yes"
+    assert by["rpipe8"]["timing_met"] == "no synthesis row" and by["rpipe8"]["qualifies"] == "no"
+    lowest = {r["family"]: r for r in lowest_cost_rows(costs, inputs.rows)}
+    assert lowest["rfold"]["cheapest_qualifying"] == "rfold8"
+    assert lowest["fold"]["cheapest_qualifying"] == "fold8"
+    assert "fold14u2" in lowest["fold"]["qualifying_by_area"]
+    # The noise estimate comes from the datapath of datapath cores only.
+    assert datapath_spread_um2(inputs.rows) == 0.0
+    assert datapath_spread_um2({"rfold8": inputs.rows["rfold8"]}) is None
+    # The trend uses UNROLL = 1 members only.
+    assert family_trend(inputs.rows, "fold")["family_points"] == 3
+    second = tmp_path / "second"
+    second.mkdir()
+    stale = read_synth(synth_dir(second, rows, {"common": {**RTL, "rtl/a.sv": "9" * 64},
+                                                "extension": RTL}), RTL, RTL)
+    by = {r["config"]: r for r in cost_rows(configs, stale)}
+    assert by["fold14"]["timing_met"] == "not used" and not by["fold14"].get("area_total_cell_um2")
+    assert by["fold14"]["synth_rtl"].startswith("other RTL revision")
+    assert by["rfold14"]["qualifies"] == "yes"
+
+
+# --------------------------------------------------------------------------
+# The report on model-made files: rotators, variants, provenance, no site paths
+# --------------------------------------------------------------------------
+
+def test_report_covers_the_extensions_and_writes_no_site_paths(tmp_path):
+    names = ["fold14", "rfold8", "rfold14", "rpipe14"]
+    configs = accuracy.selected_configs(names)
+    variants = [v for v in accuracy.selected_variants(configs)
+                if v.label in ("rfold14u4", "rpipe14u7", "fold14u2", "rfold14 HOLD_COEF=0")]
+    sets = [thin(axis_sweep(), 1), thin(unit_disk(SEED), 8), saturation_set()]
+    aimed = {cfg.name: thin(aimed_set(cfg), 16) for cfg, _ in configs}
+    results = {(cfg.name, s.name): model_result(cfg, s, role) for cfg, role in configs
+               for s in [*sets, aimed[cfg.name]]}
+    vres = {(v.label, s.name): model_result(v.cfg, s, v.role) for v in variants
+            for s in [*sets, aimed[v.reference.name]]}
+    record = {"simulator": "integer model (test)", "command": "test", "python": "test",
+              "packages": {}, "seeds": {"unit_disk": SEED},
+              "stimulus_sets": {**describe(), "aimed": "test"},
+              "sources_sha256": accuracy.rtl_hashes(),
+              "scoreboard": [*(accuracy.scoreboard_entry(r) for r in results.values()),
+                             *(accuracy.scoreboard_entry(r, k[0]) for k, r in vres.items())]}
+    out = tmp_path / "acc"
+    accuracy.write_measurements(out, configs, results, TARGET, record, variants, vres)
+    wl_sweeps = (wl.Sweep("rotator_word", "rotator word fraction bits (Q3.rf)", "rfold14", "rf",
+                          (21, 22)),)
+    write_csv(out / accuracy.WORDLENGTH_FILE, wl.sweep_rows(SEED, TARGET, wl_sweeps), wl.COLUMNS)
+    # A synthesis stand-in of the checkout's RTL, outside the repository.
+    rtl = {f: h for f, h in accuracy.rtl_hashes().items() if f.startswith("rtl/")}
+    rows = [_row("fold14", area=120), _row("lut256", area=110),
+            _row("rfold14", "extension", 90, area_datapath_um2="0.00"),
+            _row("rpipe14", "extension", 150, area_datapath_um2="0.00"),
+            _row("fold14u2", "extension", 125)]
+    synth = synth_dir(tmp_path, rows, {"common": rtl, "extension": rtl})
+    accuracy.report(out, synth)
+
+    schedule = read_csv(out / accuracy.SCHEDULE_FILE)
+    assert {r["variant"] for r in schedule} == {v.label for v in variants}
+    assert all(r["identical"] == "yes" for r in schedule)
+    readme = (out / "README.md").read_text()
+    runs = len(results) + len(vres)
+    assert (f"in {runs} simulator runs ({len(results)} runs of the configurations in the tables, "
+            f"{len(vres)} of the schedule variants)") in readme
+    for text in ("## Rotator bounds", "## Rotator against the multiplier CORDIC",
+                 "## UNROLL and HOLD_COEF change no value", "## Word length against error",
+                 "rfold and rpipe give bit-identical", "HOLD_COEF changes no output value",
+                 "rfold: rfold14", "](word_length.png)"):
+        assert text in readme, text
+    costs = {r["config"]: r for r in read_csv(out / "cost_accuracy.csv")}
+    assert costs["fold14u2"]["accuracy_from"] == "fold14"
+    assert costs["rfold14"]["synth_rtl"] == MEASURED
+    provenance = json.loads((out / "synth_inputs.json").read_text())
+    assert provenance["directory"] == "<outside the repository>/synth"
+    assert provenance["measured_rtl_matches_checkout"] == "yes"
+    # No absolute location of the repository, the temporary directory or the user's home.
+    home = str(Path.home())
+    for path in out.iterdir():
+        if path.suffix in (".csv", ".json", ".md"):
+            text = path.read_text()
+            for site in (str(ROOT), str(tmp_path), home):
+                assert site not in text, (path.name, site)
