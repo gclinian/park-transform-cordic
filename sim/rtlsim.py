@@ -10,10 +10,11 @@
 (Cadence Xcelium).  Build products go to ``build/<sim>/<config>/``; every run
 gets a fresh scratch directory under ``build/run/``, removed after a clean run
 and kept, with its simulator log and the simulator's own console output
-(``stdout.log``), when the run fails.  Compiles and runs wait in the license
-queue when every license is checked out, and a compile, run or session start
-whose license checkout fails anyway (the server refuses a burst of checkouts
-now and then) is retried a few times after a pause.
+(``stdout.log``), when the run fails.  A compile, run or session start whose
+license checkout fails (the server turns away a burst of checkouts now and
+then) is retried a few times after growing pauses.  The tools' own license
+queueing is not used: a queued VCS elaboration was seen to wait for minutes
+while new checkouts succeeded.
 
 Events come back as the small named tuples :class:`Accept`, :class:`Output`,
 :class:`Reset`, :class:`Drained` and :class:`TbError`, one per line of the
@@ -63,11 +64,12 @@ _LOG_FAILURE = re.compile(r"^(?:Fatal|Error)[:-]|\*[EF],", re.MULTILINE)
 # console, before it opens its -l log; runs keep that output here.
 CONSOLE_LOG = "stdout.log"
 # How VCS and Xcelium report a failed license checkout, and how often such a
-# start is retried (after LICENSE_PAUSE, LICENSE_PAUSE * 2, ... seconds).
+# start is retried (after LICENSE_PAUSE, LICENSE_PAUSE * 2, ... seconds: at
+# most 3.5 minutes in all).
 _LICENSE_FAILURE = re.compile(r"Failed to obtain license|Cannot connect to the license server|"
                               r"Unable to checkout license|\*F,NOLICN", re.IGNORECASE)
-LICENSE_RETRIES = 4
-LICENSE_PAUSE = 5.0
+LICENSE_RETRIES = 6
+LICENSE_PAUSE = 10.0
 
 
 class RtlSimError(RuntimeError):
@@ -233,12 +235,12 @@ def _compile_command(cfg: Config, sim: str, out: Path,
         watched = sources
     files = [str(path) for path in sources]
     if sim == "vcs":
-        argv = ["vcs", "-full64", "-licqueue", "-sverilog", "-timescale=1ns/1ps",
+        argv = ["vcs", "-full64", "-sverilog", "-timescale=1ns/1ps",
                 f"-Mdir={out / 'csrc'}", "-o", str(out / "simv"), "-top", TB_TOP,
                 *defines, *files]
     else:
         # -access +r lets $dumpvars see every signal, as VCS does by default.
-        argv = ["xrun", "-64bit", "-sv", "-licqueue", "-timescale", "1ns/1ps", "-elaborate",
+        argv = ["xrun", "-64bit", "-sv", "-timescale", "1ns/1ps", "-elaborate",
                 "-access", "+r", "-nowarn", "DSEMEL", "-xmlibdirpath", str(out),
                 "-snapshot", TB_TOP, "-top", TB_TOP, *defines, *files]
     return argv, watched
@@ -303,8 +305,8 @@ def build(cfg: Config, sim: str = "vcs", gls_netlist: Path | str | None = None,
 
 def _run_command(sim: str, built: Path, plusargs: list[str], log: Path) -> list[str]:
     if sim == "vcs":
-        return [str(built), "+vcs+lic+wait", *plusargs, "-l", str(log)]
-    return ["xrun", "-64bit", "-R", "-licqueue", "-xmlibdirpath", str(built), "-snapshot", TB_TOP,
+        return [str(built), *plusargs, "-l", str(log)]
+    return ["xrun", "-64bit", "-R", "-xmlibdirpath", str(built), "-snapshot", TB_TOP,
             "-nowarn", "DSEM2009", "-l", str(log), *plusargs]
 
 
