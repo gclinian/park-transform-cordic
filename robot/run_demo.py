@@ -40,7 +40,8 @@ from .params import REPO_ROOT, RobotParams, load_params
 from .trace import SCHEMA, Trace
 from .tuning import tuning_record
 
-CONVERGENCE_SUBSTEPS = (1, 2, 5, 10)      # each compared with twice as many sub-steps
+# Sub-step counts compared with twice as many; the configured count is always added.
+CONVERGENCE_SUBSTEPS = (1, 2, 5, 10)
 
 
 def _display_path(path: Path) -> str:
@@ -135,7 +136,7 @@ def _convergence_record(params: RobotParams, reference: Trace) -> dict:
 
     ts = params.timing.period_s
     rows = []
-    for n in CONVERGENCE_SUBSTEPS:
+    for n in sorted(set(CONVERGENCE_SUBSTEPS) | {params.timing.substeps}):
         coarse, fine = run_with(n), run_with(2 * n)
         rows.append({
             "substeps": n, "rk4_step_s": ts / n, "compared_with_substeps": 2 * n,
