@@ -15,7 +15,8 @@
 // min(k*UNROLL, N_ITER)-1, chained combinationally; their shift amounts and
 // arctangents are constants.  The start vector (X0[N], 0) is constant, so P0
 // stores only z0; PC drops z, which post does not use.  Every stage carries
-// valid and the aligned tag (q, mode, x, y).
+// valid and the aligned tag (q, mode, x, y).  park_rot_pipe repeats this
+// stage loop on the rotator word; change both together.
 module trig_cordic_pipe
     import park_pkg::*;
     import cordic_common::*;

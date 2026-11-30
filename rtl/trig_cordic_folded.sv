@@ -19,10 +19,12 @@
 //
 // Copy j of the chain applies micro-rotation cnt*UNROLL + j; its shift amount
 // and arctangent come from the cycle counter through cordic_unrolled_index,
-// so with UNROLL = 1 the engine has one variable shifter and one ATAN
-// multiplexer, and with more each copy serves only the C indices it can see.
+// so with UNROLL = 1 the engine has two variable shifters (x and y) and one
+// ATAN multiplexer.  With more, every copy has its own: the ATAN multiplexer
+// only over the C indices the copy can see, the shifters full barrel shifters.
 // When UNROLL does not divide N_ITER, the copies past micro-rotation N_ITER-1
-// pass their input through in the last cycle.
+// pass their input through in the last cycle.  park_rot_folded repeats this
+// control and chain on the rotator word; change both together.
 module trig_cordic_folded
     import park_pkg::*;
     import cordic_common::*;

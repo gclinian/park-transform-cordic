@@ -675,6 +675,22 @@ def test_rotator_step_follows_the_contract_recurrence():
         assert tuple(int(a[0]) for a in got) == want
 
 
+def test_rotator_step_is_the_cordic_step():
+    """The rotator's micro-rotation is the recurrence of section 3.5 on a wider
+    word (DESIGN.md 9.2), written out twice in the RTL (rot_step, cordic_step)
+    and in the models.  Both models agree on every state the CORDIC word
+    holds, and each RTL copy is held bit-exact to its own model, so a change
+    to one copy alone fails here or in the RTL regression."""
+    rng = np.random.default_rng(MANIFEST["seeds"]["random_regression"])
+    half = 1 << (XW - 2)         # |x|, |y|, |z| < 2**22: every result fits 24 bits
+    edges = [-half, -half + 1, -1, 0, 1, half - 1]
+    states = [(x, y, z) for x in edges for y in edges for z in edges]
+    states += [tuple(row) for row in rng.integers(-half, half, (500, 3)).tolist()]
+    for i in range(NMAX):
+        for x, y, z in states:
+            assert rot_step(x, y, z, i) == cordic_step(x, y, z, i), (x, y, z, i)
+
+
 def test_rotator_post_stage():
     """Q3.22 -> Q2.14: one rounding, half away from zero, then the 16-bit clamp."""
     assert rot_post(128, -128) == (1, -1, False, False)              # +-0.5 output LSB

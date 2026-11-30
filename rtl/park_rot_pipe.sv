@@ -16,7 +16,8 @@
 // min(k*UNROLL, N_ITER)-1, chained combinationally; their shift amounts and
 // arctangents are constants.  RC drops z, which post does not use.  Every
 // stage carries valid and nothing else: x and y are the data being rotated,
-// and mode only steers pre.
+// and mode only steers pre.  The stage loop is a copy of trig_cordic_pipe's
+// on the wider rotation word; change both together.
 module park_rot_pipe
     import park_pkg::*;
     import rot_common::*;

@@ -376,7 +376,10 @@ in one clock period. `C = ceil(N_ITER / UNROLL)` is the number of rotation cycle
   micro-rotation `i = c*UNROLL + j`; copies with `i >= N_ITER` pass their input
   through unchanged (only possible in the last cycle). The counter counts
   rotation cycles. Copy `j` only ever sees the shift amounts
-  `{j, j+UNROLL, j+2*UNROLL, ...}`.
+  `{j, j+UNROLL, j+2*UNROLL, ...}`; a table on the counter
+  (`cordic_unrolled_index`) gives its index, so its `ATAN` multiplexer has
+  only those entries, but its two shifters (x and y) are still full barrel
+  shifters on the index, and the table sits in front of them.
 - **Pipelined** (coarser pipelining): one register stage after every `UNROLL`
   micro-rotations. Stage `Pk`, `k = 1 .. C`, registers the state after
   micro-rotations `(k-1)*UNROLL .. min(k*UNROLL, N_ITER) - 1`.
@@ -416,7 +419,14 @@ post:  u = sat(rha(x_N, 8), 16),  v = sat(rha(y_N, 8), 16)
 ```
 
 The step is the recurrence of section 3.5 on a wider word; `ATAN`, `X0` and the
-`UNROLL` rule of 9.1 are shared. The products `x * X0` are full width (40 bit)
+`UNROLL` rule of 9.1 are shared. The code is not: a SystemVerilog function
+cannot take the word width as a parameter in a form Design Compiler reads, so
+`rot_common::rot_step` is a copy of `cordic_common::cordic_step`, and the
+folded control and chain and the pipeline stage loop of the rotators are
+copies of those of `trig_cordic_folded` and `trig_cordic_pipe`. Each copy
+names its counterpart; a change to one belongs in both.
+
+The products `x * X0` are full width (40 bit)
 and rounded once; rounding once more at the output is unavoidable because the
 rotation itself runs at 22 fractional bits. `X0 > 0`, so a product is negative
 exactly when its input is: the RTL takes the `(v < 0)` term of `rha` from `x`

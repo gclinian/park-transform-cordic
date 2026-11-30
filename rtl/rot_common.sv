@@ -9,8 +9,8 @@
 //
 //   pre    phi = mode ? theta : -theta (forward mode rotates by -theta);
 //          quadrant q = phi[15:14] and residual z0 as cordic_common does for
-//          theta; x, y times the constant X0[N] = 1/K_N, rounded once to
-//          Q3.22, then turned by q * 90 degrees
+//          theta; x, y times 1/K_N (the constant X0[N] = round(2^XF/K_N)),
+//          rounded once to Q3.22, then turned by q * 90 degrees
 //   step i (x, y, z) -> (x - d(y>>>i), y + d(x>>>i), z - d ATAN[i]), d = sign(z):
 //          the micro-rotation of cordic_common on the wider RW-bit word
 //   post   u = sat(rha(x_N, RF-F), W), v = sat(rha(y_N, RF-F), W): rounded once, then clamped
@@ -43,18 +43,19 @@ package rot_common;
         return mode ? theta : A'(-theta);
     endfunction
 
-    // Pre-rotation, part 2: one input component times X0[N] = 1/K_N, the
-    // start value of cordic_common, so the gain of n_iter micro-rotations is
-    // removed before they run.  The Q2.14 x Q2.22 product is kept at full
-    // width and rounded once to Q3.22 by rha of park_pkg, written out here
-    // for the GPW-bit product (park_pkg::rha takes at most SW bits): bias
-    // added one bit wider, then an arithmetic shift.  X0[N] > 0, so the
-    // product is negative exactly when v is, and rha's sign term is taken
-    // from v rather than from the finished product; the bias then joins the
-    // multiplier's adder tree instead of waiting for its carry chain.
+    // Pre-rotation, part 2: one input component times X0[N], the start value
+    // of cordic_common (X0[N] = round(2^XF / K_N), i.e. 1/K_N in Q2.22), so
+    // the gain K_N of n_iter micro-rotations is removed before they run.  The
+    // Q2.14 x Q2.22 product is kept at full width and rounded once to Q3.22
+    // by rha of park_pkg, written out here for the GPW-bit product
+    // (park_pkg::rha takes at most SW bits): bias added one bit wider, then
+    // an arithmetic shift.  X0[N] > 0, so the product is negative exactly
+    // when v is, and rha's sign term is taken from v rather than from the
+    // finished product; the bias then joins the multiplier's adder tree
+    // instead of waiting for its carry chain.
     // n_iter is a parameter at every call, so this is a multiplication by a
     // constant, which synthesis builds from shifts and adds.
-    // |result| <= 2 X0[N] * 2^RF < 2^(RW-2).
+    // |v| <= 2^(W-1) = 2 * 2^F, so |result| <= 2 X0[N] < 2^(RW-2).
     function automatic logic signed [RW-1:0] rot_scale(input logic signed [W-1:0] v,
                                                        input int unsigned         n_iter);
         logic signed [GPW:0] biased;
@@ -94,9 +95,11 @@ package rot_common;
         return s;
     endfunction
 
-    // Micro-rotation i: cordic_step of cordic_common with x and y RW bits
-    // wide.  The integer model asserts that no value leaves RW (x, y) or ZW
-    // (z) bits, so the wrap-around arithmetic is exact.  The fields are
+    // Micro-rotation i: a copy of cordic_step of cordic_common with x and y
+    // RW bits wide (a package function cannot take the width as a parameter,
+    // and Design Compiler reads no parameterized class); change both
+    // together.  The integer model asserts that no value leaves RW (x, y) or
+    // ZW (z) bits, so the wrap-around arithmetic is exact.  The fields are
     // copied to signed locals so the shifts are arithmetic regardless of how
     // a tool types packed-struct members.
     function automatic rot_state_t rot_step(input rot_state_t          s,

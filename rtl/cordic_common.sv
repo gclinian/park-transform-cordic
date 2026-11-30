@@ -13,6 +13,9 @@
 //   step i (x, y, z) -> (x - d(y>>>i), y + d(x>>>i), z - d ATAN[i]), d = sign(z)
 //   post   round x_N, y_N to Q2.16, then rotate by q * 90 degrees
 //   index  micro-rotation of copy j in rotation cycle c of an unrolled folded engine
+//
+// rot_common::rot_step repeats the step on the wider word of the rotator cores
+// (section 9.2); change both together.
 package cordic_common;
 
     import park_pkg::*;
@@ -91,10 +94,12 @@ package cordic_common;
     // Micro-rotation applied in rotation cycle c by copy j of a folded engine
     // (trig_cordic_folded, park_rot_folded) that chains `unroll` copies of the
     // step per clock (docs/DESIGN.md section 9.1): c*unroll + j.  With one copy
-    // the cycle counter is the index itself (one shifter and one ATAN
-    // multiplexer over all n_iter indices).  With several, copy j only ever
-    // applies j, j+unroll, j+2*unroll, ... < n_iter, so its index is a table of
-    // those few values on c and its shifter and arctangent serve only them.
+    // the cycle counter is the index itself (two shifters, for x and y, and
+    // one ATAN multiplexer over all n_iter indices).  With several, copy j
+    // only ever applies j, j+unroll, j+2*unroll, ... < n_iter, so its index is
+    // a table of those few values on c and its ATAN multiplexer shrinks to
+    // them; its shifters are still full barrel shifters on the index, behind
+    // the table.
     // The cycle in which copy j passes its input through, and counter values
     // that never occur while rotating, read the c = 0 entry.
     function automatic logic [ITER_W-1:0] cordic_unrolled_index(input logic [ITER_W-1:0] c,

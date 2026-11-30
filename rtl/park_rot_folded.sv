@@ -17,9 +17,10 @@
 //                   last one: busy <= 0, done <= 1
 //   edge E+C+1      u, v <= rot_post(rot), out_valid <= done; may accept again
 //
-// Control, chain and per-copy indices (cordic_unrolled_index) are those of
-// trig_cordic_folded on the wider rotation word.  Nothing travels with the
-// rotation: x and y are the data being rotated, and mode only steers pre.
+// Control, chain and per-copy indices (cordic_unrolled_index) are a copy of
+// trig_cordic_folded's on the wider rotation word; change both together.
+// Nothing travels with the rotation: x and y are the data being rotated, and
+// mode only steers pre.
 module park_rot_folded
     import park_pkg::*;
     import cordic_common::cordic_unrolled_index;
