@@ -5,6 +5,7 @@
     config        Config (architecture, precision, unroll), manifest loader
     engines       integer LUT and CORDIC engine models (scalar and NumPy)
     datapath      integer product/sum/round/saturate datapath model
+    rotator       integer model of the multiplier-free rotator cores (ARCH 3, 4)
     core          park_int / park_int_vec: bit-exact oracles for the RTL
     float_oracle  park_float / park_float_vec: independent float64 reference
 """

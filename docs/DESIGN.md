@@ -403,7 +403,7 @@ can reach norm `2*sqrt(2)`); residual phase `ZW = 24` as before.
 pre:   phi = mode ? theta : (-theta mod 2^16)        forward rotates by -theta
        q   = phi[15:14]
        z0  = { 2'b00, phi[13:0], 8'b0 }              signed 24 bit, in [0, 2^22)
-       xs  = rha(x * X0[N_ITER], 14)                 Q2.14 * Q2.22 -> Q3.22, |xs| < 1.22 * 2^22
+       xs  = rha(x * X0[N_ITER], 14)                 Q2.14 * Q2.22 -> Q3.22, |xs| <= 2 X0[N_ITER] < 1.42 * 2^22
        ys  = rha(y * X0[N_ITER], 14)
        q=0: (x0, y0) = ( xs,  ys)      q=1: (x0, y0) = (-ys,  xs)
        q=2: (x0, y0) = (-xs, -ys)      q=3: (x0, y0) = ( ys, -xs)      negation in 25 bits
@@ -459,6 +459,14 @@ unchanged. `Config(arch, lut_bits=8, n_iter=14, unroll=1)` with `arch` in
 `lut, fold, pipe, rfold, rpipe`; `Config.defines` adds `UNROLL`; the testbench
 takes `+define+UNROLL=..`. `parkfx.core.park_int` dispatches on the
 architecture and returns `(u, v, sat_u, sat_v)` for all five.
+
+`Config` rejects `unroll != 1` for `lut` and also gives `rotation_cycles`
+(`C`, 0 for the LUT), `family` (`lut`, `cordic` or `rotator`: configurations
+of one family with equal `precision`, i.e. `LUT_BITS` or `N_ITER`, compute
+bit-identical results), `has_datapath` and `folded`. The rotator oracle is
+`model/parkfx/rotator.py`: `rot_pre`, `rot_step`, `rot_post` follow the stages
+of 9.2 and check its widths, `park_rot` chains them, and `*_vec` are the NumPy
+twins.
 
 ### 9.4 Extension configurations (`params/manifest.json`, role `arch-extension`)
 

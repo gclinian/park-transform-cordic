@@ -2,8 +2,8 @@
 
     source env.sh && python -m pytest tests/test_models.py -q
 
-The CORDIC word-range test prints the largest magnitudes it saw for each
-iteration count; add ``-rP`` to show them.
+The CORDIC and rotator word-range tests print the largest magnitudes they saw
+for each iteration count; add ``-rP`` to show them.
 """
 from __future__ import annotations
 
@@ -17,13 +17,15 @@ import numpy as np
 import pytest
 
 from parkfx import (DEFAULTS, Config, fixed, float_oracle, load_manifest, park_float,
-                    park_float_vec, park_int, park_int_vec, trig_int, trig_int_vec)
+                    park_float_vec, park_int, park_int_vec, rotator, trig_int, trig_int_vec)
 from parkfx.config import ARCH_CODES
 from parkfx.constants import atan_table, cordic_gain, cordic_x0, sin_rom
 from parkfx.datapath import park_dp, park_dp_vec
 from parkfx.engines import cordic_post, cordic_pre, cordic_step, trig_lut
-from parkfx.fixed import (CF, CW, F, NMAX, PHASE_CODES, W, XW, ZW, decode, quantize,
+from parkfx.fixed import (CF, CW, F, NMAX, PHASE_CODES, RW, W, XW, ZW, decode, quantize,
                           quantize_clip, rha, rha_vec, sat, sat_vec)
+from parkfx.rotator import (park_rot, park_rot_vec, rot_post, rot_post_vec, rot_pre,
+                            rot_pre_vec, rot_step, rot_step_vec)
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = json.loads((ROOT / "params" / "manifest.json").read_text())
@@ -33,6 +35,7 @@ ENTRIES = load_manifest()
 ALL_CONFIGS = [e.config for e in ENTRIES]
 ENGINE_CONFIGS = [c for c in ALL_CONFIGS if c.has_datapath]       # trig engine + datapath
 CORDIC_N_IN_MANIFEST = sorted({c.n_iter for c in ALL_CONFIGS if c.family == "cordic"})
+ROTATOR_N_IN_MANIFEST = sorted({c.n_iter for c in ALL_CONFIGS if c.family == "rotator"})
 
 TARGET = MANIFEST["accuracy_target_pu"]     # 0.01 p.u. peak component error
 ONE = 1 << F                                # data code of +1.0
@@ -288,8 +291,19 @@ def test_models_reject_out_of_range_inputs():
         park_int_vec(cfg, 0, np.array([1.0]), 0, 0)
     with pytest.raises(ValueError):
         park_float(0, -1, 0, 0)
+    rot = Config("rfold")
+    with pytest.raises(ValueError):
+        park_int(rot, 0, PHASE_CODES, 0, 0)
+    with pytest.raises(ValueError):
+        park_int_vec(rot, np.array([0, 2]), 0, 0, 0)
+    with pytest.raises(OverflowError):
+        park_int(rot, 1, 0, 0, DATA_MIN - 1)
+    with pytest.raises(OverflowError):
+        park_int_vec(rot, 1, 0, np.array([0, DATA_MAX + 1]), 0)
+    with pytest.raises(TypeError):
+        park_int_vec(rot, 0, 0, np.array([0.5]), 0)
     with pytest.raises(ValueError):           # a rotator core has no coefficients
-        trig_int(Config("rfold"), 0)
+        trig_int(rot, 0)
     with pytest.raises(ValueError):
         trig_int_vec(Config("rpipe"), ALL_PHASES)
 
@@ -531,3 +545,392 @@ def test_cordic_words_fit_for_every_first_quadrant_residue(n_iter):
           f"max|coefficient| = {peak_coef} (limit {(1 << (CW - 1)) - 1})")
     assert peak_xy < 1 << (XW - 1) and peak_z < 1 << (ZW - 1)
     assert peak_coef < 1 << (CW - 1)
+
+
+# --------------------------------------------------------------------------
+# Rotator cores (ARCH 3, 4; DESIGN.md section 9.2)
+# --------------------------------------------------------------------------
+
+X0_JSON = CONSTANTS["x0"]          # X0[N] and ATAN[i] as generated, not as the model
+ATAN_JSON = CONSTANTS["atan"]      # computes them
+EIGHTH = PHASE_CODES // 8          # phase code of +45 degrees
+CORNERS = [(DATA_MIN, DATA_MIN), (DATA_MIN, DATA_MAX), (DATA_MAX, DATA_MIN), (DATA_MAX, DATA_MAX),
+           (DATA_MIN, 0), (0, DATA_MIN)]
+
+# Peak component error of an independent numerical prototype of the section
+# 9.2 recurrence (all phase codes with unit axis vectors, and 400,000 unit-disk
+# vectors), recorded when the contract was written.
+PROTOTYPE_PEAK = {6: 3.12e-2, 8: 7.80e-3, 10: 1.98e-3, 12: 5.12e-4, 14: 1.51e-4, 16: 6.0e-5}
+
+
+def rotator_error_bound(n_iter: int) -> float:
+    """Peak component error (p.u.) of an ``n_iter``-step rotator for vectors of norm <= 1.
+
+    The core turns the scaled, rounded start vector through sum d_i atan(2**-i)
+    with a truncating shift in every step, multiplies its length by K_N, and
+    rounds the result to Q2.14.  Against the exact rotation each component is
+    off by at most the sum of
+
+    * the residual angle: every step takes atan(2**-i) off |z_i| <= atan(2**(1-i))
+      <= 2 atan(2**-i), so |z_N| <= atan(2**(1-N)) rad, plus pi / 2**ZW for the
+      rounding of ATAN[N-1] (test_rotator_residual_phase_converges checks
+      |z_N| <= ATAN[N-1]).  Turning a vector of norm <= 1 by a wrong angle
+      moves it by at most that angle;
+    * the ATAN rounding: z books the rounded constants while the vector turns
+      by the exact atan(2**-i), N constants within half a unit each: N pi / 2**ZW;
+    * word arithmetic, in LSB = 2**-22: x * X0 rounded (0.71 LSB in norm, grown
+      by K_N < 1.65 to 1.17), the relative error K_N / 2**23 of X0 itself
+      (0.83 LSB), and the floor shifts of steps 1 .. N-1 (step 0 shifts by 0):
+      under 1 LSB per component, so sqrt(2) LSB in norm, grown by at most
+      K_N / K_2 < 1.042 in the later steps; together below (1.5 N + 1) LSB;
+    * the rounding to Q2.14: half an output LSB, 2**-15.
+    """
+    return (math.atan(2.0 ** (1 - n_iter)) + (n_iter + 1) * math.pi / (1 << ZW)
+            + (1.5 * n_iter + 1) * 2.0 ** -22 + 2.0 ** -15)
+
+
+@lru_cache(maxsize=None)
+def rotator_axis_sweep(n_iter: int) -> tuple[float, float]:
+    """(peak, RMSE) of the component error against float64 over all phase codes
+    with the unit axis vectors (1, 0) and (0, 1), both modes."""
+    cfg = Config("rfold", n_iter=n_iter)
+    errors = []
+    for mode in (0, 1):
+        for x, y in ((ONE, 0), (0, ONE)):
+            u, v, sat_u, sat_v = park_int_vec(cfg, mode, ALL_PHASES, x, y)
+            u_ref, v_ref = park_float_vec(mode, ALL_PHASES, x, y)
+            assert not (sat_u.any() or sat_v.any())
+            errors += [decode(u) - u_ref, decode(v) - v_ref]
+    errors = np.concatenate(errors)
+    return float(np.max(np.abs(errors))), float(np.sqrt(np.mean(errors ** 2)))
+
+
+@pytest.mark.parametrize("n_iter", range(1, NMAX + 1))
+def test_rotator_pre_stage(n_iter):
+    """Gain removal by X0[N] and the exact quarter turns: (1, 0) and (0, 1) at
+    the four axes in both modes, the most-negative inputs (negated after the
+    scaling, in 25 bits, where 2 X0 fits) and the residual phase."""
+    x0 = X0_JSON[n_iter]
+    quarter_turns = [(x0, 0), (0, x0), (-x0, 0), (0, -x0)]     # (1, 0) turned k * 90 deg
+    for k in range(4):
+        assert rot_pre(1, k * QUARTER, ONE, 0, n_iter) == (*quarter_turns[k], 0)
+        assert rot_pre(0, k * QUARTER, ONE, 0, n_iter) == (*quarter_turns[-k % 4], 0)
+        assert rot_pre(1, k * QUARTER, 0, ONE, n_iter) == (*quarter_turns[(k + 1) % 4], 0)
+    assert rot_pre(1, 2 * QUARTER, DATA_MIN, DATA_MIN, n_iter) == (2 * x0, 2 * x0, 0)
+    assert rot_pre(1, QUARTER, DATA_MIN, 0, n_iter) == (0, -2 * x0, 0)
+    assert rot_pre(1, 3 * QUARTER, 0, DATA_MIN, n_iter) == (-2 * x0, 0, 0)
+    assert rot_pre(0, QUARTER, DATA_MIN, DATA_MIN, n_iter) == (-2 * x0, 2 * x0, 0)
+    # The residue below the quadrant field, 2**(ZW-A) units per phase code.
+    unit = 1 << (ZW - 16)
+    assert rot_pre(1, 1, 0, 0, n_iter)[2] == unit
+    assert rot_pre(1, QUARTER - 1, 0, 0, n_iter)[2] == (QUARTER - 1) * unit
+    assert rot_pre(0, 1, 0, 0, n_iter)[2] == (QUARTER - 1) * unit      # -1 = 0xFFFF: q = 3
+    assert rot_pre(0, QUARTER + 1, 0, 0, n_iter)[2] == (QUARTER - 1) * unit
+
+
+@pytest.mark.parametrize("n_iter", [1, 6, 8, 14])
+def test_rotator_gain_removal_on_every_input_code(n_iter):
+    """x * X0[N] rounded once, half away from zero, for every 16-bit code.  X0[6]
+    is even and the others odd, so exact ties occur at x = +-2**12 and +-2**13."""
+    codes = np.arange(DATA_MIN, DATA_MAX + 1)
+    product = codes * X0_JSON[n_iter]
+    assert np.any(np.abs(product) % (1 << F) == 1 << (F - 1))          # ties present
+    expected = np.sign(product) * ((np.abs(product) + (1 << (F - 1))) >> F)
+    x, y, z = rot_pre_vec(1, 0, codes, codes[::-1], n_iter)
+    assert np.array_equal(x, expected) and np.array_equal(y, expected[::-1]) and not z.any()
+    assert [rot_pre(1, 0, int(c), 0, n_iter)[0] for c in codes[::97]] == expected[::97].tolist()
+
+
+def test_rotator_forward_mode_negates_the_angle():
+    """Forward turns by -theta, the A-bit negation of theta: at 0 and 0x8000 it
+    is theta itself, so forward and inverse give the same integers there, and at
+    every code forward(theta) equals inverse(-theta mod 2**16) bit for bit."""
+    rng = np.random.default_rng(MANIFEST["seeds"]["random_regression"])
+    x, y = rng.integers(DATA_MIN, DATA_MAX + 1, (2, PHASE_CODES))
+    for n_iter in ROTATOR_N_IN_MANIFEST:
+        for theta in (0, PHASE_CODES // 2):
+            for vx, vy in [(ONE, 0), (0, -ONE), (DATA_MIN, DATA_MIN), (DATA_MAX, -7), (123, -4567)]:
+                assert rot_pre(0, theta, vx, vy, n_iter) == rot_pre(1, theta, vx, vy, n_iter)
+                assert park_rot(0, theta, vx, vy, n_iter) == park_rot(1, theta, vx, vy, n_iter)
+        assert rot_pre(0, PHASE_CODES // 2, ONE, 0, n_iter) == (-X0_JSON[n_iter], 0, 0)
+        forward = park_rot_vec(0, ALL_PHASES, x, y, n_iter)
+        inverse = park_rot_vec(1, -ALL_PHASES % PHASE_CODES, x, y, n_iter)
+        assert all(np.array_equal(a, b) for a, b in zip(forward, inverse))
+
+
+def test_rotator_step_follows_the_contract_recurrence():
+    """d = +1 at z = 0, floor (not truncating) shifts of negative words, and z
+    books ATAN[i]; hand-computed values."""
+    states = [(5, 9, 1, 0), (1000, -3, 0, 1), (-1001, 7, -5, 2), (-(1 << 23), 1 << 23, 0, 23)]
+    expected = [
+        (5 - 9, 9 + 5, 1 - ATAN_JSON[0]),
+        (1000 + 2, -3 + 500, -ATAN_JSON[1]),            # z = 0 turns by +atan(1/2); -3 >> 1 = -2
+        (-1001 + 1, 7 + 251, -5 + ATAN_JSON[2]),        # z < 0 turns back; -1001 >> 2 = -251
+        (-(1 << 23) - 1, (1 << 23) - 1, -ATAN_JSON[23]),
+    ]
+    assert [rot_step(*s) for s in states] == expected
+    for (x, y, z, i), want in zip(states, expected):
+        got = rot_step_vec(np.array([x]), np.array([y]), np.array([z]), i)
+        assert tuple(int(a[0]) for a in got) == want
+
+
+def test_rotator_post_stage():
+    """Q3.22 -> Q2.14: one rounding, half away from zero, then the 16-bit clamp."""
+    assert rot_post(128, -128) == (1, -1, False, False)              # +-0.5 output LSB
+    assert rot_post(127, -127) == (0, 0, False, False)
+    assert rot_post(383, -384) == (1, -2, False, False)              # 1.496, -1.5
+    top, bottom = DATA_MAX << 8, DATA_MIN << 8
+    assert rot_post(top + 127, bottom - 127) == (DATA_MAX, DATA_MIN, False, False)
+    assert rot_post(top + 128, bottom - 128) == (DATA_MAX, DATA_MIN, True, True)   # 32767.5, -32768.5
+    assert rot_post((1 << (RW - 1)) - 1, -(1 << (RW - 1))) == (DATA_MAX, DATA_MIN, True, True)
+    rng = np.random.default_rng(MANIFEST["seeds"]["random_regression"])
+    words = np.concatenate([np.arange(-1 << 12, 1 << 12), np.arange(top - 999, top + 999),
+                            np.arange(bottom - 999, bottom + 999),
+                            rng.integers(-(1 << (RW - 1)), 1 << (RW - 1), 20_000)])
+    expected = [round_saturate_exact(Fraction(int(w), 1 << 8)) for w in words]
+    u, v, sat_u, sat_v = rot_post_vec(words, words[::-1])
+    assert list(zip(u.tolist(), sat_u.tolist())) == expected
+    assert list(zip(v.tolist(), sat_v.tolist())) == expected[::-1]
+
+
+def test_rotator_residual_phase_converges():
+    """|z| <= ATAN[i] after step i for every start phase: the residual-angle
+    term of rotator_error_bound.  z does not depend on the vector, and the 2**14
+    residues below the quadrant field are all the start phases there are."""
+    _, _, z = rot_pre_vec(1, np.arange(QUARTER), 0, 0, NMAX)
+    zeros = np.zeros_like(z)
+    for i in range(NMAX):
+        _, _, z = rot_step_vec(zeros, zeros, z, i)
+        assert np.abs(z).max() <= ATAN_JSON[i], i
+
+
+@pytest.mark.parametrize("n_iter", sorted(PROTOTYPE_PEAK))
+def test_rotator_accuracy_within_derived_bound(n_iter):
+    """All phase codes with the unit axis vectors in both modes, and 100,000
+    seeded unit-disk vectors, against float64, within rotator_error_bound(N).
+    That bound is below the 0.01 p.u. target from N = 8 on."""
+    bound = rotator_error_bound(n_iter)
+    axis_peak, axis_rmse = rotator_axis_sweep(n_iter)
+    rng = np.random.default_rng(MANIFEST["seeds"]["unit_disk"])
+    n = 100_000
+    x, y = unit_disk_codes(rng, n)
+    mode, theta = rng.integers(0, 2, n), rng.integers(0, PHASE_CODES, n)
+    u, v, sat_u, sat_v = park_int_vec(Config("rpipe", n_iter=n_iter), mode, theta, x, y)
+    u_ref, v_ref = park_float_vec(mode, theta, x, y)
+    assert not (sat_u.any() or sat_v.any())
+    disk_peak = max(peak_error(u, u_ref), peak_error(v, v_ref))
+    print(f"N={n_iter}: peak {axis_peak:.3e} (axes), {disk_peak:.3e} (disk), "
+          f"RMSE {axis_rmse:.3e} (axes), bound {bound:.3e}")
+    assert max(axis_peak, disk_peak) <= bound
+    assert (bound < TARGET) == (n_iter >= 8)
+
+
+def test_rotator_error_against_n_matches_the_prototype():
+    """Peak error over all phase codes with the unit axis vectors: within 5 % of
+    the prototype's figure at every N, falling by about 4 per two micro-rotations
+    while the residual angle dominates."""
+    peaks = {n: rotator_axis_sweep(n)[0] for n in PROTOTYPE_PEAK}
+    for n, peak in peaks.items():
+        assert peak == pytest.approx(PROTOTYPE_PEAK[n], rel=0.05), n
+    for n in (6, 8, 10):
+        assert 3.5 < peaks[n] / peaks[n + 2] < 4.5, n
+
+
+@pytest.mark.parametrize("n_iter", ROTATOR_N_IN_MANIFEST)
+def test_rotator_signs_on_the_axes(n_iter):
+    """Section 2 at the four axes, both modes, both unit axis vectors, e.g. at
+    +90 degrees forward maps (1, 0) to (0, -1) and inverse to (0, +1).  CORDIC
+    axes are approximate: each component is within the bound of its exact value
+    and has its sign.  The axis neighbours and other unit vectors are checked
+    against float64 as for the baseline cores."""
+    bound = rotator_error_bound(n_iter)
+    cfg = Config("rpipe", n_iter=n_iter)
+    for theta, (c, s) in zip(AXES, [(1, 0), (0, 1), (-1, 0), (0, -1)]):
+        for x, y in ((1, 0), (0, 1)):
+            exact = {0: (x * c + y * s, -x * s + y * c), 1: (x * c - y * s, x * s + y * c)}
+            for mode in (0, 1):
+                u, v, sat_u, sat_v = park_int(cfg, mode, theta, x * ONE, y * ONE)
+                assert not (sat_u or sat_v)
+                for code, want in zip((u, v), exact[mode]):
+                    assert abs(decode(code) - want) <= bound, (mode, theta, x, y)
+                    assert want == 0 or np.sign(code) == want, (mode, theta, x, y)
+    for theta in KNOWN_PHASES:
+        for mode in (0, 1):
+            for x, y in KNOWN_VECTORS:
+                u, v, _, _ = park_int(cfg, mode, theta, x, y)
+                u_ref, v_ref = park_float(mode, theta, x, y)
+                assert max(abs(decode(u) - u_ref), abs(decode(v) - v_ref)) <= bound, (theta, x, y)
+
+
+def rotator_sample() -> np.ndarray:
+    """Rows mode, theta, x, y: seeded full-range transactions plus every
+    combination of extreme and small words at the axes, their neighbours and
+    the diagonals, in both modes."""
+    rng = np.random.default_rng(MANIFEST["seeds"]["random_regression"])
+    n = 2000
+    random = np.stack([rng.integers(0, 2, n), rng.integers(0, PHASE_CODES, n),
+                       rng.integers(DATA_MIN, DATA_MAX + 1, n),
+                       rng.integers(DATA_MIN, DATA_MAX + 1, n)])
+    data = [DATA_MIN, DATA_MIN + 1, -ONE, -1, 0, 1, ONE, DATA_MAX]
+    grid = np.array(np.meshgrid([0, 1], SATURATION_PHASES, data, data, indexing="ij")).reshape(4, -1)
+    return np.concatenate([random, grid], axis=1)
+
+
+@pytest.mark.parametrize("n_iter", sorted({1, *ROTATOR_N_IN_MANIFEST, NMAX}))
+def test_rotator_scalar_equals_vectorised(n_iter):
+    """Stage by stage (pre, every step, post) and through park_int / park_int_vec."""
+    sample = rotator_sample()
+    lanes = [tuple(map(int, args)) for args in sample.T]
+    states = [rot_pre(*args, n_iter) for args in lanes]
+    vec = rot_pre_vec(*sample, n_iter)
+    assert np.array_equal(np.stack(vec), np.array(states).T)
+    for i in range(n_iter):
+        states = [rot_step(*state, i) for state in states]
+        vec = rot_step_vec(*vec, i)
+        assert np.array_equal(np.stack(vec), np.array(states).T), i
+    out = np.array([rot_post(x, y) for x, y, _ in states]).T
+    assert np.array_equal(np.stack(rot_post_vec(*vec[:2])), out)
+    assert np.array_equal(np.stack(park_int_vec(Config("rfold", n_iter=n_iter), *sample)), out)
+    scalar = [park_int(Config("rpipe", n_iter=n_iter), *args) for args in lanes]
+    assert np.array_equal(np.array(scalar).T, out)
+
+
+def test_one_family_and_precision_gives_identical_integers():
+    """fold == pipe and rfold == rpipe at equal N_ITER, at every UNROLL: the
+    schedule never changes a value (sections 9.1, 9.2).  The rotator is a
+    different computation from the coefficient CORDIC at the same N."""
+    rng = np.random.default_rng(MANIFEST["seeds"]["random_regression"])
+    n = 5000
+    args = (rng.integers(0, 2, n), rng.integers(0, PHASE_CODES, n),
+            rng.integers(DATA_MIN, DATA_MAX + 1, n), rng.integers(DATA_MIN, DATA_MAX + 1, n))
+    extra = [Config(arch, n_iter=14, unroll=u) for arch in ("fold", "rpipe") for u in (3, 5, 13)]
+    groups: dict[tuple[str, int], list[Config]] = {}
+    for cfg in ALL_CONFIGS + extra:
+        groups.setdefault((cfg.family, cfg.precision), []).append(cfg)
+    assert len(groups["rotator", 14]) == 2 + 8 + 3 and len(groups["cordic", 14]) == 2 + 8 + 3
+    for members in groups.values():
+        reference = np.stack(park_int_vec(members[0], *args))
+        for cfg in members[1:]:
+            assert np.array_equal(np.stack(park_int_vec(cfg, *args)), reference), cfg
+    rotated, coefficients = (np.stack(park_int_vec(Config(arch, n_iter=14), *args))
+                             for arch in ("rfold", "fold"))
+    assert not np.array_equal(rotated, coefficients)
+
+
+@pytest.mark.parametrize("n_iter", ROTATOR_N_IN_MANIFEST)
+def test_rotator_saturation_at_the_rails(n_iter):
+    """Extreme vectors (norm up to 2 sqrt 2) at every phase code, both modes.
+    Every error term of rotator_error_bound grows at most in proportion to the
+    norm, so each output lies within tol = 2 sqrt 2 * bound of the exact result
+    clamped to [-2, 2 - 2**-14].  A result beyond a rail by more than tol is
+    clamped to it and flagged, one inside by more than tol is not flagged, and a
+    flag only comes with a rail code."""
+    tol = 2 * math.sqrt(2) * rotator_error_bound(n_iter)
+    x, y = np.array(SATURATION_VECTORS).T
+    mode, theta = np.array([0, 1])[:, None, None], ALL_PHASES[None, :, None]
+    u, v, sat_u, sat_v = park_rot_vec(mode, theta, x, y, n_iter)
+    u_ref, v_ref = park_float_vec(mode, theta, x, y)
+    lo, hi = decode(DATA_MIN), decode(DATA_MAX)
+    for code, flag, ref in ((u, sat_u, u_ref), (v, sat_v, v_ref)):
+        assert np.abs(decode(code) - np.clip(ref, lo, hi)).max() <= tol
+        above, below = ref > hi + tol, ref < lo - tol
+        assert above.any() and below.any()
+        assert np.all(code[above] == DATA_MAX) and flag[above].all()
+        assert np.all(code[below] == DATA_MIN) and flag[below].all()
+        assert not flag[(ref > lo + tol) & (ref < hi - tol)].any()
+        assert np.isin(code[flag], [DATA_MIN, DATA_MAX]).all()
+    # 45 degrees on the corners: one component is 2 sqrt 2, far beyond a rail.
+    assert park_rot(1, EIGHTH, DATA_MAX, DATA_MAX, n_iter)[1::2] == (DATA_MAX, True)
+    assert park_rot(0, EIGHTH, DATA_MIN, DATA_MIN, n_iter)[::2] == (DATA_MIN, True)
+
+
+@pytest.mark.parametrize("n_iter", ROTATOR_N_IN_MANIFEST)
+def test_rotator_most_negative_inputs(n_iter):
+    """-2.0 on either or both components at the axes, their neighbours and the
+    diagonals, both modes: nothing wraps (the pre stage negates after scaling,
+    in 25 bits), every output is the clamped exact result within tolerance, and
+    -2.0 turned onto +2.0, one code above the largest word, ends at or just
+    below the top rail, flagged only if it clamped."""
+    tol = 2 * math.sqrt(2) * rotator_error_bound(n_iter)
+    lo, hi = decode(DATA_MIN), decode(DATA_MAX)
+    for theta in SATURATION_PHASES:
+        for mode in (0, 1):
+            for x, y in ((DATA_MIN, 0), (0, DATA_MIN), (DATA_MIN, DATA_MIN)):
+                u, v, sat_u, sat_v = park_rot(mode, theta, x, y, n_iter)
+                u_ref, v_ref = park_float(mode, theta, x, y)
+                assert abs(decode(u) - min(max(u_ref, lo), hi)) <= tol, (mode, theta, x, y)
+                assert abs(decode(v) - min(max(v_ref, lo), hi)) <= tol, (mode, theta, x, y)
+    # Inverse at 180 degrees and forward at +90 degrees: -2.0 becomes +2.0.
+    for mode, theta, x, y, k in ((1, 2 * QUARTER, DATA_MIN, 0, 0), (0, QUARTER, DATA_MIN, 0, 1),
+                                 (1, QUARTER, 0, DATA_MIN, 0)):
+        out = park_rot(mode, theta, x, y, n_iter)
+        assert DATA_MAX - tol * ONE <= out[k] <= DATA_MAX and (out[k] == DATA_MAX or not out[k + 2])
+
+
+# Inputs that drive each checked word to its extreme: the corners at the
+# diagonals (norm 2 sqrt 2), residues of 2**13 and more (z0 >= 2**21) and
+# x = -2**15 (largest |x * X0|).
+WIDTH_PROBE = [(mode, theta, x, y) for mode in (0, 1) for theta in (EIGHTH, 3 * EIGHTH, 0x3000)
+               for x, y in ((DATA_MIN, DATA_MIN), (DATA_MAX, DATA_MIN))]
+
+
+@pytest.mark.parametrize("width, narrow, message", [
+    ("RW", RW - 1, r"rotator [xy]"),           # the turned corners reach 0.707 * 2**24
+    ("ZW", ZW - 2, r"rotator z0"),             # z0 reaches 2**22 - 2**8
+    ("GAIN_PW", rotator.GAIN_PW - 3, r"[xy]\*X0"),   # |x * X0| reaches 1.2 * 2**36
+])
+def test_rotator_width_checks_fire(monkeypatch, width, narrow, message):
+    """Each width claim is really checked: the probe passes at the contract
+    widths and raises, in the scalar and the vectorised model, once the word is
+    narrower than its values need."""
+    mode, theta, x, y = np.array(WIDTH_PROBE).T
+    for n_iter in (1, 14):
+        park_rot_vec(mode, theta, x, y, n_iter)
+        for args in WIDTH_PROBE:
+            park_rot(*args, n_iter)
+        with monkeypatch.context() as patch:
+            patch.setattr(rotator, width, narrow)
+            with pytest.raises(OverflowError, match=message):
+                park_rot_vec(mode, theta, x, y, n_iter)
+            with pytest.raises(OverflowError, match=message):
+                for args in WIDTH_PROBE:
+                    park_rot(*args, n_iter)
+
+
+def test_rotator_step_overflows_exactly_past_25_bits():
+    top = 1 << (RW - 2)
+    assert rot_step(top, top - 1, 0, 0)[1] == (1 << (RW - 1)) - 1      # largest 25-bit word
+    assert rot_step(-top, -top, 0, 0)[1] == -(1 << (RW - 1))           # smallest
+    for x, y, what in ((top, top, "y"), (-top, -top - 1, "y"), (top, -top, "x")):
+        with pytest.raises(OverflowError, match=f"rotator {what} after step 0"):
+            rot_step(x, y, 0, 0)
+        with pytest.raises(OverflowError, match=f"rotator {what} after step 0"):
+            rot_step_vec(np.array([0, x]), np.array([0, y]), np.array([0, 0]), 0)
+
+
+@pytest.mark.parametrize("n_iter", [1, 2, 3, 4, 8, 12, 14, 16, NMAX])
+def test_rotator_words_fit_for_extreme_inputs(n_iter):
+    """Every phase code in inverse mode (forward only negates the angle, so this
+    covers every start phase) with the corner vectors of the largest norm,
+    2 sqrt 2.  The stage functions raise on any word overflow; the peaks show
+    the margins: the start words are at most 2 X0[N] (below 1.22 * 2**22 from
+    N = 4 on, sqrt(2) * 2**22 at N = 1), |x|, |y| stay below 0.7072 * 2**24 (the
+    norm 2 sqrt 2 in Q3.22, so all 25 bits are needed), |z| below 2**22 and
+    |x * X0| below 2**37 (38 of the 40 product bits)."""
+    x_in, y_in = np.array(CORNERS).T
+    x, y, z = rot_pre_vec(1, ALL_PHASES[:, None], x_in, y_in, n_iter)
+    x0 = X0_JSON[n_iter]
+    peak_start = max(np.abs(x).max(), np.abs(y).max())
+    assert peak_start == 2 * x0 < 1.42 * (1 << 22)
+    assert n_iter < 4 or peak_start < 1.22 * (1 << 22)
+    peak_xy, peak_z = peak_start, np.abs(z).max()
+    for i in range(n_iter):
+        x, y, z = rot_step_vec(x, y, z, i)
+        peak_xy = max(peak_xy, np.abs(x).max(), np.abs(y).max())
+        peak_z = max(peak_z, np.abs(z).max())
+    print(f"N={n_iter}: max|x0|,|y0| = {peak_start}, max|x|,|y| = {peak_xy} "
+          f"({peak_xy / (1 << (RW - 1)):.5f} * 2**24, limit {(1 << (RW - 1)) - 1}), "
+          f"max|z| = {peak_z} (limit {(1 << (ZW - 1)) - 1}), max|x*X0| = {(1 << 15) * x0}")
+    assert (1 << (RW - 2)) < peak_xy < 0.7072 * (1 << (RW - 1))
+    assert peak_z < 1 << (ZW - 2)
+    assert (1 << 15) * x0 < 1 << (rotator.GAIN_PW - 3)
