@@ -220,7 +220,8 @@ def main() -> None:
         period = float(period_text)
         runner = json.loads((run_dir / "runner.json").read_text())["config"]
         try:
-            cfg = parkfx.Config(runner["arch"], lut_bits=int(runner["lut_bits"]), n_iter=int(runner["n_iter"]))
+            cfg = parkfx.Config(runner["arch"], lut_bits=int(runner["lut_bits"]), n_iter=int(runner["n_iter"]),
+                                unroll=int(runner.get("unroll", 1)))
         except (ValueError, TypeError) as exc:
             print(f"{run_name}: no integer oracle for this configuration ({exc}); skipped")
             continue

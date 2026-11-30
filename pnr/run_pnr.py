@@ -118,7 +118,7 @@ def resolve_config(name: str, manifest: dict, arch: str | None = None,
         sys.exit(f"unknown architecture {row['arch']!r}; params/manifest.json knows "
                  f"{sorted(manifest['arch_codes'])}")
     params = run_synth.config_params(row, manifest)
-    row["lut_bits"], row["n_iter"] = params["LUT_BITS"], params["N_ITER"]
+    row["lut_bits"], row["n_iter"], row["unroll"] = params["LUT_BITS"], params["N_ITER"], params["UNROLL"]
     row["arch_code"] = params["ARCH"]
     return row
 
@@ -157,8 +157,8 @@ def tcl_settings(settings: dict) -> str:
 
 def syn_command(cfg: dict, syn_ps: int, snapshot: Path) -> list[str]:
     settings = {"CONFIG": cfg["name"], "ARCH": cfg["arch_code"], "LUT_BITS": cfg["lut_bits"],
-                "N_ITER": cfg["n_iter"], "PERIOD_NS": f"{syn_ps / 1000:.3f}", "RTL_ROOT": snapshot,
-                "OUT_DIR": ".", "WRITE_NETLIST": 1}
+                "N_ITER": cfg["n_iter"], "UNROLL": cfg["unroll"], "PERIOD_NS": f"{syn_ps / 1000:.3f}",
+                "RTL_ROOT": snapshot, "OUT_DIR": ".", "WRITE_NETLIST": 1}
     return ["dc_shell", "-no_home_init", "-no_local_init", "-x",
             tcl_settings(settings) + f"; source {run_synth.tcl_word(DC_SCRIPT)}"]
 
@@ -286,7 +286,7 @@ def run_syn(camp_dir: Path, cfg: dict, syn_ps: int, limiter: Limiter) -> tuple[P
         lock = _syn_locks.setdefault(syn_dir.name, threading.Lock())
     with lock:
         record_path = syn_dir / "syn_runner.json"
-        config_record = {k: cfg[k] for k in ("name", "arch", "arch_code", "lut_bits", "n_iter")}
+        config_record = {k: cfg[k] for k in ("name", "arch", "arch_code", "lut_bits", "n_iter", "unroll")}
         if record_path.exists() and stage_done(syn_dir):
             record = json.loads(record_path.read_text())
             if record.get("config") == config_record:
@@ -309,7 +309,8 @@ def run_one(camp_dir: Path, cfg: dict, period_ps: int, limiter: Limiter, syn_ps:
     syn_ps = syn_ps or period_ps
     run_dir = camp_dir / f"{cfg['name']}_{period_ps}ps"
     record_path = run_dir / "runner.json"
-    config_record = {k: cfg[k] for k in ("name", "arch", "arch_code", "lut_bits", "n_iter", "role")}
+    config_record = {k: cfg[k] for k in ("name", "arch", "arch_code", "lut_bits", "n_iter", "unroll",
+                                         "role")}
     syn_rel = f"syn/{cfg['name']}_{syn_ps}ps"
     if record_path.exists():
         record = json.loads(record_path.read_text())
