@@ -2,10 +2,13 @@
 
     python -m experiments.cycle_readme
 
-Run after ``experiments.cycle``, ``experiments.waveform`` and
-``experiments.workload``.  Every number in the README is read from
-``cycle.csv``, ``cycle_record.json``, ``waveform.csv``, ``waveform/*.csv`` or
-``workload.csv`` and every finding names the file and columns it comes from.
+Run after ``experiments.cycle``, ``experiments.cycle_gaps``,
+``experiments.waveform``, ``experiments.workload`` and
+``experiments.cycle_unroll``.  Every number in the README is read from
+``cycle.csv``, ``cycle_record.json``, ``gaps.csv``, ``gaps_record.json``,
+``waveform.csv``, ``waveform/*.csv``, ``workload.csv``,
+``workload_record.json`` or ``unroll.csv``, and every finding names the file
+and columns it comes from.
 """
 from __future__ import annotations
 
@@ -14,11 +17,13 @@ import sys
 from typing import Callable, Iterable
 
 from experiments import cycle
+from experiments import cycle_gaps as gaps
 from experiments import cycle_metrics as cm
 from experiments import cycle_record as rec
+from experiments import cycle_unroll as unroll
 from experiments import waveform
 from experiments import workload
-from experiments.cycle_markdown import thousands
+from experiments.cycle_markdown import table, thousands
 from parkfx import Config
 
 README_PATH = cycle.OUT_DIR / "README.md"
@@ -54,13 +59,19 @@ class Sources:
         rows = rec.read_csv(cycle.CSV_PATH)
         self.cycle = [r for r in rows if r["sim"] == self.reference]
         self.cross = [r for r in rows if r["sim"] != self.reference]
+        self.gap_record = json.loads(gaps.RECORD_PATH.read_text())
+        gap_rows = rec.read_csv(gaps.CSV_PATH)
+        self.gaps = [r for r in gap_rows if r["sim"] == self.gap_record["reference_simulator"]]
+        self.gaps_cross = [r for r in gap_rows if r["sim"] != self.gap_record["reference_simulator"]]
         self.waves = rec.read_csv(waveform.SUMMARY_PATH)
         self.load = rec.read_csv(workload.CSV_PATH)
-        self.defaults = [n for n in cycle.manifest()["defaults"]
-                         if n in _by_config(self.cycle)]
+        self.load_record = json.loads(workload.RECORD_PATH.read_text())
+        self.unroll = rec.read_csv(unroll.CSV_PATH)
+        # The five designs: the manifest defaults and their rotator counterparts.
+        self.defaults = [n for n in cycle.designs() if n in _by_config(self.cycle)]
 
     def default_rows(self, rows: list[dict[str, str]]) -> list[dict[str, str]]:
-        """``rows`` of the default configurations, in the manifest's order of defaults."""
+        """``rows`` of the five designs, in ARCH order."""
         by_config = _by_config(rows)
         return [by_config[n] for n in self.defaults if n in by_config]
 
@@ -71,8 +82,12 @@ class Sources:
         return [r for r in self.load if labels and r["clock"] == labels[0]]
 
 
+def _designs_text(s: Sources) -> str:
+    return f"the five designs ({_join(s.defaults)})"
+
+
 # --------------------------------------------------------------------------
-# Findings
+# Findings: cycle behaviour
 # --------------------------------------------------------------------------
 
 def latency_finding(s: Sources) -> str:
@@ -86,8 +101,8 @@ def latency_finding(s: Sources) -> str:
     return (f"**Latency is constant.** In {constant} of {len(rows)} configurations the latency "
             f"of all {_num(rows[0]['transactions'])} transactions of the run has one value, and "
             f"in {as_designed} of {len(rows)} it equals the design value ({defaults} edges for "
-            f"the defaults). Forward and inverse transactions take the same number of edges in "
-            f"{same_modes} of {len(rows)}. (`cycle.csv`: `check_latency_constant`, "
+            "the five designs). Forward and inverse transactions take the same number of "
+            f"edges in {same_modes} of {len(rows)}. (`cycle.csv`: `check_latency_constant`, "
             "`check_latency_vs_design`, `measured_latency_forward_*`, "
             "`measured_latency_inverse_*`)")
 
@@ -138,7 +153,46 @@ def folded_finding(s: Sources) -> str:
                  f"is 1 accept edge (the setup cycle that loads the request) plus {low} edges "
                  f"with `in_ready` low (`waveform.csv`: `measured_ready_low_edges_*`)"
                  f"{_counter_values(r['config'])}.")
+    unrolled = [w for w in s.waves if Config.from_name(w["config"]).unroll > 1
+                and Config.from_name(w["config"]).folded]
+    for w in unrolled:
+        cfg = Config.from_name(w["config"])
+        text += (f" In {w['config']} the counter counts rotation cycles, not micro-rotations: "
+                 f"each of its values stands for the {cfg.unroll} micro-rotations "
+                 f"{cfg.unroll}·cnt .. {cfg.unroll}·cnt + {cfg.unroll - 1} applied by the "
+                 f"chained copies in that cycle (docs/DESIGN.md 9.1; the derived row of "
+                 f"`{w['figure']}`).")
     return text
+
+
+def rotation_finding(s: Sources) -> str:
+    rows = [w for w in s.waves if w["check_rotation_cycles"] != cm.NOT_APPLICABLE]
+    if not rows:
+        return ""
+    ok = [w for w in rows if w["check_rotation_cycles"] == cm.PASS]
+    listed = _join([f"{w['config']} {waveform_spread(w)}" for w in rows])
+    fixed: dict[int, list[str]] = {}
+    for w in rows:
+        if w["measured_rotation_cycles_min"] == w["measured_rotation_cycles_max"]:
+            rest = int(w["measured_latency_isolated"]) - int(w["measured_rotation_cycles_min"])
+            fixed.setdefault(rest, []).append(w["config"])
+    rest_text = "; ".join(f"{k} for {_join(v)}" for k, v in sorted(fixed.items(), reverse=True))
+    return (f"**Rotation cycles seen in the waveforms.** Counted from the RTL signals (edges "
+            "with `busy` high after an acceptance for a folded core; for a pipelined core the "
+            "edge at which the last rotation stage's valid bit is high, minus the acceptance, "
+            f"minus 1): {listed} per request; {len(ok)} of {len(rows)} equal C = ceil(N / "
+            f"UNROLL) for every request drawn. Latency minus rotation cycles: {rest_text}. By "
+            "design those are the load or pre-rotation register, the coefficient register and "
+            "the two datapath stages of the cores that feed the multipliers (docs/DESIGN.md "
+            "3.2, 3.5), against the load or pre-rotation register and the output register of "
+            "the rotators (9.2): the rotators' 2-cycle lead at equal N_ITER is the datapath "
+            "they do not have (`waveform.csv`: `measured_rotation_cycles_*`, "
+            "`measured_latency_isolated`, `check_rotation_cycles`).")
+
+
+def waveform_spread(w: dict[str, str]) -> str:
+    lo, hi = w["measured_rotation_cycles_min"], w["measured_rotation_cycles_max"]
+    return lo if lo == hi else f"{lo}..{hi}"
 
 
 def burst_finding(s: Sources) -> str:
@@ -152,26 +206,97 @@ def burst_finding(s: Sources) -> str:
             "`check_burst_vs_design`).")
 
 
+def _gap_spread(rows: list[dict[str, str]], name: str) -> str:
+    lo = min(int(r[f"{name}_min"]) for r in rows)
+    hi = max(int(r[f"{name}_max"]) for r in rows)
+    return str(lo) if lo == hi else f"{lo}..{hi}"
+
+
+def gaps_finding(s: Sources) -> str:
+    rows = [r for r in s.gaps if not r["error"]]
+    if not rows:
+        return ""
+    stim = s.gap_record["stimulus"]
+    latency_ok = sum(r["check_latency_vs_design"] == cm.PASS for r in rows)
+    wait_ok = sum(r["check_wait_vs_design"] == cm.PASS for r in rows)
+    ii1 = [r for r in rows if r["check_no_wait_at_ii_1"] != cm.NOT_APPLICABLE]
+    ii1_ok = sum(r["check_no_wait_at_ii_1"] == cm.PASS for r in ii1)
+    folded = [r for r in rows if r["check_no_wait_at_ii_1"] == cm.NOT_APPLICABLE]
+    by = _by_config(rows)
+    pairs = [(a, b) for a, b in (("fold14", "pipe14"), ("rfold14", "rpipe14"))
+             if a in by and b in by]
+    pair_text = "; ".join(
+        f"{a} accepted a request every {by[a]['measured_mean_interval']} edges on average "
+        f"against {by[b]['measured_mean_interval']} for {b} (x "
+        f"{float(by[a]['measured_mean_interval']) / float(by[b]['measured_mean_interval']):.2f}"
+        f", while its II is {int(by[a]['design_ii']) / int(by[b]['design_ii']):g} times "
+        "larger), and "
+        f"{by[a]['measured_waiting_requests']} of its {by[a]['requests']} requests waited, "
+        f"{by[a]['measured_mean_wait']} edges on average" for a, b in pairs)
+    at_limit = sum(int(r["measured_wait_max"]) == int(r["design_ii"]) - 1 for r in folded)
+    text = (f"**Random gaps.** With idle gaps uniform in 0..{gaps.GAP_MAX} edges between "
+            f"{_num(rows[0]['requests'])} requests (`gaps.csv`, `gaps_record.json`), the latency "
+            f"still equals the design value in {latency_ok} of {len(rows)} configurations "
+            "(`check_latency_vs_design`). **`in_ready`:** every request waited exactly as the "
+            "handshake predicts, max(0, previous acceptance + II - offer edge), in "
+            f"{wait_ok} of {len(rows)} configurations (`check_wait_vs_design`); the "
+            f"{len(ii1)} configurations with II = 1 never made a request wait ({ii1_ok} of "
+            f"{len(ii1)}, `check_no_wait_at_ii_1`); in the {len(folded)} folded ones a request "
+            "offered while the core rotated waited for it, and the largest wait was exactly "
+            f"II - 1 edges in {at_limit} of {len(folded)} (`measured_wait_*`).")
+    if pair_text:
+        text += (" Under this sparse load (a request offered on average every "
+                 f"{by[pairs[0][1]]['measured_mean_interval']} edges, as the II = 1 rows "
+                 "accept them) the folded cores' II costs far less than in a continuous "
+                 f"stream: {pair_text} (`measured_mean_interval`, "
+                 "`measured_waiting_requests`, `measured_mean_wait`).")
+    return text
+
+
+def reset_finding(s: Sources) -> str:
+    rows = [r for r in s.gaps if not r["error"]]
+    if not rows:
+        return ""
+    ok = sum(r["check_first_after_reset"] == cm.PASS for r in rows)
+    flushed = _gap_spread([{"flushed_min": r["flushed"], "flushed_max": r["flushed"]}
+                           for r in rows], "flushed")
+    firsts = _join([f"{r['config']} {r['measured_reset_to_output_min']}"
+                    for r in s.default_rows(rows)])
+    return (f"**First result after a reset.** Each run has {rows[0]['resets']} resets (the "
+            f"power-up reset and {int(rows[0]['resets']) - 1} with work in flight), each followed "
+            "by a request offered at the first edge after it. In "
+            f"{ok} of {len(rows)} configurations every such request was accepted 1 edge after "
+            "the reset edge, i.e. `in_ready` is high at the first edge after a reset even in a "
+            "folded core that was busy, and its result came with the design latency "
+            f"(`check_first_after_reset`). Reset edge to first output: {firsts} edges for "
+            "the five designs (`measured_reset_to_output_*`). The resets discarded "
+            f"{flushed} requests in flight per run, and no result of one of them appeared "
+            "afterwards (`flushed`, `oracle_stale`, `oracle_duplicates`).")
+
+
 def oracle_finding(s: Sources) -> str:
-    rows = s.cycle + s.cross
+    rows = s.cycle + s.cross + s.gaps + s.gaps_cross
 
     def total(column: str) -> int:
         return sum(int(r[column] or 0) for r in rows)
 
     return (f"**Every result is bit-exact.** {_num(str(total('oracle_transactions')))} "
-            f"transactions in {len(rows)} runs: {total('oracle_mismatches')} integer-oracle "
-            f"mismatches, {total('oracle_losses')} losses, {total('oracle_duplicates')} "
-            "duplicates (`cycle.csv`: `oracle_*`).")
+            f"transactions in {len(rows)} runs of both streams: {total('oracle_mismatches')} "
+            f"integer-oracle mismatches, {total('oracle_losses')} losses, "
+            f"{total('oracle_duplicates')} duplicates, {total('oracle_stale')} stale results "
+            "(`cycle.csv`, `gaps.csv`: `oracle_*`).")
 
 
 def cross_sim_finding(s: Sources) -> str:
-    same = [r["config"] for r in s.cross if r["check_cross_sim"] == cm.PASS]
-    differ = [r["config"] for r in s.cross if r["check_cross_sim"] != cm.PASS]
     text = ""
-    if s.cross:
-        text = (f"**Two simulators agree.** The {s.cross[0]['simulator']} event logs of "
-                f"{_join(same) if same else 'no configuration'} are byte-identical to "
-                f"{s.cycle[0]['simulator']}'s (`cycle.csv`: `check_cross_sim`).")
+    for rows, name in ((s.cross, "cycle.csv"), (s.gaps_cross, "gaps.csv")):
+        if not rows:
+            continue
+        same = [r["config"] for r in rows if r["check_cross_sim"] == cm.PASS]
+        differ = [r["config"] for r in rows if r["check_cross_sim"] != cm.PASS]
+        text += (f" The {rows[0]['simulator']} event logs of "
+                 f"{_join(same) if same else 'no configuration'} in `{name}` are "
+                 f"byte-identical to {s.cycle[0]['simulator']}'s.")
         if differ:
             text += f" **Different:** {_join(differ)}."
     agree = [w for w in s.waves if w["check_xcheck_waveform"] == cm.PASS]
@@ -179,8 +304,72 @@ def cross_sim_finding(s: Sources) -> str:
         text += (f" In the waveform runs, {len(agree)} of {len(s.waves)} configurations give "
                  "the same value on every design signal both simulators dump, at every edge "
                  "(`waveform.csv`: `check_xcheck_waveform`).")
+    return f"**Two simulators agree.**{text} (`check_cross_sim`)" if text else ""
+
+
+# --------------------------------------------------------------------------
+# Findings: unfolding
+# --------------------------------------------------------------------------
+
+def unroll_finding(s: Sources) -> str:
+    rows = s.unroll
+    if not rows:
+        return ""
+    ok = sum(r["check_vs_design"] == cm.PASS for r in rows)
+    kinds = list(dict.fromkeys(r["arch"] for r in rows))
+
+    def ends(arch: str) -> tuple[dict[str, str], dict[str, str]]:
+        mine = [r for r in rows if r["arch"] == arch]
+        return mine[0], mine[-1]
+
+    parts = []
+    for arch in kinds:
+        a, b = ends(arch)
+        parts.append(f"{a['config']} to {b['config']} latency {a['measured_latency']} to "
+                     f"{b['measured_latency']}, II {a['measured_ii']} to {b['measured_ii']}")
+    unrolls = sorted({int(r["unroll"]) for r in rows})
+    text = (f"**Unfolding shortens the schedule by C, nothing else.** For UNROLL in "
+            f"{', '.join(map(str, unrolls))} at N = {rows[0]['n_iter']}, {ok} of {len(rows)} "
+            "configurations measure the latency and II of table 9.3 with C = ceil(N / UNROLL): "
+            f"{'; '.join(parts)} (`unroll.csv`). Only the C rotation cycles shrink; the fixed "
+            "stages stay, so the latency falls from C + 4 (or C + 2) towards 5 (or 3) and not "
+            "in proportion to UNROLL. For the folded cores the II falls with it (C + 1); for "
+            "the pipelined cores it is 1 at every UNROLL, and unrolling only removes pipeline "
+            "registers and latency.")
+    timed = [time_change(arch, [r for r in rows if r["arch"] == arch]) for arch in kinds]
+    timed = [t for t in timed if t]
+    if timed:
+        text += (" In time, at each configuration's achieved post-synthesis clock of the "
+                 "current RTL (from UNROLL 1 to the largest UNROLL): " + "; ".join(timed)
+                 + " (`latency_ns`, `ii_ns`, `achieved_period_ns`; the clock side is measured "
+                 "by the synthesis track, pre-layout).")
+    else:
+        text += (" Whether the shorter schedule is faster in time depends on how much the "
+                 "longer combinational chain stretches the clock period, which this "
+                 "experiment does not measure; no achieved clock of the current RTL was "
+                 "available when this file was generated (`unroll.csv`: `clock_source`).")
     return text
 
+
+def time_change(arch: str, mine: list[dict[str, str]]) -> str:
+    """Latency and result interval in ns of the first and last UNROLL of one kind."""
+    first, last = mine[0], mine[-1]
+    if not (first["latency_ns"] and last["latency_ns"]):
+        return ""
+
+    def direction(a: str, b: str) -> str:
+        return "shorter" if float(b) < float(a) else "longer" if float(b) > float(a) else "equal"
+
+    return (f"{first['config']} to {last['config']} period {first['achieved_period_ns']} to "
+            f"{last['achieved_period_ns']} ns, latency {first['latency_ns']} to "
+            f"{last['latency_ns']} ns ({direction(first['latency_ns'], last['latency_ns'])}), "
+            f"result interval {first['ii_ns']} to {last['ii_ns']} ns "
+            f"({direction(first['ii_ns'], last['ii_ns'])})")
+
+
+# --------------------------------------------------------------------------
+# Findings: workload
+# --------------------------------------------------------------------------
 
 def _times(rows: list[dict[str, str]], defaults: list[str]) -> str:
     """Joint-update times of ``rows`` (one clock kind): "80.0 / 360.0 ns at the ... clock"."""
@@ -203,18 +392,32 @@ def single_loop_finding(s: Sources) -> str:
     overall, overall_names = _extreme(s.load_rows("assumed"), "tick_share_pct")
     cycles = _join([f"{r['config']} {r['joint_update_cycles']}" for r in assumed])
     text = (f"**Single joint update (forward + inverse latency):** {cycles} cycles, that is "
-            f"{_join(times)}. Among the defaults the largest share of the "
+            f"{_join(times)}. Among the five designs the largest share of the "
             f"{_num(worst['tick_budget_cycles'])}-cycle tick budget at {clock} is "
             f"{float(worst['tick_share_pct']):g} % ({worst_names})")
     if overall["config"] != worst["config"]:
         text += (f"; over all {len(s.load_rows('assumed'))} configurations it is "
                  f"{float(overall['tick_share_pct']):g} % ({overall_names})")
     return text + (
-        f". If the transforms were the only cost, even the slowest defaults for one loop "
+        f". If the transforms were the only cost, even the slowest of the five for one loop "
         f"({worst_names}) could close one joint's loop at "
         f"{_num(worst['max_control_rate_khz'], 1)} kHz. Software controller time and "
         "processor-core transfers are not included. (`workload.csv`: `joint_update_cycles`, "
         "`joint_update_ns`, `tick_share_pct`, `max_control_rate_khz`)")
+
+
+def idle_finding(s: Sources) -> str:
+    timed = [r for r in s.load if r["clock_mhz"]]
+    least, least_names = _extreme(timed, "tick_idle_pct", min)
+    rate = float(s.load_rows("assumed")[0]["tick_budget_cycles"])
+    return (f"**At the 10 kHz control tick every design is idle almost all the time.** With "
+            f"one forward and one inverse transform per joint per tick, the core has work in "
+            f"flight for at most {float(least['tick_share_pct']):g} % of the tick "
+            f"({least_names} at the {least['clock']} clock); "
+            f"it is idle for at least {float(least['tick_idle_pct']):g} % of it in every one of "
+            f"the {len(timed)} rows with a clock (`tick_idle_pct`). The tick budget is "
+            f"{_num(str(rate))} cycles at that clock. Neither the latency nor the II of any "
+            "configuration measured here comes close to limiting one joint's current loop.")
 
 
 def _seq_change(rows: list[dict[str, str]]) -> str:
@@ -265,6 +468,38 @@ def _group_text(group: list[dict[str, str]]) -> str:
             f"cycles; II {_join([r['measured_ii'] for r in group])})")
 
 
+def schedule_pairs(s: Sources, rows: list[dict[str, str]]) -> list[tuple[dict, dict]]:
+    """Pairs of designs of one family and precision with the same joint update
+    and different II (folded against pipelined: fold14/pipe14, rfold14/rpipe14);
+    without such a pair among the designs, the same-family pairs of the largest
+    group of equal joint updates."""
+    by = _by_config(rows)
+    pairs = []
+    for name in s.defaults:
+        a = Config.from_name(name)
+        for other in s.defaults:
+            b = Config.from_name(other)
+            if (name in by and other in by and a.family == b.family
+                    and a.precision == b.precision and a.ii > b.ii
+                    and by[name]["joint_update_cycles"] == by[other]["joint_update_cycles"]):
+                pairs.append((by[other], by[name]))
+    if pairs:
+        return pairs
+    # No such pair among the designs: within the group of equal joint updates
+    # that holds the most designs, the family of its first design.
+    best, best_count = [], 0
+    for group in latency_groups(rows):
+        family = next((Config.from_name(r["config"]).family for r in group
+                       if r["config"] in s.defaults), None)
+        same = [r for r in group if Config.from_name(r["config"]).family == family]
+        count = sum(r["config"] in s.defaults for r in group)
+        if len({r["measured_ii"] for r in same}) > 1 and count > best_count:
+            best = [(min(same, key=lambda r: int(r["measured_ii"])),
+                     max(same, key=lambda r: int(r["measured_ii"])))]
+            best_count = count
+    return best
+
+
 def throughput_finding(s: Sources) -> str:
     assumed = s.load_rows("assumed")
     rows = s.default_rows(assumed)
@@ -273,33 +508,21 @@ def throughput_finding(s: Sources) -> str:
     text = (f"**Stream of independent transforms:** throughput = f / II, at the {clock} clock "
             f"{rates} million transforms per second (`workload.csv`: "
             "`stream_throughput_mtps`).")
-    groups = latency_groups(assumed)
-    if not groups:
-        return text
-    # Compare within the arithmetic family of a group's defaults (fold14 and
-    # pipe14), not with a slower core of another family that happens to have
-    # the same latency (rfold16); without such a pair, within the whole group.
-    def same_family(group: list[dict[str, str]]) -> list[dict[str, str]]:
-        family = next((Config.from_name(r["config"]).family for r in group
-                       if r["config"] in s.defaults), None)
-        same = [r for r in group if Config.from_name(r["config"]).family == family]
-        return same if len({r["measured_ii"] for r in same}) > 1 else []
-    groups = [same_family(g) for g in groups if same_family(g)] or groups
-    group = max(groups, key=lambda g: sum(r["config"] in s.defaults for r in g))
-    fast = min(group, key=lambda r: int(r["measured_ii"]))
-    slow = max(group, key=lambda r: int(r["measured_ii"]))
-    ratio = int(slow["measured_ii"]) / int(fast["measured_ii"])
-    return text + (
-        f" {fast['config']} and {slow['config']} have the same latency, so the same "
-        f"{fast['joint_update_cycles']}-cycle joint update, but II {fast['measured_ii']} against "
-        f"{slow['measured_ii']}: {ratio:g} times the stream throughput. At the same clock one "
-        f"core could serve at most {_num(fast['joints_per_tick_streamed'])} joints per tick with "
-        f"{fast['config']} against {_num(slow['joints_per_tick_streamed'])} with "
-        f"{slow['config']} when the forward transforms of all joints are streamed and each "
-        f"inverse follows as soon as possible, but {_num(fast['joints_per_tick_sequential'])} "
-        f"against {_num(slow['joints_per_tick_sequential'])} when each joint is finished before "
-        "the next starts (`joints_per_tick_streamed`, an upper bound for any schedule, and "
-        "`joints_per_tick_sequential`; transforms only).")
+    for fast, slow in schedule_pairs(s, assumed):
+        ratio = int(slow["measured_ii"]) / int(fast["measured_ii"])
+        text += (
+            f" {fast['config']} and {slow['config']} have the same latency, so the same "
+            f"{fast['joint_update_cycles']}-cycle joint update, but II {fast['measured_ii']} "
+            f"against {slow['measured_ii']}: {ratio:g} times the stream throughput. At the same "
+            f"clock one core could serve at most {_num(fast['joints_per_tick_streamed'])} joints "
+            f"per tick with {fast['config']} against {_num(slow['joints_per_tick_streamed'])} "
+            f"with {slow['config']} when the forward transforms of all joints are streamed and "
+            "each inverse follows as soon as possible, but "
+            f"{_num(fast['joints_per_tick_sequential'])} against "
+            f"{_num(slow['joints_per_tick_sequential'])} when each joint is finished before the "
+            "next starts.")
+    return text + (" (`joints_per_tick_streamed`, an upper bound for any schedule, and "
+                   "`joints_per_tick_sequential`; transforms only)")
 
 
 def answer(s: Sources) -> str:
@@ -323,16 +546,53 @@ def answer(s: Sources) -> str:
     if overall["config"] != worst["config"]:
         share += (f", and the slowest of all configurations, {overall_names}, "
                   f"{float(overall['tick_share_pct']):g} %")
-    return ("**Answer to the research question.** Faster sustained throughput (II = 1) "
-            "benefits a stream of independent vectors, including many joints served by one "
-            "core in batches, and does not benefit a single feedback loop: there the forward "
-            "and inverse transforms are serialised by the controller between them, so the "
-            f"loop pays two latencies, and the II does not enter. {evidence} For one loop the "
-            f"lowest latency wins: among the defaults {lowest_names} "
-            f"({lowest['joint_update_cycles']} cycles). At the robot's control tick the slowest "
-            f"defaults for one loop, {worst_names}, use {share} (`tick_share_pct`), so for a "
-            "single joint the choice between the architectures rests on their area and "
-            "accuracy, not on their cycle behaviour.")
+    return ("**Answer to the research question: which property matters for which "
+            "workload.** The initiation interval sets the throughput of a stream of "
+            "independent vectors and the number of joints one core can serve per tick when "
+            "their transforms are streamed; it does not enter a single feedback loop, where "
+            "the forward and inverse transforms are serialised by the controller between them, "
+            f"so the loop pays two latencies. {evidence} For one loop the lowest latency wins: "
+            f"among the five designs {lowest_names} ({lowest['joint_update_cycles']} cycles). "
+            f"At the robot's control tick the slowest of the five for one loop, {worst_names}, "
+            f"use {share} (`tick_share_pct`), so for a single joint the choice between the "
+            "architectures rests on their area and accuracy, not on their cycle behaviour.")
+
+
+# --------------------------------------------------------------------------
+# Tables
+# --------------------------------------------------------------------------
+
+def focus_rows(s: Sources) -> list[str]:
+    """The five designs and every configuration of the unrolling study."""
+    names = list(s.defaults)
+    names += [r["config"] for r in s.unroll if r["config"] not in names]
+    return names
+
+
+def focus_table(s: Sources) -> str:
+    """One row per configuration of ``focus_rows``: cycles, then the time columns at
+    the achieved clock where there is one of the current RTL, else at the assumed one."""
+    by_kind = {k: _by_config(s.load_rows(k)) for k in ("assumed", "achieved")}
+    headers = ["Config", "Latency fwd + inv (cycles)", "II (cycles)", "Clock", "f (MHz)",
+               "Joint update (ns)", "Joints per tick, one after another",
+               "Joints per tick, streamed (upper bound)", "Stream (M transforms/s)",
+               "Tick idle (%)"]
+    body = []
+    for name in focus_rows(s):
+        r = by_kind["achieved"].get(name)
+        if r is None or not r["clock_mhz"]:
+            r = by_kind["assumed"].get(name)
+        if r is None:
+            continue
+        body.append([name, r["joint_update_cycles"], r["measured_ii"], r["clock"],
+                     r["clock_mhz"], _num(r["joint_update_ns"], 1),
+                     _num(r["joints_per_tick_sequential"]), _num(r["joints_per_tick_streamed"]),
+                     r["stream_throughput_mtps"], f"{float(r['tick_idle_pct']):.2f}"])
+    return table(headers, body, [False, True, True, False, *[True] * 6])
+
+
+def gap_rows(s: Sources) -> list[dict[str, str]]:
+    return s.default_rows(s.gaps)
 
 
 # --------------------------------------------------------------------------
@@ -341,28 +601,45 @@ def answer(s: Sources) -> str:
 
 def method(s: Sources) -> str:
     stim = s.record["stimulus"]
+    gstim = s.gap_record["stimulus"]
     cross = s.cross[0]["simulator"] if s.cross else "no second simulator"
-    return (f"Every configuration of `params/manifest.json` ({len(s.cycle)}) ran the same "
-            f"command stream on {s.cycle[0]['simulator']}: `{stim['commands']}` "
-            f"(`cycle_record.json`). Requests: {stim['generator']}; seed "
-            f"`{stim['seed_key']}` = {stim['seed']} from `params/manifest.json`. The testbench "
-            "is an always-ready sink and offers the next request on every cycle (`T ... 0`). "
-            f"The defaults ran the same stream on {cross} as a cross-check. Edges are counted "
-            "from 0 at the first reset edge, and a value *at edge k* is what a flip-flop "
-            "captures there (docs/DESIGN.md 4.1). **Latency** = output transfer edge - input "
-            "transfer edge. **II** = distance between consecutive input transfer edges of the "
-            "burst; the intervals that start before the first burst output are *start-up*, the "
-            "rest *after start-up*. **Burst duration** = last output transfer - first input "
-            "transfer of the burst. Every output is compared with the integer oracle "
-            "(`scoreboard.check_events`). *Measured* columns come from the event logs, "
-            "*design* columns from `parkfx.Config`; times are derived from measured cycles and "
-            "a labelled clock.\n")
+    return (
+        f"**Continuous input.** Every configuration of `params/manifest.json` ({len(s.cycle)}) "
+        f"ran the same command stream on {s.cycle[0]['simulator']}: `{stim['commands']}` "
+        f"(`cycle_record.json`). Requests: {stim['generator']}; seed `{stim['seed_key']}` = "
+        f"{stim['seed']} from `params/manifest.json`. The testbench is an always-ready sink and "
+        "offers the next request on every cycle (`T ... 0`). The three defaults ran the same "
+        f"stream on {cross} as a cross-check.\n\n"
+        f"**Random gaps and resets.** Every configuration also ran `{gstim['commands']}` "
+        f"(`gaps_record.json`): the same requests, with gaps from {gstim['gaps']}. A `T` with "
+        "gap g holds `in_valid` low for g edges after the edge that ended the previous command "
+        "and then offers the request until it is accepted (docs/DESIGN.md 5), so the *offer "
+        "edge* of every request follows from the command stream and the event log. "
+        f"{_designs_text(s).capitalize()} ran it on "
+        f"{s.gaps_cross[0]['simulator'] if s.gaps_cross else 'no second simulator'} as well.\n\n"
+        "**Waveforms.** The start of the continuous stream (reset, one isolated request, three "
+        f"requests back to back) with a VCD dump, for {_designs_text(s)} and "
+        f"{waveform.UNROLLED_EXAMPLE}, on Xcelium (drawn) and VCS (cross-check).\n\n"
+        "**Definitions.** Edges are counted from 0 at the first reset edge, and a value *at "
+        "edge k* is what a flip-flop captures there (docs/DESIGN.md 4.1); one edge is one "
+        "clock cycle. **Latency** = output transfer edge - input transfer edge. **II** "
+        "(initiation interval) = distance between consecutive input transfer edges when a "
+        "request is offered on every cycle; the intervals that start before the first burst "
+        "output are *start-up*, the rest *after start-up*. **Burst duration** = last output "
+        "transfer - first input transfer of the burst. **Wait** = input transfer edge - offer "
+        "edge of a request. **Rotation cycles** = the C = ceil(N_ITER / UNROLL) clock cycles in "
+        "which a CORDIC or rotator core applies its micro-rotations (docs/DESIGN.md 9.1). "
+        "Every output is compared with the integer oracle (`scoreboard.check_events`). "
+        "*Measured* columns come from the event logs or waveforms, *design* columns from "
+        "`parkfx.Config` (docs/DESIGN.md table 9.3); times are derived from measured cycles and "
+        "a labelled clock.\n")
 
 
 def figures(s: Sources) -> str:
-    parts = ["![Same requests on every default core](waveform_compare.png)\n\n"
-             "*`waveform_compare.png`: the same requests on each default core, one edge axis. "
-             "Solid lines are input transfers, dashed lines output transfers.*\n\n"]
+    parts = ["![The five designs on one time axis](waveform_compare.png)\n\n"
+             "*`waveform_compare.png`: the same requests on each of the five designs, one axis "
+             "in clock cycles. Solid lines are input transfers (accept edges), dashed lines "
+             "output transfers (result edges), slate bands the rotation cycles.*\n\n"]
     for w in s.waves:
         parts.append(f"![{w['config']} timing diagram]({w['figure']})\n\n"
                      f"*`{w['figure']}`: {w['config']} with its internal control signals, drawn "
@@ -372,81 +649,137 @@ def figures(s: Sources) -> str:
 
 def files() -> str:
     rows = [
-        ("`cycle.csv`, `cycle.md`", "measured and design-intent cycle numbers and checks, one "
-                                    "row per run"),
+        ("`cycle.csv`, `cycle.md`", "continuous input: measured and design-intent cycle "
+                                    "numbers and checks, one row per run"),
         ("`cycle_record.json`", "simulator versions, exact compile and run commands, stimulus, "
                                 "seed, parameter sets, Python packages, RTL SHA-256"),
-        ("`events/<config>_<sim>.log`", "raw testbench event stream of every run"),
+        ("`events/<config>_<sim>.log`", "raw testbench event stream of every continuous run"),
+        ("`gaps.csv`, `gaps.md`", "random gaps and resets: latency, waits, first result after "
+                                  "a reset, checks, one row per run"),
+        ("`gaps_record.json`", "the same provenance for the gap stream, with its full command "
+                               "list"),
+        ("`gaps/<config>_<sim>.log`", "raw testbench event stream of every gap run"),
         ("`waveform/<config>.csv`, `.json`", "value of every drawn signal at every edge; signal "
                                              "list, events, commands, cross-check"),
-        ("`waveform.csv`, `waveform.md`", "measured numbers of the waveform runs, cross-check"),
+        ("`waveform.csv`, `waveform.md`", "measured numbers of the waveform runs, rotation "
+                                          "cycles, cross-check"),
         ("`waveform_<config>.png`, `waveform_compare.png`", "timing diagrams"),
+        ("`unroll.csv`, `unroll.md`, `unroll.png`", "latency and II against UNROLL"),
         ("`workload.csv`, `workload.md`, `workload.png`", "workload interpretation, every "
                                                           "configuration and clock, hand-off "
                                                           "model against the robot loop"),
+        ("`workload_record.json`", "SHA-256 of every file the workload step read, and whether "
+                                   "each synthesis campaign read the current RTL"),
     ]
     return "| File | Contents |\n| --- | --- |\n" + "".join(f"| {a} | {b} |\n" for a, b in rows)
 
 
 REPRODUCE = """```
 source env.sh
-python -m experiments.cycle          # every configuration on VCS, defaults on Xcelium
-python -m experiments.waveform       # VCDs of the defaults on Xcelium and VCS, extracts, figures
-python -m experiments.workload       # no simulator
+python -m experiments.cycle          # continuous stream: every configuration on VCS, defaults on Xcelium
+python -m experiments.cycle_gaps     # gap stream: every configuration on VCS, five designs on Xcelium
+python -m experiments.waveform       # VCDs on Xcelium and VCS, extracts, figures
+python -m experiments.workload       # no simulator; reads results/synth and results/robot
+python -m experiments.cycle_unroll   # no simulator
 python -m experiments.cycle_readme   # this file
 ```
 
-Without a simulator, `python -m experiments.cycle --from-logs` rebuilds `cycle.csv` from
-`events/`, and `python -m experiments.waveform --from-extract` redraws the diagrams from
-`waveform/`. Both scripts take `--configs NAME ...` and iterate over `params/manifest.json`
-otherwise.
+`make cycle` runs all of them. Without a simulator, `make cycle-report` rebuilds everything
+from the committed logs and extracts: `experiments.cycle --from-logs`,
+`experiments.cycle_gaps --from-logs` and `experiments.waveform --from-extract`, then the
+three steps that need no simulator. The simulating scripts take `--configs NAME ...` and
+iterate over `params/manifest.json` otherwise. Rerun `make cycle-report` whenever
+`results/synth` or `results/robot` changes.
 """
+
+
+def revision_note(s: Sources) -> str:
+    camps = s.load_record["synthesis_campaigns"]
+    stale = {k: v for k, v in camps.items() if not v["read_current_rtl"]}
+    if not stale:
+        return ("The post-synthesis clocks come from synthesis campaigns that read exactly the "
+                "current RTL (`workload_record.json`).")
+    parts = []
+    for name, v in stale.items():
+        if v["differing_files"]:
+            parts.append(f"campaign `{name}` synthesised another RTL revision "
+                         f"({len(v['differing_files'])} files differ)")
+        else:
+            parts.append(f"campaign `{name}` has no RTL record or no result")
+    return ("**Post-synthesis clocks left out.** When this file was generated, "
+            f"{_join(parts)} (`workload_record.json`, `results/synth/rtl_sources.csv`), so the "
+            "times at the achieved and common clocks of those campaigns are left out rather than "
+            "mixing the cycles of this RTL with the clock of another; the assumed clock still "
+            "converts every cycle count. They appear when `make cycle-report` runs on a "
+            "`results/synth` of the current RTL.")
+
 
 def limitations(s: Sources) -> str:
     items = [
         "Cycle numbers come from zero-delay RTL simulation; this experiment runs no gate-level "
         "simulation.",
+        revision_note(s),
         "The joint-update time is the hardware contribution only: software controller time and "
         "processor-core transfers are excluded. The *with hand-offs* columns add only the "
         "minimum one-edge turnaround of the registered interface, which the robot loop "
-        "confirms.",
+        "confirms for the configurations it ran.",
         "The transforms-only joints-per-tick figures count no controller time and no "
         "turnaround; the streamed bound (an upper bound for any schedule on one core) also "
         "assumes that the controllers of all joints cost nothing.",
         "The post-synthesis clocks (achieved and common) are pre-layout static timing (stage "
-        "quoted in `workload.md`), not post-layout frequencies. A post-synthesis clock is "
-        "used only when its synthesis campaign read the current RTL (`workload_record.json`); "
-        "clocks left out (n/a): "
-        + "; ".join(workload.missing_clocks([r for r in s.load if r["clock_kind"] != "assumed"]))
-        + ".",
+        "quoted in `workload.md`), not post-layout frequencies. A rotator's clock under the "
+        "synthesis I/O constraint can be set by its input-to-R0 path rather than a rotation "
+        "stage (docs/DESIGN.md 9.2); `results/synth` reports that split, this experiment does "
+        "not.",
+        "The gap stream is one seeded draw of uniform gaps with three mid-run resets per "
+        "configuration; other load patterns (bursty arrivals, back-pressure at the output) "
+        "were not run, and the sink is always ready because `park_core` has no output "
+        "handshake.",
         "The waveforms are drawn from Xcelium because its VCD contains unpacked arrays (the "
         "pipeline valid bits `vld[k]`); VCS omits them without `+memcbk`, which the shared "
-        "harness does not pass. Both simulators agree on every signal they both dump.",
-        f"The request stream reuses the `{s.record['stimulus']['seed_key']}` seed of "
+        "harness does not pass. Both simulators agree on every signal they both dump. Only "
+        f"{len(s.waves)} configurations have a waveform.",
+        f"The request streams reuse the `{s.record['stimulus']['seed_key']}` seed of "
         "`params/manifest.json`; the manifest has no seed of its own for this experiment.",
     ]
     return "".join(f"- {item}\n" for item in items)
 
 
 def readme(s: Sources) -> str:
-    findings = [latency_finding(s), ii_one_finding(s), folded_finding(s), burst_finding(s),
-                oracle_finding(s), cross_sim_finding(s)]
-    workload_findings = [single_loop_finding(s), robot_finding(s), throughput_finding(s),
-                         answer(s)]
+    findings = [latency_finding(s), ii_one_finding(s), folded_finding(s), rotation_finding(s),
+                burst_finding(s), gaps_finding(s), reset_finding(s), oracle_finding(s),
+                cross_sim_finding(s)]
+    workload_findings = [single_loop_finding(s), idle_finding(s), robot_finding(s),
+                         throughput_finding(s), answer(s)]
     load_defaults = [r for r in s.load if r["config"] in s.defaults]
     return "".join([
         "# Cycle behaviour and workload interpretation\n\n",
-        "SPEC.md section 3, experiments *Cycle behavior* and *Workload interpretation*. This "
-        "file is generated by `python -m experiments.cycle_readme`; every number in it is read "
-        "from the file named next to it.\n\n",
+        "SPEC.md section 3, experiments *Cycle behavior* and *Workload interpretation*, for "
+        f"all {len(s.cycle)} configurations of `params/manifest.json` (docs/DESIGN.md 7 and "
+        "9.4). This file is generated by `python -m experiments.cycle_readme`; every number "
+        "in it is read from the file named next to it.\n\n",
         "## Method\n\n", method(s),
         "\n## Findings: cycle behaviour\n\n", "".join(f"- {f}\n" for f in findings if f),
+        "\n## Findings: unfolding in cycles\n\n", f"- {unroll_finding(s)}\n",
         "\n## Findings: workload\n\n", "".join(f"- {f}\n" for f in workload_findings if f),
-        "\n## Cycle behaviour of the defaults\n\n",
+        "\n## Cycle behaviour of the five designs\n\n",
         cycle.cycle_table(s.default_rows(s.cycle)),
         "\nAll configurations and the cross-check runs: [`cycle.md`](cycle.md).\n\n",
-        "## Waveforms\n\n", figures(s), waveform.summary_table(s.waves),
-        "\n## Workload of the defaults\n\n", workload.clock_notes(load_defaults),
+        "### Under random gaps and resets\n\n", gaps.gap_table(gap_rows(s)),
+        "\nAll configurations and the cross-check runs: [`gaps.md`](gaps.md).\n\n",
+        "## Unfolding in cycles\n\n",
+        "![Latency and II against UNROLL](unroll.png)\n\n",
+        "*`unroll.png`: measured latency and II (markers) against UNROLL, with the design "
+        "values of table 9.3 (dashed) at every UNROLL from 1 to N.*\n\n",
+        unroll.unroll_table(s.unroll), "\n", unroll.clock_note(s.unroll),
+        "\n## Waveforms\n\n", figures(s), waveform.summary_table(s.waves),
+        "\n## Workload of the five designs and the UNROLL rows\n\n",
+        "Cycles measured (`workload.csv`); times at the achieved post-synthesis clock of the "
+        "current RTL where there is one, at the assumed clock otherwise (column *Clock*). "
+        "*Tick idle* = share of the 10 kHz tick in which the core has no transform of a single "
+        "joint in flight.\n\n",
+        focus_table(s),
+        "\n## Workload of the five designs at every clock\n\n", workload.clock_notes(load_defaults),
         "\n", workload.tables(load_defaults),
         "\nAll configurations: [`workload.md`](workload.md).\n\n",
         "![Single loop against stream](workload.png)\n\n",

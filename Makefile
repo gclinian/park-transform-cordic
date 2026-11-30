@@ -84,7 +84,7 @@ accuracy: ## accuracy and precision sweep on the RTL (VCS); writes results/accur
 accuracy-report: ## rebuild results/accuracy tables, figures and README (no simulator)
 	$(ENV) python -m experiments.accuracy report
 
-cycle: ## cycle behaviour (continuous, gaps, resets), waveforms, workload; writes results/cycle
+cycle: ## cycle behaviour (continuous, gaps, resets), waveforms, unrolling, workload; writes results/cycle
 	$(ENV) python -m experiments.cycle
 	$(ENV) python -m experiments.cycle_gaps
 	$(ENV) python -m experiments.waveform
@@ -92,7 +92,7 @@ cycle: ## cycle behaviour (continuous, gaps, resets), waveforms, workload; write
 	$(ENV) python -m experiments.cycle_unroll
 	$(ENV) python -m experiments.cycle_readme
 
-cycle-report: ## rebuild results/cycle from the committed logs (no simulator)
+cycle-report: ## rebuild results/cycle from the committed logs and today's results/synth, results/robot (no simulator)
 	$(ENV) python -m experiments.cycle --from-logs
 	$(ENV) python -m experiments.cycle_gaps --from-logs
 	$(ENV) python -m experiments.waveform --from-extract

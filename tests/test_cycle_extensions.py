@@ -15,7 +15,7 @@ from fractions import Fraction
 
 import pytest
 
-from experiments import cycle, waveform, workload
+from experiments import cycle, cycle_readme, waveform, workload
 from experiments import cycle_metrics as cm
 from experiments import cycle_record as rec
 from experiments import cycle_unroll as unroll
@@ -314,3 +314,16 @@ def test_unroll_csv_is_regenerated_from_its_inputs():
     rows = unroll.build_rows(configs, unroll._cycle_rows(), unroll.achieved_clocks(configs))
     assert rows == rec.read_csv(unroll.CSV_PATH), "stale: run python -m experiments.cycle_unroll"
     assert all(r["check_vs_design"] == cm.PASS for r in rows)
+
+
+# --------------------------------------------------------------------------
+# README
+# --------------------------------------------------------------------------
+
+def test_readme_findings_name_both_folded_and_pipelined_pairs():
+    s = cycle_readme.Sources()
+    text = cycle_readme.throughput_finding(s)
+    assert "pipe14 and fold14 have the same latency" in text
+    assert "rpipe14 and rfold14 have the same latency" in text
+    assert "idle almost all the time" in cycle_readme.idle_finding(s)
+    assert "Unfolding shortens the schedule" in cycle_readme.unroll_finding(s)
