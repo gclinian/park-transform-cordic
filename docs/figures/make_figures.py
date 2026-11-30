@@ -9,6 +9,8 @@ Figures (designed behaviour from docs/DESIGN.md sections 3-4 and the RTL):
     lut_core             quarter-wave LUT engine (L1, L2) + datapath
     cordic_folded_core   word-serial CORDIC: one shared micro-rotation, N+1-cycle II
     cordic_pipe_core     unrolled CORDIC: stages P0 .. P(N+1), II 1
+    rot_folded_core      folded rotator (ARCH 3): pre with the gain constant, one shared step
+    rot_pipe_core        pipelined rotator (ARCH 4): R0 .. R(N+1), II 1
     timing_comparison    designed accept/output edges of lut256, fold14, pipe14
 
 Word widths come from parkfx.fixed and latencies / initiation intervals from
@@ -16,7 +18,7 @@ parkfx.config, the same definitions the integer oracles and experiments use.
 The stage names and load edges printed on the core figures come from
 fig_stages.stage_plan(), which is checked against Config.latency and
 Config.ii on every run.  Every figure must also pass layout_check before it
-is saved.  The drawings are in fig_cores.py and fig_timing.py, the drawing
+is saved.  The drawings are in fig_cores.py, fig_rotators.py and fig_timing.py, the drawing
 primitives in schematic.py.
 
 Output is deterministic: a fixed SVG hash salt, text converted to paths and
@@ -38,6 +40,7 @@ import schematic  # noqa: E402,F401  (selects the Agg backend and the SVG settin
 import matplotlib.pyplot as plt  # noqa: E402
 
 from fig_cores import draw_datapath, draw_folded_core, draw_lut_core, draw_pipe_core  # noqa: E402
+from fig_rotators import draw_rot_folded_core, draw_rot_pipe_core  # noqa: E402
 from fig_timing import draw_timing  # noqa: E402
 from layout_check import check_layout  # noqa: E402
 
@@ -55,6 +58,8 @@ FIGURES = {
     "lut_core": draw_lut_core,
     "cordic_folded_core": draw_folded_core,
     "cordic_pipe_core": draw_pipe_core,
+    "rot_folded_core": draw_rot_folded_core,
+    "rot_pipe_core": draw_rot_pipe_core,
     "timing_comparison": draw_timing,
 }
 
