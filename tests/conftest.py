@@ -244,6 +244,18 @@ def _c_compiler() -> str:
     return result.stdout.splitlines()[0] if result.returncode == 0 else f"{compiler}: unavailable"
 
 
+def _gate_level_compile_command(sim: str) -> str | None:
+    """The harness's gate-level compile line, with placeholders for its paths
+    (the cell models under $SAED32_ROOT, the netlist that make synth leaves)."""
+    root = os.environ.get("SAED32_ROOT")
+    if not root:
+        return None
+    out = Path("build", sim, "<config>-gls-<netlist hash>")
+    argv, _ = rtlsim._compile_command(DEFAULTS[0], sim, out,
+                                      Path("build/syn/gls/<config>/park_core.v"))
+    return _portable(" ".join(argv)).replace(root, "$SAED32_ROOT")
+
+
 def _tool_record(pytest_config, sim: str, configs: list[Config]) -> dict:
     """Simulator, Python and package versions, exact commands, parameters and seeds."""
     compile_commands = {}
@@ -269,6 +281,7 @@ def _tool_record(pytest_config, sim: str, configs: list[Config]) -> dict:
                                               *pytest_config.invocation_params.args])),
         "compile_commands": compile_commands,
         "compile_directory": f"build/{sim}/<config> (the paths above are absolute when run)",
+        "gate_level_compile_command": _gate_level_compile_command(sim),
         "run_command": " ".join(map(str, run_command)),
         "run_directory": "<run> = a fresh directory under build/run/",
         "parameter_sets": {cfg.name: cfg.defines for cfg in configs},
