@@ -556,6 +556,7 @@ def _relabel(src: Path, dst: Path, rename: dict[str, str], arch: str) -> None:
 def test_report_runs_for_an_architecture_without_derivation_or_synthesis(model_files, tmp_path,
                                                                          monkeypatch):
     monkeypatch.setitem(parkfx.config.ARCH_CODES, "hyb", 3)
+    monkeypatch.setitem(parkfx.config.ENGINES, "hyb", "cordic")
     monkeypatch.setattr(parkfx.config, "_NAME_RE", re.compile(r"(lut|fold|pipe|hyb)([1-9][0-9]*)"))
     out = tmp_path / "newarch"
     _relabel(model_files, out, {"fold8": "hyb8"}, "hyb")
