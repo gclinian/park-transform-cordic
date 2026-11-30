@@ -77,6 +77,68 @@ def read(path: Path) -> str:
     return path.read_text(errors="replace")
 
 
+# ---------------------------------------------------------------------------
+# Flow script versions (runner.json, scripts_sha256)
+# ---------------------------------------------------------------------------
+# The place-and-route track's own scripts, and the synthesis track's script,
+# which a run's first stage runs unchanged.
+PNR_SCRIPTS = ("pnr/icc_flow.tcl", "pnr/pt_signoff.tcl")
+SYNTH_SCRIPT = "syn/dc_synth.tcl"
+
+
+def committed_versions(rel: str) -> dict[str, str]:
+    """SHA-256 -> commit (12 digits) of every committed version of a file,
+    newest commit first (empty without git)."""
+    import hashlib
+    import subprocess
+    try:
+        revs = subprocess.run(["git", "-C", str(REPO_ROOT), "rev-list", "HEAD", "--", rel], check=True,
+                              capture_output=True, text=True).stdout.split()
+    except (OSError, subprocess.CalledProcessError):
+        return {}
+    out = {}
+    for rev in revs:
+        blob = subprocess.run(["git", "-C", str(REPO_ROOT), "show", f"{rev}:{rel}"], capture_output=True)
+        if blob.returncode == 0:
+            out.setdefault(hashlib.sha256(blob.stdout).hexdigest(), rev[:12])
+    return out
+
+
+def current_scripts() -> dict[str, str]:
+    """SHA-256 of the flow scripts as they are in this checkout."""
+    import hashlib
+    return {rel: hashlib.sha256((REPO_ROOT / rel).read_bytes()).hexdigest()
+            for rel in (*PNR_SCRIPTS, SYNTH_SCRIPT)}
+
+
+def flow_script_status(scripts: dict[str, str], current: dict[str, str],
+                       versions=committed_versions) -> tuple[list[str], dict[str, str]]:
+    """How the scripts a run of a current (not retired) campaign recorded
+    relate to the scripts of this checkout: (problems, earlier).
+
+    The track's own scripts must be the current ones; otherwise the campaign
+    is rerun or retired (run_pnr.py retire).  The synthesis script may be an
+    earlier committed version: the synthesis track's committed results can
+    predate the current script, as they can predate the current RTL, and a
+    run has to synthesise what they describe (check_pnr.py compares the two).
+    ``earlier`` maps such a script to the commit of its version.
+    """
+    problems, earlier = [], {}
+    if set(scripts) != set(current):
+        problems.append(f"records the scripts {sorted(scripts)}, not {sorted(current)}")
+    for rel in PNR_SCRIPTS:
+        if rel in scripts and scripts[rel] != current[rel]:
+            problems.append(f"{rel} differs from the committed one, and the campaign is not retired")
+    digest = scripts.get(SYNTH_SCRIPT)
+    if digest is not None and digest != current[SYNTH_SCRIPT]:
+        commit = versions(SYNTH_SCRIPT).get(digest)
+        if commit is None:
+            problems.append(f"{SYNTH_SCRIPT} with SHA-256 {digest[:12]}... is no committed version")
+        else:
+            earlier[SYNTH_SCRIPT] = commit
+    return problems, earlier
+
+
 def stage_done(stage_dir: Path) -> bool:
     info = stage_dir / "run_info.txt"
     return info.exists() and "status=done" in read(info)

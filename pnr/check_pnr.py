@@ -7,11 +7,14 @@ Works from the committed files alone (no build/ directory needed):
                raw reports under raw/ with the same parsers and must match
                exactly; achieved_clock.csv is recomputed from the summary and
                the committed campaign record
-  2. settings  every run of the current flow used the committed flow scripts
-               (SHA-256 in runner.json), the same tool versions, libraries,
-               technology file, extraction corners, design-rule margin,
-               floorplan targets and power plan, and no probe setting; runs
-               with other scripts belong to retired campaigns, and their
+  2. settings  every run of the current flow used the committed scripts of
+               this track (pnr/icc_flow.tcl, pnr/pt_signoff.tcl; SHA-256 in
+               runner.json), the same tool versions, libraries, technology
+               file, extraction corners, design-rule margin, floorplan
+               targets and power plan, and no probe setting; its synthesis
+               script (syn/dc_synth.tcl) is the committed one or an earlier
+               committed version (reported; see 3c); runs with other
+               scripts of this track belong to retired campaigns, and their
                scripts are committed versions (git history), equal within
                the campaign; each run's netlist was synthesised at the
                period its campaign declares
@@ -22,6 +25,12 @@ Works from the committed files alone (no build/ directory needed):
   3b. rtl      every campaign records the SHA-256 of the RTL it implemented,
                equal to the RTL of the synthesis track (results/synth/
                rtl_sources.csv, campaign common)
+  3c. synthesis every run of a current campaign whose synthesis period the
+               synthesis track also ran has that run's cell area and worst
+               slack (results/synth/synth_summary.csv), and every current
+               campaign has such a run: the netlists placed are the ones the
+               synthesis results describe, whichever committed version of
+               syn/dc_synth.tcl made both
   4. figures   the layout PNGs are re-rendered from the committed placement
                extracts into a temporary directory and must be byte-identical;
                each extract belongs to a met run of the summary at the common
@@ -116,41 +125,22 @@ def check_achieved(rows: list[dict], manifest: dict) -> None:
     print("achieved: achieved_clock.csv matches the summary and the campaign record")
 
 
-def committed_versions(rel: str) -> dict[str, str]:
-    """SHA-256 -> commit of every committed version of a file (empty without git)."""
-    import hashlib
-    import subprocess
-    try:
-        revs = subprocess.run(["git", "-C", str(REPO_ROOT), "rev-list", "HEAD", "--", rel], check=True,
-                              capture_output=True, text=True).stdout.split()
-    except (OSError, subprocess.CalledProcessError):
-        return {}
-    out = {}
-    for rev in revs:
-        blob = subprocess.run(["git", "-C", str(REPO_ROOT), "show", f"{rev}:{rel}"], capture_output=True)
-        if blob.returncode == 0:
-            out.setdefault(hashlib.sha256(blob.stdout).hexdigest(), rev[:12])
-    return out
-
-
 def campaign_record(camp: str) -> dict:
     path = RESULTS_DIR / "raw" / camp / "campaign.json"
     return json.loads(path.read_text()) if path.exists() else {}
 
 
 def check_settings(rows: list[dict]) -> None:
-    import hashlib
     raw = RESULTS_DIR / "raw"
     keys_icc = ("icc_version", "library", "min_library", "tech_file", "mw_reference_library", "tluplus_max",
                 "tluplus_min", "drv_cap_scale", "drv_tran_scale", "impl_hold_margin_ns", "power_plan", "util_target",
                 "aspect_target",
                 "sdc_setup_uncertainty_ns")
-    current = {}
-    for rel in ("pnr/icc_flow.tcl", "pnr/pt_signoff.tcl", "syn/dc_synth.tcl"):
-        current[rel] = hashlib.sha256((REPO_ROOT / rel).read_bytes()).hexdigest()
+    current = parse_pnr.current_scripts()
     # runs grouped by flow version (the set of script hashes in runner.json)
     groups: dict[str, dict[str, set]] = {}
     per_campaign: dict[tuple, set] = {}
+    earlier_synthesis: dict[str, int] = {}   # commit of an earlier dc_synth.tcl -> current runs
     for r in rows:
         run_dir = raw / r["campaign"] / f"{r['config']}_{round(float(r['period_constraint_ns']) * 1000)}ps"
         runner = json.loads((run_dir / "runner.json").read_text())
@@ -158,9 +148,12 @@ def check_settings(rows: list[dict]) -> None:
         version = json.dumps(scripts, sort_keys=True)
         seen = groups.setdefault(version, {})
         per_campaign.setdefault((r["campaign"], "flow scripts"), set()).add(version)
-        if scripts != current and not campaign_record(r["campaign"]).get("retired"):
-            fail(f"{r['campaign']}/{run_dir.name}: flow scripts differ from the committed ones, and the campaign "
-                 "is not retired")
+        if not campaign_record(r["campaign"]).get("retired"):
+            problems, earlier = parse_pnr.flow_script_status(scripts, current)
+            for problem in problems:
+                fail(f"{r['campaign']}/{run_dir.name}: {problem}")
+            for commit in earlier.values():
+                earlier_synthesis[commit] = earlier_synthesis.get(commit, 0) + 1
         info = run_dir / "icc" / "run_info.txt"
         if info.exists():
             kv = parse_pnr.synparse.parse_kv(info)
@@ -205,12 +198,13 @@ def check_settings(rows: list[dict]) -> None:
         if scripts == current:
             versions[version] = "current"
             continue
-        # an earlier flow: each script must be a committed version of the file
+        # an earlier flow (a retired campaign, or a current one whose synthesis
+        # script is an earlier version): each script must be a committed version
         found = []
         for rel, digest in scripts.items():
-            commit = committed_versions(rel).get(digest)
+            commit = parse_pnr.committed_versions(rel).get(digest)
             if commit is None:
-                fail(f"{rel} with SHA-256 {digest[:12]}... (runs of a retired campaign) is no committed version")
+                fail(f"{rel} with SHA-256 {digest[:12]}... (runs of an earlier flow) is no committed version")
             found.append(commit or "?")
         versions[version] = "commits " + ", ".join(sorted(set(found)))
     for (camp, key), values in sorted(per_campaign.items()):
@@ -220,6 +214,40 @@ def check_settings(rows: list[dict]) -> None:
     print(f"settings: {len(groups)} flow version(s) ({'; '.join(versions.values())}); "
           f"{max(len(s) for s in groups.values())} settings identical within each; {n_current} runs of the "
           f"current flow, {len(rows) - n_current} of retired campaigns")
+    for commit, n in sorted(earlier_synthesis.items()):
+        print(f"settings: {n} runs of current campaigns synthesised with {parse_pnr.SYNTH_SCRIPT} as committed "
+              f"in {commit}, not the current version; they describe what results/synth describes (3c) until "
+              "both tracks are rerun")
+
+
+def check_synthesis(rows: list[dict]) -> None:
+    """3c. Netlists of current campaigns equal the synthesis track's at the same period."""
+    synth = RESULTS_DIR.parent / "synth" / "synth_summary.csv"
+    if not synth.exists():
+        fail("results/synth/synth_summary.csv missing; cannot compare the synthesised netlists")
+        return
+    track: dict[tuple, list[dict]] = {}
+    for s in parse_pnr.read_csv(synth):
+        track.setdefault((s["config"], s["period_constraint_ns"]), []).append(s)
+    compared: dict[str, int] = {}
+    for r in rows:
+        if campaign_record(r["campaign"]).get("retired"):
+            continue
+        compared.setdefault(r["campaign"], 0)
+        refs = track.get((r["config"], r["syn_period_ns"]))
+        if not refs:
+            continue
+        compared[r["campaign"]] += 1
+        if not any(s["area_total_cell_um2"] == r["syn_area_total_cell_um2"]
+                   and s["worst_slack_ns"] == r["syn_worst_slack_ns"] for s in refs):
+            fail(f"{r['campaign']}/{r['config']} {r['period_constraint_ns']} ns: synthesised at "
+                 f"{r['syn_period_ns']} ns to {r['syn_area_total_cell_um2']} um2, slack "
+                 f"{r['syn_worst_slack_ns']} ns, which no run of results/synth at that period gave")
+    for camp, n in compared.items():
+        if n == 0:
+            fail(f"campaign {camp}: no run at a period results/synth also synthesised, nothing to compare")
+    print(f"synthesis: {sum(compared.values())} runs of {len(compared)} current campaigns synthesised to the "
+          "area and slack of results/synth at the same period")
 
 
 def check_met(rows: list[dict]) -> None:
@@ -350,6 +378,7 @@ def main() -> None:
     check_settings(rows)
     check_met(rows)
     check_rtl(rows)
+    check_synthesis(rows)
     check_figures(rows)
     check_gls()
     check_scrub()

@@ -14,12 +14,16 @@ probe_flow.py.
 from __future__ import annotations
 
 import csv
+import json
 import re
 import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RESULTS_DIR = REPO_ROOT / "results" / "pnr"
+sys.path.insert(0, str(REPO_ROOT / "pnr"))
+
+import parse_pnr  # noqa: E402  (flow script versions)
 BLOCK_NAMES = {"datapath": "shared datapath u_dp", "trig": "trig engine u_trig", "rom_a": "ROM copy u_rom_a",
                "rom_b": "ROM copy u_rom_b", "top": "top level", "port": "ports"}
 
@@ -59,6 +63,21 @@ def by_stage(pairs: list[tuple[str, str]]) -> str:
     for config, stage in pairs:
         groups.setdefault(stage, []).append(config)
     return "; ".join(f"the {stage} in {joined(cfgs)}" for stage, cfgs in groups.items())
+
+
+def earlier_synthesis_scripts(current: list[dict]) -> list[str]:
+    """Commits of the earlier syn/dc_synth.tcl versions that runs of the
+    current campaigns synthesised with (runner.json; empty when every run
+    used the script of this checkout)."""
+    scripts_now = parse_pnr.current_scripts()
+    commits = []
+    for r in current:
+        runner = RESULTS_DIR / "raw" / r["campaign"] / \
+            f"{r['config']}_{round(float(r['period_constraint_ns']) * 1000)}ps" / "runner.json"
+        if runner.exists():
+            scripts = json.loads(runner.read_text()).get("scripts_sha256") or {}
+            commits += parse_pnr.flow_script_status(scripts, scripts_now)[1].values()
+    return sorted(set(commits))
 
 
 def um(v) -> str:
@@ -113,6 +132,14 @@ def main() -> None:
       "(`util_target`, `aspect_target`); the implementation margins (`icc_*_uncertainty_ns`, "
       "`icc_max_*_scale`) are settings of IC Compiler only.")
     w("")
+    earlier = earlier_synthesis_scripts(current)
+    if earlier:
+        w(f"**Flow version.** The runs below synthesised with `syn/dc_synth.tcl` as committed in "
+          f"{joined([f'`{c}`' for c in earlier])}; the script has changed since. `results/synth/` was made with "
+          "that same version: every run at a period the synthesis track also ran has its cell area and worst "
+          "slack (`pnr/check_pnr.py`, check 3c). Both tracks therefore describe that earlier flow and the RTL "
+          "recorded in `raw/<campaign>/rtl_hashes.json` until both are rerun.")
+        w("")
 
     # ---------------------------------------------------------------- findings
     ties = [a for a in achieved if a.get("setup_wns_failing_below_exact_ns")
@@ -731,11 +758,14 @@ def main() -> None:
     w("")
     w("`pnr/check_pnr.py` fails if a number of `pnr_summary.csv` differs from what the parsers read from the "
       "committed raw reports in `raw/`, if `achieved_clock.csv` does not follow from the summary and the "
-      "campaign record, if runs of the current flow differ from the committed flow scripts (SHA-256 in each "
-      "`runner.json`) or from each other in tool versions, libraries, technology file, extraction corners, "
-      "margins, floorplan targets or power plan, if a retired campaign's scripts are no committed version, if a "
+      "campaign record, if runs of the current flow differ from this track's committed scripts "
+      "(`pnr/icc_flow.tcl`, `pnr/pt_signoff.tcl`; SHA-256 in each `runner.json`) or from each other in tool "
+      "versions, libraries, technology file, extraction corners, margins, floorplan targets or power plan, if "
+      "their `syn/dc_synth.tcl` or a retired campaign's scripts are no committed version, if a "
       "run's netlist was not synthesised at the period its campaign declares, if a campaign's RTL differs from "
-      "the synthesis track's, if a row marked met has negative slack on either corner, PrimeTime design-rule "
+      "the synthesis track's, if a netlist synthesised at a period the synthesis track also ran differs from "
+      "that run in cell area or worst slack, if a row marked met has negative slack on either corner, "
+      "PrimeTime design-rule "
       "violations, routing DRCs, opens, floating power shapes or LVS errors, if re-rendering the committed "
       "placement data does not reproduce the PNGs byte for byte, if a post-route simulation failed or is "
       "missing, or if any committed file names a site path, host or user.")
