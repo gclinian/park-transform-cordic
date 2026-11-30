@@ -7,9 +7,11 @@
 #
 # Variables, set before this script runs (dc_shell -x "set NAME value; ..."):
 #   CONFIG         configuration name from params/manifest.json, e.g. lut256
-#   ARCH           0 LUT, 1 folded CORDIC, 2 pipelined CORDIC
+#   ARCH           0 LUT, 1 folded CORDIC, 2 pipelined CORDIC, 3 folded rotator,
+#                  4 pipelined rotator (docs/DESIGN.md section 9)
 #   LUT_BITS       log2 of the quarter-wave intervals (used when ARCH = 0)
-#   N_ITER         CORDIC micro-rotations (used when ARCH = 1, 2)
+#   N_ITER         CORDIC micro-rotations (used when ARCH = 1 .. 4)
+#   UNROLL         micro-rotations per clock (used when ARCH = 1 .. 4; 1 = baseline)
 #   PERIOD_NS      clock period constraint in ns
 #   RTL_ROOT       directory holding rtl/files.f; the paths in it are relative to RTL_ROOT
 #   OUT_DIR        directory for reports, run record and netlist
@@ -27,7 +29,7 @@
 
 set run_start [clock seconds]
 
-foreach required {CONFIG ARCH LUT_BITS N_ITER PERIOD_NS RTL_ROOT OUT_DIR WRITE_NETLIST} {
+foreach required {CONFIG ARCH LUT_BITS N_ITER UNROLL PERIOD_NS RTL_ROOT OUT_DIR WRITE_NETLIST} {
     if {![info exists $required]} {
         puts "PARK-ERROR: variable $required is not set"
         exit 2
@@ -95,7 +97,7 @@ foreach line [split [read $fh] "\n"] {
 close $fh
 
 must analyze -format sverilog $rtl_files
-must elaborate park_core -parameters "ARCH=$ARCH,LUT_BITS=$LUT_BITS,N_ITER=$N_ITER"
+must elaborate park_core -parameters "ARCH=$ARCH,LUT_BITS=$LUT_BITS,N_ITER=$N_ITER,UNROLL=$UNROLL"
 
 # The elaborated design carries its parameter values in its name; rename it so
 # the netlist top module is exactly park_core and a gate-level testbench can
@@ -167,15 +169,29 @@ redirect [file join $rpt_dir timing.rpt] {
 }
 # Worst path per block, for reading only (path groups are not changed, so the
 # optimisation is the same as without this report): which block limits the
-# clock, and how much slack the trigonometric engine has of its own.
+# clock, and how much slack the trigonometric engine has of its own.  The
+# rotator cores (ARCH 3, 4) have neither engine nor datapath registers (u_dp
+# idles and is removed), so a block without registers is reported empty.
 redirect [file join $rpt_dir timing_blocks.rpt] {
-    foreach {block pattern} {trig_engine "*u_trig/*" datapath "u_dp/*"} {
+    foreach {block pattern} {trig_engine "*u_trig/*" datapath "u_dp/*" rotator "*u_rot/*"} {
         puts "BLOCK $block: worst setup path ending at a register inside the block"
         set endpoints [filter_collection [all_registers -data_pins] "full_name =~ $pattern"]
+        if {[sizeof_collection $endpoints] == 0} { puts "(no registers)"; continue }
         report_timing -to $endpoints -delay_type max -max_paths 1 -significant_digits 3 -nosplit
     }
     puts "BLOCK outputs: worst setup path ending at an output port"
     report_timing -to [all_outputs] -delay_type max -max_paths 1 -significant_digits 3 -nosplit
+}
+# Register-to-register and input-to-register worst paths, apart: a rotator
+# scales its inputs before R0, so its clock can be set by the input delay
+# assumption rather than by its own stages (docs/DESIGN.md section 9.2).
+redirect [file join $rpt_dir timing_reg2reg.rpt] {
+    report_timing -from [all_registers -clock_pins] -to [all_registers -data_pins] \
+        -delay_type max -max_paths 1 -significant_digits 3 -nosplit
+}
+redirect [file join $rpt_dir timing_in2reg.rpt] {
+    report_timing -from $data_inputs -to [all_registers -data_pins] \
+        -delay_type max -max_paths 1 -significant_digits 3 -nosplit
 }
 redirect [file join $rpt_dir constraints.rpt] { report_constraint -all_violators -nosplit -significant_digits 3 }
 redirect [file join $rpt_dir resources.rpt]   { report_resources -hierarchy -nosplit }
@@ -247,6 +263,7 @@ puts $fh "config=$CONFIG"
 puts $fh "arch=$ARCH"
 puts $fh "lut_bits=$LUT_BITS"
 puts $fh "n_iter=$N_ITER"
+puts $fh "unroll=$UNROLL"
 puts $fh "period_ns=$PERIOD_NS"
 puts $fh "dc_version=$sh_product_version"
 puts $fh "library=$LIB_NAME"

@@ -36,7 +36,7 @@ BUILD_DIR = REPO_ROOT / "build" / "syn"
 RESULTS_DIR = REPO_ROOT / "results" / "synth"
 MANIFEST = REPO_ROOT / "params" / "manifest.json"
 
-CAMPAIGNS = ("sweep", "common")
+CAMPAIGNS = ("sweep", "common", "extension")
 ROM_WORD_BITS = 17  # quarter-wave ROM word: unsigned 0 .. 2^16 (docs/DESIGN.md 3.3)
 # Design-rule constraints whose violating nets are counted.  report_constraint
 # also lists max_leakage_power: that is the goal of DC's default leakage
@@ -126,10 +126,13 @@ def timing_stage(info: dict, interconnect: str) -> str:
 
 
 def block_of_cell(cell: str) -> str:
-    """Block of a leaf cell given by its instance path: u_dp, u_trig, u_rom_a, u_rom_b or top."""
+    """Block of a leaf cell given by its instance path: u_dp, u_trig, u_rom_a, u_rom_b,
+    u_rot (rotator cores, ARCH 3, 4) or top."""
     parts = cell.split("/")
     if parts[0] == "u_dp":
         return "u_dp"
+    if parts[0].endswith("u_rot"):
+        return "u_rot"
     if parts[0].endswith("u_trig"):
         return parts[1] if len(parts) > 2 and parts[1].startswith("u_rom_") else "u_trig"
     return "top"
@@ -348,7 +351,11 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
     flat = parse_area(rpt / "area_flat.rpt")
     qor = parse_qor(rpt / "qor.rpt")
     timing = parse_timing(rpt / "timing.rpt")
-    trig_path = parse_timing_blocks(rpt / "timing_blocks.rpt")["trig_engine"]
+    blocks = parse_timing_blocks(rpt / "timing_blocks.rpt")
+    # The engine of ARCH 0..2, or the rotator of ARCH 3, 4 (no engine, no datapath).
+    trig_path = blocks.get("trig_engine") or blocks.get("rotator")
+    split = {kind: parse_timing(rpt / f"timing_{kind}.rpt")
+             for kind in ("reg2reg", "in2reg") if (rpt / f"timing_{kind}.rpt").exists()}
     power = parse_power(rpt / "power.rpt")
     insts = parse_instances(rpt / "instances.rpt")
     hier = parse_area_hier(rpt / "area_hier.rpt")
@@ -380,8 +387,10 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
         assert len(drc_nets.get(kind, ())) == qor[f"drc_{kind}_nets"], f"{kind} nets differ from report_qor"
 
     top = next(r for r in insts if r["instance"] == ".")
-    dp = next(r for r in insts if r["design"].startswith("park_datapath"))
-    trig = next(r for r in insts if r["design"].startswith("trig_"))
+    none = {"area": 0.0}
+    dp = next((r for r in insts if r["design"].startswith("park_datapath")), none)
+    trig = next((r for r in insts if r["design"].startswith("trig_")), none)
+    rot = next((r for r in insts if r["design"].startswith("park_rot_")), none)
     roms = {r["instance"].rsplit("/", 1)[1]: r for r in insts if r["design"].startswith("sin_rom")}
     rom_area = sum(r["area"] for r in roms.values())
     arch_code = int(info["arch"])
@@ -395,6 +404,7 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
         "arch": cfg["arch"],
         "lut_bits": info["lut_bits"] if is_lut else "",
         "n_iter": "" if is_lut else info["n_iter"],
+        "unroll": "" if is_lut else info.get("unroll", "1"),
         "role": cfg["role"],
         "campaign": campaign,
         "period_constraint_ns": f"{period:.3f}",
@@ -410,6 +420,8 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
         "trig_worst_slack_ns": slack_text(trig_path),
         "trig_worst_start": trig_path["start"],
         "trig_worst_end": trig_path["end"],
+        "reg2reg_worst_slack_ns": slack_text(split["reg2reg"]) if "reg2reg" in split else "",
+        "in2reg_worst_slack_ns": slack_text(split["in2reg"]) if "in2reg" in split else "",
         "area_comb_excl_bufinv_um2": f"{area['comb_area'] - area['bufinv_area']:.2f}",
         "area_bufinv_um2": f"{area['bufinv_area']:.2f}",
         "area_seq_um2": f"{area['seq_area']:.2f}",
@@ -422,8 +434,9 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
         "nand2_eq_gates": f"{total / unit_nand2:.0f}",
         "area_datapath_um2": f"{dp['area']:.2f}",
         "area_trig_engine_um2": f"{trig['area'] - rom_area:.2f}",
+        "area_rotator_um2": f"{rot['area']:.2f}",
         "area_rom_um2": f"{rom_area:.2f}" if is_lut else "",
-        "area_remainder_um2": um2(top["area"] - dp["area"] - trig["area"]),
+        "area_remainder_um2": um2(top["area"] - dp["area"] - trig["area"] - rot["area"]),
         "area_rom_a_um2": f"{roms['u_rom_a']['area']:.2f}" if is_lut else "",
         "area_rom_b_um2": f"{roms['u_rom_b']['area']:.2f}" if is_lut else "",
         "cells_rom_a": roms["u_rom_a"]["cells"] if is_lut else "",
@@ -526,7 +539,7 @@ def collect_runs(manifest: dict) -> dict[str, list[dict]]:
     """Finished runs per campaign.  Common-campaign runs at a candidate period
     that was rejected (some configuration failed there) are labelled
     'common-attempt' so they are not mistaken for the common-clock comparison."""
-    runs: dict[str, list[dict]] = {"sweep": [], "common": [], "common-attempt": []}
+    runs: dict[str, list[dict]] = {"sweep": [], "common": [], "common-attempt": [], "extension": []}
     chosen = common_period_ps()
     for campaign in CAMPAIGNS:
         for run_dir in sorted((BUILD_DIR / campaign).glob("*_*ps")):
@@ -548,9 +561,10 @@ def constraint_ns(row: dict) -> float:
     return float(row["period_constraint_ns"])
 
 
-def achieved_clock(sweep_rows: list[dict], manifest: dict) -> list[dict]:
+def achieved_clock(sweep_rows: list[dict], manifest: dict,
+                   roles: tuple[str, ...] = ("default", "sweep")) -> list[dict]:
     out = []
-    required = [c for c in manifest["configs"] if c["role"] in ("default", "sweep")]
+    required = [c for c in manifest["configs"] if c["role"] in roles]
     for cfg in required:
         rows = sorted((r for r in sweep_rows if r["config"] == cfg["name"]), key=constraint_ns)
         if not rows:
@@ -770,7 +784,7 @@ def main() -> None:
     order = config_order(manifest)
     runs = collect_runs(manifest)
     all_rows = []
-    for campaign in ("common", "common-attempt", "sweep"):
+    for campaign in ("common", "common-attempt", "sweep", "extension"):
         all_rows += sorted(runs[campaign], key=lambda r: (order[r["config"]], constraint_ns(r)))
     if not all_rows:
         sys.exit("no finished runs under build/syn/ (run syn/run_synth.py first)")
@@ -783,6 +797,10 @@ def main() -> None:
     if runs["sweep"]:
         write_csv(RESULTS_DIR / "achieved_clock.csv", achieved_clock(runs["sweep"], manifest))
         outputs.append(RESULTS_DIR / "achieved_clock.csv")
+    if runs["extension"]:
+        write_csv(RESULTS_DIR / "achieved_clock_extension.csv",
+                  achieved_clock(runs["extension"], manifest, roles=("arch-extension",)))
+        outputs.append(RESULTS_DIR / "achieved_clock_extension.csv")
     if runs["common"]:
         common = sorted(runs["common"], key=lambda r: order[r["config"]])
         write_csv(RESULTS_DIR / "cell_types.csv", cell_type_rows(common))

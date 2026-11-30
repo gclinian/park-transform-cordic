@@ -10,12 +10,18 @@ Two campaigns (SPEC.md section 3, "Resource cost"):
           per configuration until the smallest passing period and the largest
           failing period below it are within --bracket of each other.
 
-  common  Every configuration of params/manifest.json at one clock period.
+  common  Every baseline configuration of params/manifest.json (all roles
+          but arch-extension) at one clock period.
           --period-ns auto picks it from the finished sweep: the largest of
           the nine achieved periods, i.e. the shortest period at which the
           slowest required configuration closes.  If any configuration fails
           there, the next larger sweep period is tried, so the final period
           is one that every configuration meets.
+
+  extension  The arch-extension rows (docs/DESIGN.md section 9.4) over the
+          sweep ladder, refined like the sweep: each row's achieved period,
+          and its area at every ladder period (1.9 ns among them).  They do
+          not take part in choosing the common period.
 
 At the start of a campaign the RTL files listed in <rtl-root>/rtl/files.f are
 copied into build/syn/<campaign>/rtl_snapshot/ with their SHA-256 hashes, and
@@ -74,16 +80,26 @@ def load_manifest() -> dict:
 
 
 def config_params(cfg: dict, manifest: dict) -> dict:
-    """ARCH / LUT_BITS / N_ITER for one manifest row (unused ones at the RTL defaults)."""
+    """ARCH / LUT_BITS / N_ITER / UNROLL for one manifest row (unused ones at the RTL defaults)."""
     return {
         "ARCH": manifest["arch_codes"][cfg["arch"]],
         "LUT_BITS": cfg.get("lut_bits", 8),
         "N_ITER": cfg.get("n_iter", 14),
+        "UNROLL": cfg.get("unroll", 1),
     }
 
 
 def required_configs(manifest: dict) -> list[dict]:
     return [c for c in manifest["configs"] if c["role"] in ("default", "sweep")]
+
+
+def baseline_configs(manifest: dict) -> list[dict]:
+    """Every row but the section 9 extensions: the rows of the common clock."""
+    return [c for c in manifest["configs"] if c["role"] != "arch-extension"]
+
+
+def extension_configs(manifest: dict) -> list[dict]:
+    return [c for c in manifest["configs"] if c["role"] == "arch-extension"]
 
 
 # ---------------------------------------------------------------------------
@@ -300,19 +316,19 @@ def refine_points(outcomes: dict[int, bool], bracket: float) -> list[int]:
     return [mid] if fail < mid < achieved else []
 
 
-def campaign_sweep(args, manifest) -> None:
-    camp_dir = prepare_campaign_dir("sweep", args.rtl_root, args.fresh)
+def campaign_sweep(args, manifest, campaign: str = "sweep") -> None:
+    camp_dir = prepare_campaign_dir(campaign, args.rtl_root, args.fresh)
     snapshot = camp_dir / "rtl_snapshot"
     stats = CampaignStats(args.jobs)
     t0 = time.time()
-    configs = required_configs(manifest)
+    configs = required_configs(manifest) if campaign == "sweep" else extension_configs(manifest)
     points = {c["name"]: set(SWEEP_LADDER_PS) for c in configs}
     submitted: set[tuple[str, int]] = set()
     for round_no in range(MAX_REFINE_ROUNDS + 1):
-        jobs = [make_job("sweep", camp_dir, c, p, False) for c in configs for p in sorted(points[c["name"]])
+        jobs = [make_job(campaign, camp_dir, c, p, False) for c in configs for p in sorted(points[c["name"]])
                 if (c["name"], p) not in submitted]
         submitted.update((j.config["name"], j.period_ps) for j in jobs)
-        print(f"[sweep] round {round_no}: {len(jobs)} runs", flush=True)
+        print(f"[{campaign}] round {round_no}: {len(jobs)} runs", flush=True)
         run_jobs(jobs, manifest, snapshot, stats)
         added = 0
         for c in configs:
@@ -323,9 +339,9 @@ def campaign_sweep(args, manifest) -> None:
         if not added:
             break
     else:
-        print("[sweep] refinement stopped at the round limit; some brackets may be wider than requested")
+        print(f"[{campaign}] refinement stopped at the round limit; some brackets may be wider than requested")
     write_campaign_record(camp_dir, {
-        "campaign": "sweep", "bracket": args.bracket, "initial_ladder_ps": SWEEP_LADDER_PS,
+        "campaign": campaign, "bracket": args.bracket, "initial_ladder_ps": SWEEP_LADDER_PS,
         "ladder_ps": {k: sorted(v) for k, v in points.items()},
     }, stats, time.time() - t0)
 
@@ -366,7 +382,7 @@ def campaign_common(args, manifest) -> None:
     attempts = []
     chosen = None
     for period_ps in candidates:
-        jobs = [make_job("common", camp_dir, c, period_ps, True) for c in manifest["configs"]]
+        jobs = [make_job("common", camp_dir, c, period_ps, True) for c in baseline_configs(manifest)]
         print(f"[common] trying {period_ps} ps for {len(jobs)} configurations", flush=True)
         run_jobs(jobs, manifest, snapshot, stats)
         failing = [j.config["name"] for j in jobs if not (run_done(j.run_dir) and run_met(j.run_dir))]
@@ -396,7 +412,7 @@ def collect_netlists(camp_dir: Path, manifest: dict, period_ps: int) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("campaign", choices=["sweep", "common"])
+    ap.add_argument("campaign", choices=["sweep", "common", "extension"])
     ap.add_argument("--rtl-root", type=Path, default=REPO_ROOT,
                     help="directory holding rtl/files.f (default: this repository)")
     ap.add_argument("--jobs", type=int, default=8, help="maximum concurrent dc_shell processes")
@@ -410,8 +426,8 @@ def main() -> None:
         sys.exit("dc_shell and SAED32_ROOT must be set up first (source env.sh)")
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     manifest = load_manifest()
-    if args.campaign == "sweep":
-        campaign_sweep(args, manifest)
+    if args.campaign in ("sweep", "extension"):
+        campaign_sweep(args, manifest, args.campaign)
     else:
         campaign_common(args, manifest)
 
