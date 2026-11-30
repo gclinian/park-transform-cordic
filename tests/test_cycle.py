@@ -11,6 +11,7 @@ and the waveform scenario on the default configurations.
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 from fractions import Fraction
 from pathlib import Path
@@ -22,6 +23,7 @@ import rtlsim
 from experiments import cycle, cycle_readme, waveform, workload
 from experiments import cycle_metrics as cm
 from experiments import cycle_record as rec
+from experiments import cycle_style as st
 from experiments import waveform_plot as wp
 from experiments import waveform_vcd as wv
 from experiments.cycle_markdown import spread, table
@@ -400,11 +402,53 @@ def test_segments_merge_equal_runs():
         (-0.5, 1.0, 1, True), (1.0, 2.0, None, True), (2.0, 3.0, 2, False)]
 
 
+def test_segments_end_at_every_transfer():
+    # Two transactions with the same value, transferred at edges 1 and 2.
+    assert wp._segments([5, 5, 5], [True] * 3, frozenset({1, 2})) == [
+        (-0.5, 1.0, 5, True), (1.0, 2.0, 5, True)]
+
+
+def axes(x_max: float):
+    fig = wp._canvas(2.0)
+    ax = fig.add_axes([0.1, 0.1, 0.8, 0.8])
+    ax.set_xlim(0, x_max)
+    ax.set_ylim(1, -1)
+    return ax
+
+
+@pytest.mark.parametrize("x_max, tags", [(20, ["#1", "#2", "#3"]), (400, ["#1\u2013#3"])])
+def test_transfer_tags_that_would_overlap_share_one_tag(x_max, tags):
+    ax = axes(x_max)
+    wp._tags(ax, [(10, 1), (11, 2), (12, 3)], 0.0, "black")
+    assert [t.get_text() for t in ax.texts] == tags
+
+
+def test_bus_shows_the_transaction_tag_where_the_value_does_not_fit():
+    labels = [("-3756", st.INK), ("#2", "red")]
+    wide, narrow = axes(10), axes(60)       # about 140 and 24 px per edge
+    wp._fitted_text(wide, 5, 0, labels, 1.0)
+    wp._fitted_text(narrow, 5, 0, labels, 1.0)
+    assert [t.get_text() for t in wide.texts] == ["-3756"]
+    assert [t.get_text() for t in narrow.texts] == ["#2"]
+
+
+def test_a_partial_waveform_run_keeps_the_other_extracts(tmp_path, monkeypatch):
+    monkeypatch.setattr(waveform, "EXTRACT_DIR", tmp_path)
+    for name in ("lut256", "pipe14", "gone"):
+        (tmp_path / f"{name}.json").write_text("{}")
+    # Named first in manifest order, configurations outside the manifest dropped.
+    assert waveform.drawn_configs(["fold14"]) == ["lut256", "fold14", "pipe14"]
+    assert waveform.drawn_configs(["fold4"]) == ["lut256", "pipe14", "fold4"]
+
+
 def test_figures_render():
     wave = small_wave()
     for fig in (wp.single_figure(wave), wp.comparison_figure([wave, wave])):
         fig.canvas.draw()
         assert fig.get_size_inches()[0] == wp.WIDTH_IN
+    assert "no long measurement run" in wp.after_startup_text(wave)
+    wave = dataclasses.replace(wave, after_startup=wp.AfterStartup("15", 1024, "x"))
+    assert wp.after_startup_text(wave) == "15 edges over the burst of 1,024 (x)"
 
 
 # --------------------------------------------------------------------------
@@ -475,6 +519,15 @@ def test_waveform_summary_is_regenerated_from_the_committed_extracts():
     rows = rec.read_csv(waveform.SUMMARY_PATH)
     assert [waveform.summary_row(*waveform.load_wave(r["config"])) for r in rows] == rows, \
         "stale: run python -m experiments.waveform --from-extract"
+
+
+def test_committed_waveforms_cover_the_manifest_defaults():
+    drawn = [r["config"] for r in rec.read_csv(waveform.SUMMARY_PATH)]
+    assert set(cycle.manifest()["defaults"]) <= set(drawn)
+    assert sorted(p.name for p in waveform.EXTRACT_DIR.iterdir()) == sorted(
+        f"{n}.{ext}" for n in drawn for ext in ("csv", "json"))
+    assert sorted(p.name for p in cycle.OUT_DIR.glob("waveform_*.png")) == sorted(
+        [f"waveform_{n}.png" for n in drawn] + ["waveform_compare.png"])
 
 
 def test_waveform_transfers_are_the_start_of_the_measured_stream():

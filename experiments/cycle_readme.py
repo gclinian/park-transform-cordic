@@ -119,7 +119,7 @@ def folded_finding(s: Sources) -> str:
         if w is None:
             continue
         low = w["measured_ready_low_edges_max"]
-        text += (f" In the waveform of {r['config']}, each II of {w['measured_ii_burst']} edges "
+        text += (f" In the waveform of {r['config']}, each II of {w['measured_ii_startup']} edges "
                  f"is 1 accept edge (the setup cycle that loads the request) plus {low} edges "
                  f"with `in_ready` low (`waveform.csv`: `measured_ready_low_edges_*`)"
                  f"{_counter_values(r['config'])}.")

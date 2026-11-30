@@ -4,10 +4,13 @@ A value sampled at edge ``k`` (what the flops capture there) is drawn over the
 interval ``[k - 1, k]``, so a transfer at edge ``k`` sits at the right end of
 the high ``in_valid``/``in_ready`` or ``out_valid`` interval, where a vertical
 line marks it: solid for an input transfer, dashed for an output transfer,
-each tagged with the transaction number.  Brackets above the rows give the
-latency of the isolated request, the II of the first two burst requests and
-the first-to-last burst duration, all read from the event log.  Bus segments
-are labelled where the label fits and greyed where the bus is not valid; the
+each tagged with the transaction number (adjacent tags that would overlap
+share one tag ``#first–#last``).  Brackets above the rows give the latency of
+the isolated request, the II of the first two burst requests (a start-up
+interval: it begins before the first burst output) and the first-to-last burst
+duration, all read from the event log.  A valid bus segment shows its value
+where the value fits and otherwise its transaction number; a new segment
+starts after every transfer, and the bus is grey where it is not valid.  The
 table under the diagram lists every transaction in full.
 """
 from __future__ import annotations
@@ -30,8 +33,9 @@ SLANT = 0.15                 # half-width of a bus transition, in edges
 ROW_IN = 0.30                # inches per signal row
 FONT = 9
 SMALL = 8
-TINY = 6                     # short labels (counter values) that do not fit at SMALL
+TINY = 6.5                   # short labels (counter values, tags) that do not fit at SMALL
 TINY_CHARS = 2
+BUS_FONT = "DejaVu Sans Mono"   # narrow digits: a two-character label fits one edge
 WIDTH_IN = 12.0
 LEFT_IN, RIGHT_IN = 1.7, 0.3
 OUT_LABEL_Y, IN_LABEL_Y, II_Y, SPAN_Y, TOP_Y = -0.5, -1.25, -2.15, -3.05, -3.7
@@ -57,6 +61,14 @@ class Transaction:
 
 
 @dataclass(frozen=True)
+class AfterStartup:
+    """II after start-up from the long measurement run of the same configuration."""
+    ii: str              # "15", or "lo..hi" if it varies
+    burst: int           # requests in that run's burst
+    source: str          # e.g. "cycle.csv, VCS Q-2020.03"
+
+
+@dataclass(frozen=True)
 class Wave:
     """Everything a diagram needs for one configuration."""
     cfg: Config
@@ -64,6 +76,7 @@ class Wave:
     signals: list[SignalSpec]
     values: dict[str, list[int | None]]
     transactions: list[Transaction]
+    after_startup: AfterStartup | None = None
 
     @property
     def last_edge(self) -> int:
@@ -103,12 +116,15 @@ def _span(k: int) -> tuple[float, float]:
     return (k - 1.0 if k > 0 else -0.5, float(k))
 
 
-def _segments(values: list[int | None], valid: list[bool]) -> list[tuple[float, float, int | None, bool]]:
-    """Runs of equal (value, valid) as ``(x0, x1, value, valid)``."""
+def _segments(values: list[int | None], valid: list[bool],
+              breaks: frozenset[int] = frozenset()) -> list[tuple[float, float, int | None, bool]]:
+    """Runs of equal (value, valid) as ``(x0, x1, value, valid)``; a run also
+    ends at every edge in ``breaks`` (a transfer: the next value belongs to the
+    next transaction even if it is equal)."""
     runs: list[list] = []
     for k, (value, ok) in enumerate(zip(values, valid)):
         x0, x1 = _span(k)
-        if runs and runs[-1][2] == value and runs[-1][3] == ok:
+        if runs and runs[-1][2] == value and runs[-1][3] == ok and k - 1 not in breaks:
             runs[-1][1] = x1
         else:
             runs.append([x0, x1, value, ok])
@@ -153,21 +169,30 @@ def _px(ax, width_data: float) -> float:
     return ax.transData.transform((width_data, 0))[0] - ax.transData.transform((0, 0))[0]
 
 
-def _fitted_text(ax, x: float, y: float, label: str, width_data: float) -> None:
-    """``label`` centred at ``(x, y)`` if it fits ``width_data`` edges at SMALL,
-    or, for a label of at most TINY_CHARS characters, at TINY; left out otherwise
-    (the transaction table carries every value)."""
+def _fitted_text(ax, x: float, y: float, labels: Sequence[tuple[str, str]],
+                 width_data: float) -> None:
+    """The first ``(text, colour)`` of ``labels`` that fits ``width_data`` edges,
+    centred at ``(x, y)``: every label at SMALL first, then those of at most
+    TINY_CHARS characters at TINY; nothing if none fits (the transaction table
+    carries every value).  Values are in ink; a label in another colour is a
+    transaction tag and set in bold, like the tags of the transfer lines."""
     renderer = ax.figure.canvas.get_renderer()
-    for size in (SMALL, TINY) if len(label) <= TINY_CHARS else (SMALL,):
-        text = ax.text(x, y, label, ha="center", va="center", fontsize=size, color=st.INK)
+    tries = [(*label, SMALL) for label in labels] + [
+        (*label, TINY) for label in labels if len(label[0]) <= TINY_CHARS]
+    for label, color, size in tries:
+        text = ax.text(x, y, label, ha="center", va="center", fontsize=size, color=color,
+                       family=BUS_FONT, fontweight="normal" if color == st.INK else "bold")
         if text.get_window_extent(renderer).width <= _px(ax, width_data):
             return
         text.remove()
 
 
-def _draw_bus(ax, row: int, spec: SignalSpec, values: list[int | None], valid: list[bool]) -> None:
+def _draw_bus(ax, row: int, spec: SignalSpec, values: list[int | None], valid: list[bool],
+              tags: dict[int, int], color: str) -> None:
+    """A bus row; ``tags`` maps the transfer edges of its qualifier to the
+    transaction number shown where the value does not fit."""
     mid = row + 0.5
-    for x0, x1, value, ok in _segments(values, valid):
+    for x0, x1, value, ok in _segments(values, valid, frozenset(tags)):
         s = min(SLANT, (x1 - x0) / 2)
         shape = [(x0, mid), (x0 + s, row + HI), (x1 - s, row + HI), (x1, mid),
                  (x1 - s, row + LO), (x0 + s, row + LO)]
@@ -177,10 +202,21 @@ def _draw_bus(ax, row: int, spec: SignalSpec, values: list[int | None], valid: l
         ax.add_patch(Polygon(shape, closed=True, facecolor=face, edgecolor=edge, lw=0.9,
                              hatch=None if known else "////"))
         if known and ok:
-            _fitted_text(ax, (x0 + x1) / 2, mid, _bus_text(spec, value), x1 - x0 - s)
+            labels = [(_bus_text(spec, value), st.INK)]
+            if round(x1) in tags:
+                labels.append((f"#{tags[round(x1)]}", color))
+            _fitted_text(ax, (x0 + x1) / 2, mid, labels, x1 - x0 - s)
 
 
 ROW_NOTE = {"mode": " (1 = inverse)"}
+# The qualifier of a bus row and the transfer that ends each of its valid values.
+TRANSFER_OF = {"in_valid": "accept", "out_valid": "output"}
+
+
+def _transfer_tags(wave: Wave, qualifier: str | None) -> dict[int, int]:
+    """Transfer edge -> transaction number for the transfers ``qualifier`` marks."""
+    edge = TRANSFER_OF.get(qualifier or "")
+    return {getattr(t, edge): t.seq for t in wave.transactions} if edge else {}
 
 
 def _row_label(spec: SignalSpec) -> str:
@@ -200,7 +236,8 @@ def draw_rows(ax, wave: Wave, labels: Sequence[str], color: str) -> list[str]:
             _draw_bit(ax, row, values, color)
         else:
             qual = wave.values[spec.qualifier] if spec.qualifier else [1] * len(values)
-            _draw_bus(ax, row, spec, values, [q == 1 for q in qual])
+            _draw_bus(ax, row, spec, values, [q == 1 for q in qual],
+                      _transfer_tags(wave, spec.qualifier), color)
         ticks.append(_row_label(spec))
     return ticks
 
@@ -209,19 +246,37 @@ def draw_rows(ax, wave: Wave, labels: Sequence[str], color: str) -> list[str]:
 # Transfers and brackets
 # --------------------------------------------------------------------------
 
-def _tags(ax, marks: list[tuple[int, int]], y: float, color: str) -> None:
-    """Transaction tags ``#seq`` at the edges of ``marks``; a tag that would
-    overlap the previous one is left out."""
+TAG_GAP_PX = 3
+
+
+def _tag(ax, group: list[tuple[int, int]], y: float, color: str):
+    """One tag over the marks ``(edge, seq)`` of ``group``: ``#seq`` or ``#first–#last``."""
+    (x0, first), (x1, last) = group[0], group[-1]
+    label = f"#{first}" if len(group) == 1 else f"#{first}\u2013#{last}"
+    return ax.text((x0 + x1) / 2, y, label, ha="center", va="center", fontsize=SMALL,
+                   color=color, fontweight="bold")
+
+
+def _overlap(ax, left: list[tuple[int, int]], right: list[tuple[int, int]], y: float) -> bool:
     renderer = ax.figure.canvas.get_renderer()
-    right = float("-inf")
-    for x, seq in sorted(marks):
-        text = ax.text(x, y, f"#{seq}", ha="center", va="center", fontsize=SMALL, color=color,
-                       fontweight="bold")
-        box = text.get_window_extent(renderer)
-        if box.x0 < right + 3:
-            text.remove()
-        else:
-            right = box.x1
+    texts = [_tag(ax, g, y, "none") for g in (left, right)]
+    a, b = (t.get_window_extent(renderer) for t in texts)
+    for t in texts:
+        t.remove()
+    return b.x0 < a.x1 + TAG_GAP_PX
+
+
+def _tags(ax, marks: list[tuple[int, int]], y: float, color: str) -> None:
+    """Transaction tags at the edges of ``marks`` (``(edge, seq)``); neighbours
+    whose tags would overlap share one tag ``#first–#last``."""
+    groups: list[list[tuple[int, int]]] = []
+    for mark in sorted(marks):
+        groups.append([mark])
+        while len(groups) > 1 and _overlap(ax, groups[-2], groups[-1], y):
+            tail = groups.pop()
+            groups[-1] += tail
+    for group in groups:
+        _tag(ax, group, y, color)
 
 
 def draw_transfers(ax, txns: list[Transaction], bottom: float, color: str) -> None:
@@ -250,7 +305,7 @@ def draw_brackets(ax, txns: list[Transaction], compact: bool) -> None:
     iso, first, second = txns[0], txns[1], txns[2]
     unit = "" if compact else " edges"
     bracket(ax, iso.accept, iso.output, SPAN_Y, f"latency {n['latency']}{unit}")
-    bracket(ax, first.accept, second.accept, II_Y, f"II {n['ii']}")
+    bracket(ax, first.accept, second.accept, II_Y, f"II {n['ii']} (start-up)")
     if not compact:
         bracket(ax, n["first"], n["last"], SPAN_Y, f"burst of {len(txns) - 1}: first input "
                                                    f"to last output {edges(n['duration'])}")
@@ -335,12 +390,21 @@ def _rows_height(rows: int) -> float:
     return (rows + 1 - TOP_Y) * ROW_IN
 
 
+def after_startup_text(wave: Wave) -> str:
+    """The after-start-up II of the long run, or why it is not shown."""
+    a = wave.after_startup
+    if a is None:
+        return "no long measurement run of this configuration"
+    unit = "edge" if a.ii == "1" else "edges"
+    return f"{a.ii} {unit} over the burst of {a.burst:,} ({a.source})"
+
+
 def single_figure(wave: Wave) -> Figure:
     """One configuration: every selected signal, transfers, brackets and a table."""
     labels = [s.label for s in wave.signals]
     diagram_h = _rows_height(len(labels))
     table_h = 0.26 * (len(wave.transactions) + 1)
-    title_h, axis_h, gap = 1.15, 0.55, 0.15
+    title_h, axis_h, gap = 1.4, 0.55, 0.15
     fig = _canvas(title_h + diagram_h + axis_h + table_h + gap)
     ax = _axes(fig, title_h, diagram_h)
     _diagram(ax, wave, labels, wave.last_edge + 0.6, compact=False)
@@ -354,10 +418,12 @@ def single_figure(wave: Wave) -> Figure:
              f"{len(wave.transactions) - 1} offered on every cycle", fontsize=12, color=st.INK,
              va="top")
     fig.text(0.012, 1 - 0.5 / h,
-             f"Measured in RTL simulation ({wave.simulator}): latency {edges(n['latency'])}, "
-             f"II {edges(n['ii'])} (design intent {cfg.latency} and {cfg.ii}).",
-             fontsize=FONT + 0.5, color=st.INK, va="top")
-    fig.text(0.012, 1 - 0.72 / h, LEGEND, fontsize=SMALL, color=st.INK_SECONDARY, va="top",
+             f"Measured in RTL simulation ({wave.simulator}): latency {edges(n['latency'])}; II "
+             f"{edges(n['ii'])} between the first two burst requests (a start-up interval).\n"
+             f"II after start-up, measured in the long run: {after_startup_text(wave)}. "
+             f"Design intent: latency {cfg.latency}, II {cfg.ii}.",
+             fontsize=FONT + 0.5, color=st.INK, va="top", linespacing=1.5)
+    fig.text(0.012, 1 - 0.97 / h, LEGEND, fontsize=SMALL, color=st.INK_SECONDARY, va="top",
              linespacing=1.5)
     return fig
 
@@ -379,7 +445,7 @@ def comparison_figure(waves: list[Wave]) -> Figure:
         h = fig.get_size_inches()[1]
         fig.text(LEFT_IN / WIDTH_IN, 1 - (top + 0.12) / h,
                  f"{wave.cfg.name} ({st.family_title(wave.cfg.arch)}): latency "
-                 f"{edges(n['latency'])}, II {edges(n['ii'])}, burst of "
+                 f"{edges(n['latency'])}, II {edges(n['ii'])} at start-up, burst of "
                  f"{len(wave.transactions) - 1} from first input to last output "
                  f"{edges(n['duration'])}", fontsize=FONT + 1,
                  color=st.family_color(wave.cfg.arch), fontweight="bold", va="top")
