@@ -389,6 +389,11 @@ leaves the committed evidence alone. The files, described in
   its outcome;
 - `versions_<sim>.json`: simulator, compiler, Python and package versions,
   the exact compile and run commands, parameter sets, seeds and source hashes;
+`tests/test_gls.py` runs the gate-level netlists that `make synth` leaves in
+`build/syn/gls/<config>/park_core.v` through the same protocol, directed and
+random stimuli, and is skipped for a configuration without one; its runs are
+recorded as `gls_*`.
+
 - `pytest_<sim>.log`: the verbose pytest output, passed through
   `scripts/portable_log.py`, which replaces the repository, interpreter and
   Python installation locations by `.`, `python`, `<venv>` and `<python>`.

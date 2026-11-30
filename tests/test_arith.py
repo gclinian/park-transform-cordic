@@ -30,6 +30,7 @@ from __future__ import annotations
 import itertools
 import math
 from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -173,12 +174,12 @@ def directed_segments(cfg: Config) -> dict[str, list[tuple[int, int, int, int]]]
             "disk_edge": disk_edge_requests(cfg), "rounding_ties": list(tie_requests(cfg))}
 
 
-def run_directed(cfg: Config, sim: str) -> list[rtlsim.Event]:
+def run_directed(cfg: Config, sim: str, gls_netlist: Path | None = None) -> list[rtlsim.Event]:
     commands = [("R", 2)]
     for requests in directed_segments(cfg).values():
         commands += [("T", *request, 0) for request in requests] + [("D",)]
     commands += [("I", cfg.latency + QUIET_TAIL), ("D",)]
-    return rtlsim.run_batch(cfg, commands, sim=sim)
+    return rtlsim.run_batch(cfg, commands, sim=sim, gls_netlist=gls_netlist)
 
 
 SIM_JOBS = {"directed_events": run_directed}
