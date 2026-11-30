@@ -13,10 +13,12 @@ Each configuration runs one simulator stream made of two parts:
 Each part holds exactly ``per_mode`` requests of each mode in random order.
 The first half of each part offers a request on every cycle, the second half
 waits a random 0 to II + 4 idle edges before each request.  Seeds come from
-``params/manifest.json``.  The default configurations run 10,000 requests per
-mode per part, the other manifest configurations a lighter 1,000.  Under
-``--sim=xrun`` the default configurations run the same full-length streams
-(marker ``cross_sim``): a stream costs Xcelium nothing next to its license wait.
+``params/manifest.json``.  The default configurations and their rotator
+counterparts rfold14 and rpipe14 (docs/DESIGN.md section 9.4) run 10,000
+requests per mode per part, the other manifest configurations a lighter
+1,000.  Under ``--sim=xrun`` those five configurations run the same
+full-length streams (marker ``cross_sim``): a stream costs Xcelium nothing
+next to its license wait.
 """
 from __future__ import annotations
 
@@ -33,6 +35,7 @@ from parkfx import DEFAULTS, Config, load_manifest, park_int_vec
 ROOT = Path(__file__).resolve().parents[1]
 SEEDS = json.loads((ROOT / "params" / "manifest.json").read_text())["seeds"]
 CONFIGS = [entry.config for entry in load_manifest()]
+FULL_LENGTH = (*DEFAULTS, Config("rfold", n_iter=14), Config("rpipe", n_iter=14))
 
 ONE = 1 << 14
 MAX, MIN = (1 << 15) - 1, -(1 << 15)
@@ -44,7 +47,7 @@ pytestmark = [pytest.mark.rtl, pytest.mark.cross_sim,
 
 
 def per_mode(cfg: Config) -> int:
-    return 10_000 if cfg in DEFAULTS else 1_000
+    return 10_000 if cfg in FULL_LENGTH else 1_000
 
 
 def _vectors(part: str, rng: np.random.Generator, n: int) -> tuple[np.ndarray, np.ndarray]:

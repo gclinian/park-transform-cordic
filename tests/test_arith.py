@@ -14,11 +14,13 @@ the simulator, split by drains into three segments:
 * ``saturation``: vectors of norm > 1, including the most-negative code.
 * ``disk_edge``: vectors on the unit circle at the grid phases, the odd
   multiples of 45 degrees and the phase where the engine's coefficient
-  vector is longest.
+  vector is longest (for a rotator core, docs/DESIGN.md section 9.2, where
+  it lengthens a unit vector most).
 
 The scoreboard checks every output bit for bit against the integer oracle,
 and the tests below add the sign, saturation and no-clipping checks.  Under
-``--sim=xrun`` the three default configurations run (marker ``cross_sim``).
+``--sim=xrun`` the three default configurations and rfold14, rpipe14 run
+(marker ``cross_sim``).
 """
 from __future__ import annotations
 
@@ -30,10 +32,13 @@ import pytest
 
 import rtlsim
 import scoreboard
-from parkfx import Config, load_manifest, park_float, park_int, trig_int_vec
-from parkfx.fixed import CF, F, PHASE_CODES
+from parkfx import Config, load_manifest, park_float, park_int, park_int_vec, trig_int_vec
+from parkfx.constants import cordic_gain, cordic_x0
+from parkfx.fixed import CF, F, PHASE_CODES, RF
 
 CONFIGS = [entry.config for entry in load_manifest()]
+DATAPATH_CONFIGS = [cfg for cfg in CONFIGS if cfg.has_datapath]     # ARCH 0..2
+ROTATOR_CONFIGS = [cfg for cfg in CONFIGS if not cfg.has_datapath]  # ARCH 3, 4
 
 ONE = 1 << F                      # data code of +1.0
 MAX, MIN = (1 << 15) - 1, -(1 << 15)
@@ -110,7 +115,14 @@ def unit_circle_vectors(directions: int = 16) -> list[tuple[int, int]]:
 
 
 def longest_coefficient_phase(cfg: Config) -> int:
-    """The phase code whose (cos, sin) pair has the largest norm for this engine."""
+    """The phase code whose (cos, sin) pair has the largest norm for this engine.
+
+    A rotator core has no coefficients; for it, the phase at which forward
+    mode turns the unit vector (1, 0) into the longest output.
+    """
+    if not cfg.has_datapath:
+        u, v = park_int_vec(cfg, 0, np.arange(PHASE_CODES), ONE, 0)[:2]
+        return int(np.argmax(u * u + v * v))
     c, s = trig_int_vec(cfg, np.arange(PHASE_CODES))
     return int(np.argmax(c * c + s * s))
 
@@ -216,6 +228,12 @@ def axis_tolerance(cfg: Config) -> int:
     covers everything else, which stays below 0.8 code: the X0 rounding and
     the truncating shifts (under (N+1)*1.65/256 code), the Q2.22 -> Q2.16
     coefficient rounding (1/8 code) and the output rounding (1/2 code).
+
+    Rotator with N micro-rotations (docs/DESIGN.md section 9.2): the same
+    steps turn the input vector itself, so the residual-angle term is the
+    same, and the rest stays below 0.7 code: the X0 rounding, the rounded
+    gain product and the truncating shifts on the Q3.22 word (under
+    (1.5 N + 2)/256 code) and the output rounding (1/2 code).
     """
     if cfg.arch == "lut":
         return 0
@@ -321,7 +339,8 @@ def test_saturation_matches_oracle_including_the_clipped_component(results, cfg,
 def test_most_negative_input_at_plus_90_degrees(results, cfg, sim):
     """Forward (-2, 0) at +90 degrees gives v = -x sin = +2.0 exactly, one code
     past the range.  Exact-axis LUT engines clip it to 32767; a CORDIC clips
-    only when its sine at 0x4000 rounds to exactly 1.0 (N >= 10 here)."""
+    only when its sine at 0x4000 rounds to exactly 1.0, a rotator core only
+    when the turned -2.0 rounds to exactly +2.0 (both N >= 10 here)."""
     got = dict(results["saturation"])[(0, QUARTER, MIN, 0)]
     expected = park_int(cfg, 0, QUARTER, MIN, 0)
     assert got == expected[:2]
@@ -333,7 +352,7 @@ def test_most_negative_input_at_plus_90_degrees(results, cfg, sim):
 # Vectors of norm <= 1 never clip
 # ---------------------------------------------------------------------------
 
-@on_every_config
+@pytest.mark.parametrize("cfg", DATAPATH_CONFIGS, ids=str)
 def test_no_vector_of_norm_at_most_one_can_clip(cfg):
     """Exhaustive bound over all 65,536 phases of the engine.
 
@@ -346,6 +365,23 @@ def test_no_vector_of_norm_at_most_one_can_clip(cfg):
     bound = ONE * longest / (1 << CF) + 0.5
     assert bound < MAX
     assert bound < 1.001 * ONE          # every engine's coefficient vector has norm ~1
+
+
+@pytest.mark.parametrize("cfg", ROTATOR_CONFIGS, ids=str)
+def test_no_vector_of_norm_at_most_one_can_clip_a_rotator(cfg):
+    """The same bound for a rotator core (docs/DESIGN.md section 9.2), in
+    units of 2^-RF.  For x^2 + y^2 <= 2^28 the rounded start vector has
+    norm <= X0 + 1/sqrt(2); every micro-rotation multiplies the norm by
+    sqrt(1 + 2^-2i) and, from i = 1 on, adds a floor-shift error of norm
+    < sqrt(2), which the later steps grow by less than K_N.  So
+    |x_N|, |y_N| <= K_N (X0 + 1/sqrt(2) + sqrt(2) (N - 1)), and after
+    dropping RF - F bits and rounding |u|, |v| <= that / 2^(RF-F) + 1/2.
+    """
+    n = cfg.n_iter
+    state = cordic_gain(n) * (cordic_x0(n) + math.sqrt(0.5) + math.sqrt(2) * (n - 1))
+    bound = state / (1 << (RF - F)) + 0.5
+    assert bound < MAX
+    assert bound < 1.001 * ONE          # the rotator's gain K_N X0 / 2^RF is ~1
 
 
 @pytest.mark.rtl

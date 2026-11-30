@@ -5,10 +5,11 @@
 (docs/DESIGN.md sections 4.1 and 5):
 
 * ``A`` opens a transaction; its expected ``(u, v)`` comes from
-  ``parkfx.park_int_vec``, the array form of ``park_int``.
+  ``parkfx.park_int_vec``, the array form of ``park_int``, which dispatches
+  on the architecture (section 9.3).
 * ``O`` closes the oldest open transaction accepted before that edge and
   compares the values; the latency of every transaction must equal
-  ``cfg.latency``, since all three engines have constant latency.
+  ``cfg.latency``, since every core has a constant latency.
 * ``Z`` (reset edge) discards every open transaction: those are *flushed*,
   not lost.  An output within ``cfg.latency`` edges after a reset edge is
   *stale*: nothing accepted after the reset can complete that early, so it

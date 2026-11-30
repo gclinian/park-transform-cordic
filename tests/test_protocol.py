@@ -1,5 +1,5 @@
 """Protocol regression on the RTL: handshake, bubbles, bursts, resets and
-throughput (SPEC.md sections 1 and 3; docs/DESIGN.md sections 3.6 and 4.1).
+throughput (SPEC.md sections 1 and 3; docs/DESIGN.md sections 3.6, 4.1 and 9.3).
 
     source env.sh && python -m pytest tests/test_protocol.py
 
@@ -26,7 +26,8 @@ segments, each ending with a drain so the events split back into segments:
 
 The scoreboard requires zero oracle mismatches, losses, duplicates and stale
 post-reset results, and a constant latency equal to the contract value.
-Under ``--sim=xrun`` the three default configurations run (``cross_sim``).
+Under ``--sim=xrun`` the three default configurations and rfold14, rpipe14
+run (``cross_sim``).
 """
 from __future__ import annotations
 
@@ -56,11 +57,15 @@ pytestmark = [pytest.mark.rtl, pytest.mark.cross_sim,
 
 
 def contract_cycles(cfg: Config) -> tuple[int, int]:
-    """(latency, II) of docs/DESIGN.md section 3.6, written out here rather
-    than taken from ``Config`` so the RTL is held to the contract table."""
+    """(latency, II) of docs/DESIGN.md sections 3.6 and 9.3, written out here
+    rather than taken from ``Config`` so the RTL is held to the contract
+    table.  C = ceil(N_ITER / UNROLL) rotation cycles; C = N_ITER at UNROLL = 1,
+    which is the table of section 3.6."""
     if cfg.arch == "lut":
         return 4, 1
-    return cfg.n_iter + 4, (cfg.n_iter + 1 if cfg.arch == "fold" else 1)
+    c = -(-cfg.n_iter // cfg.unroll)
+    latency = c + 4 if cfg.arch in ("fold", "pipe") else c + 2
+    return latency, (c + 1 if cfg.arch in ("fold", "rfold") else 1)
 
 
 # ---------------------------------------------------------------------------
@@ -200,9 +205,10 @@ def test_bubbles_reach_the_core(segments, protocol_report, cfg, sim):
 
 def test_full_rate_burst_throughput(segments, protocol_report, cfg, sim):
     """With a request offered on every cycle the LUT and pipelined cores accept
-    on every cycle (II = 1) and the folded core every N_ITER + 1 cycles; the
-    results leave at the same spacing."""
-    expected_ii = 1 if cfg.arch in ("lut", "pipe") else cfg.n_iter + 1
+    on every cycle (II = 1) and the folded cores every C + 1 cycles, C =
+    ceil(N_ITER / UNROLL); the results leave at the same spacing."""
+    rotation_cycles = -(-cfg.n_iter // cfg.unroll)
+    expected_ii = 1 if cfg.arch in ("lut", "pipe", "rpipe") else rotation_cycles + 1
     assert expected_ii == contract_cycles(cfg)[1]
     accepts = [a.cycle for a in of_type(segments["burst"], Accept)]
     outputs = [o.cycle for o in of_type(segments["burst"], Output)]

@@ -3,7 +3,8 @@
     source env.sh && python -m pytest tests/test_harness.py -q
 
 The scoreboard and protocol-handling tests need no simulator.  Tests marked
-``rtl`` simulate the three default configurations (lut256, fold14, pipe14) on
+``rtl`` simulate the three default configurations (lut256, fold14, pipe14) and
+their rotator counterparts (rfold14, rpipe14; docs/DESIGN.md section 9.4) on
 VCS, and the ``sim="xrun"`` cases on Xcelium as well; their simulations are
 started together in the background (see ``conftest.py``).
 """
@@ -33,7 +34,8 @@ ONE = 1 << 14              # data code of +1.0
 QUARTER = 1 << 14          # phase code of +90 degrees
 LUT256, FOLD14 = Config.from_name("lut256"), Config.from_name("fold14")
 
-on_defaults = pytest.mark.parametrize("cfg", DEFAULTS, ids=str)
+ROTATORS = (Config("rfold", n_iter=14), Config("rpipe", n_iter=14))
+on_defaults = pytest.mark.parametrize("cfg", (*DEFAULTS, *ROTATORS), ids=str)
 on_vcs = pytest.mark.parametrize("sim", ["vcs"])
 on_both_simulators = pytest.mark.parametrize("sim", rtlsim.SIMULATORS)
 
@@ -430,9 +432,11 @@ def test_saturation_cases_are_exercised(protocol_events, sim, cfg):
     assert all(got[req] == park_int(cfg, *req)[:2] for req in map(tuple, requests))
 
 
+# The ties of the coefficient datapath; the rotator cores round elsewhere, and
+# tests/test_rotator.py drives their ties.
 @pytest.mark.rtl
 @on_vcs
-@on_defaults
+@pytest.mark.parametrize("cfg", DEFAULTS, ids=str)
 def test_rounding_ties_of_both_signs_are_exercised(protocol_events, sim, cfg):
     tie_signs = set()
     for _, mode, theta, x, y, _ in PROTOCOL["rounding_ties"]:

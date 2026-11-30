@@ -4,7 +4,8 @@
   default, or ``xrun``).  A test that takes a ``sim`` argument without
   parametrizing it runs on that simulator.  Under ``--sim=xrun`` only the
   cross-simulator subset is collected: tests marked ``cross_sim``, on the
-  three default configurations.
+  three default configurations and their rotator counterparts rfold14 and
+  rpipe14 (docs/DESIGN.md section 9.4).
 * Tests marked ``rtl`` run a simulator: the test's ``sim`` parameter, VCS when
   it has none.  They are skipped when that simulator is not on PATH.
 * Every simulator launch here waits for license checkouts (about 20 s for VCS
@@ -15,7 +16,9 @@
 * ``--record DIR`` writes the regression evidence when the session ends:
   per-configuration scoreboard totals (``summary_<sim>.json``/``.csv``) and
   the tool, command and parameter record (``versions_<sim>.json``).  Tests
-  hand their scoreboard reports to the ``evidence`` fixture.
+  hand their scoreboard reports to the ``evidence`` fixture.  Configurations
+  outside the manifest (the parameter corners of tests/test_schedules.py)
+  follow the manifest rows with the role ``corner``.
 * The report header records the simulator versions.
 """
 from __future__ import annotations
@@ -50,6 +53,9 @@ MANIFEST = json.loads((ROOT / "params" / "manifest.json").read_text())
 # fast as one).
 SIM_WORKERS = 96
 
+# The cross-simulator subset: the defaults and their rotator counterparts.
+CROSS_SIM_CONFIGS = (*DEFAULTS, Config("rfold", n_iter=14), Config("rpipe", n_iter=14))
+
 
 # --------------------------------------------------------------------------
 # Options, simulator selection and the cross-simulator subset
@@ -59,7 +65,8 @@ def pytest_addoption(parser):
     group = parser.getgroup("park_core regression")
     group.addoption("--sim", choices=rtlsim.SIMULATORS, default="vcs",
                     help="simulator of the regression tests (default vcs); xrun runs "
-                         "only the cross_sim tests on the default configurations")
+                         "only the cross_sim tests on the default configurations and "
+                         "rfold14, rpipe14")
     group.addoption("--record", metavar="DIR", type=Path, default=None,
                     help="write the regression summary and tool record to DIR")
 
@@ -96,7 +103,8 @@ def _simulator(item: pytest.Item) -> str:
 
 
 def _in_cross_sim_subset(item: pytest.Item) -> bool:
-    return item.get_closest_marker("cross_sim") is not None and _param(item, "cfg") in DEFAULTS
+    return (item.get_closest_marker("cross_sim") is not None
+            and _param(item, "cfg") in CROSS_SIM_CONFIGS)
 
 
 def pytest_collection_modifyitems(config, items):
@@ -246,16 +254,20 @@ class Evidence:
         return totals
 
     def summary(self, sim: str) -> list[dict]:
-        """One row per configuration, in manifest order, with per-run detail."""
+        """One row per configuration, in manifest order, with per-run detail.
+        Configurations outside the manifest follow, in the order they were
+        first recorded, with the role ``corner``."""
+        roles = {entry.config: entry.role for entry in load_manifest()}
+        for record in self.records(sim):
+            roles.setdefault(record.cfg, "corner")
         rows = []
-        for entry in load_manifest():
-            cfg = entry.config
+        for cfg, role in roles.items():
             records = [r for r in self.records(sim) if r.cfg == cfg]
             if not records:
                 continue
             totals = self._totals(records)
             rows.append({
-                "config": cfg.name, "role": entry.role, **cfg.defines,
+                "config": cfg.name, "role": role, **cfg.defines,
                 **{k: v for k, v in totals.items() if k in ("transactions", "delivered",
                                                             "flushed_by_reset", *_COUNTS)},
                 "latency_expected": cfg.latency, "latency_observed": totals["latency_observed"],
@@ -369,8 +381,8 @@ def pytest_sessionfinish(session, exitstatus):
     }
     (directory / f"summary_{sim}.json").write_text(json.dumps(summary, indent=1) + "\n")
 
-    columns = ["config", "role", "ARCH", "LUT_BITS", "N_ITER", "transactions", "delivered",
-               "flushed_by_reset", *_COUNTS, "latency_expected", "latency_observed",
+    columns = ["config", "role", "ARCH", "LUT_BITS", "N_ITER", "UNROLL", "transactions",
+               "delivered", "flushed_by_reset", *_COUNTS, "latency_expected", "latency_observed",
                "ii_expected", "ii_observed", "seeds", "ok"]
     with open(directory / f"summary_{sim}.csv", "w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=columns, extrasaction="ignore")
