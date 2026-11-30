@@ -98,9 +98,9 @@ PROTOCOL = protocol_scenario()
 PROTOCOL_REQUESTS = sum(cmd[0] == "T" for seg in PROTOCOL.values() for cmd in seg)
 
 
-def run_protocol(cfg: Config, sim: str) -> list[rtlsim.Event]:
+def run_protocol(cfg: Config, sim: str, extra_defines: dict | None = None) -> list[rtlsim.Event]:
     commands = [cmd for segment in PROTOCOL.values() for cmd in [*segment, ("D",)]]
-    return rtlsim.run_batch(cfg, commands, sim=sim)
+    return rtlsim.run_batch(cfg, commands, sim=sim, extra_defines=extra_defines)
 
 
 def segments(events: list[rtlsim.Event]) -> dict[str, list[rtlsim.Event]]:
@@ -145,8 +145,8 @@ def run_with_vcd(cfg: Config, sim: str) -> tuple[list[rtlsim.Event], str]:
         return events, vcd.read_text()
 
 
-def run_random_stream(cfg: Config, sim: str) -> Stream:
-    return rtlsim.run_stream(cfg, *stream_requests(), sim=sim)
+def run_random_stream(cfg: Config, sim: str, extra_defines: dict | None = None) -> Stream:
+    return rtlsim.run_stream(cfg, *stream_requests(), sim=sim, extra_defines=extra_defines)
 
 
 def run_with_edge_timeout(cfg: Config, sim: str) -> list[rtlsim.Event]:
@@ -454,7 +454,7 @@ def test_run_reports_the_console_when_the_simulator_never_starts(monkeypatch, tm
     fake = tmp_path / "simv"
     fake.write_text("#!/bin/sh\necho 'Failed to obtain license'\nexit 255\n")
     fake.chmod(0o755)
-    monkeypatch.setattr(rtlsim, "build", lambda *args: fake)
+    monkeypatch.setattr(rtlsim, "build", lambda *args, **kwargs: fake)
     monkeypatch.setattr(rtlsim, "RUN_ROOT", tmp_path / "run")
     monkeypatch.setattr(rtlsim, "LICENSE_PAUSE", 0.01)      # retried, then reported
     with pytest.raises(rtlsim.RtlSimError,
@@ -484,7 +484,7 @@ def test_run_retries_a_failed_license_checkout(monkeypatch, tmp_path):
     script.write_text(FLAKY_LICENSE_SIMV.format(marker=str(tmp_path / "tried")))
     fake.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n')
     fake.chmod(0o755)
-    monkeypatch.setattr(rtlsim, "build", lambda *args: fake)
+    monkeypatch.setattr(rtlsim, "build", lambda *args, **kwargs: fake)
     monkeypatch.setattr(rtlsim, "RUN_ROOT", tmp_path / "run")
     monkeypatch.setattr(rtlsim, "LICENSE_PAUSE", 0.01)
     assert rtlsim.run_batch(LUT256, ["R 1", "D"]) == [Reset(0), Drained(0)]

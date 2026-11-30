@@ -586,7 +586,7 @@ def draw_folded_core():
     register(ax, coef_x, y_valid - 1.3, reg_w, 2.6, "valid", reset=True)
     wire(ax, [(coef_x - 2.6, y_valid), (coef_x, y_valid)])
     net_label(ax, coef_x - 2.9, y_valid, "done", ha="right")
-    text(ax, 50.3, y_valid - 1.8, "loads every edge;\nvalid only when done", va="top",
+    text(ax, 50.3, y_valid - 1.8, "en: done;\nholds result", va="top",
          color=sc.NOTE_INK)
 
     stage_top = 44.4

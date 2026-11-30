@@ -17,6 +17,14 @@
 //                   last one: busy <= 0, done <= 1
 //   edge E+C+1      out_* <= cordic_post(rot, q), out_valid <= done; may accept again
 //
+// HOLD_COEF = 1 (the default) loads the coefficient register and its aligned
+// mode/x/y copies only at edge E+C+1, so between results the four multipliers
+// of park_datapath see constant operands; gate-level power analysis measured
+// 170.9 coefficient-input toggles per fold14 transaction when it loaded every
+// intermediate rotation state, against 17.9 for pipe14.  HOLD_COEF = 0 loads
+// it on every edge, as before, to measure that saving with the same source.
+// Outputs and cycles are the same either way (out_valid marks the result).
+//
 // Copy j of the chain applies micro-rotation cnt*UNROLL + j; its shift amount
 // and arctangent come from the cycle counter through cordic_unrolled_index,
 // so with UNROLL = 1 the engine has two variable shifters (x and y) and one
@@ -29,8 +37,9 @@ module trig_cordic_folded
     import park_pkg::*;
     import cordic_common::*;
 #(
-    parameter int N_ITER = 14,
-    parameter int UNROLL = 1      // micro-rotations per clock, 1 .. N_ITER
+    parameter int N_ITER    = 14,
+    parameter int UNROLL    = 1,     // micro-rotations per clock, 1 .. N_ITER
+    parameter bit HOLD_COEF = 1'b1   // coefficient register loads only with a result
 ) (
     input  wire                  clk,
     input  wire                  rst,
@@ -118,8 +127,10 @@ module trig_cordic_folded
     end
 
     // ---- coefficient register ----------------------------------------------
-    // Loads every cycle; out_valid marks the one cycle that carries a result.
-    // It samples the held copy before an accept at the same edge replaces it.
+    // out_valid marks the one cycle that carries a result: the edge at which
+    // done is high.  With HOLD_COEF the register loads at that edge only and
+    // holds the result in between; without, it loads on every edge.  It
+    // samples the held copy before an accept at the same edge replaces it.
     assign coef = cordic_post(rot.x, rot.y, held.quad);
 
     always_ff @(posedge clk) begin
@@ -128,11 +139,13 @@ module trig_cordic_folded
     end
 
     always_ff @(posedge clk) begin
-        out_cos  <= coef.cos;
-        out_sin  <= coef.sin;
-        out_mode <= held.mode;
-        out_x    <= held.x;
-        out_y    <= held.y;
+        if (done || !HOLD_COEF) begin
+            out_cos  <= coef.cos;
+            out_sin  <= coef.sin;
+            out_mode <= held.mode;
+            out_x    <= held.x;
+            out_y    <= held.y;
+        end
     end
 
 endmodule : trig_cordic_folded

@@ -178,9 +178,22 @@ iteration counter `cnt`, `busy`, `done`, and one held copy of `q, mode, x_in, y_
 |---|---|
 | `E` (accept) | load `x<=x0, y<=0, z<=z0, cnt<=0, busy<=1`, latch `q, mode, x_in, y_in` |
 | `E+1 .. E+N` | micro-rotation `cnt`; `cnt<=cnt+1`; at the last one `busy<=0, done<=1` |
-| `E+N+1` | coefficient register holds `post(x, y, q)` with `valid = done` (the data registers load on every edge; only `valid` is gated); `done<=0`; a new input may be accepted at this same edge |
+| `E+N+1` | coefficient register loads `post(x, y, q)` and the held `mode, x_in, y_in`, with `valid = done`; `done<=0`; a new input may be accepted at this same edge |
 
 `in_ready = ~busy`. Trig latency `N+2`, initiation interval `N+1` (one load cycle + `N` iterations).
+
+The coefficient register and its aligned `mode, x, y` copies load only at
+`E+N+1`, the edge at which `done` is high, and hold the result until the next
+one (`HOLD_COEF = 1`, the default of `park_core`). Loaded on every edge
+instead, they would hand each intermediate rotation state to the four
+multipliers of `park_datapath`: gate-level power analysis of that earlier RTL
+measured 170.9 coefficient-input toggles and 110 pJ of datapath energy per
+fold14 transform, against 17.9 and 12 pJ for pipe14 (`results/gls/`).
+`HOLD_COEF = 0` keeps the every-edge loading, with only `valid` gated, so the
+saving can be measured with the same source. The setting changes no output
+value and no cycle: `out_valid` marks the same edges, and the registers hold
+the same values there (`tests/test_hold.py` compares the event logs of both
+settings over the regression stimulus).
 
 **Pipelined** (`trig_cordic_pipe`): stage `P0` registers `pre` (accept edge),
 stages `P1 .. PN` register micro-rotations `0 .. N-1`, stage `P(N+1)` registers
@@ -216,7 +229,9 @@ module park_core #(
                                   // 3 folded rotator, 4 pipelined rotator (section 9.2)
     parameter int LUT_BITS = 8,   // log2 of quarter-wave intervals (ARCH 0)
     parameter int N_ITER   = 14,  // CORDIC micro-rotations (ARCH 1..4)
-    parameter int UNROLL   = 1    // micro-rotations per clock (ARCH 1..4, section 9.1)
+    parameter int UNROLL   = 1,   // micro-rotations per clock (ARCH 1..4, section 9.1)
+    parameter bit HOLD_COEF = 1'b1 // ARCH 1, 3: register after the rotation loads only
+                                   // with a result (sections 3.5, 9.2); 0: every edge
 ) (
     input  logic               clk,
     input  logic               rst,       // active-high, synchronous
@@ -250,7 +265,10 @@ x, y` in; registered `out_valid, cos[17:0], sin[17:0], mode, x, y` out. The
 rotator cores of section 9.2 have no engine: they drive `in_ready`,
 `out_valid`, `u`, `v` of `park_core` directly. An unsupported parameter value
 (`ARCH` outside 0..4, `LUT_BITS` outside 6..10, `N_ITER` outside 1..24,
-`UNROLL` outside 1..`N_ITER`) stops elaboration.
+`UNROLL` outside 1..`N_ITER`) stops elaboration. `HOLD_COEF` is not a
+configuration dimension: it changes no value and no cycle, no configuration
+name carries it, and only the folded cores (ARCH 1, 3) use it; ARCH 0, 2, 4
+ignore it.
 
 ### 4.1 Handshake and edge convention
 
@@ -289,9 +307,9 @@ One testbench serves batch files and persistent closed-loop runs. It reads
 whitespace-separated commands from `+cmd=<path>` and writes one event per line to
 `+rsp=<path>`, flushing after every line. Either path may be a regular file or a
 named pipe. `+vcd=<path>` dumps a VCD. The DUT configuration is fixed at compile
-time (`+define+ARCH=.. +define+LUT_BITS=.. +define+N_ITER=.. +define+UNROLL=..`,
-defaults 0, 8, 14, 1; `+define+GLS` instantiates a parameterless synthesized
-`park_core`).
+time (`+define+ARCH=.. +define+LUT_BITS=.. +define+N_ITER=.. +define+UNROLL=..
++define+HOLD_COEF=..`, defaults 0, 8, 14, 1, 1; `+define+GLS` instantiates a
+parameterless synthesized `park_core`).
 
 The testbench drives DUT inputs with nonblocking assignments on `posedge clk` and
 samples DUT outputs in the same `posedge clk` process region, i.e. it sees
@@ -355,7 +373,7 @@ blocks until the other side is there.
 
 | Module | Contents |
 |---|---|
-| `rtlsim.py` | `build(cfg, sim="vcs", gls_netlist=None, force=False)`, `run_batch(cfg, commands, sim, vcd, ...) -> events`, `run_stream(cfg, mode, theta, x, y, gap=0, sim) -> Stream(accept_cycle, output_cycle, u, v)` (NumPy fast path), `class RtlSession` (persistent process over named pipes: `transact(mode, theta, x, y) -> TransactionResult(u, v, accept_cycle, output_cycle, seq)`, `reset(n)`, `idle(n)`, `close()`, `events`), `simulator_version(sim)`. A stream and a session both end with `cfg.latency + 4` idle edges in which an output is an error (a duplicate or spurious `out_valid` after the last result). Every run directory keeps the simulator's console output in `stdout.log`; a compile, run or session start whose license checkout fails is retried a few times after a pause. |
+| `rtlsim.py` | `build(cfg, sim="vcs", gls_netlist=None, force=False, extra_defines=None)` (`extra_defines`: testbench macros no configuration name carries, e.g. `{"HOLD_COEF": 0}`, built in a directory of their own), `run_batch(cfg, commands, sim, vcd, ...) -> events`, `run_stream(cfg, mode, theta, x, y, gap=0, sim) -> Stream(accept_cycle, output_cycle, u, v)` (NumPy fast path), both also taking `extra_defines`, `class RtlSession` (persistent process over named pipes: `transact(mode, theta, x, y) -> TransactionResult(u, v, accept_cycle, output_cycle, seq)`, `reset(n)`, `idle(n)`, `close()`, `events`), `simulator_version(sim)`. A stream and a session both end with `cfg.latency + 4` idle edges in which an output is an error (a duplicate or spurious `out_valid` after the last result). Every run directory keeps the simulator's console output in `stdout.log`; a compile, run or session start whose license checkout fails is retried a few times after a pause. |
 | `scoreboard.py` | `check_events(cfg, events, first_seq=0)` replays an event log (or a stretch of one that starts after a drain) against the integer oracle in accepted order: mismatches, losses (including a transaction whose output edge passed before a reset edge; one still in flight at the reset is flushed), duplicates, stale post-reset results (an output within `cfg.latency` edges after a reset edge), per-transaction latency, accept intervals; `check_stream(cfg, mode, theta, x, y, stream)` checks a `run_stream` result. Both return a `Report` with `.ok` and `.assert_ok()` |
 
 Build products go to `build/<sim>/<config>/` (git-ignored).
@@ -438,6 +456,12 @@ leaves the committed evidence alone. The files, described in
 `build/syn/gls/<config>/park_core.v` through the same protocol, directed and
 random stimuli, and is skipped for a configuration without one; its runs are
 recorded as `gls_*`.
+
+`tests/test_hold.py` builds every folded configuration of the regression a
+second time with `+define+HOLD_COEF=0` (section 3.5) and requires, for every
+stimulus the regression gives that configuration, an event log identical to
+the one of the default build; its runs do not count in the summary, its
+result is the check `coefficient_hold`.
 
 ## 9. Extensions beyond the brief
 
@@ -553,6 +577,13 @@ other at equal `N_ITER`, for every `UNROLL`.
 | `E` (accept) | load `x<=x0, y<=y0, z<=z0`, `cnt<=0`, `busy<=1` |
 | `E+1 .. E+C` | rotation cycle `cnt`; at the last one `busy<=0, done<=1` |
 | `E+C+1` | output register loads `post(x, y)` with `out_valid = done`; a new input may be accepted at this same edge |
+
+The output register loads only at `E+C+1`, the edge at which `done` is high,
+and holds `u`, `v` until the next result, for the reason of section 3.5:
+otherwise it, and the pins `u`, `v`, follow every intermediate rotation state.
+`park_core` passes `HOLD_COEF` to it; `HOLD_COEF = 0` loads it on every edge.
+Here no multiplier follows, so the saving is the switching of the 32 output
+flip-flops and of whatever the pins drive; it is not measured yet.
 
 **Pipelined rotator**: stage `R0` registers `pre` (accept edge), stages
 `R1 .. RC` register the rotation cycles (the last one drops `z`), stage

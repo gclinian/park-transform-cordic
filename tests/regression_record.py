@@ -83,6 +83,8 @@ CHECKS = {
     "schedules_agree": "folded and pipelined CORDIC at equal N give identical (u, v)",
     "cycle_contract": "latency and II measured from the event logs equal the contract",
     "gate_level": "the synthesized netlist matches the integer oracle",
+    "coefficient_hold": "a folded core built with HOLD_COEF = 0 gives the event log of its "
+                        "HOLD_COEF = 1 build for every regression stimulus",
 }
 
 

@@ -17,6 +17,12 @@
 //                   last one: busy <= 0, done <= 1
 //   edge E+C+1      u, v <= rot_post(rot), out_valid <= done; may accept again
 //
+// HOLD_OUT = 1 (the default; park_core passes HOLD_COEF) loads the output
+// register only at edge E+C+1, so u and v hold the last result instead of
+// following every intermediate rotation state; HOLD_OUT = 0 loads it on every
+// edge, as trig_cordic_folded's HOLD_COEF = 0 does.  Outputs and cycles are
+// the same either way (out_valid marks the result).
+//
 // Control, chain and per-copy indices (cordic_unrolled_index) are a copy of
 // trig_cordic_folded's on the wider rotation word; change both together.
 // Nothing travels with the rotation: x and y are the data being rotated, and
@@ -26,8 +32,9 @@ module park_rot_folded
     import cordic_common::cordic_unrolled_index;
     import rot_common::*;
 #(
-    parameter int N_ITER = 14,
-    parameter int UNROLL = 1      // micro-rotations per clock, 1 .. N_ITER
+    parameter int N_ITER   = 14,
+    parameter int UNROLL   = 1,     // micro-rotations per clock, 1 .. N_ITER
+    parameter bit HOLD_OUT = 1'b1   // output register loads only with a result
 ) (
     input  wire                 clk,
     input  wire                 rst,
@@ -103,16 +110,20 @@ module park_rot_folded
     end
 
     // ---- output register ---------------------------------------------------
-    // Loads every cycle; out_valid marks the one cycle that carries a result.
-    // It samples rot before an accept at the same edge replaces it.
+    // out_valid marks the one cycle that carries a result: the edge at which
+    // done is high.  With HOLD_OUT the register loads at that edge only and
+    // holds the result in between; without, it loads on every edge.  It
+    // samples rot before an accept at the same edge replaces it.
     always_ff @(posedge clk) begin
         if (rst) out_valid <= 1'b0;
         else     out_valid <= done;
     end
 
     always_ff @(posedge clk) begin
-        u <= rot_post(rot.x);
-        v <= rot_post(rot.y);
+        if (done || !HOLD_OUT) begin
+            u <= rot_post(rot.x);
+            v <= rot_post(rot.y);
+        end
     end
 
 endmodule : park_rot_folded

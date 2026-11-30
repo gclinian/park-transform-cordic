@@ -129,11 +129,11 @@ def tie_segments(cfg: Config) -> dict[str, list[tuple]]:
     return {"output_ties": output_tie_requests(cfg), "gain_ties": gain_tie_requests(cfg)}
 
 
-def run_ties(cfg: Config, sim: str) -> list[rtlsim.Event]:
+def run_ties(cfg: Config, sim: str, extra_defines: dict | None = None) -> list[rtlsim.Event]:
     commands = [("R", 2)]
     for requests in tie_segments(cfg).values():
         commands += [*requests, ("D",)]
-    return rtlsim.run_batch(cfg, commands, sim=sim)
+    return rtlsim.run_batch(cfg, commands, sim=sim, extra_defines=extra_defines)
 
 
 def run_with_vcd(cfg: Config, sim: str) -> tuple[list[rtlsim.Event], str]:

@@ -14,8 +14,8 @@
 //                                       (and switch off the in_ready probe)
 //             +timeout=<edges>          give up waiting for a drain or for an
 //                                       acceptance after this many edges (1000)
-//   defines   ARCH, LUT_BITS, N_ITER,   park_core parameters (default 0, 8, 14, 1)
-//             UNROLL
+//   defines   ARCH, LUT_BITS, N_ITER,   park_core parameters (default 0, 8, 14, 1, 1)
+//             UNROLL, HOLD_COEF
 //             GLS                       instantiate a parameterless synthesized
 //                                       park_core netlist instead
 //
@@ -66,6 +66,9 @@
 `ifndef UNROLL
 `define UNROLL 1
 `endif
+`ifndef HOLD_COEF
+`define HOLD_COEF 1
+`endif
 
 module tb_park_core;
 
@@ -93,7 +96,8 @@ module tb_park_core;
 `ifdef GLS
     park_core dut (
 `else
-    park_core #(.ARCH(`ARCH), .LUT_BITS(`LUT_BITS), .N_ITER(`N_ITER), .UNROLL(`UNROLL)) dut (
+    park_core #(.ARCH(`ARCH), .LUT_BITS(`LUT_BITS), .N_ITER(`N_ITER), .UNROLL(`UNROLL),
+                .HOLD_COEF(`HOLD_COEF)) dut (
 `endif
         .clk, .rst, .in_valid(dut_in_valid), .in_ready, .mode, .theta, .x, .y,
         .out_valid, .u, .v

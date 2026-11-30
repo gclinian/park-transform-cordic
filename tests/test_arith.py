@@ -226,12 +226,14 @@ def directed_segments(cfg: Config) -> dict[str, list[tuple[int, int, int, int]]]
             "disk_edge": disk_edge_requests(cfg), "rounding_ties": list(tie_requests(cfg))}
 
 
-def run_directed(cfg: Config, sim: str, gls_netlist: Path | None = None) -> list[rtlsim.Event]:
+def run_directed(cfg: Config, sim: str, gls_netlist: Path | None = None,
+                 extra_defines: dict | None = None) -> list[rtlsim.Event]:
     commands = [("R", 2)]
     for requests in directed_segments(cfg).values():
         commands += [("T", *request, 0) for request in requests] + [("D",)]
     commands += [("I", cfg.latency + QUIET_TAIL), ("D",)]
-    return rtlsim.run_batch(cfg, commands, sim=sim, gls_netlist=gls_netlist)
+    return rtlsim.run_batch(cfg, commands, sim=sim, gls_netlist=gls_netlist,
+                            extra_defines=extra_defines)
 
 
 SIM_JOBS = {"directed_events": run_directed}

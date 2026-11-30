@@ -1,6 +1,7 @@
 """Simulator harness for ``tb/tb_park_core.sv`` (docs/DESIGN.md sections 5 and 6).
 
-    build(cfg, sim, gls_netlist, force)    compile the testbench once per configuration
+    build(cfg, sim, gls_netlist, force, extra_defines)
+                                           compile the testbench once per configuration
     run_batch(cfg, commands, ...)          one simulator run over a command list -> events
     run_stream(cfg, mode, theta, x, y)     many transactions as NumPy arrays (fast path)
     RtlSession(cfg, ...)                   persistent simulator process over named pipes
@@ -214,21 +215,38 @@ def _check_sim(sim: str) -> None:
         raise ValueError(f"sim must be one of {SIMULATORS}, got {sim!r}")
 
 
-def build_dir(cfg: Config, sim: str = "vcs", gls_netlist: Path | str | None = None) -> Path:
-    """``build/<sim>/<config>/``; a gate-level build gets its own directory per netlist."""
+def _check_extra_defines(cfg: Config, gls_netlist, extra_defines) -> dict[str, int]:
+    """Extra testbench macros beyond ``cfg.defines``, e.g. ``{"HOLD_COEF": 0}``:
+    switches that are not part of a configuration's name (docs/DESIGN.md 5)."""
+    extra = dict(extra_defines or {})
+    if extra and gls_netlist is not None:
+        raise ValueError("a gate-level netlist takes no parameter defines")
+    clash = sorted(extra.keys() & cfg.defines.keys())
+    if clash:
+        raise ValueError(f"{clash} are configuration defines; use another Config instead")
+    return extra
+
+
+def build_dir(cfg: Config, sim: str = "vcs", gls_netlist: Path | str | None = None,
+              extra_defines: dict[str, int] | None = None) -> Path:
+    """``build/<sim>/<config>/``; a gate-level build gets its own directory per
+    netlist, a build with extra defines one per set of them
+    (``build/<sim>/<config>-HOLD_COEF0/``)."""
     _check_sim(sim)
     name = cfg.name
     if gls_netlist is not None:
         digest = hashlib.sha1(str(Path(gls_netlist).resolve()).encode()).hexdigest()[:8]
         name = f"{name}-gls-{digest}"
+    name += "".join(f"-{key}{value}" for key, value in sorted((extra_defines or {}).items()))
     return BUILD_ROOT / sim / name
 
 
-def _compile_command(cfg: Config, sim: str, out: Path,
-                     gls_netlist: Path | None) -> tuple[list[str], list[Path]]:
+def _compile_command(cfg: Config, sim: str, out: Path, gls_netlist: Path | None,
+                     extra_defines: dict[str, int] | None = None) -> tuple[list[str], list[Path]]:
     """Compile command line, and the files whose changes call for a rebuild."""
     if gls_netlist is None:
-        defines = [f"+define+{key}={value}" for key, value in cfg.defines.items()]
+        defines = [f"+define+{key}={value}"
+                   for key, value in {**cfg.defines, **(extra_defines or {})}.items()]
         sources = [*rtl_sources(), TESTBENCH]
         watched = [FILELIST, *sources]
     else:
@@ -261,7 +279,7 @@ def _locked(path: Path):
 
 
 def build(cfg: Config, sim: str = "vcs", gls_netlist: Path | str | None = None,
-          force: bool = False) -> Path:
+          force: bool = False, extra_defines: dict[str, int] | None = None) -> Path:
     """Compile the testbench for ``cfg`` and return the built simulator.
 
     The result is ``build/vcs/<config>/simv`` for VCS and the Xcelium library
@@ -271,17 +289,20 @@ def build(cfg: Config, sim: str = "vcs", gls_netlist: Path | str | None = None,
     concurrent calls for the same configuration wait for one compile instead
     of racing.  ``gls_netlist`` compiles a
     synthesized ``park_core`` netlist with the SAED32 cell models instead of
-    the RTL.
+    the RTL.  ``extra_defines`` adds testbench macros that no Config name
+    carries, such as ``{"HOLD_COEF": 0}`` (the testbench default is 1); such
+    a build gets its own directory.
     """
+    extra = _check_extra_defines(cfg, gls_netlist, extra_defines)
     netlist = Path(gls_netlist).resolve() if gls_netlist is not None else None
     if netlist is not None and not netlist.is_file():
         raise FileNotFoundError(netlist)
-    out = build_dir(cfg, sim, netlist)
+    out = build_dir(cfg, sim, netlist, extra)
     stamp = out / "build.json"
     built = out / "simv" if sim == "vcs" else out
 
     with _locked(out.with_name(out.name + ".lock")):
-        argv, watched = _compile_command(cfg, sim, out, netlist)
+        argv, watched = _compile_command(cfg, sim, out, netlist, extra)
         # Taken before compiling, so an edit made during the compile triggers
         # the next rebuild.
         record = {"argv": argv, "mtime_ns": {str(p): p.stat().st_mtime_ns for p in watched}}
@@ -388,9 +409,10 @@ def simulator_version(sim: str = "vcs") -> str:
 # --------------------------------------------------------------------------
 
 def _simulate(cfg: Config, sim: str, command_text: str, vcd, gls_netlist,
-              edge_timeout: int | None, timeout: float) -> bytes:
+              edge_timeout: int | None, timeout: float,
+              extra_defines: dict[str, int] | None = None) -> bytes:
     """Run the simulator over ``command_text``; return the raw event stream."""
-    built = build(cfg, sim, gls_netlist)
+    built = build(cfg, sim, gls_netlist, extra_defines=extra_defines)
     for attempt in itertools.count(1):
         run_dir = _new_run_dir(sim, cfg)
         cmd, rsp, log = run_dir / "cmd.txt", run_dir / "rsp.txt", run_dir / "sim.log"
@@ -423,17 +445,19 @@ def _raise_on_errors(events: list[Event], what: str) -> None:
 
 def run_batch(cfg: Config, commands: Iterable, sim: str = "vcs", vcd: Path | str | None = None,
               *, gls_netlist: Path | str | None = None, edge_timeout: int | None = None,
-              allow_errors: bool = False, timeout: float = RUN_TIMEOUT) -> list[Event]:
+              allow_errors: bool = False, timeout: float = RUN_TIMEOUT,
+              extra_defines: dict[str, int] | None = None) -> list[Event]:
     """Run one simulation over ``commands`` and return its events in order.
 
     Commands are protocol lines or tuples (see :func:`format_command`).  The
     stream runs exactly as given; it normally starts with a reset (``R n``)
     and ends with a drain (``D``).  ``vcd`` dumps a waveform, ``edge_timeout``
-    sets the testbench ``+timeout`` in edges.  An ``E`` event raises
+    sets the testbench ``+timeout`` in edges, ``extra_defines`` builds with
+    extra testbench macros (see :func:`build`).  An ``E`` event raises
     :class:`RtlSimError` unless ``allow_errors`` is set.
     """
     text = "".join(format_command(c) + "\n" for c in commands)
-    data = _simulate(cfg, sim, text, vcd, gls_netlist, edge_timeout, timeout)
+    data = _simulate(cfg, sim, text, vcd, gls_netlist, edge_timeout, timeout, extra_defines)
     events = parse_events(data.decode().splitlines())
     if not allow_errors:
         _raise_on_errors(events, f"{sim} run of {cfg.name}")
@@ -479,7 +503,8 @@ def _event_table(data: bytes, kind: bytes, width: int) -> np.ndarray:
 
 
 def run_stream(cfg: Config, mode, theta, x, y, gap=0, sim: str = "vcs", *,
-               gls_netlist: Path | str | None = None, timeout: float = RUN_TIMEOUT) -> Stream:
+               gls_netlist: Path | str | None = None, timeout: float = RUN_TIMEOUT,
+               extra_defines: dict[str, int] | None = None) -> Stream:
     """Fast path for long streams of independent transactions.
 
     The fields are integer arrays (or scalars) that broadcast to one length;
@@ -498,7 +523,7 @@ def run_stream(cfg: Config, mode, theta, x, y, gap=0, sim: str = "vcs", *,
     n = len(table)
     body = "".join(map("T %d %d %d %d %d\n".__mod__, map(tuple, table.tolist())))
     text = f"R {STREAM_RESET_EDGES}\n{body}D\nI {cfg.latency + QUIET_TAIL}\nD\n"
-    data = _simulate(cfg, sim, text, None, gls_netlist, None, timeout)
+    data = _simulate(cfg, sim, text, None, gls_netlist, None, timeout, extra_defines)
 
     what = f"{sim} stream of {n} transactions on {cfg.name}"
     if re.search(rb"^E ", data, re.MULTILINE):

@@ -17,6 +17,12 @@
 //   in_valid, mode, theta, x, y -> u_rot  -> out_valid, u, v       (ARCH 3, 4; u_dp idles)
 //   in_ready <- u_trig or u_rot
 //
+// HOLD_COEF (docs/DESIGN.md 3.5, 9.2) only matters to the folded cores: it
+// makes the register after the rotation (trig_cordic_folded's coefficient
+// register, park_rot_folded's output register) load only with a result.  It
+// changes no output value and no cycle; 0 keeps the every-edge loading for
+// comparison.
+//
 // Only the selected engine is elaborated.  An unsupported parameter value
 // (ARCH outside 0..4, LUT_BITS outside 6..10, N_ITER outside 1..NMAX, UNROLL
 // outside 1..N_ITER) instantiates a module that does not exist, whose name
@@ -26,11 +32,13 @@
 module park_core
     import park_pkg::*;
 #(
-    parameter int ARCH     = 0,   // 0 LUT, 1 folded CORDIC, 2 pipelined CORDIC,
-                                  // 3 folded rotator, 4 pipelined rotator
-    parameter int LUT_BITS = 8,   // log2 of quarter-wave intervals (ARCH 0)
-    parameter int N_ITER   = 14,  // CORDIC micro-rotations (ARCH 1..4)
-    parameter int UNROLL   = 1    // micro-rotations per clock (ARCH 1..4)
+    parameter int ARCH      = 0,    // 0 LUT, 1 folded CORDIC, 2 pipelined CORDIC,
+                                    // 3 folded rotator, 4 pipelined rotator
+    parameter int LUT_BITS  = 8,    // log2 of quarter-wave intervals (ARCH 0)
+    parameter int N_ITER    = 14,   // CORDIC micro-rotations (ARCH 1..4)
+    parameter int UNROLL    = 1,    // micro-rotations per clock (ARCH 1..4)
+    parameter bit HOLD_COEF = 1'b1  // ARCH 1, 3: the register after the rotation loads
+                                    // only with a result (0: on every edge)
 ) (
     input  wire                 clk,
     input  wire                 rst,       // active-high, synchronous
@@ -72,7 +80,7 @@ module park_core
             .out_mode(trig_mode),   .out_x(trig_x),     .out_y(trig_y)
         );
     end else if (ARCH == 1) begin : g_fold
-        trig_cordic_folded #(.N_ITER(N_ITER), .UNROLL(UNROLL)) u_trig (
+        trig_cordic_folded #(.N_ITER(N_ITER), .UNROLL(UNROLL), .HOLD_COEF(HOLD_COEF)) u_trig (
             .clk, .rst, .in_valid, .in_ready, .mode, .theta, .x, .y,
             .out_valid(trig_valid), .out_cos(trig_cos), .out_sin(trig_sin),
             .out_mode(trig_mode),   .out_x(trig_x),     .out_y(trig_y)
@@ -114,7 +122,7 @@ module park_core
         assign u         = dp_u;
         assign v         = dp_v;
     end else if (ARCH == 3) begin : g_rfold
-        park_rot_folded #(.N_ITER(N_ITER), .UNROLL(UNROLL)) u_rot (
+        park_rot_folded #(.N_ITER(N_ITER), .UNROLL(UNROLL), .HOLD_OUT(HOLD_COEF)) u_rot (
             .clk, .rst, .in_valid, .in_ready, .mode, .theta, .x, .y,
             .out_valid, .u, .v
         );

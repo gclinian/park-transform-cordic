@@ -81,8 +81,8 @@ def phase_sweep_requests() -> dict[str, np.ndarray]:
     return {"mode": mode, "theta": theta, "x": x, "y": y}
 
 
-def run_phase_sweep(cfg: Config, sim: str) -> rtlsim.Stream:
-    return rtlsim.run_stream(cfg, **phase_sweep_requests(), sim=sim)
+def run_phase_sweep(cfg: Config, sim: str, extra_defines: dict | None = None) -> rtlsim.Stream:
+    return rtlsim.run_stream(cfg, **phase_sweep_requests(), sim=sim, extra_defines=extra_defines)
 
 
 SIM_JOBS = {"phase_sweep": run_phase_sweep}
