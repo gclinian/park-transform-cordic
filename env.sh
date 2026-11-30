@@ -9,6 +9,10 @@
 #   VCS_HOME            Synopsys VCS root            (simulation)
 #   SYN_HOME            Synopsys Design Compiler root (synthesis)
 #   XCELIUM_HOME        Cadence Xcelium root          (optional cross-check simulator)
+#   ICC_HOME            Synopsys IC Compiler root     (place and route, pnr/)
+#   PT_HOME             Synopsys PrimeTime root       (post-route static timing, pnr/)
+#   ICC2_HOME, INNOVUS_HOME  IC Compiler II and Innovus roots, only for the tool-choice
+#                       probes of pnr/probe_flow.py (not put on PATH)
 #   SAED32_ROOT         SAED 32/28 nm EDK root        (standard-cell library)
 #   LM_LICENSE_FILE / SNPSLMD_LICENSE_FILE / CDS_LIC_FILE   license servers
 #
@@ -43,8 +47,12 @@ _park_resolve() {  # print the real path of DIR/cur (or DIR itself)
 : "${VCS_HOME:=$(_park_resolve "$CAD_ROOT/synopsys/vcs")}"
 : "${SYN_HOME:=$(_park_resolve "$CAD_ROOT/synopsys/synthesis")}"
 : "${XCELIUM_HOME:=$(_park_resolve "$CAD_ROOT/cadence/XCELIUM")}"
+: "${ICC_HOME:=$(_park_resolve "$CAD_ROOT/synopsys/icc")}"
+: "${PT_HOME:=$(_park_resolve "$CAD_ROOT/synopsys/primetime")}"
+: "${ICC2_HOME:=$(_park_resolve "$CAD_ROOT/synopsys/icc2")}"
+: "${INNOVUS_HOME:=$(_park_resolve "$CAD_ROOT/cadence/INNOVUS")}"
 : "${SAED32_ROOT:=$CAD_ROOT/synopsys/SAED32_EDK}"
-export VCS_HOME SYN_HOME XCELIUM_HOME SAED32_ROOT
+export VCS_HOME SYN_HOME XCELIUM_HOME ICC_HOME PT_HOME ICC2_HOME INNOVUS_HOME SAED32_ROOT
 
 _park_prune_licenses() {
     # Drop license servers that do not accept a TCP connection within 1 s.  One
@@ -85,6 +93,8 @@ fi
 
 _park_path_prepend() { case ":$PATH:" in *":$1:"*) ;; *) [ -d "$1" ] && PATH="$1:$PATH" ;; esac; }
 [ -n "$XCELIUM_HOME" ] && _park_path_prepend "$XCELIUM_HOME/tools/bin"
+[ -n "$PT_HOME" ]      && _park_path_prepend "$PT_HOME/bin"
+[ -n "$ICC_HOME" ]     && _park_path_prepend "$ICC_HOME/bin"
 [ -n "$SYN_HOME" ]     && _park_path_prepend "$SYN_HOME/amd64/syn/bin"
 [ -n "$VCS_HOME" ]     && _park_path_prepend "$VCS_HOME/bin"
 export PATH
