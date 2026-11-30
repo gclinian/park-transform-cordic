@@ -288,6 +288,13 @@ def test_scoreboard_reports_a_result_missing_before_a_reset_as_lost():
         assert report.ok == (lost == 0)
 
 
+def test_scoreboard_checks_a_stretch_cut_after_a_drain():
+    """A segment of a longer run starts at a later sequence number."""
+    stretch = [Accept(9, 5, *FWD_90), Output(13, 0, -ONE), Drained(13)]
+    scoreboard.check_events(LUT256, stretch, first_seq=5).assert_ok()
+    assert scoreboard.check_events(LUT256, stretch).protocol_errors
+
+
 def test_scoreboard_reports_a_mismatch_in_v_alone():
     log = clean_log()
     log[5] = Output(7, 0, ONE - 1)
@@ -401,8 +408,10 @@ def test_commands_are_checked_before_sending():
     assert rtlsim.format_command(("T", 1, 0xFFFF, -0x8000, 0x7FFF, 0)) == "T 1 65535 -32768 32767 0"
     assert rtlsim.format_command("R 2") == "R 2"
     assert rtlsim.format_command(("D",)) == "D"
+    assert rtlsim.format_command("V 1 4 -5 6 2") == "V 1 4 -5 6 2"
     for bad in (("T", 2, 0, 0, 0, 0), ("T", 0, 1 << 16, 0, 0, 0), ("X", 0, 0, 1 << 15, 0, 1),
-                ("T", 0, 0, 0, 0, -1), ("R", 0), ("X", 0, 0, 0, 0, 0), ("I", 1, 2),
+                ("T", 0, 0, 0, 0, -1), ("R", 0), ("X", 0, 0, 0, 0, 0), ("V", 0, 0, 0, 0, 0),
+                ("V", 0, 0, 0, 1 << 15, 1), ("I", 1, 2),
                 ("T", 0, 0, 0.5, 0, 0), ("W", 1), ()):
         with pytest.raises(ValueError):
             rtlsim.format_command(bad)

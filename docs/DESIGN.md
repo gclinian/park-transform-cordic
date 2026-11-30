@@ -276,6 +276,7 @@ Commands:
 | Command | Meaning |
 |---|---|
 | `T mode theta x y gap` | hold `in_valid` low for `gap` edges, then offer the transaction and hold it stable until accepted. Consecutive `T ... 0` commands offer a request on every available cycle. The gap counts from the edge that ended the previous command (for a `T`, its acceptance), so on the folded engine a gap shorter than its II only shortens the wait for `in_ready` and leaves no idle cycle at the core. |
+| `V mode theta x y n` | offer the request for `n >= 1` edges whether or not it is accepted (every acceptance is a transaction; `in_valid` stays high, as after `T`): leaves a request pending, for example into a reset |
 | `R n` | assert `rst` for `n >= 1` edges with `in_valid` low |
 | `X mode theta x y n` | assert `rst` **and** `in_valid` together for `n` edges (must not be accepted) |
 | `I n` | idle `n` edges |
@@ -322,7 +323,7 @@ blocks until the other side is there.
 | Module | Contents |
 |---|---|
 | `rtlsim.py` | `build(cfg, sim="vcs", gls_netlist=None, force=False)`, `run_batch(cfg, commands, sim, vcd, ...) -> events`, `run_stream(cfg, mode, theta, x, y, gap=0, sim) -> Stream(accept_cycle, output_cycle, u, v)` (NumPy fast path), `class RtlSession` (persistent process over named pipes: `transact(mode, theta, x, y) -> TransactionResult(u, v, accept_cycle, output_cycle, seq)`, `reset(n)`, `idle(n)`, `close()`, `events`), `simulator_version(sim)`. A stream and a session both end with `cfg.latency + 4` idle edges in which an output is an error (a duplicate or spurious `out_valid` after the last result). Every run directory keeps the simulator's console output in `stdout.log`; a compile, run or session start whose license checkout fails is retried a few times after a pause. |
-| `scoreboard.py` | `check_events(cfg, events)` replays an event log against the integer oracle in accepted order: mismatches, losses (including a transaction whose output edge passed before a reset edge; one still in flight at the reset is flushed), duplicates, stale post-reset results (an output within `cfg.latency` edges after a reset edge), per-transaction latency, accept intervals; `check_stream(cfg, mode, theta, x, y, stream)` checks a `run_stream` result. Both return a `Report` with `.ok` and `.assert_ok()` |
+| `scoreboard.py` | `check_events(cfg, events, first_seq=0)` replays an event log (or a stretch of one that starts after a drain) against the integer oracle in accepted order: mismatches, losses (including a transaction whose output edge passed before a reset edge; one still in flight at the reset is flushed), duplicates, stale post-reset results (an output within `cfg.latency` edges after a reset edge), per-transaction latency, accept intervals; `check_stream(cfg, mode, theta, x, y, stream)` checks a `run_stream` result. Both return a `Report` with `.ok` and `.assert_ok()` |
 
 Build products go to `build/<sim>/<config>/` (git-ignored).
 

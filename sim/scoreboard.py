@@ -141,8 +141,12 @@ def _transactions(cfg: Config, accepts: list[Accept]) -> list[Transaction]:
             for a, eu, ev in zip(accepts, u.tolist(), v.tolist())]
 
 
-def check_events(cfg: Config, events: Iterable[Event]) -> Report:
-    """Replay ``events`` (in log order) against the integer oracle of ``cfg``."""
+def check_events(cfg: Config, events: Iterable[Event], first_seq: int = 0) -> Report:
+    """Replay ``events`` (in log order) against the integer oracle of ``cfg``.
+
+    ``first_seq`` is the sequence number of the first accepted transaction:
+    nonzero for a stretch cut from a longer run after a drain, when nothing
+    accepted earlier is outstanding."""
     events = list(events)
     accepts = [e for e in events if isinstance(e, Accept)]
     report = Report(cfg, requests=np.array([[a.mode, a.theta, a.x, a.y] for a in accepts],
@@ -162,8 +166,9 @@ def check_events(cfg: Config, events: Iterable[Event]) -> Report:
             last_cycle[kind] = event.cycle
 
         if kind is Accept:
-            if event.seq != report.accepted:
-                report.protocol_errors.append(f"{event}: seq should be {report.accepted}")
+            if event.seq != first_seq + report.accepted:
+                report.protocol_errors.append(f"{event}: seq should be "
+                                              f"{first_seq + report.accepted}")
             report.accepted += 1
             open_txns.append(next(transactions))
         elif kind is Output:

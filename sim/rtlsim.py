@@ -152,8 +152,8 @@ def parse_events(lines: Iterable[str]) -> list[Event]:
 # Commands (Python -> testbench)
 # --------------------------------------------------------------------------
 
-_COMMAND_ARITY = {"T": 5, "X": 5, "R": 1, "I": 1, "D": 0, "Q": 0}
-_MIN_COUNT = {"T": 0, "X": 1, "R": 1, "I": 0}     # least legal gap / edge count
+_COMMAND_ARITY = {"T": 5, "V": 5, "X": 5, "R": 1, "I": 1, "D": 0, "Q": 0}
+_MIN_COUNT = {"T": 0, "V": 1, "X": 1, "R": 1, "I": 0}     # least legal gap / edge count
 
 
 def _check_fields(mode: int, theta: int, x: int, y: int) -> None:
@@ -182,7 +182,7 @@ def format_command(command) -> str:
         args = [int(a) if isinstance(a, str) else operator.index(a) for a in args]
     except (TypeError, ValueError):
         raise ValueError(f"command arguments must be integers: {command!r}") from None
-    if op in ("T", "X"):
+    if op in ("T", "V", "X"):
         _check_fields(*args[:4])
     if op in _MIN_COUNT and args[-1] < _MIN_COUNT[op]:
         raise ValueError(f"command {op} needs a count of at least {_MIN_COUNT[op]}: {command!r}")

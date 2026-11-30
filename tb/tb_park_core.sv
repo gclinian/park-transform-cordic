@@ -20,6 +20,8 @@
 //
 //   commands  T mode theta x y gap   in_valid low for gap edges, then offer the
 //                                    request and hold it until accepted
+//             V mode theta x y n     offer the request for n >= 1 edges, accepted
+//                                    or not (every acceptance is a transaction)
 //             R n                    rst high, in_valid low, for n >= 1 edges
 //             X mode theta x y n     rst and in_valid high together for n >= 1 edges
 //             I n                    idle n edges
@@ -226,6 +228,15 @@ module tb_park_core;
                 ok = $fscanf(cmd_fd, "%d %d %d %d %d", m, th, xv, yv, n) == 5
                      && fields_in_range(m, th, xv, yv) && n >= 0;
                 if (ok) offer(m, th, xv, yv, n);
+            end
+            "V": begin
+                ok = $fscanf(cmd_fd, "%d %d %d %d %d", m, th, xv, yv, n) == 5
+                     && fields_in_range(m, th, xv, yv) && n >= 1;
+                if (ok) begin
+                    in_valid <= 1'b1;
+                    drive_fields(m, th, xv, yv);
+                    repeat (n) tick();
+                end
             end
             "X": begin
                 ok = $fscanf(cmd_fd, "%d %d %d %d %d", m, th, xv, yv, n) == 5
