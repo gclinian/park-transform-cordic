@@ -797,6 +797,227 @@
    "mismatches": 0,
    "stimulus_set": "saturation",
    "transactions": 10368
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "lut64",
+   "latency_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "mismatches": 0,
+   "stimulus_set": "aimed",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "lut256",
+   "latency_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "mismatches": 0,
+   "stimulus_set": "aimed",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "lut1024",
+   "latency_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "mismatches": 0,
+   "stimulus_set": "aimed",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    11
+   ],
+   "config": "fold10",
+   "latency_errors": 0,
+   "latency_observed": [
+    14
+   ],
+   "mismatches": 0,
+   "stimulus_set": "aimed",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    15
+   ],
+   "config": "fold14",
+   "latency_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "mismatches": 0,
+   "stimulus_set": "aimed",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    17
+   ],
+   "config": "fold16",
+   "latency_errors": 0,
+   "latency_observed": [
+    20
+   ],
+   "mismatches": 0,
+   "stimulus_set": "aimed",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe10",
+   "latency_errors": 0,
+   "latency_observed": [
+    14
+   ],
+   "mismatches": 0,
+   "stimulus_set": "aimed",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe14",
+   "latency_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "mismatches": 0,
+   "stimulus_set": "aimed",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe16",
+   "latency_errors": 0,
+   "latency_observed": [
+    20
+   ],
+   "mismatches": 0,
+   "stimulus_set": "aimed",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "lut128",
+   "latency_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "mismatches": 0,
+   "stimulus_set": "aimed",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "lut512",
+   "latency_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "mismatches": 0,
+   "stimulus_set": "aimed",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    7
+   ],
+   "config": "fold6",
+   "latency_errors": 0,
+   "latency_observed": [
+    10
+   ],
+   "mismatches": 0,
+   "stimulus_set": "aimed",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    9
+   ],
+   "config": "fold8",
+   "latency_errors": 0,
+   "latency_observed": [
+    12
+   ],
+   "mismatches": 0,
+   "stimulus_set": "aimed",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    13
+   ],
+   "config": "fold12",
+   "latency_errors": 0,
+   "latency_observed": [
+    16
+   ],
+   "mismatches": 0,
+   "stimulus_set": "aimed",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe6",
+   "latency_errors": 0,
+   "latency_observed": [
+    10
+   ],
+   "mismatches": 0,
+   "stimulus_set": "aimed",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe8",
+   "latency_errors": 0,
+   "latency_observed": [
+    12
+   ],
+   "mismatches": 0,
+   "stimulus_set": "aimed",
+   "transactions": 262144
+  },
+  {
+   "accept_interval_observed": [
+    1
+   ],
+   "config": "pipe12",
+   "latency_errors": 0,
+   "latency_observed": [
+    16
+   ],
+   "mismatches": 0,
+   "stimulus_set": "aimed",
+   "transactions": 262144
   }
  ],
  "seeds": {
@@ -816,6 +1037,7 @@
   "tb/tb_park_core.sv": "b02d4714943a02f84f16d78b39095cb6922b86e054ca2314803338686dfd1a01"
  },
  "stimulus_sets": {
+  "aimed": "per configuration: for each of the 65536 phase codes, each mode and each output component, the integer vector of norm <= 1 along that output's coefficient-error row that gives it the largest error among 16 radii (16384 down to 16369 codes), chosen with the integer model: 262144 transactions, different for every configuration by construction",
   "axis_sweep": "all 65536 phase codes x (mode, x, y) in [[0, 16384, 0], [0, 0, 16384], [1, 16384, 0], [1, 0, 16384]]: 262144 transactions",
   "saturation": "72 vectors of norm > 1 (4 rails, 4 corners, radii [1.25, 1.5, 1.75, 2.0] p.u. at 16 directions) x 72 phase codes (every 1024 codes plus one code either side of each axis) x both modes: 10368 transactions",
   "unit_disk": "32768 vectors uniform over the integer codes with x^2 + y^2 <= 16384^2 (rejection sampling), one uniform random phase code each, each in mode 0 and mode 1: 65536 transactions; numpy.random.default_rng(seed): phases first, then vectors"
