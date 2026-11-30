@@ -1,7 +1,7 @@
-config,scenario,requests_mode0,requests_mode1,transactions,delivered,flushed_by_reset,mismatches,x_outputs,losses,duplicates,stale,latency_errors,testbench_errors,protocol_errors,latency_contract,latency_rtl,latency_gls,ii_contract,ii_rtl,ii_gls,events_equal_rtl,first_difference,seeds,ok
-lut256,protocol,199,202,401,397,4,0,0,0,0,0,0,0,0,4,4,4,1,1,1,yes,,protocol=271828,yes
-lut256,random,20000,20000,40000,40000,0,0,0,0,0,0,0,0,0,4,4,4,1,1,1,yes,,random_regression=20261130 unit_disk=314159,yes
-fold14,protocol,199,202,401,399,2,0,0,0,0,0,0,0,0,18,18,18,15,15,15,yes,,protocol=271828,yes
-fold14,random,20000,20000,40000,40000,0,0,0,0,0,0,0,0,0,18,18,18,15,15,15,yes,,random_regression=20261130 unit_disk=314159,yes
-pipe14,protocol,199,202,401,393,8,0,0,0,0,0,0,0,0,18,18,18,1,1,1,yes,,protocol=271828,yes
-pipe14,random,20000,20000,40000,40000,0,0,0,0,0,0,0,0,0,18,18,18,1,1,1,yes,,random_regression=20261130 unit_disk=314159,yes
+config,scenario,requests_mode0,requests_mode1,transactions,delivered,flushed_by_reset,mismatches,x_outputs,losses,duplicates,stale,latency_errors,testbench_errors,protocol_errors,latency_contract,latency_rtl,latency_gls,ii_contract,ii_rtl,ii_gls,events_equal_rtl,first_difference,setup_violations,hold_violations,other_violations,violations_at_reset_edges,seeds,ok
+lut256,protocol,199,202,401,397,4,0,0,0,0,0,0,0,0,4,4,4,1,1,1,yes,,0,0,0,0,protocol=271828,yes
+lut256,random,20000,20000,40000,40000,0,0,0,0,0,0,0,0,0,4,4,4,1,1,1,yes,,0,0,0,0,random_regression=20261130 unit_disk=314159,yes
+fold14,protocol,199,202,401,399,2,0,0,0,0,0,0,0,0,18,18,18,15,15,15,yes,,0,0,0,0,protocol=271828,yes
+fold14,random,20000,20000,40000,40000,0,0,0,0,0,0,0,0,0,18,18,18,15,15,15,yes,,0,0,0,0,random_regression=20261130 unit_disk=314159,yes
+pipe14,protocol,199,202,401,393,8,0,0,0,0,0,0,0,0,18,18,18,1,1,1,yes,,0,0,0,0,protocol=271828,yes
+pipe14,random,20000,20000,40000,40000,0,0,0,0,0,0,0,0,0,18,18,18,1,1,1,yes,,0,0,0,0,random_regression=20261130 unit_disk=314159,yes

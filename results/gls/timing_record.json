@@ -18,7 +18,7 @@
    "N_ITER": 14
   }
  },
- "pass_rule": "events equal to the RTL run and no timing-check violation at a non-reset edge",
+ "pass_rule": "scoreboard clean (integer oracle, losses, duplicates, stale, latency), events equal to the RTL run, no timing-check violation at a non-reset edge, not stopped on unknown in_ready/out_valid",
  "periods": {
   "coarse_batch": 4,
   "coarse_step_ps": 50,
@@ -27,7 +27,7 @@
   "floor_fraction": 0.5
  },
  "python": "3.12.13",
- "run_command": "<build>/simv +cmd=<run>/cmd.txt +rsp=<run>/rsp.txt +period_ps=<period> +vcs+lic+wait -l <run>/sim.log +max_x_edges=100 +timeout=<4 x (latency + II)>",
+ "run_command": "<build>/simv +cmd=<run>/cmd.txt +rsp=<run>/rsp.txt +period_ps=<period> +max_x_edges=100 +timeout=<4 x (latency + II)> +vcs+lic+wait -l <run>/sim.log",
  "sdf_corner": "max: the max-analysis field of DC's min:typ:max triples, all of the single ss0p95v125c corner",
  "seeds": {
   "protocol": 271828,

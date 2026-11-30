@@ -1,8 +1,17 @@
 {
- "basis": "estimate: DC report_power, gate-level switching activity, pre-layout wire-load parasitics, slow corner ss0p95v125c, ideal clock (no clock tree)",
+ "basis": "estimate: DC report_power, gate-level switching activity, pre-layout wire-load parasitics, slow corner ss0p95v125c, ideal clock (no clock tree); total = DC total + clock-net switching",
  "clock_period_ps": 1900,
  "configs": {
   "fold14": {
+   "clock_nets": [
+    {
+     "load_pins": 354,
+     "net": "clk",
+     "pins_ff": 216.8297,
+     "port": "clk",
+     "total_ff": 524.948
+    }
+   ],
    "robot_slice": {
     "first_tick": 4000,
     "first_tick_s": 0.4,
@@ -14,12 +23,14 @@
     "duty": {
      "events_equal_rtl": true,
      "operational_timing_violations": 0,
+     "scoreboard_ok": true,
      "transactions": 20,
      "violations_at_reset_edges": 0
     },
     "stream": {
      "events_equal_rtl": true,
      "operational_timing_violations": 0,
+     "scoreboard_ok": true,
      "transactions": 5000,
      "violations_at_reset_edges": 0
     }
@@ -35,9 +46,23 @@
      "stop_edge": 74987,
      "transforms": 4997
     }
+   },
+   "wire_load": {
+    "model": "ForQA",
+    "slope": 30.2854,
+    "table_max_fanout": 20
    }
   },
   "lut256": {
+   "clock_nets": [
+    {
+     "load_pins": 310,
+     "net": "clk",
+     "pins_ff": 189.878,
+     "port": "clk",
+     "total_ff": 458.8242
+    }
+   ],
    "robot_slice": {
     "first_tick": 4000,
     "first_tick_s": 0.4,
@@ -49,12 +74,14 @@
     "duty": {
      "events_equal_rtl": true,
      "operational_timing_violations": 0,
+     "scoreboard_ok": true,
      "transactions": 20,
      "violations_at_reset_edges": 1
     },
     "stream": {
      "events_equal_rtl": true,
      "operational_timing_violations": 0,
+     "scoreboard_ok": true,
      "transactions": 5000,
      "violations_at_reset_edges": 1
     }
@@ -70,9 +97,23 @@
      "stop_edge": 5001,
      "transforms": 4995
     }
+   },
+   "wire_load": {
+    "model": "ForQA",
+    "slope": 30.2854,
+    "table_max_fanout": 20
    }
   },
   "pipe14": {
+   "clock_nets": [
+    {
+     "load_pins": 1611,
+     "net": "clk",
+     "pins_ff": 986.7448,
+     "port": "clk",
+     "total_ff": 2413.9209
+    }
+   ],
    "robot_slice": {
     "first_tick": 4000,
     "first_tick_s": 0.4,
@@ -84,12 +125,14 @@
     "duty": {
      "events_equal_rtl": true,
      "operational_timing_violations": 0,
+     "scoreboard_ok": true,
      "transactions": 20,
      "violations_at_reset_edges": 0
     },
     "stream": {
      "events_equal_rtl": true,
      "operational_timing_violations": 0,
+     "scoreboard_ok": true,
      "transactions": 5000,
      "violations_at_reset_edges": 0
     }
@@ -105,6 +148,11 @@
      "stop_edge": 5001,
      "transforms": 4981
     }
+   },
+   "wire_load": {
+    "model": "ForQA",
+    "slope": 30.2854,
+    "table_max_fanout": 20
    }
   }
  },
@@ -136,5 +184,6 @@
  },
  "simulator": "VCS Q-2020.03",
  "step": "activity-based power",
- "stream_transforms": 5000
+ "stream_transforms": 5000,
+ "totals": "DC report_power leaves out nets driven by input ports; est_total_uw adds the clock net's switching power (report_power -net -include_input_nets), the data input nets' switching power is reported apart (est_data_input_nets_switching_uw) and not added; high_fanout_net_threshold 0, so the clock net gets wire-load and pin capacitance like every other net"
 }

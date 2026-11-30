@@ -28,9 +28,10 @@
    "N_ITER": 14
   }
  },
+ "pass_rule": "scoreboard clean (integer oracle, losses, duplicates, stale, latency), events equal to the RTL run, no timing-check violation at a non-reset edge",
  "python": "3.12.13",
  "reference": "the same commands on the RTL (rtlsim.run_batch without gls_netlist)",
- "run": "rtlsim.run_batch(cfg, commands, gls_netlist=<netlist>, allow_errors=True); the protocol run also with vcd=build/gls/vcd/<config>-protocol.vcd",
+ "run": "glsim.run_harness_gls(cfg, <netlist>, commands): the harness's simv of rtlsim.build(cfg, gls_netlist=<netlist>), run as <build>/simv +cmd=<run>/cmd.txt +rsp=<run>/rsp.txt +vcs+lic+wait -l <run>/sim.log; the protocol run also with +vcd=build/gls/vcd/<config>-protocol.vcd",
  "seeds": {
   "protocol": 271828,
   "random_regression": 20261130,
@@ -42,5 +43,5 @@
   "protocol": "tests/test_harness.py PROTOCOL, each segment followed by a drain",
   "random": "tests/test_random.py stream_part(part, 10000, II + 4) for parts ['full_range', 'unit_disk'], after a 2-edge reset"
  },
- "testbench_clock_ns": 10
+ "testbench_clock_ps": 10000
 }

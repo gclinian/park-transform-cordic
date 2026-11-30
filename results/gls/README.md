@@ -9,7 +9,8 @@ lut256, fold14 and pipe14 at the common clock of the synthesis results,
 scoreboard counts, latency, initiation interval (II), timing-check violations,
 passing and failing clock periods, switching activity. Estimated: every power
 and energy number (columns `est_*`), computed by Design Compiler's
-`report_power` from that switching activity on the synthesised netlist with
+`report_power`, plus the clock net's switching power (section 4), from that
+switching activity on the synthesised netlist with
 pre-layout wire-load parasitics at the slow corner ss0p95v125c and an ideal
 clock (no clock tree). Static: Design Compiler's post-synthesis timing of the
 same netlist (columns `sta_*`). The only target is the clock-period constraint
@@ -59,8 +60,11 @@ Every compared quantity of every rerun equals the committed synthesis result, so
 
 `syn/gls/functional.py` compiles each netlist with the harness,
 `rtlsim.build(cfg, gls_netlist=...)`, against the SAED32 Verilog cell models
-(their built-in specify delays and timing checks, no SDF) and runs it with the
-testbench's own 10 ns clock: the directed protocol scenario of
+(their built-in specify delays and timing checks, no SDF) and runs that
+simulator with the harness's plusargs and the testbench's own 10 ns clock,
+keeping the simulator log so that timing-check violations are counted
+(`glsim.run_harness_gls`; `rtlsim.run_batch` deletes the log of a clean
+run). The stimulus is the directed protocol scenario of
 `tests/test_harness.py` (axes and one code either side, saturation, rounding
 ties, bursts, bubbles, a request during reset, a mid-flight reset) and both
 random parts of `tests/test_random.py` (full code range and unit disk,
@@ -70,18 +74,20 @@ rate. The same commands run on the RTL; the scoreboard checks the gate-level
 events against the integer oracle and the event lists are compared one to one.
 
 `functional.csv` (latency and II: contract / RTL / gate level; transactions:
-accepted, mode 0 / mode 1 requests):
+accepted, mode 0 / mode 1 requests; timing-check violations of the cell
+models: setup / hold / other at non-reset edges, and in brackets at reset
+edges, distinct per register and edge):
 
-| Config | Run | Transactions | Mismatches | Losses | Duplicates | Stale | X outputs | Latency | II | Events = RTL |
-|---|---|---|---|---|---|---|---|---|---|---|
-| lut256 | protocol | 401 (199 / 202) | 0 | 0 | 0 | 0 | 0 | 4 / 4 / 4 | 1 / 1 / 1 | yes |
-| lut256 | random | 40000 (20000 / 20000) | 0 | 0 | 0 | 0 | 0 | 4 / 4 / 4 | 1 / 1 / 1 | yes |
-| fold14 | protocol | 401 (199 / 202) | 0 | 0 | 0 | 0 | 0 | 18 / 18 / 18 | 15 / 15 / 15 | yes |
-| fold14 | random | 40000 (20000 / 20000) | 0 | 0 | 0 | 0 | 0 | 18 / 18 / 18 | 15 / 15 / 15 | yes |
-| pipe14 | protocol | 401 (199 / 202) | 0 | 0 | 0 | 0 | 0 | 18 / 18 / 18 | 1 / 1 / 1 | yes |
-| pipe14 | random | 40000 (20000 / 20000) | 0 | 0 | 0 | 0 | 0 | 18 / 18 / 18 | 1 / 1 / 1 | yes |
+| Config | Run | Transactions | Mismatches | Losses | Duplicates | Stale | X outputs | Latency | II | Events = RTL | Timing-check violations |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| lut256 | protocol | 401 (199 / 202) | 0 | 0 | 0 | 0 | 0 | 4 / 4 / 4 | 1 / 1 / 1 | yes | 0 / 0 / 0 (0) |
+| lut256 | random | 40000 (20000 / 20000) | 0 | 0 | 0 | 0 | 0 | 4 / 4 / 4 | 1 / 1 / 1 | yes | 0 / 0 / 0 (0) |
+| fold14 | protocol | 401 (199 / 202) | 0 | 0 | 0 | 0 | 0 | 18 / 18 / 18 | 15 / 15 / 15 | yes | 0 / 0 / 0 (0) |
+| fold14 | random | 40000 (20000 / 20000) | 0 | 0 | 0 | 0 | 0 | 18 / 18 / 18 | 15 / 15 / 15 | yes | 0 / 0 / 0 (0) |
+| pipe14 | protocol | 401 (199 / 202) | 0 | 0 | 0 | 0 | 0 | 18 / 18 / 18 | 1 / 1 / 1 | yes | 0 / 0 / 0 (0) |
+| pipe14 | random | 40000 (20000 / 20000) | 0 | 0 | 0 | 0 | 0 | 18 / 18 / 18 | 1 / 1 / 1 | yes | 0 / 0 / 0 (0) |
 
-All 6 runs pass: zero integer-oracle mismatches, losses, duplicates and stale post-reset results, latency and II equal to the contract, and every event (value, accept edge, output edge, reset edge) identical to the RTL run of the same commands.
+All 6 runs pass: zero integer-oracle mismatches, losses, duplicates and stale post-reset results, latency and II equal to the contract, every event (value, accept edge, output edge, reset edge) identical to the RTL run of the same commands, and no timing-check violation at a non-reset edge. No timing check of the cell models fired in any run, reset edges included (the simulator logs are in `raw/<config>/functional_<run>.log`).
 
 **X propagation.** Only the valid, busy and done flags are reset; data
 registers are not (docs/DESIGN.md 4.1), so in gate-level simulation they
@@ -114,8 +120,9 @@ a second top-level module that forces `tb_park_core.clk` to a clock of
 `+period_ps`, with `vcs -sdf max:tb_park_core.dut:park_core.sdf +neg_tchk
 -negdelay`. Command protocol, event stream, edge convention, scoreboard and
 the RTL comparison are those of section 2; the stimulus is the protocol
-scenario followed by both random parts in one run. A run passes when its
-events equal the RTL run's and no timing check fires at a non-reset edge.
+scenario followed by both random parts in one run. A run passes when the
+scoreboard finds nothing wrong, its events equal the RTL run's, and no timing
+check fires at a non-reset edge.
 
 SDF annotation as VCS reports it (`timing_annotation.csv`; the instances
 without an SDF entry are the hierarchical modules and the testbench):
@@ -211,10 +218,10 @@ per register and edge; aborted = stopped after 100 edges with X on
 `syn/gls/power.py` records SAIF switching activity of `tb_park_core.dut` from
 the SDF-annotated build of section 3 clocked at 1.900 ns (VCS
 `$toggle_start` / `$toggle_report`, gate-level monitoring on), for two
-workloads, and checks that each run's events equal the RTL run's. Design
-Compiler (`syn/gls/dc_power.tcl`) reads the netlist and its SDC (library,
-operating conditions, wire-load model, driving cells and loads of the
-synthesis run), then each SAIF, and reports power.
+workloads, and checks that each run passes the scoreboard and that its events
+equal the RTL run's. Design Compiler (`syn/gls/dc_power.tcl`) reads the
+netlist and its SDC (library, operating conditions, wire-load model, driving
+cells and loads of the synthesis run), then each SAIF, and reports power.
 
 * **stream**: 5,000 requests offered on every cycle
   (unit-disk vectors, uniform phase codes, both modes; seed unit_disk =
@@ -234,91 +241,132 @@ synthesis run), then each SAIF, and reports power.
 
 All power and energy numbers are **ESTIMATES** from gate-level switching
 activity with pre-layout wire-load parasitics at the slow corner
-ss0p95v125c and an ideal clock (no clock tree) (`power.csv`). Energy per
-transform = total power x 1.900 ns x II. SAIF coverage is the share
-of nets DC annotated from the file (`report_saif`); conflicts are nets whose
-hierarchical aliases carried different counts (PWR-19; DC uses the higher).
+ss0p95v125c and an ideal clock (no clock tree) (`power.csv`). SAIF coverage
+is the share of nets DC annotated from the file (`report_saif`); conflicts
+are nets whose hierarchical aliases carried different counts (PWR-19; DC
+uses the higher).
+
+**What the totals contain.** Design Compiler's `report_power` leaves out
+the switching power of nets driven by input ports, and the clock net is one
+of them: on every cycle the clock charges the clock pins of all flip-flops
+and the clock wire. `power.py` reports it with `report_power -net
+-include_input_nets` and adds it to every total below ("clock net"); the
+"dynamic, DC scope" columns are `report_power`'s own dynamic power (cells,
+and nets driven inside the core). The data inputs' nets are charged by
+whatever drives the core, as the core charges its own output loads; their
+switching power is listed but not added. Energy per transform = total power
+x 1.900 ns x II.
 
 Continuous stream at the core's own II:
 
-| Config | II | Transforms in window | Window cycles | Dynamic (uW) | Leakage (uW) | Total (uW) | Energy / transform (pJ) | of which dynamic (pJ) | SAIF nets annotated (%) | SAIF conflicts |
-|---|---|---|---|---|---|---|---|---|---|---|
-| lut256 | 1 | 4995 | 4995 | 7,219.8 | 916.1 | 8,135.9 | 15.46 | 13.72 | 99.97 | 7 |
-| fold14 | 15 | 4997 | 74955 | 5,602.2 | 1,010.0 | 6,612.2 | 188.45 | 159.66 | 99.97 | 0 |
-| pipe14 | 1 | 4981 | 4981 | 18,156.2 | 2,275.0 | 20,431.2 | 38.82 | 34.50 | 99.99 | 0 |
+| Config | II | Transforms in window | Window cycles | Dynamic, DC scope (uW) | Clock net (uW) | Leakage (uW) | Total (uW) | Energy / transform (pJ) | of which dynamic (pJ) | Data input nets, not in total (uW) | SAIF nets annotated (%) | SAIF conflicts |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| lut256 | 1 | 4995 | 4995 | 7,219.8 | 230.9 | 916.1 | 8,366.8 | 15.90 | 14.16 | 10.4 | 99.97 | 7 |
+| fold14 | 15 | 4997 | 74955 | 5,602.2 | 264.1 | 1,010.0 | 6,876.3 | 195.98 | 167.19 | 0.3 | 99.97 | 0 |
+| pipe14 | 1 | 4981 | 4981 | 18,156.2 | 1,214.0 | 2,275.0 | 21,645.2 | 41.13 | 36.80 | 4.6 | 99.99 | 0 |
 
 Robot duty cycle:
 
-| Config | Transforms in window | Window cycles | Dynamic (uW) | Leakage (uW) | Average total (uW) | Energy per 100 us tick (nJ) | SAIF nets annotated (%) | SAIF conflicts |
+| Config | Transforms in window | Window cycles | Dynamic, DC scope (uW) | Clock net (uW) | Leakage (uW) | Average total (uW) | Energy per 100 us tick (nJ) | Data input nets, not in total (uW) | SAIF nets annotated (%) | SAIF conflicts |
+|---|---|---|---|---|---|---|---|---|---|---|
+| lut256 | 16 | 421056 | 960.8 | 230.9 | 901.9 | 2,093.6 | 209.36 | 0.000 | 99.97 | 7 |
+| fold14 | 16 | 421056 | 1,120.4 | 264.1 | 995.9 | 2,380.4 | 238.04 | 0.000 | 99.97 | 0 |
+| pipe14 | 16 | 421056 | 4,976.1 | 1,214.0 | 2,213.6 | 8,403.7 | 840.37 | 0.000 | 99.99 | 0 |
+
+**The clock net** (`raw/<config>/clock_nets.rpt`, `input_nets_*.rpt`). Its
+load is the flip-flops' clock-pin capacitance plus the wire capacitance of the
+wire-load model ForQA, whose table ends at fanout
+20; beyond that DC extrapolates the wire length
+linearly (slope 30.2854), so for a net of hundreds or thousands of
+loads the wire part is a rough guess at what a clock tree's wires would add.
+`high_fanout_net_threshold` is set to 0 so that the clock net is modelled like
+every other net (with DC's default of 1000, a net with more loads gets a
+placeholder capacitance instead). The clock net's switching power is the same
+in every workload, because the clock toggles on every cycle.
+
+| Config | Clock load pins | Clock-net load (fF) | of which wire-load wire (fF) | Clock-net switching (uW) | of which wire (uW) | Share of the duty total (%) |
+|---|---|---|---|---|---|---|
+| lut256 | 310 | 486.1 | 268.9 | 230.9 | 127.7 | 11.0 |
+| fold14 | 354 | 556.1 | 308.1 | 264.1 | 146.3 | 11.1 |
+| pipe14 | 1611 | 2,555.7 | 1,427.2 | 1,214.0 | 677.9 | 14.4 |
+
+Dynamic power by power group, the clock net, and leakage (uW; DC's
+clock-network group is the flip-flops' clock-pin internal power, as there
+are no clock-tree cells; the register group is the rest of the flip-flops'
+power):
+
+| Config | Workload | Clock pins (clock-network group) | Clock net | Registers | Combinational | Leakage, all cells | Total |
+|---|---|---|---|---|---|---|---|
+| lut256 | stream | 1,136.3 | 230.9 | 606.431 | 5,477.000 | 916.1 | 8,366.8 |
+| lut256 | duty | 960.6 | 230.9 | 0.015 | 0.140 | 901.9 | 2,093.6 |
+| fold14 | stream | 1,299.1 | 264.1 | 553.270 | 3,749.900 | 1,010.0 | 6,876.3 |
+| fold14 | duty | 1,118.4 | 264.1 | 0.262 | 1.690 | 995.9 | 2,380.4 |
+| pipe14 | stream | 5,870.5 | 1,214.0 | 2,810.398 | 9,475.200 | 2,275.0 | 21,645.2 |
+| pipe14 | duty | 4,975.9 | 1,214.0 | 0.030 | 0.160 | 2,213.6 | 8,403.7 |
+
+**By block** (`block_energy.csv`; DC's hierarchical report, which prints
+three significant digits and has no clock net, as the clock net belongs to
+the top level). Energy per transform in the stream = block power x
+1.900 ns x II, split into leakage, idle dynamic (the block's dynamic
+power in the duty workload, which is idle but for two transforms per tick)
+and the data-dependent rest (stream minus idle dynamic power):
+
+| Config | Block | Design | Share of the DC-scope total, stream (%) | Energy / transform (pJ) | Leakage (pJ) | Idle dynamic (pJ) | Data-dependent (pJ) |
+|---|---|---|---|---|---|---|---|
+| lut256 | u_dp | park_datapath | 78.1 | 12.07 | 1.32 | 1.03 | 9.73 |
+| lut256 | g_lut_u_trig | trig_lut_LUT_BITS8 | 21.7 | 3.36 | 0.42 | 0.80 | 2.14 |
+| fold14 | u_dp | park_datapath | 58.5 | 110.09 | 19.84 | 15.52 | 74.74 |
+| fold14 | g_fold_u_trig | trig_cordic_folded_N_ITER14 | 41.5 | 78.12 | 8.95 | 16.42 | 52.75 |
+| pipe14 | u_dp | park_datapath | 31.0 | 12.02 | 1.32 | 1.03 | 9.66 |
+| pipe14 | g_pipe_u_trig | trig_cordic_pipe_N_ITER14 | 69.1 | 26.85 | 3.00 | 8.42 | 15.43 |
+
+Toggles per transform of every input port of the datapath `u_dp` in the
+stream window, summed over the port's bits (`datapath_inputs.csv`, counted
+from the stream SAIF; a measurement, not an estimate):
+
+| Config | in_x | in_y | in_cos | in_sin | clk | rst | in_valid | in_mode |
 |---|---|---|---|---|---|---|---|---|
-| lut256 | 16 | 421056 | 960.8 | 901.9 | 1,862.7 | 186.27 | 99.97 | 7 |
-| fold14 | 16 | 421056 | 1,120.4 | 995.9 | 2,116.3 | 211.63 | 99.97 | 0 |
-| pipe14 | 16 | 421056 | 4,976.1 | 2,213.6 | 7,189.7 | 718.98 | 99.99 | 0 |
+| lut256 | 7.95 | 8.00 | 9.02 | 8.93 | 2.00 | 0.00 | 0.00 | 0.49 |
+| fold14 | 7.95 | 8.00 | 85.61 | 85.29 | 30.00 | 0.00 | 2.00 | 0.49 |
+| pipe14 | 7.95 | 8.00 | 8.98 | 8.96 | 2.00 | 0.00 | 0.00 | 0.49 |
 
-Dynamic power by power group, and leakage (uW; the clock-network group is
-the flip-flops' clock-pin internal power, there are no clock-tree cells; the
-register group is the rest of the flip-flops' power):
+**Against the vectorless estimate** (total power, uW, in `report_power`'s own
+scope, without the clock net, which the committed estimate leaves out as
+well). The committed synthesis estimate (`results/synth/synth_summary.csv`)
+assumes a toggle rate of 0.1 per cycle on every input. On the reloaded
+netlist DC reproduces it within 0.05 % at analysis effort
+medium; its default (low) effort propagates different internal activities:
 
-| Config | Workload | Clock network, dynamic | Registers, dynamic | Combinational, dynamic | Leakage, all cells | Total |
-|---|---|---|---|---|---|---|
-| lut256 | stream | 1,136.3 | 606.431 | 5,477.000 | 916.1 | 8,135.9 |
-| lut256 | duty | 960.6 | 0.015 | 0.140 | 901.9 | 1,862.7 |
-| fold14 | stream | 1,299.1 | 553.270 | 3,749.900 | 1,010.0 | 6,612.2 |
-| fold14 | duty | 1,118.4 | 0.262 | 1.690 | 995.9 | 2,116.3 |
-| pipe14 | stream | 5,870.5 | 2,810.398 | 9,475.200 | 2,275.0 | 20,431.2 |
-| pipe14 | duty | 4,975.9 | 0.030 | 0.160 | 2,213.6 | 7,189.7 |
-
-By block in the stream (`power_blocks.csv`, top-level instances; DC's
-hierarchical report prints three significant digits; energy per transform =
-block power x 1.900 ns x II):
-
-| Config | Instance | Design | Total (uW) | Share (%) | Energy / transform (pJ) |
-|---|---|---|---|---|---|
-| lut256 | u_dp | park_datapath | 6,360.0 | 78.1 | 12.1 |
-| lut256 | g_lut_u_trig | trig_lut_LUT_BITS8 | 1,770.0 | 21.7 | 3.4 |
-| fold14 | u_dp | park_datapath | 3,870.0 | 58.5 | 110.3 |
-| fold14 | g_fold_u_trig | trig_cordic_folded_N_ITER14 | 2,740.0 | 41.5 | 78.1 |
-| pipe14 | u_dp | park_datapath | 6,330.0 | 31.0 | 12.0 |
-| pipe14 | g_pipe_u_trig | trig_cordic_pipe_N_ITER14 | 14,100.0 | 69.1 | 26.8 |
-
-**Against the vectorless estimate** (total power, uW). The committed
-synthesis estimate (`results/synth/synth_summary.csv`) assumes a toggle rate
-of 0.1 per cycle on every input. On the reloaded netlist DC reproduces it
-within 0.05 % at analysis effort medium; its default
-(low) effort propagates different internal activities:
-
-| Config | Vectorless, synthesis run | Vectorless, reloaded, low | Vectorless, reloaded, medium | SAIF stream | SAIF stream / synthesis vectorless | SAIF duty |
-|---|---|---|---|---|---|---|
-| lut256 | 5,663.6 | 5,030.5 | 5,660.8 | 8,135.9 | 1.44 | 1,862.7 |
-| fold14 | 4,280.5 | 3,817.4 | 4,282.0 | 6,612.2 | 1.54 | 2,116.3 |
-| pipe14 | 15,514.4 | 14,237.4 | 15,515.9 | 20,431.2 | 1.32 | 7,189.7 |
+| Config | Vectorless, synthesis run | Vectorless, reloaded, low | Vectorless, reloaded, medium | SAIF stream | SAIF stream / synthesis vectorless | SAIF duty | Clock net, not in these columns |
+|---|---|---|---|---|---|---|---|
+| lut256 | 5,663.6 | 5,030.5 | 5,660.8 | 8,135.9 | 1.44 | 1,862.7 | 230.9 |
+| fold14 | 4,280.5 | 3,817.4 | 4,282.0 | 6,612.2 | 1.54 | 2,116.3 | 264.1 |
+| pipe14 | 15,514.4 | 14,237.4 | 15,515.9 | 20,431.2 | 1.32 | 7,189.7 | 1,214.0 |
 
 **Findings.**
-* Energy per transform in the stream, lowest first: lut256 15.46 pJ, pipe14 38.82 pJ, fold14 188.45 pJ.
+* Energy per transform in the stream, lowest first: lut256 15.90 pJ, pipe14 41.13 pJ, fold14 195.98 pJ.
   The vectorless estimate orders the same cores fold14 < lut256 < pipe14 by power at an
   assumed activity; it says nothing about energy per transform, which also
   depends on II.
-* The datapath `u_dp` is the same RTL in every configuration, yet per
-  transform it takes 12.1 pJ in lut256, 110.3 pJ in fold14, 12.0 pJ in pipe14. With II > 1
-  (fold14) the engine's coefficient register loads on every edge (docs/DESIGN.md 3.5,
-  only `valid` is gated), so the four multipliers switch on every cycle of the
-  iteration, not once per transform: 9.2 times
-  the datapath energy of pipe14. Loading that register only when a
-  result is ready (or isolating the multiplier inputs) is the obvious
-  experiment; it was not run here.
-* In the robot duty cycle the average power is the flip-flops' clock-pin
-  power plus leakage; all other switching, the two transforms per tick
-  included, adds 0.155 uW (lut256), 1.952 uW (fold14), 0.190 uW (pipe14). The duty-cycle order lut256 < fold14 < pipe14 is
+* The datapath `u_dp` (park_datapath) is the same RTL in every configuration. Per transform in the stream it takes 12.1 pJ in lut256, 110.1 pJ in fold14 and 12.0 pJ in pipe14 (`block_energy.csv`). Its leakage and idle dynamic power (mostly flip-flop clock pins) accrue on each of the II cycles a transform occupies: 2.4 pJ in lut256, 35.4 pJ in fold14 and 2.4 pJ in pipe14. The data-dependent rest is 9.7 pJ in lut256, 74.7 pJ in fold14 and 9.7 pJ in pipe14; fold14 takes 7.7 times as much as pipe14. How often each datapath input changes per transform is in the table above.
+* fold14: `rtl/trig_cordic_folded.sv` loads the coefficient register (`out_cos`, `out_sin`) from the rotation state on every edge and marks the one result cycle with `out_valid` (docs/DESIGN.md 3.5). While the rotation iterates, the datapath's `in_cos` and `in_sin` therefore change on every cycle, and the four multipliers with them: 170.9 bit toggles per transform, against 17.9 in lut256 and 17.9 in pipe14. Prediction, not run: loading that register only when a result is ready could bring the datapath's data-dependent part down towards the 9.7 pJ of pipe14, but not its leakage and idle dynamic part, 35.4 pJ, which accrues on every cycle of the transform: about 45 pJ per transform in the datapath instead of 110.1 pJ.
+* In the robot duty cycle the average power is clocking, the flip-flops'
+  clock-pin power plus the clock net's switching power
+  (57 % in lut256, 58 % in fold14, 74 % in pipe14), and leakage; all other
+  switching, the two transforms per tick included, adds 0.154 uW (lut256), 1.953 uW (fold14), 0.190 uW (pipe14).
+  The duty-cycle order lut256 < fold14 < pipe14 is
   the order of the flip-flop counts
   (lut256 310, fold14 354, pipe14 1611). Gating the clock while
   the core is idle (this flow inserts no clock gating) would remove the
-  clock-pin part; leakage would remain.
+  clocking part; leakage would remain.
 
 ## Limitations
 
 * Pre-layout only: wire-load capacitance without wire resistance, no clock
   tree (the clock is ideal in synthesis, simulation and power), no
-  place-and-route parasitics. A clock tree would add buffer power that grows
+  place-and-route parasitics. The totals include the clock net's own
+  switching power, whose wire part is the wire-load model extrapolated far
+  beyond its table; a clock tree would add its buffers' power, which grows
   with the flip-flop count, and clock skew to the timing.
 * One corner, ss0p95v125c. The simulations use the max field of the SDF for
   setup and hold checks alike, so they say little about hold margins.
@@ -341,6 +389,7 @@ within 0.05 % at analysis effort medium; its default
 | `functional.csv`, `x_census.csv`, `functional_record.json` | functional gate-level runs, X census, compile commands and seeds |
 | `timing_runs.csv`, `timing_summary.csv`, `timing_annotation.csv`, `timing_record.json` | every timing-annotated run, the period search against static timing, SDF annotation counts |
 | `sdf_delay_check.csv` | simulated cell delays against the SDF, per cell type |
-| `power.csv`, `power_blocks.csv`, `power_record.json` | power and energy estimates, per block, workload windows and robot slice |
+| `power.csv`, `power_blocks.csv`, `power_record.json` | power and energy estimates, per block, workload windows, robot slice, clock nets |
+| `block_energy.csv`, `datapath_inputs.csv` | energy per transform of each block split into leakage, idle and data-dependent parts; datapath input toggles per transform |
 | `energy_power.png` | the figure above |
-| `raw/<config>/` | scrubbed DC power reports and simulator logs (common period and first failing period) |
+| `raw/<config>/` | scrubbed DC power reports and simulator logs (functional runs; timing runs at the common and the first failing period) |
