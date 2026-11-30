@@ -67,8 +67,8 @@ def test_stream_matches_integer_oracle(equivalence_stream, cfg, sim, evidence):
                  seeds={"random_regression": SEEDS["random_regression"]},
                  full_rate_intervals=report.intervals)
     report.assert_ok()
-    assert set(report.latencies.tolist()) == {cfg.n_iter + 4}
-    assert set(report.intervals.tolist()) == {cfg.n_iter + 1 if cfg.arch == "fold" else 1}
+    assert set(report.latencies.tolist()) == {cfg.latency}
+    assert set(report.intervals.tolist()) == {cfg.ii}
 
 
 @pytest.mark.rtl
