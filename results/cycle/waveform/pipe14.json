@@ -1,0 +1,196 @@
+{
+ "config": "pipe14",
+ "arch": "pipe",
+ "parameter_set": {
+  "ARCH": 2,
+  "LUT_BITS": 8,
+  "N_ITER": 14
+ },
+ "sim": "xrun",
+ "simulator": "xrun 22.03-s003",
+ "compile_command": "xrun -64bit -sv -timescale 1ns/1ps -elaborate -access +r -nowarn DSEMEL -xmlibdirpath build/xrun/pipe14 -snapshot tb_park_core -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
+ "run_command": "xrun -64bit -R -xmlibdirpath build/xrun/<config> -snapshot tb_park_core -nowarn DSEM2009 -l <run>/sim.log +cmd=<run>/cmd.txt +rsp=<run>/rsp.txt +vcd=<vcd>",
+ "vcd": "build/cycle/pipe14_xrun.vcd (not committed)",
+ "commands": [
+  "R 2",
+  "I 1",
+  "T 1 42936 -1995 -5806 0",
+  "D",
+  "I 2",
+  "T 1 31571 7200 -2090 0",
+  "T 1 30256 -3756 235 0",
+  "T 1 44669 -749 9957 0",
+  "D"
+ ],
+ "events": [
+  "Z 0",
+  "Z 1",
+  "A 3 0 1 42936 -1995 -5806",
+  "O 21 -3686 4910",
+  "D 21",
+  "A 24 1 1 31571 7200 -2090",
+  "A 25 2 1 30256 -3756 235",
+  "A 26 3 1 44669 -749 9957",
+  "O 42 -6914 2900",
+  "O 43 3592 -1124",
+  "O 44 9363 -3469",
+  "D 44"
+ ],
+ "first_edge_ps": 5000.0,
+ "period_ps": 10000.0,
+ "extract_checks": "edge k = k-th rising clk edge = testbench edge counter; no drawn signal changes between edges; transfer edges and fields equal the event log",
+ "signals": [
+  {
+   "label": "rst",
+   "path": "tb_park_core.rst",
+   "width": 1,
+   "signed": false,
+   "radix": "dec",
+   "qualifier": null,
+   "group": "interface"
+  },
+  {
+   "label": "in_valid",
+   "path": "tb_park_core.in_valid",
+   "width": 1,
+   "signed": false,
+   "radix": "dec",
+   "qualifier": null,
+   "group": "interface"
+  },
+  {
+   "label": "in_ready",
+   "path": "tb_park_core.in_ready",
+   "width": 1,
+   "signed": false,
+   "radix": "dec",
+   "qualifier": null,
+   "group": "interface"
+  },
+  {
+   "label": "mode",
+   "path": "tb_park_core.mode",
+   "width": 1,
+   "signed": false,
+   "radix": "dec",
+   "qualifier": "in_valid",
+   "group": "interface"
+  },
+  {
+   "label": "theta",
+   "path": "tb_park_core.theta",
+   "width": 16,
+   "signed": false,
+   "radix": "hex",
+   "qualifier": "in_valid",
+   "group": "interface"
+  },
+  {
+   "label": "x",
+   "path": "tb_park_core.x",
+   "width": 16,
+   "signed": true,
+   "radix": "dec",
+   "qualifier": "in_valid",
+   "group": "interface"
+  },
+  {
+   "label": "y",
+   "path": "tb_park_core.y",
+   "width": 16,
+   "signed": true,
+   "radix": "dec",
+   "qualifier": "in_valid",
+   "group": "interface"
+  },
+  {
+   "label": "u_trig.vld[0]",
+   "path": "tb_park_core.dut.g_pipe.u_trig.vld[0]",
+   "width": 1,
+   "signed": false,
+   "radix": "dec",
+   "qualifier": null,
+   "group": "internal"
+  },
+  {
+   "label": "u_trig.vld[1]",
+   "path": "tb_park_core.dut.g_pipe.u_trig.vld[1]",
+   "width": 1,
+   "signed": false,
+   "radix": "dec",
+   "qualifier": null,
+   "group": "internal"
+  },
+  {
+   "label": "u_trig.vld[7]",
+   "path": "tb_park_core.dut.g_pipe.u_trig.vld[7]",
+   "width": 1,
+   "signed": false,
+   "radix": "dec",
+   "qualifier": null,
+   "group": "internal"
+  },
+  {
+   "label": "u_trig.vld[14]",
+   "path": "tb_park_core.dut.g_pipe.u_trig.vld[14]",
+   "width": 1,
+   "signed": false,
+   "radix": "dec",
+   "qualifier": null,
+   "group": "internal"
+  },
+  {
+   "label": "trig_valid",
+   "path": "tb_park_core.dut.trig_valid",
+   "width": 1,
+   "signed": false,
+   "radix": "dec",
+   "qualifier": null,
+   "group": "internal"
+  },
+  {
+   "label": "u_dp.valid_d1",
+   "path": "tb_park_core.dut.u_dp.valid_d1",
+   "width": 1,
+   "signed": false,
+   "radix": "dec",
+   "qualifier": null,
+   "group": "internal"
+  },
+  {
+   "label": "out_valid",
+   "path": "tb_park_core.out_valid",
+   "width": 1,
+   "signed": false,
+   "radix": "dec",
+   "qualifier": null,
+   "group": "interface"
+  },
+  {
+   "label": "u",
+   "path": "tb_park_core.u",
+   "width": 16,
+   "signed": true,
+   "radix": "dec",
+   "qualifier": "out_valid",
+   "group": "interface"
+  },
+  {
+   "label": "v",
+   "path": "tb_park_core.v",
+   "width": 16,
+   "signed": true,
+   "radix": "dec",
+   "qualifier": "out_valid",
+   "group": "interface"
+  }
+ ],
+ "cross_check": {
+  "sim": "vcs",
+  "simulator": "VCS Q-2020.03",
+  "events_identical": true,
+  "signals_compared": 90,
+  "edges_compared": 45,
+  "signals_differing": []
+ }
+}
