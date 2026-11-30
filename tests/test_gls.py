@@ -291,6 +291,23 @@ def test_min_passing_needs_every_longer_period_to_pass():
     assert timing.min_passing({1900: False, 1850: True}) == (None, 1900)
 
 
+def test_timing_pass_needs_a_clean_scoreboard_as_well_as_rtl_equality():
+    commands = [("R", 2), ("T", 0, 16384, 16384, 0, 0), ("D",)]
+    good = [Reset(0), Reset(1), Accept(2, 0, 0, 16384, 16384, 0), Output(6, 0, -16384), Drained(6)]
+    wrong = good[:3] + [Output(6, 1, 1), Drained(6)]      # RTL and netlist agree, the oracle does not
+    clean = glsim.SimResult(events=good, log="", aborted=False)
+
+    def run(events, sim=clean, operational=()):
+        return timing.PeriodRun(1900, "common", glsim.check_run(LUT256, commands, events, events),
+                                sim, list(operational), [])
+
+    assert run(good).passed
+    assert run(wrong).check.equal_to_rtl and not run(wrong).passed
+    assert not run(good, sim=glsim.SimResult(events=good, log="", aborted=True)).passed
+    violation = glsim.Violation("tb_park_core.dut.u_dp.p_xc_reg_30_", "setup", 23750, 23740)
+    assert not run(good, operational=[violation]).passed
+
+
 STA = """  Startpoint: x[3] (input port clocked by clk)
   Endpoint: u_dp/p_xc_reg_30_
             (rising edge-triggered flip-flop clocked by clk)

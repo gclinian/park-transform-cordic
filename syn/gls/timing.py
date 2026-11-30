@@ -12,11 +12,12 @@ period under test (the harness has no SDF option and the testbench clock is a
 directed protocol scenario followed by both random parts, 10,000 requests per
 mode each, in one run.
 
-A run passes when its event list equals the RTL run's (every value, accept
-and output edge) and no timing check of a cell model fired at an edge where
-the core was not in reset.  Checks that fire at a reset edge are counted
-separately (the first edge comes 0.95 ns after time 0, while the logic is
-still settling from the testbench's initial input values).
+A run passes when the scoreboard finds nothing wrong (integer oracle, losses,
+duplicates, stale results, latency), its event list equals the RTL run's
+(every value, accept and output edge) and no timing check of a cell model
+fired at an edge where the core was not in reset.  Checks that fire at a
+reset edge are counted separately (the first edge comes 0.95 ns after time 0,
+while the logic is still settling from the testbench's initial input values).
 
 Periods: the common clock first, then batches of --coarse-ps steps below it
 until a period fails, then a --fine-ps grid between the last passing and the
@@ -62,7 +63,9 @@ class PeriodRun:
 
     @property
     def passed(self) -> bool:
-        return self.check.equal_to_rtl and not self.operational and not self.sim.aborted
+        """Scoreboard clean, events equal to the RTL run's, no timing-check
+        violation at a non-reset edge and not stopped on unknown control signals."""
+        return self.check.ok and not self.operational and not self.sim.aborted
 
 
 def stimulus(cfg: Config) -> list[tuple]:
@@ -227,7 +230,9 @@ def record(configs: list[Config], common_ps: int, coarse_ps: int, fine_ps: int) 
         "seeds": {"protocol": glslib.seeds()["protocol"], **glsim.random_seeds()},
         "periods": {"common_ps": common_ps, "coarse_step_ps": coarse_ps, "fine_step_ps": fine_ps,
                     "coarse_batch": COARSE_BATCH, "floor_fraction": FLOOR_FRACTION},
-        "pass_rule": "events equal to the RTL run and no timing-check violation at a non-reset edge",
+        "pass_rule": "scoreboard clean (integer oracle, losses, duplicates, stale, latency), "
+                     "events equal to the RTL run, no timing-check violation at a non-reset edge, "
+                     "not stopped on unknown in_ready/out_valid",
         "parameter_sets": {cfg.name: cfg.defines for cfg in configs},
     }
 
