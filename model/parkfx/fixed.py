@@ -4,7 +4,7 @@ Everything here follows docs/DESIGN.md section 3.  Scalar helpers take and
 return plain Python ints (unbounded, so a value that would wrap in hardware is
 caught by an explicit width check instead of silently wrapping).  The ``*_vec``
 helpers are the NumPy int64 equivalents used by the vectorised models; int64
-has ample headroom for every word in the design (the widest is 35 bits).
+has ample headroom for every word in the design (the widest is 40 bits).
 """
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ PF = F + CF            # fractional bits of products and sums (2**-30 scale)
 XW, XF = 24, 22        # CORDIC internal x/y, signed Q2.22
 ZW = 24                # CORDIC residual phase, signed, full turn = 2**ZW units
 NMAX = 24              # largest supported CORDIC iteration count
+RW, RF = 25, 22        # rotator x/y (ARCH 3, 4; section 9.2), signed Q3.22
 
 
 def word_range(bits: int) -> tuple[int, int]:

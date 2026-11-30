@@ -2,7 +2,7 @@
 
     fixed         word formats, rha rounding, saturation, quantize / decode
     constants     sine ROM, CORDIC atan table, gain and start value
-    config        Config (architecture + precision), manifest loader
+    config        Config (architecture, precision, unroll), manifest loader
     engines       integer LUT and CORDIC engine models (scalar and NumPy)
     datapath      integer product/sum/round/saturate datapath model
     core          park_int / park_int_vec: bit-exact oracles for the RTL

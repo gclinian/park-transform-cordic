@@ -18,6 +18,7 @@ import pytest
 
 from parkfx import (DEFAULTS, Config, fixed, float_oracle, load_manifest, park_float,
                     park_float_vec, park_int, park_int_vec, trig_int, trig_int_vec)
+from parkfx.config import ARCH_CODES
 from parkfx.constants import atan_table, cordic_gain, cordic_x0, sin_rom
 from parkfx.datapath import park_dp, park_dp_vec
 from parkfx.engines import cordic_post, cordic_pre, cordic_step, trig_lut
@@ -30,7 +31,8 @@ CONSTANTS = json.loads((ROOT / "params" / "constants.json").read_text())
 
 ENTRIES = load_manifest()
 ALL_CONFIGS = [e.config for e in ENTRIES]
-CORDIC_N_IN_MANIFEST = sorted({c.n_iter for c in ALL_CONFIGS if c.arch != "lut"})
+ENGINE_CONFIGS = [c for c in ALL_CONFIGS if c.has_datapath]       # trig engine + datapath
+CORDIC_N_IN_MANIFEST = sorted({c.n_iter for c in ALL_CONFIGS if c.family == "cordic"})
 
 TARGET = MANIFEST["accuracy_target_pu"]     # 0.01 p.u. peak component error
 ONE = 1 << F                                # data code of +1.0
@@ -156,8 +158,8 @@ def test_default_configs_and_cycle_numbers():
     assert [c.arch_code for c in DEFAULTS] == [0, 1, 2]
     assert [c.latency for c in DEFAULTS] == [4, 18, 18]
     assert [c.ii for c in DEFAULTS] == [1, 15, 1]
-    assert lut.defines == {"ARCH": 0, "LUT_BITS": 8, "N_ITER": 14}
-    assert fold.defines == {"ARCH": 1, "LUT_BITS": 8, "N_ITER": 14}
+    assert lut.defines == {"ARCH": 0, "LUT_BITS": 8, "N_ITER": 14, "UNROLL": 1}
+    assert fold.defines == {"ARCH": 1, "LUT_BITS": 8, "N_ITER": 14, "UNROLL": 1}
     assert Config("fold", n_iter=10).latency == 14 and Config("fold", n_iter=10).ii == 11
     assert Config("pipe", n_iter=16).latency == 20 and Config("pipe", n_iter=16).ii == 1
 
@@ -171,6 +173,80 @@ def test_manifest_entries_round_trip_and_roles():
         "lut64", "lut1024", "fold10", "fold16", "pipe10", "pipe16"}
 
 
+# The configurations of DESIGN.md section 9.4.
+SECTION_9_4 = ({f"{arch}14u{u}" for arch in ("fold", "pipe", "rfold", "rpipe") for u in (2, 4, 7, 14)}
+               | {f"{arch}{n}" for arch in ("rfold", "rpipe") for n in (8, 10, 12, 14, 16)})
+
+
+def test_manifest_arch_extension_rows():
+    assert {e.config.name for e in ENTRIES if e.role == "arch-extension"} == SECTION_9_4
+    assert {e.role for e in ENTRIES} == {"default", "sweep", "extension", "arch-extension"}
+    assert MANIFEST["arch_codes"] == ARCH_CODES == {
+        "lut": 0, "fold": 1, "pipe": 2, "rfold": 3, "rpipe": 4}
+    for row in MANIFEST["configs"]:          # an unroll field exactly where the name has a suffix
+        assert ("unroll" in row) == (Config.from_name(row["name"]).unroll > 1), row["name"]
+
+
+def test_baseline_configs_are_unchanged():
+    """Every configuration of sections 3.6 and 7 keeps its name, its cycle numbers
+    and its defines; the only addition is UNROLL = 1."""
+    baseline = [e.config for e in ENTRIES if e.role != "arch-extension"]
+    assert len(baseline) == 17
+    for cfg in baseline:
+        n = cfg.n_iter
+        lut = cfg.arch == "lut"
+        assert cfg.arch in ("lut", "fold", "pipe") and cfg.unroll == 1
+        assert cfg.name == (f"lut{1 << cfg.lut_bits}" if lut else f"{cfg.arch}{n}")
+        assert cfg.trig_latency == (2 if lut else n + 2)
+        assert cfg.latency == (4 if lut else n + 4)
+        assert cfg.ii == (n + 1 if cfg.arch == "fold" else 1)
+        assert cfg.defines == {"ARCH": cfg.arch_code, "LUT_BITS": cfg.lut_bits, "N_ITER": n,
+                               "UNROLL": 1}
+        assert cfg.has_datapath and cfg.rotation_cycles == (0 if lut else n)
+        assert (cfg.family, cfg.precision) == (("lut", cfg.lut_bits) if lut else ("cordic", n))
+        assert cfg.folded == (cfg.arch == "fold")
+
+
+# Section 9.3, written out by hand: name, ARCH, N_ITER, UNROLL, rotation cycles
+# C = ceil(N_ITER / UNROLL), core latency, II.
+EXTENSION_CYCLES = [
+    ("fold14u2",   1, 14, 2,  7,  11, 8),
+    ("fold14u4",   1, 14, 4,  4,  8,  5),
+    ("fold14u7",   1, 14, 7,  2,  6,  3),
+    ("fold14u14",  1, 14, 14, 1,  5,  2),
+    ("fold10u3",   1, 10, 3,  4,  8,  5),     # 3 + 3 + 3 + 1: the last cycle is partial
+    ("pipe14u2",   2, 14, 2,  7,  11, 1),
+    ("pipe14u14",  2, 14, 14, 1,  5,  1),
+    ("rfold14",    3, 14, 1,  14, 16, 15),
+    ("rfold14u4",  3, 14, 4,  4,  6,  5),
+    ("rfold14u14", 3, 14, 14, 1,  3,  2),
+    ("rfold8",     3, 8,  1,  8,  10, 9),
+    ("rpipe14",    4, 14, 1,  14, 16, 1),
+    ("rpipe14u7",  4, 14, 7,  2,  4,  1),
+    ("rpipe16",    4, 16, 1,  16, 18, 1),
+    ("rpipe16u5",  4, 16, 5,  4,  6,  1),
+]
+
+
+@pytest.mark.parametrize("name, arch_code, n_iter, unroll, cycles, latency, ii", EXTENSION_CYCLES)
+def test_extension_names_and_cycle_numbers(name, arch_code, n_iter, unroll, cycles, latency, ii):
+    cfg = Config.from_name(name)
+    assert cfg.name == str(cfg) == name
+    assert Config(cfg.arch, n_iter=n_iter, unroll=unroll) == cfg
+    assert (cfg.arch_code, cfg.n_iter, cfg.unroll) == (arch_code, n_iter, unroll)
+    assert (cfg.rotation_cycles, cfg.latency, cfg.ii) == (cycles, latency, ii)
+    assert cfg.defines == {"ARCH": arch_code, "LUT_BITS": 8, "N_ITER": n_iter, "UNROLL": unroll}
+    rotator_core = arch_code >= 3
+    assert cfg.has_datapath == (not rotator_core)
+    assert cfg.folded == (arch_code in (1, 3))
+    assert (cfg.family, cfg.precision) == ("rotator" if rotator_core else "cordic", n_iter)
+    if rotator_core:
+        with pytest.raises(ValueError):
+            cfg.trig_latency
+    else:
+        assert cfg.trig_latency == cycles + 2
+
+
 @pytest.mark.parametrize("make", [
     lambda: Config("cordic"),
     lambda: Config("lut", lut_bits=5),
@@ -181,6 +257,17 @@ def test_manifest_entries_round_trip_and_roles():
     lambda: Config.from_name("lut32"),        # lut_bits 5 is out of range
     lambda: Config.from_name("pipe014"),
     lambda: Config.from_name("fold"),
+    lambda: Config("lut", unroll=2),          # the LUT core has no micro-rotations
+    lambda: Config("fold", unroll=0),
+    lambda: Config("pipe", n_iter=10, unroll=11),
+    lambda: Config("rfold", n_iter=NMAX + 1),
+    lambda: Config("rpipe", unroll=2.0),
+    lambda: Config.from_name("fold14u1"),     # UNROLL = 1 has no suffix
+    lambda: Config.from_name("rpipe14u15"),   # more than N_ITER
+    lambda: Config.from_name("rfold14u02"),
+    lambda: Config.from_name("lut256u2"),
+    lambda: Config.from_name("pipe14u"),
+    lambda: Config.from_name("rlut256"),
 ])
 def test_config_rejects_invalid_parameters(make):
     with pytest.raises(ValueError):
@@ -201,6 +288,10 @@ def test_models_reject_out_of_range_inputs():
         park_int_vec(cfg, 0, np.array([1.0]), 0, 0)
     with pytest.raises(ValueError):
         park_float(0, -1, 0, 0)
+    with pytest.raises(ValueError):           # a rotator core has no coefficients
+        trig_int(Config("rfold"), 0)
+    with pytest.raises(ValueError):
+        trig_int_vec(Config("rpipe"), ALL_PHASES)
 
 
 # --------------------------------------------------------------------------
@@ -252,7 +343,7 @@ def test_signs_at_plus_90_degrees(cfg):
     assert v > 0 and abs(decode(v) - 1) <= TARGET and abs(decode(u)) <= TARGET
 
 
-@pytest.mark.parametrize("cfg", ALL_CONFIGS, ids=str)
+@pytest.mark.parametrize("cfg", ENGINE_CONFIGS, ids=str)
 def test_quadrant_symmetry_for_every_phase(cfg):
     """cos(theta + 90deg) == -sin(theta) and sin(theta + 90deg) == cos(theta), as integers."""
     cos, sin = trig_int_vec(cfg, ALL_PHASES)
@@ -278,7 +369,7 @@ def scalar_coefficients_all_phases(key: tuple[str, int]) -> np.ndarray:
     return np.array([trig_int(cfg, theta) for theta in range(PHASE_CODES)]).T
 
 
-@pytest.mark.parametrize("cfg", ALL_CONFIGS, ids=str)
+@pytest.mark.parametrize("cfg", ENGINE_CONFIGS, ids=str)
 def test_scalar_equals_vectorised(cfg):
     """Engine on all 65,536 phases; whole core on seeded full-range vectors."""
     cos, sin = trig_int_vec(cfg, ALL_PHASES)
@@ -357,7 +448,7 @@ SATURATION_VECTORS = [(DATA_MIN, 0), (0, DATA_MIN), (DATA_MIN, DATA_MIN), (DATA_
 SATURATION_PHASES = KNOWN_PHASES + [QUARTER // 2 + k * QUARTER for k in range(4)]
 
 
-@pytest.mark.parametrize("cfg", ALL_CONFIGS, ids=str)
+@pytest.mark.parametrize("cfg", ENGINE_CONFIGS, ids=str)
 def test_saturation_matches_rational_reference(cfg):
     """Extreme inputs at the axes, their neighbours and the diagonals, checked
     against exact rational arithmetic on the engine's own coefficients."""

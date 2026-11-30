@@ -12,8 +12,14 @@ from .datapath import park_dp, park_dp_vec
 from .engines import trig_cordic, trig_cordic_vec, trig_lut, trig_lut_vec
 
 
+def _require_engine(cfg: Config) -> None:
+    if not cfg.has_datapath:
+        raise ValueError(f"{cfg.name} has no trig engine: it rotates the input vector itself")
+
+
 def trig_int(cfg: Config, theta: int) -> tuple[int, int]:
     """Coefficients ``(cos, sin)`` in Q2.16 produced by the engine of ``cfg``."""
+    _require_engine(cfg)
     if cfg.arch == "lut":
         return trig_lut(theta, cfg.lut_bits)
     return trig_cordic(theta, cfg.n_iter)       # folded and pipelined: same recurrence
@@ -21,6 +27,7 @@ def trig_int(cfg: Config, theta: int) -> tuple[int, int]:
 
 def trig_int_vec(cfg: Config, theta) -> tuple[np.ndarray, np.ndarray]:
     """Array version of :func:`trig_int`."""
+    _require_engine(cfg)
     if cfg.arch == "lut":
         return trig_lut_vec(theta, cfg.lut_bits)
     return trig_cordic_vec(theta, cfg.n_iter)
