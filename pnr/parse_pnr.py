@@ -18,9 +18,15 @@ writes, under results/pnr/:
 Stage of every number (column `stage` and README): post-synthesis columns
 (prefix syn_) come from Design Compiler with the synthesis track's script;
 every other timing number is post-route PrimeTime with IC Compiler's TLU+
-extraction and a propagated clock; areas, wire lengths, DRCs and clock-tree
-statistics are IC Compiler's post-route reports.  Columns starting with est_
-are vectorless power estimates.  Nothing is estimated by this script.
+extraction and a propagated clock (slow corner ss0p95v125c/Cmax: setup, hold,
+design rules; fast corner ff1p16vn40c/Cmin: hold, columns hold_fast_*);
+areas, wire lengths, routing DRCs and clock-tree statistics are IC Compiler's
+post-route reports.  Columns starting with est_ are vectorless power
+estimates.  Nothing is estimated by this script.
+
+Campaigns retired with `run_pnr.py retire` (an earlier flow version) are
+parsed like the others and judged by the current outcome rule; reports their
+flow did not write leave the columns empty.
 """
 
 from __future__ import annotations
@@ -48,8 +54,9 @@ import layout  # noqa: E402
 
 LAYERS = [f"M{i}" for i in range(1, 10)]
 STAGES = ("syn", "icc", "pt")
-TIMING_STAGE = ("post-route STA (PrimeTime), parasitics extracted by IC Compiler from TLU+ Cmax, "
-                "NLDM ss0p95v125c, propagated clock, one corner for setup and hold")
+TIMING_STAGE = ("post-route STA (PrimeTime), parasitics extracted by IC Compiler from TLU+, propagated clock; "
+                "setup, hold and design rules on ss0p95v125c with Cmax, hold also on ff1p16vn40c with Cmin "
+                "(hold_fast_*)")
 # Raw reports committed per run, by stage directory.
 RAW_REPORTS = {
     "syn": ["area.rpt", "area_hier.rpt", "qor.rpt", "timing.rpt", "run_info.txt"],
@@ -57,7 +64,8 @@ RAW_REPORTS = {
             "pg_check.rpt", "lvs.rpt", "clock_tree.rpt", "power.rpt", "cell_table.txt",
             "run_info.txt"],
     "pt": ["global_timing.rpt", "timing_max.rpt", "timing_min.rpt", "clock_summary.rpt",
-           "annotation.rpt", "timing_blocks.rpt", "run_info.txt"],
+           "annotation.rpt", "timing_blocks.rpt", "constraints.rpt", "interconnect.rpt",
+           "global_timing_fast.rpt", "timing_min_fast.rpt", "annotation_fast.rpt", "run_info.txt"],
 }
 # Long reports of which only the summary at the end is committed.
 # Block names of the synthesis parser -> the names used here (layout.block_of).
@@ -258,10 +266,12 @@ def cell_totals(table: dict) -> dict:
 # ---------------------------------------------------------------------------
 # PrimeTime reports
 # ---------------------------------------------------------------------------
-def parse_pt_global(path: Path) -> dict:
+def parse_pt_global(path: Path, kinds=("setup", "hold")) -> dict:
     t = read(path)
     out = {}
     for kind, label in (("setup", "Setup violations"), ("hold", "Hold violations")):
+        if kind not in kinds:
+            continue
         if f"No {kind} violations found" in t:
             out[kind] = {"wns": 0.0, "tns": 0.0, "num": 0}
             continue
@@ -376,6 +386,44 @@ def parse_pt_blocks(path: Path) -> dict[str, dict]:
     return out
 
 
+_PT_DRV = {"max_capacitance": "max_cap", "max_transition": "max_tran"}
+
+
+def parse_pt_constraints(path: Path) -> dict:
+    """report_constraint -all_violators: violating rows per section.
+
+    Returns {section: [(object, slack), ...]} with the section names as PT
+    prints them (max_delay/setup, min_delay/hold, max_capacitance,
+    max_transition, ...).
+    """
+    out: dict[str, list] = {}
+    section = None
+    for line in read(path).splitlines():
+        head = re.match(r"^   ([a-z_]+(?:/[a-z_]+)?)(?: \(.*\))?\s*$", line)
+        if head:
+            section = head.group(1)
+            out.setdefault(section, [])
+            continue
+        m = re.match(r"^\s+(\S+)\s+.*?(-?\d+\.\d+)\s+\(VIOLATED\)", line)
+        if m and section:
+            out[section].append((m.group(1), float(m.group(2))))
+    return out
+
+
+def pt_drv_counts(path: Path) -> dict:
+    """Design-rule violations of PrimeTime's report_constraint (slow corner, library limits)."""
+    sections = parse_pt_constraints(path)
+    timing = {"max_delay/setup", "min_delay/hold"}
+    out = {}
+    for name, short in _PT_DRV.items():
+        rows = sections.get(name, [])
+        out[f"{short}_violations"] = len(rows)
+        out[f"{short}_worst"] = min((s for _, s in rows), default=None)
+    out["other_violations"] = sum(len(v) for k, v in sections.items() if k not in timing and k not in _PT_DRV)
+    out["other_sections"] = sorted(k for k, v in sections.items() if v and k not in timing and k not in _PT_DRV)
+    return out
+
+
 def parse_pt_clock_summary(path: Path) -> dict:
     t = read(path)
 
@@ -436,9 +484,11 @@ def parse_sdc(path: Path) -> dict:
 
 def run_outcome(run_dir: Path) -> dict:
     """met / not met of one run and why.  A run closes when PrimeTime shows no
-    negative setup or hold slack (full precision, run_info.txt), the router
-    reports no DRC violation and no open net, and the power nets have no
-    floating shape or pin."""
+    negative setup or hold slack on the slow corner and no negative hold slack
+    on the fast corner (full precision, run_info.txt), PrimeTime reports no
+    design-rule violation (max capacitance, max transition, library limits),
+    the router reports no DRC violation and no open net, the power nets have
+    no floating shape or pin and verify_lvs finds no open or short."""
     if not stage_done(syn_dir_for(run_dir)):
         return {"met": False, "outcome": "failed (syn)", "reason": f"synthesis {syn_dir_for(run_dir).name} did not finish"}
     for stage in ("icc", "pt"):
@@ -449,14 +499,28 @@ def run_outcome(run_dir: Path) -> dict:
             return {"met": False, "outcome": f"failed ({stage})", "reason": reason}
     pt = synparse.parse_kv(run_dir / "pt" / "run_info.txt")
     setup, hold = float(pt["setup_wns_ns"]), float(pt["hold_wns_ns"])
+    hold_fast = float(pt["hold_fast_wns_ns"]) if "hold_fast_wns_ns" in pt else None
+    drv = pt_drv_counts(report(run_dir, "pt", "constraints.rpt"))
     drc = parse_route_drc(report(run_dir, "icc", "route_drc.rpt"))
     pg = parse_pg_check(report(run_dir, "icc", "pg_check.rpt"))
     lvs = parse_lvs(report(run_dir, "icc", "lvs.rpt"))
     problems = []
     if setup < 0:
-        problems.append(f"setup slack {setup:.4f} ns")
+        problems.append(f"setup slack {setup:.6f} ns")
     if hold < 0:
-        problems.append(f"hold slack {hold:.4f} ns")
+        problems.append(f"hold slack {hold:.6f} ns (slow corner)")
+    if hold_fast is None:
+        problems.append("fast-corner hold not analysed (flow without it)")
+    elif hold_fast < 0:
+        problems.append(f"hold slack {hold_fast:.6f} ns (fast corner)")
+    if drv["max_cap_violations"]:
+        problems.append(f"{drv['max_cap_violations']} max capacitance violations in PrimeTime "
+                        f"(worst {drv['max_cap_worst']:.3f} fF)")
+    if drv["max_tran_violations"]:
+        problems.append(f"{drv['max_tran_violations']} max transition violations in PrimeTime "
+                        f"(worst {drv['max_tran_worst']:.3f} ns)")
+    if drv["other_violations"]:
+        problems.append(f"{drv['other_violations']} other PrimeTime violations ({', '.join(drv['other_sections'])})")
     if drc["drc"]:
         problems.append(f"{drc['drc']} routing DRC violations")
     if drc["open_nets"]:
@@ -467,9 +531,14 @@ def run_outcome(run_dir: Path) -> dict:
     if lvs["open_nets"] or lvs["short_nets"]:
         problems.append(f"verify_lvs: {lvs['open_nets']} open, {lvs['short_nets']} short nets")
     if not problems:
-        return {"met": True, "outcome": "met", "reason": "setup, hold, DRC, opens and power nets clean"}
-    kind = ("setup violated" if setup < 0 else "hold violated" if hold < 0
-            else "routing DRC" if drc["drc"] or drc["open_nets"] else "power/LVS")
+        return {"met": True, "outcome": "met", "reason": "setup, hold on both corners, design rules, routing DRC, opens and power nets clean"}
+    kind = ("setup violated" if setup < 0
+            else "hold violated" if hold < 0 or (hold_fast is not None and hold_fast < 0)
+            else "design rules (PrimeTime)" if drv["max_cap_violations"] or drv["max_tran_violations"]
+            or drv["other_violations"]
+            else "routing DRC" if drc["drc"] or drc["open_nets"]
+            else "power/LVS" if floating or lvs["open_nets"] or lvs["short_nets"]
+            else "fast-corner hold not analysed")
     return {"met": False, "outcome": kind, "reason": "; ".join(problems)}
 
 
@@ -500,8 +569,12 @@ def summarize(run_dir: Path, campaign: str, manifest: dict) -> dict:
     syn_record = syn_dir_for(run_dir) / "syn_runner.json"
     if syn_record.exists():
         stage_wall["syn"] = json.loads(read(syn_record))["stage"]["wall_s"]
+    camp_record = run_dir.parent / "campaign.json"
+    retired_from = json.loads(read(camp_record)).get("retired", {}) if camp_record.exists() else {}
     row = {
-        "campaign": campaign, "config": name, "arch": cfg.get("arch", ""),
+        "campaign": campaign,
+        "flow": f"retired (earlier flow; was campaign {retired_from['original_campaign']})" if retired_from else "current",
+        "config": name, "arch": cfg.get("arch", ""),
         "lut_bits": cfg.get("lut_bits", "") if cfg.get("arch") == "lut" else "",
         "n_iter": cfg.get("n_iter", "") if cfg.get("arch") != "lut" else "",
         "role": cfg.get("role", ""),
@@ -565,6 +638,19 @@ def summarize(run_dir: Path, campaign: str, manifest: dict) -> dict:
     clk = parse_pt_clock_summary(report(run_dir, "pt", "clock_summary.rpt"))
     ann = parse_pt_annotation(report(run_dir, "pt", "annotation.rpt"))
     blocks = parse_pt_blocks(report(run_dir, "pt", "timing_blocks.rpt"))
+    drv = pt_drv_counts(report(run_dir, "pt", "constraints.rpt"))
+    # fast corner and interconnect analysis: absent in runs of the earlier flow
+    fast = None
+    if report(run_dir, "pt", "timing_min_fast.rpt").exists():
+        fast = {"path": parse_pt_path(read(report(run_dir, "pt", "timing_min_fast.rpt"))),
+                "glob": parse_pt_global(report(run_dir, "pt", "global_timing_fast.rpt"), ("hold",))["hold"],
+                "ann": parse_pt_annotation(report(run_dir, "pt", "annotation_fast.rpt"))}
+        assert abs(fast["path"]["slack"] - float(pt_info["hold_fast_wns_ns"])) < 0.0006, \
+            f"{run_dir}: worst fast-corner hold path != WNS"
+    wires = None
+    if "crit_data_path_nowire_ns" in pt_info:
+        wires = {k: float(pt_info[k]) for k in ("crit_wire_cap_ff", "crit_pin_cap_ff", "crit_data_path_ns",
+                                                  "crit_data_path_nowire_ns", "crit_slack_nowire_ns")}
 
     # --- cross-checks between independent reports of the same layout -------
     def total(pred):
@@ -593,6 +679,9 @@ def summarize(run_dir: Path, campaign: str, manifest: dict) -> dict:
     assert abs(float(pt_info["setup_wns_ns"]) - glob["setup"]["wns"]) < 0.0006 or glob["setup"]["num"] == 0
     assert abs(wmax["slack"] - float(pt_info["setup_wns_ns"])) < 0.0006, f"{run_dir}: worst path != WNS"
     assert abs(wmin["slack"] - float(pt_info["hold_wns_ns"])) < 0.0006, f"{run_dir}: worst hold path != WNS"
+    if wires:
+        # the report's data path is the difference of two 3-decimal values: up to 1 ps off
+        assert abs(wires["crit_data_path_ns"] - wmax["data_path"]) < 0.0011, f"{run_dir}: interconnect path != worst path"
 
     def cat_area(cat):
         return sum(a for (c_, kl), (c, a) in summary.items() if c_ == cat)
@@ -610,23 +699,50 @@ def summarize(run_dir: Path, campaign: str, manifest: dict) -> dict:
     syn_area = float(row.get("syn_area_total_cell_um2", "nan"))
     data_path = wmax["data_path"]
     trig = blocks.get(next((b for b in blocks if b.endswith("u_trig")), ""), None)
+    dp = blocks.get("u_dp")
+    def opt(value, form):
+        return form.format(value) if value is not None else ""
+
     row.update({
         "setup_wns_ns": slack_str(wmax["slack"], wmax["met"]),
+        "setup_wns_exact_ns": pt_info["setup_wns_ns"],
         "setup_tns_ns": f"{glob['setup']['tns']:.3f}",
         "setup_violating_endpoints": glob["setup"]["num"],
         "hold_wns_ns": slack_str(wmin["slack"], wmin["met"]),
         "hold_tns_ns": f"{glob['hold']['tns']:.3f}",
         "hold_violating_endpoints": glob["hold"]["num"],
+        "hold_fast_wns_ns": slack_str(fast["path"]["slack"], fast["path"]["met"]) if fast else "",
+        "hold_fast_tns_ns": f"{fast['glob']['tns']:.3f}" if fast else "",
+        "hold_fast_violating_endpoints": fast["glob"]["num"] if fast else "",
+        "hold_fast_start": fast["path"]["start"] if fast else "",
+        "hold_fast_end": fast["path"]["end"] if fast else "",
+        "pt_max_cap_violations": drv["max_cap_violations"],
+        "pt_max_cap_worst_slack_ff": opt(drv["max_cap_worst"], "{:.3f}"),
+        "pt_max_tran_violations": drv["max_tran_violations"],
+        "pt_max_tran_worst_slack_ns": opt(drv["max_tran_worst"], "{:.3f}"),
+        "pt_other_violations": drv["other_violations"],
         "crit_start": wmax["start"], "crit_end": wmax["end"],
         "crit_block": wmax["crit_block"], "crit_block_delay_ns": f"{wmax['crit_block_delay']:.3f}",
         "crit_arrival_ns": f"{wmax['arrival']:.3f}",
         "crit_launch_clock_latency_ns": f"{wmax['launch_latency']:.3f}",
         "crit_capture_clock_latency_ns": fmt(wmax["capture_latency"]),
         "crit_data_path_ns": f"{data_path:.3f}",
-        "crit_net_delay_ns": f"{wmax['net_delay']:.3f}",
-        "crit_net_delay_share_pct": f"{100 * wmax['net_delay'] / data_path:.1f}",
+        "crit_net_rc_delay_ns": f"{wmax['net_delay']:.3f}",
+        "crit_net_rc_delay_share_pct": f"{100 * wmax['net_delay'] / data_path:.1f}",
+        "crit_wire_cap_ff": opt(wires and wires["crit_wire_cap_ff"], "{:.1f}"),
+        "crit_pin_cap_ff": opt(wires and wires["crit_pin_cap_ff"], "{:.1f}"),
+        "crit_wire_cap_share_pct": opt(wires and 100 * wires["crit_wire_cap_ff"]
+                                       / (wires["crit_wire_cap_ff"] + wires["crit_pin_cap_ff"]), "{:.1f}"),
+        "crit_data_path_nowire_ns": opt(wires and wires["crit_data_path_nowire_ns"], "{:.3f}"),
+        "crit_wire_delay_ns": opt(wires and wires["crit_data_path_ns"] - wires["crit_data_path_nowire_ns"],
+                                  "{:.3f}"),
+        "crit_wire_delay_share_pct": opt(wires and 100 * (wires["crit_data_path_ns"] - wires["crit_data_path_nowire_ns"])
+                                         / wires["crit_data_path_ns"], "{:.1f}"),
+        "crit_slack_nowire_ns": opt(wires and wires["crit_slack_nowire_ns"], "{:.3f}"),
         "trig_worst_setup_slack_ns": slack_str(trig["slack"], trig["met"]) if trig else "",
         "trig_worst_end": trig["end"] if trig else "",
+        "dp_worst_setup_slack_ns": slack_str(dp["slack"], dp["met"]) if dp else "",
+        "dp_worst_end": dp["end"] if dp else "",
         "icc_setup_wns_with_margin_ns": f"{iqor['setup_wns']:.3f}",
         "icc_hold_worst_violation_ns": f"{iqor['hold_wns']:.3f}",
         "die_width_um": f"{phys['die_w']:.2f}", "die_height_um": f"{phys['die_h']:.2f}",
@@ -635,7 +751,10 @@ def summarize(run_dir: Path, campaign: str, manifest: dict) -> dict:
         "core_area_um2": f"{phys['core_area']:.2f}",
         "util_target": icc_info["util_target"], "aspect_target": icc_info["aspect_target"],
         "impl_margin_ns": f"{float(icc_info['impl_margin_ns']):.3f}",
+        "icc_max_cap_scale": icc_info.get("drv_cap_scale", ""),
+        "icc_max_tran_scale": icc_info.get("drv_tran_scale", ""),
         "icc_setup_uncertainty_ns": f"{float(icc_info['impl_setup_uncertainty_ns']):.3f}",
+        "icc_hold_uncertainty_ns": f"{float(icc_info['impl_hold_margin_ns']):.3f}" if "impl_hold_margin_ns" in icc_info else "",
         "signoff_setup_uncertainty_ns": f"{float(icc_info['sdc_setup_uncertainty_ns']):.3f}",
         "placement_util_pct": f"{phys['util_pct']:.2f}",
         "area_std_cells_um2": f"{a_std:.2f}",
@@ -670,8 +789,9 @@ def summarize(run_dir: Path, campaign: str, manifest: dict) -> dict:
         "pg_floating_shapes": sum(v["floating_shapes"] for v in pg.values()),
         "pg_floating_pins": sum(v["floating_pins"] for v in pg.values()),
         "lvs_open_nets": lvs["open_nets"], "lvs_short_nets": lvs["short_nets"],
-        "max_trans_cap_violating_nets": iqor["drc_nets"],
+        "icc_drv_violating_nets": iqor["drc_nets"],
         "pt_unannotated_pin_to_pin_nets": ann["pin_to_pin_unannotated"],
+        "pt_fast_unannotated_pin_to_pin_nets": fast["ann"]["pin_to_pin_unannotated"] if fast else "",
         "est_power_dynamic_uw": f"{power['dynamic_uw']:.1f}",
         "est_power_leakage_uw": f"{power['leakage_uw']:.1f}",
         "est_power_total_uw": f"{power['total_uw']:.1f}",
@@ -736,9 +856,15 @@ def ladder_record(campaign: str = "ladder") -> dict:
     return json.loads(read(path)) if path.exists() else {}
 
 
+def retired(campaign: str) -> dict:
+    """The 'retired' record of a campaign of an earlier flow version ({} for a current one)."""
+    return ladder_record(campaign).get("retired", {})
+
+
 def ladder_campaigns() -> list[str]:
-    """Campaigns run by `run_pnr.py ladder` ('ladder' first)."""
-    names = [c.name for c in campaign_dirs() if c.name.startswith("ladder") and "ladder_ps" in ladder_record(c.name)]
+    """Current (not retired) campaigns run by `run_pnr.py ladder` ('ladder' first)."""
+    names = [c.name for c in campaign_dirs() if c.name.startswith("ladder") and "ladder_ps" in ladder_record(c.name)
+             and not retired(c.name)]
     return sorted(names, key=lambda n: (n != "ladder", n))
 
 
@@ -763,28 +889,41 @@ def achieved_rows(rows: list[dict], manifest: dict, campaign: str = "ladder") ->
         at_common = next((r for r in mine if common and round(float(r["period_constraint_ns"]) * 1000) == common), None)
         s = synth.get(name, {})
         syn_period = float(s["achieved_period_ns"]) if s.get("achieved_period_ns") else None
+        syn_fail = float(s["first_fail_below_ns"]) if s.get("first_fail_below_ns") else None
         best_p = float(best["period_constraint_ns"]) if best else None
+        fail_p = float(fail["period_constraint_ns"]) if fail else None
         margins = {r.get("impl_margin_ns", "") for r in mine}
+        syn_periods = {r.get("syn_period_ns", "") for r in mine}
+        matched = all(r.get("syn_period_ns") == r["period_constraint_ns"] for r in mine)
+        # The true post-route limit lies in (fail_p, best_p], the post-synthesis one in
+        # (syn_fail, syn_period]; the degradation is bracketed by the extremes.
+        lo = 100 * (fail_p - syn_period) / syn_period if fail_p and syn_period else None
+        hi = 100 * (best_p - syn_fail) / syn_fail if best_p and syn_fail else None
         out.append({
             "campaign": campaign, "config": name,
             "impl_margin_ns": margins.pop() if len(margins) == 1 else "mixed",
-            "stage": "post-route (PrimeTime setup and hold, extracted parasitics, propagated clock), zero routing "
-                     "DRC, clean power nets; netlist synthesised once at syn_period_ns",
-            "syn_period_ns": mine[0].get("syn_period_ns", "") if mine else "",
+            "stage": "post-route (PrimeTime setup and hold on both corners and design rules, extracted parasitics, "
+                     "propagated clock), zero routing DRC, clean power nets",
+            "syn_period_ns": ("each run's own period" if matched else syn_periods.pop() if len(syn_periods) == 1
+                              else "mixed"),
             "ladder_tried": " ".join(f"{float(r['period_constraint_ns']):.3f}:{'met' if r['met'] == 'yes' else 'fail'}"
                                      for r in mine),
             "achieved_period_ns": f"{best_p:.3f}" if best else "",
             "achieved_freq_mhz": f"{1000 / best_p:.1f}" if best else "",
             "setup_wns_there_ns": best["setup_wns_ns"] if best else "",
             "hold_wns_there_ns": best["hold_wns_ns"] if best else "",
+            "hold_fast_wns_there_ns": best.get("hold_fast_wns_ns", "") if best else "",
             "first_failing_below_ns": fail["period_constraint_ns"] if fail else "",
+            "setup_wns_failing_below_exact_ns": fail.get("setup_wns_exact_ns", "") if fail else "",
             "outcome_there": fail["outcome_reason"] if fail else ("bottom of the ladder" if best else ""),
             "common_period_ns": f"{common / 1000:.3f}" if common else "",
             "met_at_common": at_common["met"] if at_common else "",
             "setup_wns_at_common_ns": at_common.get("setup_wns_ns", "") if at_common else "",
             "post_synth_achieved_period_ns": f"{syn_period:.3f}" if syn_period else "",
+            "post_synth_first_fail_below_ns": f"{syn_fail:.3f}" if syn_fail else "",
             "post_synth_stage": "results/synth/achieved_clock.csv (DC, ideal clock, wire-load model)" if syn_period else "",
-            "clock_degradation_pct": f"{100 * (best_p - syn_period) / syn_period:.1f}" if best and syn_period else "",
+            "clock_degradation_min_pct": f"{lo:.1f}" if lo is not None else "",
+            "clock_degradation_max_pct": f"{hi:.1f}" if hi is not None else "",
             "area_std_cells_at_common_um2": at_common.get("area_std_cells_um2", "") if at_common else "",
             "syn_area_at_common_um2": at_common.get("syn_area_total_cell_um2", "") if at_common else "",
             "area_growth_at_common_pct": at_common.get("area_growth_vs_syn_pct", "") if at_common else "",
@@ -902,6 +1041,12 @@ def copy_raw(rows: list[dict], scrub) -> list[Path]:
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_text(scrub(read(camp_record)))
             written.append(dst)
+        # which RTL the campaign implemented: SHA-256 of every file of its snapshot
+        hashes = run_dir.parent / "rtl_snapshot" / "hashes.json"
+        dst = root / r["campaign"] / "rtl_hashes.json"
+        if hashes.exists() and not dst.exists():
+            dst.write_text(read(hashes))
+            written.append(dst)
         runner = run_dir / "runner.json"
         if runner.exists():
             dst = dst_run / "runner.json"
@@ -1014,13 +1159,14 @@ def tcl_settings(path: Path) -> list[tuple[str, str, str]]:
 
 
 def flow_record(rows: list[dict], scrub) -> str:
-    done = [r for r in rows if "_icc_info" in r]
+    done = [r for r in rows if "_icc_info" in r and not retired(r["campaign"])]
     if not done:
         return "no finished place-and-route run\n"
     icc = done[0]["_icc_info"]
     pt = done[0]["_pt_info"]
     dc = synparse.parse_kv(syn_dir_for(done[0]["_run_dir"]) / "run_info.txt")
-    for key in ("icc_version", "tech_file", "tluplus_max", "util_target", "aspect_target", "library"):
+    for key in ("icc_version", "tech_file", "tluplus_max", "tluplus_min", "util_target", "aspect_target", "library",
+                "min_library", "drv_cap_scale", "drv_tran_scale"):
         values = {r["_icc_info"][key] for r in done}
         if len(values) != 1:
             sys.exit(f"runs differ in {key}: {sorted(values)}")
@@ -1036,6 +1182,9 @@ def flow_record(rows: list[dict], scrub) -> str:
     camp_lines = []
     for camp in campaign_dirs():
         rec = json.loads(read(camp / "campaign.json")) if (camp / "campaign.json").exists() else {}
+        if rec.get("retired"):
+            camp_lines.append(f"  {camp.name}: retired campaign {rec['retired']['original_campaign']} "
+                              f"({rec['retired']['date']}): {rec['retired']['reason']}")
         for inv in rec.get("invocations", []):
             camp_lines.append(f"  {camp.name}: wall {inv['wall_s']} s, job limit {inv['jobs_limit']}, "
                               f"peak {inv['peak_concurrency']} tool processes, "
@@ -1046,39 +1195,46 @@ def flow_record(rows: list[dict], scrub) -> str:
         "Place-and-route flow record (generated by pnr/parse_pnr.py from the run directories)",
         "",
         f"Synthesis              dc_shell {dc['dc_version']}, syn/dc_synth.tcl unchanged (the synthesis track's script), "
-        f"WRITE_NETLIST=1, once per configuration at the declared synthesis clock {float(dc['period_ns']):.3f} ns",
-        "Constraints per run     DC's SDC with the clock period and the input/output delays (0.2 x period) rescaled",
-        "                       to the run's period (constraints.sdc of each run); nothing else changed",
+        "WRITE_NETLIST=1, per configuration at each run's own clock period (run_pnr.py --syn-period-ns match)",
+        "Constraints per run     DC's SDC (constraints.sdc of each run; clock period and input/output delays",
+        "                       rescaled when a netlist synthesised at another period is placed); nothing else changed",
         f"Place and route        icc_shell {icc['icc_version']} (IC Compiler, Milkyway flow, Zroute)",
         f"Post-route STA         pt_shell {pt['pt_version']} (PrimeTime), pnr/pt_signoff.tcl",
         f"Library                $SAED32_ROOT/lib/stdcell_rvt/db_nldm/{icc['library']}.db (timing, power), "
         f"Milkyway reference library $SAED32_ROOT/lib/stdcell_rvt/milkyway/{icc['mw_reference_library']} (layout views)",
         f"Technology file        $SAED32_ROOT/tech/milkyway/{icc['tech_file']}",
-        f"Extraction             IC Compiler extract_rc with $SAED32_ROOT/tech/star_rcxt/{icc['tluplus_max']} "
-        "(max corner only) and saed32nm_tf_itf_tluplus.map; SPEF to PrimeTime",
+        f"Extraction             IC Compiler extract_rc, min/max: $SAED32_ROOT/tech/star_rcxt/{icc['tluplus_max']} "
+        f"and {icc['tluplus_min']} with saed32nm_tf_itf_tluplus.map; both SPEF files to PrimeTime",
+        f"Corners                slow {icc['library']} with Cmax (setup, hold, design rules), fast {icc['min_library']} "
+        "with Cmin (hold); IC Compiler: set_min_library + set_operating_conditions -analysis_type bc_wc",
         f"Timing stage           {TIMING_STAGE}",
         f"Floorplan              core utilisation target {icc['util_target']}, aspect ratio {icc['aspect_target']} "
         "(height/width), identical for every run",
         f"Python                 {platform.python_version()}, numpy {numpy.__version__}, matplotlib {matplotlib.__version__}",
         "",
-        "Flow settings of pnr/icc_flow.tcl (identical for every run; campaign ladder_nomargin sets MARGIN_NS",
-        "to 0 with run_pnr.py --impl-margin-ns 0):",
+        "Flow settings of pnr/icc_flow.tcl (identical for every run of the current flow; campaign ladder_nomargin",
+        "sets MARGIN_NS to 0 with run_pnr.py --impl-margin-ns 0):",
         *(f"  {k:<16} {v:<40} {c}" for k, v, c in settings),
         "",
         "Settings that differ from tool defaults:",
         "  - SDC from Design Compiler (clock, 0.05 ns setup uncertainty, I/O delays 20 % of the period,",
         "    driving cell, output load); after clock-tree synthesis the clock is propagated",
-        "    (set_propagated_clock), uncertainty unchanged, no hold uncertainty",
+        "    (set_propagated_clock); no hold uncertainty in the SDC",
         "  - implementation margin: IC Compiler optimises with setup uncertainty = SDC value + MARGIN_NS",
         "    (campaign ladder: 0.05 ns, ladder_nomargin: 0, column impl_margin_ns); PrimeTime signs off with",
         "    the SDC value",
-        "  - set_fix_hold on the clock: hold fixed on the same corner as setup",
+        "  - hold margin: IC Compiler fixes hold with a hold uncertainty of HOLD_MARGIN_NS; PrimeTime signs off",
+        "    with none",
+        "  - set_fix_hold on the clock: hold fixed on the fast corner (min analysis)",
+        "  - design-rule margin: IC Compiler works to DRV_CAP_SCALE x the library's max_capacitance and",
+        "    DRV_TRAN_SCALE x its max_transition (set_attribute on the slow library's pins, in memory);",
+        "    PrimeTime checks the unscaled library limits",
         "  - TIEH_RVT/TIEL_RVT (dont_use in the library) placed by connect_tie_cells for constant cell",
         "    inputs; the constant output port in_ready stays tied to VDD (derive_pg_connection -tie)",
         "  - I/O pins on M3, inputs on the left edge, outputs on the right edge, in port order",
         "  - fillers SHFILL128/64/3/2/1_RVT without metal after routing, then route_zrt_eco",
         "  - every other option of place_opt, clock_opt, route_zrt_group, route_opt, extract_rc is the tool default",
-        "    (no signal-integrity/crosstalk analysis, no on-chip variation, no multi-corner, no antenna rules)",
+        "    (no signal-integrity/crosstalk analysis, no on-chip variation, no antenna rules)",
         "",
         "Exact tool commands of one run (run_pnr.py fills CONFIG, ARCH, LUT_BITS, N_ITER, PERIOD_NS; synthesis",
         "runs in build/pnr/<campaign>/syn/<config>_<syn period>ps/, the other stages in",
@@ -1091,6 +1247,7 @@ def flow_record(rows: list[dict], scrub) -> str:
         "",
         "Commands (from the repository root, after `source env.sh`; --rtl-root and --harness-root pointed",
         "at the checkout that held the RTL and the simulation harness when these results were produced):",
+        "  python pnr/run_pnr.py retire --campaign <first-flow campaign> --as v1_<campaign> --reason '...'",
         "  python pnr/run_pnr.py ladder --configs lut256 fold14 pipe14 --rtl-root <checkout>",
         "  python pnr/run_pnr.py ladder --campaign ladder_nomargin --impl-margin-ns 0 --configs lut256 fold14 pipe14 --rtl-root <checkout>",
         "  python pnr/run_pnr.py ladder --campaign repeat --ladder-ns 1.9 --start-ns 1.9 --configs lut256 fold14 pipe14 --rtl-root <checkout>",
