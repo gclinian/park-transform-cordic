@@ -4,9 +4,16 @@ The measured quantity is ``rtl_code / 2**F - park_float(mode, theta, x, y)``
 for both output components of every transaction: the RTL output against a
 float64 rotation of the exactly decoded input codes.  Rows are plain dicts
 with formatted strings, ready for CSV.
+
+The worst-case input is the first transaction, in stimulus order, whose error
+is within a relative ``TIE_TOLERANCE`` of the peak.  Inputs related by the
+quadrant symmetry of the engines reach the same error exactly, and float64
+noise alone must not pick among them, so the number of tied components is
+reported with it.
 """
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 
 import numpy as np
@@ -18,6 +25,7 @@ from experiments.accuracy_bounds import E_OUT, Bounds
 from experiments.accuracy_stimulus import CODE_MAX, CODE_MIN, Stimulus
 
 SCALE = float(1 << F)
+TIE_TOLERANCE = 1e-12        # relative; float64 evaluation noise is about 1e-16
 
 
 @dataclass(frozen=True)
@@ -32,6 +40,7 @@ class SetResult:
     latency_errors: int           # transactions whose latency differs from cfg.latency
     latencies: tuple[int, ...]    # distinct observed latencies
     intervals: tuple[int, ...]    # distinct accept intervals (a request on every cycle)
+    parts: tuple[tuple[str, int], ...] = ()   # (set name, transactions) of a union of sets
 
 
 def concatenate(name: str, parts: list[SetResult]) -> SetResult:
@@ -43,7 +52,17 @@ def concatenate(name: str, parts: list[SetResult]) -> SetResult:
                      np.concatenate([p.u for p in parts]), np.concatenate([p.v for p in parts]),
                      sum(p.mismatches for p in parts), sum(p.latency_errors for p in parts),
                      tuple(sorted(set().union(*(p.latencies for p in parts)))),
-                     tuple(sorted(set().union(*(p.intervals for p in parts)))))
+                     tuple(sorted(set().union(*(p.intervals for p in parts)))),
+                     tuple((p.stimulus.name, len(p.stimulus)) for p in parts))
+
+
+def set_of(result: SetResult, index: int) -> str:
+    """The stimulus set that transaction ``index`` of ``result`` came from."""
+    for name, size in result.parts:
+        if index < size:
+            return name
+        index -= size
+    return result.stimulus.name
 
 
 def float_outputs(stim: Stimulus) -> tuple[np.ndarray, np.ndarray]:
@@ -67,11 +86,14 @@ def peak_and_rmse(eu: np.ndarray, ev: np.ndarray) -> tuple[float, float]:
     return float(np.max(np.abs(both))), float(np.sqrt(np.mean(both * both)))
 
 
-def worst_case(eu: np.ndarray, ev: np.ndarray) -> tuple[int, str]:
-    """Index and component (``u``/``v``) of the largest |error|; first in stimulus order."""
+def worst_case(eu: np.ndarray, ev: np.ndarray) -> tuple[int, str, int]:
+    """Index and component (``u``/``v``) of the first transaction whose |error| is
+    within ``TIE_TOLERANCE`` of the peak, and the number of components that are."""
     au, av = np.abs(eu), np.abs(ev)
-    i = int(np.argmax(np.maximum(au, av)))
-    return i, ("u" if au[i] >= av[i] else "v")
+    floor = max(float(np.max(au)), float(np.max(av))) * (1 - TIE_TOLERANCE)
+    i = int(np.argmax(np.maximum(au, av) >= floor))
+    ties = int(np.sum(au >= floor) + np.sum(av >= floor))
+    return i, ("u" if au[i] >= floor else "v"), ties
 
 
 def e(value: float) -> str:
@@ -84,8 +106,31 @@ def degrees(theta: int) -> str:
     return f"{theta * 360 / PHASE_CODES:.6f}"
 
 
+def precision(cfg: Config) -> int:
+    """The number in the configuration name: ROM intervals for the LUT, N for a CORDIC."""
+    return int(cfg.name[len(cfg.arch):])
+
+
+def has_effect(cfg: Config, define: str) -> bool:
+    """False for a precision define the architecture ignores: changing it (by one
+    step, within its valid range) leaves the configuration name unchanged."""
+    field = define.lower()
+    if field == "arch" or not hasattr(cfg, field):
+        return True
+    for step in (1, -1):
+        try:
+            variant = dataclasses.replace(cfg, **{field: getattr(cfg, field) + step})
+        except ValueError:
+            continue
+        return variant.name != cfg.name
+    return True
+
+
 def config_fields(cfg: Config, role: str) -> dict:
-    return {"config": cfg.name, "arch": cfg.arch, "role": role, **cfg.defines}
+    """Name, family, role and the compile defines; a define without effect is blank
+    (``run_record.json`` keeps the full set passed to the compiler)."""
+    defines = {k: (v if has_effect(cfg, k) else "") for k, v in cfg.defines.items()}
+    return {"config": cfg.name, "arch": cfg.arch, "role": role, **defines}
 
 
 def scoreboard_fields(result: SetResult) -> dict:
@@ -98,10 +143,11 @@ def scoreboard_fields(result: SetResult) -> dict:
 
 
 def error_row(result: SetResult, target: float) -> dict:
-    """One row of the main table (vectors of norm <= 1)."""
+    """One row of the main table (vectors of norm <= 1).  RMSE describes one input
+    distribution, so a union of sets (``result.parts``) gets none."""
     eu, ev = component_errors(result)
     peak, rmse = peak_and_rmse(eu, ev)
-    i, comp = worst_case(eu, ev)
+    i, comp, ties = worst_case(eu, ev)
     s = result.stimulus
     fu, fv = float_outputs(s)
     sat_u, sat_v = clip_flags(result)
@@ -112,11 +158,13 @@ def error_row(result: SetResult, target: float) -> dict:
         "max_input_norm_pu": f"{np.max(s.norm_pu()):.6f}",
         "clipped_components": int(np.sum(sat_u) + np.sum(sat_v)),
         "peak_abs_err_pu": e(peak), "peak_abs_err_lsb": f"{peak * SCALE:.3f}",
-        "rmse_pu": e(rmse), "target_pu": f"{target:g}",
+        "rmse_pu": "" if result.parts else e(rmse), "target_pu": f"{target:g}",
         "meets_target": "pass" if peak <= target else "fail",
+        "worst_stimulus_set": set_of(result, i),
         "worst_mode": int(s.mode[i]), "worst_theta_code": int(s.theta[i]),
         "worst_theta_deg": degrees(int(s.theta[i])),
         "worst_x_code": int(s.x[i]), "worst_y_code": int(s.y[i]), "worst_component": comp,
+        "worst_ties": ties,
         "worst_rtl_u_code": int(result.u[i]), "worst_rtl_v_code": int(result.v[i]),
         "worst_float_u_pu": f"{fu[i]:.10f}", "worst_float_v_pu": f"{fv[i]:.10f}",
         "worst_err_pu": e(float((eu if comp == "u" else ev)[i])),

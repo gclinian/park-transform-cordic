@@ -41,6 +41,7 @@ class Bounds:
     lb: float           # unit-axis sweep peak >= lb (0: no positive lower bound)
     ub: float           # peak over any input of norm <= 1 <= ub
     coefficient_ub: float   # bound on the coefficient-vector error E_c (ub - E_OUT)
+    peak_at_lb: bool = False  # the derivation predicts the axis-sweep peak at its lower edge
 
     def verdict(self, target: float) -> str:
         """``pass`` when ub <= target, ``fail`` when lb > target, else ``undecided``."""
@@ -67,7 +68,7 @@ def lut_bounds(lut_bits: int) -> Bounds:
     eps = lut_phase_error_max(lut_bits)
     coefficient = 2 * math.sin(eps / 2) + E_COEF
     return Bounds(DERIVATION["lut"], lb=math.sin(eps), ub=coefficient + E_OUT,
-                  coefficient_ub=coefficient)
+                  coefficient_ub=coefficient, peak_at_lb=True)   # 3.3 step 5
 
 
 # --------------------------------------------------------------------------

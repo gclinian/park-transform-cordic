@@ -13,11 +13,13 @@ exact phase) is split exactly into
 
 where P_eff and P_coef are float64 rotations of the exact input with
 (cos, sin) of the effective angle and with the engine's integer coefficients
-(``parkfx.trig_int_vec``) respectively.  The phase and word terms are
-computed from the design (the integer model and constants); the output term is
-the measured RTL output minus a computed value.  An engine without an
-effective-angle model gets no phase term; its word term then holds the whole
-coefficient error.
+(``parkfx.trig_int_vec``) respectively.  The three terms add up to the
+measured error by construction (each is a difference of consecutive
+references), so the split is a definition, not a check.  The phase and word
+terms are computed from the design (the integer model and constants); the
+output term is the measured RTL output minus a computed value.  An engine
+without an effective-angle model gets no phase term; its word term then holds
+the whole coefficient error.
 """
 from __future__ import annotations
 
@@ -29,7 +31,7 @@ from parkfx import Config, trig_int_vec
 from parkfx.fixed import CF, PHASE_CODES
 
 from experiments.accuracy_bounds import E_OUT, QUADRANT_BITS, cordic_rotation, engine_of
-from experiments.accuracy_metrics import SCALE, e, float_outputs
+from experiments.accuracy_metrics import SCALE, e, float_outputs, worst_case
 from experiments.accuracy_stimulus import Stimulus
 
 TERMS = ("phase", "word", "output")
@@ -41,6 +43,9 @@ TERM_LABELS = {
 }
 GENERIC_LABELS = {"phase": "phase", "word": "coefficient word", "output": "output rounding (Q2.14)"}
 DOMINANCE = 2.0          # a term dominates when its peak is >= 2x every other term's
+# Per-term columns of a decomposition row, each prefixed with the term name.
+TERM_COLUMNS = ("term_peak_pu", "term_rms_pu", "peak_over_measured_peak", "term_at_worst_pu",
+                "share_at_worst")
 
 
 def term_labels(cfg: Config) -> dict[str, str]:
@@ -97,27 +102,50 @@ def dominance(peaks: dict[str, float]) -> list[str]:
     return [t for t in ranked if peaks[t] * DOMINANCE > peaks[ranked[0]]]
 
 
+def term_peaks(terms: dict[str, np.ndarray | None]) -> dict[str, float]:
+    """Largest |term| over the set, for every term the engine has."""
+    return {t: float(np.max(np.abs(terms[t]))) for t in TERMS if terms[t] is not None}
+
+
 def decomposition_row(cfg: Config, role: str, s: Stimulus, u: np.ndarray,
                       v: np.ndarray) -> dict:
-    """Peak, RMS and share of the measured peak of every term, and the dominant term(s)."""
+    """Two views of the three terms, with every term column present (blank when the
+    engine has no such term):
+
+    * over the whole set: each term's own peak and RMS, and that peak divided by the
+      measured peak (``*_peak_over_measured_peak``; the peaks fall on different
+      inputs, so these ratios need not add up to 1);
+    * at the worst-case input (``worst_case``): the signed terms, which add up to the
+      measured error there, and their shares of it.
+    """
     terms = decompose(cfg, s, u, v)
-    present = {t: terms[t] for t in TERMS if terms[t] is not None}
-    peaks = {t: float(np.max(np.abs(a))) for t, a in present.items()}
-    total_peak = float(np.max(np.abs(terms["total"])))
-    identity = terms["total"] - sum(present.values())
-    row = {"config": cfg.name, "arch": cfg.arch, "role": role,
-           "engine": engine_of(cfg) or "", "stimulus_set": s.name,
-           "measured_peak_pu": e(total_peak),
-           "measured_rms_pu": e(float(np.sqrt(np.mean(terms["total"] ** 2))))}
-    for t, a in present.items():
-        row[f"{t}_term_peak_pu"] = e(peaks[t])
-        row[f"{t}_term_rms_pu"] = e(float(np.sqrt(np.mean(a * a))))
-        row[f"{t}_share_of_peak"] = f"{peaks[t] / total_peak:.3f}"
+    total = terms["total"]
+    peaks = term_peaks(terms)
+    measured_peak = float(np.max(np.abs(total)))
+    eu, ev = np.split(total, 2)
+    i, comp, _ = worst_case(eu, ev)
+    k = i if comp == "u" else i + len(eu)
     leaders = dominance(peaks)
     labels = term_labels(cfg)
-    row.update({"half_output_lsb_pu": e(E_OUT), "dominant_term": " ~ ".join(leaders),
-                "dominant_term_label": " ~ ".join(labels[t] for t in leaders),
-                "identity_residual_pu": e(float(np.max(np.abs(identity))))})
+    row = {"config": cfg.name, "arch": cfg.arch, "role": role,
+           "engine": engine_of(cfg) or "", "stimulus_set": s.name,
+           "measured_peak_pu": e(measured_peak),
+           "measured_rms_pu": e(float(np.sqrt(np.mean(total ** 2)))),
+           "half_output_lsb_pu": e(E_OUT), "dominant_term": " ~ ".join(leaders),
+           "dominant_term_label": " ~ ".join(labels[t] for t in leaders),
+           "worst_mode": int(s.mode[i]), "worst_theta_code": int(s.theta[i]),
+           "worst_x_code": int(s.x[i]), "worst_y_code": int(s.y[i]), "worst_component": comp,
+           "worst_err_pu": e(float(total[k]))}
+    for t in TERMS:
+        a = terms[t]
+        if a is None:
+            row.update({f"{t}_{column}": "" for column in TERM_COLUMNS})
+            continue
+        row.update({f"{t}_term_peak_pu": e(peaks[t]),
+                    f"{t}_term_rms_pu": e(float(np.sqrt(np.mean(a * a)))),
+                    f"{t}_peak_over_measured_peak": f"{peaks[t] / measured_peak:.3f}",
+                    f"{t}_term_at_worst_pu": e(float(a[k])),
+                    f"{t}_share_at_worst": f"{float(a[k]) / float(total[k]):.3f}"})
     return row
 
 

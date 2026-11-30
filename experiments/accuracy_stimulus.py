@@ -12,8 +12,10 @@ Three sets, identical for every configuration:
   Its clipping is reported on its own and it never enters the main
   error table.
 
-The first two are the "ordinary vectors of norm at most 1" of the brief; the
-accuracy target applies to them.
+The first two are the "ordinary vectors of norm at most 1" of the brief.  A
+fourth set of norm <= 1, aimed at the largest error of each output, depends on
+the configuration and lives in ``experiments/accuracy_aimed.py``; the accuracy
+target applies to all three norm <= 1 sets together.
 """
 from __future__ import annotations
 

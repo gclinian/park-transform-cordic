@@ -6,8 +6,10 @@
     python -m experiments.accuracy           # both
 
 ``run`` simulates every configuration of ``params/manifest.json`` (or the
-names given with ``--configs``) on three stimulus sets
-(``experiments/accuracy_stimulus.py``) with ``rtlsim.run_stream``, checks
+names given with ``--configs``) on four stimulus sets with
+``rtlsim.run_stream``: the axis sweep, the seeded unit-disk vectors and the
+directed saturation set of ``experiments/accuracy_stimulus.py``, and the
+configuration's own aimed set of ``experiments/accuracy_aimed.py``.  It checks
 every output bit for bit against the integer oracle with
 ``scoreboard.check_stream`` and measures the RTL outputs against the float64
 oracle.  It writes ``accuracy_summary.csv``, ``saturation_summary.csv``, the
@@ -36,11 +38,11 @@ import scoreboard
 from parkfx import Config, load_manifest
 
 from experiments import accuracy_plots, accuracy_readme
+from experiments.accuracy_aimed import AIMED, aimed_set, computed_bound, describe_aimed
 from experiments.accuracy_bounds import predicted_bounds
 from experiments.accuracy_compare import prediction_row
-from experiments.accuracy_cost import (common_clock, cost_row, lowest_cost_rows,
-                                       synthesis_variation_pct)
-from experiments.accuracy_diagnosis import decomposition_row
+from experiments.accuracy_cost import common_clock, cost_row, lowest_cost_rows
+from experiments.accuracy_diagnosis import TERM_COLUMNS, TERMS, decomposition_row
 from experiments.accuracy_files import (read_axis_archive, read_csv, read_json,
                                         write_axis_archive, write_csv, write_json)
 from experiments.accuracy_metrics import SetResult, concatenate, error_row, saturation_row
@@ -51,44 +53,51 @@ ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_FILE = ROOT / "params" / "manifest.json"
 DEFAULT_OUT = ROOT / "results" / "accuracy"
 SYNTH_DIR = ROOT / "results" / "synth"
-MAIN_SETS = ("axis_sweep", "unit_disk")
+MAIN_SETS = ("axis_sweep", "unit_disk", AIMED)     # the vectors of norm <= 1
 COMBINED = "combined"
 PACKAGES = ("numpy", "matplotlib")
 
+CONFIG_COLUMNS = ["config", "arch", "role", "ARCH", "LUT_BITS", "N_ITER", "stimulus_set",
+                  "transactions", "components", "rtl_vs_oracle_mismatches", "latency_errors"]
 SUMMARY_COLUMNS = [
-    "config", "arch", "role", "ARCH", "LUT_BITS", "N_ITER", "stimulus_set", "transactions",
-    "components", "rtl_vs_oracle_mismatches", "latency_errors", "latency_observed",
-    "latency_contract", "accept_interval_observed", "ii_contract", "max_input_norm_pu",
-    "clipped_components", "peak_abs_err_pu", "peak_abs_err_lsb", "rmse_pu", "target_pu",
-    "meets_target", "worst_mode", "worst_theta_code", "worst_theta_deg", "worst_x_code",
-    "worst_y_code", "worst_component", "worst_rtl_u_code", "worst_rtl_v_code",
-    "worst_float_u_pu", "worst_float_v_pu", "worst_err_pu"]
+    *CONFIG_COLUMNS, "latency_observed", "latency_contract", "accept_interval_observed",
+    "ii_contract", "max_input_norm_pu", "clipped_components", "peak_abs_err_pu",
+    "peak_abs_err_lsb", "rmse_pu", "target_pu", "meets_target", "worst_stimulus_set",
+    "worst_mode", "worst_theta_code", "worst_theta_deg", "worst_x_code", "worst_y_code",
+    "worst_component", "worst_ties", "worst_rtl_u_code", "worst_rtl_v_code", "worst_float_u_pu",
+    "worst_float_v_pu", "worst_err_pu"]
 SATURATION_COLUMNS = [
-    "config", "arch", "role", "ARCH", "LUT_BITS", "N_ITER", "stimulus_set", "transactions",
-    "components", "rtl_vs_oracle_mismatches", "latency_errors", "min_input_norm_pu",
-    "max_input_norm_pu", "clipped_components", "clipped_and_required", "clipped_not_required",
-    "required_not_clipped", "peak_clip_depth_pu", "peak_abs_err_unclipped_pu",
-    "unclipped_over_norm_scaled_ub", "peak_abs_err_vs_ideal_saturation_pu"]
+    *CONFIG_COLUMNS, "min_input_norm_pu", "max_input_norm_pu", "clipped_components",
+    "clipped_and_required", "clipped_not_required", "required_not_clipped", "peak_clip_depth_pu",
+    "peak_abs_err_unclipped_pu", "unclipped_over_norm_scaled_ub",
+    "peak_abs_err_vs_ideal_saturation_pu"]
 PREDICTION_COLUMNS = [
     "config", "arch", "role", "engine", "derivation", "predicted_lb_axis_pu", "predicted_ub_pu",
-    "predicted_verdict", "measured_peak_axis_pu", "measured_peak_disk_pu",
-    "measured_peak_combined_pu", "measured_verdict", "axis_peak_within_lb_ub",
-    "disk_peak_at_most_ub", "axis_position_in_window", "verdict_agrees"]
+    "predicted_verdict", "computed_bound_pu", "computed_bound_verdict", "measured_peak_axis_pu",
+    "measured_peak_disk_pu", "measured_peak_aimed_pu", "measured_peak_combined_pu",
+    "measured_verdict", "axis_peak_within_lb_ub", "combined_peak_at_most_ub",
+    "combined_peak_at_most_computed_bound", "axis_position_in_window", "lb_edge_predicted",
+    "axis_peak_at_lb_edge", "verdict_agrees"]
 DECOMPOSITION_COLUMNS = [
     "config", "arch", "role", "engine", "stimulus_set", "measured_peak_pu", "measured_rms_pu",
-    "phase_term_peak_pu", "phase_term_rms_pu", "phase_share_of_peak", "word_term_peak_pu",
-    "word_term_rms_pu", "word_share_of_peak", "output_term_peak_pu", "output_term_rms_pu",
-    "output_share_of_peak", "half_output_lsb_pu", "dominant_term",
-    "dominant_term_label", "identity_residual_pu"]
+    *(f"{t}_{c}" for t in TERMS for c in TERM_COLUMNS if c not in ("term_at_worst_pu",
+                                                                    "share_at_worst")),
+    "half_output_lsb_pu", "dominant_term", "dominant_term_label", "worst_mode",
+    "worst_theta_code", "worst_x_code", "worst_y_code", "worst_component", "worst_err_pu",
+    *(f"{t}_{c}" for t in TERMS for c in ("term_at_worst_pu", "share_at_worst"))]
 COST_COLUMNS = [
     "config", "arch", "role", "measured_peak_pu", "meets_target", "timing_met", "qualifies",
     "area_total_cell_um2", "area_trig_engine_um2", "area_rom_um2", "area_datapath_um2",
-    "ff_count", "latency_cycles", "ii_cycles", "common_period_ns", "dc_version", "library"]
+    "ff_count", "latency_contract", "latency_observed", "ii_contract", "accept_interval_observed",
+    "common_period_ns", "dc_version", "library"]
 LOWEST_COST_COLUMNS = [
     "family", "cheapest_qualifying", "area_total_cell_um2", "area_vs_cheapest_family_pct",
-    "measured_peak_pu", "latency_cycles", "ii_cycles", "common_period_ns", "runner_up",
-    "runner_up_area_um2", "runner_up_peak_pu", "margin_to_runner_up_pct", "synthesis_variation_pct",
-    "margin_exceeds_variation", "qualifying_by_area", "non_qualifying"]
+    "measured_peak_pu", "latency_contract", "ii_contract", "common_period_ns", "runner_up",
+    "runner_up_area_um2", "runner_up_peak_pu", "margin_to_runner_up_um2",
+    "margin_to_runner_up_pct", "datapath_spread_um2", "margin_exceeds_datapath_spread",
+    "family_points", "family_slope_um2_per_unit", "family_slope_stderr_um2", "family_fit_r2",
+    "family_slope_p_value", "family_area_tracks_precision", "cheapest_resolved",
+    "qualifying_by_area", "non_qualifying", "not_synthesised"]
 
 
 # --------------------------------------------------------------------------
@@ -122,12 +131,20 @@ def simulate(cfg: Config, role: str, stim: Stimulus, sim: str) -> SetResult:
                      tuple(np.unique(report.intervals).tolist()))
 
 
+def simulate_aimed(cfg: Config, role: str, sim: str) -> SetResult:
+    """The configuration's own aimed set, built and simulated."""
+    return simulate(cfg, role, aimed_set(cfg), sim)
+
+
 def simulate_all(configs: list[tuple[Config, str]], sets: list[Stimulus], sim: str,
                  jobs: int) -> dict[tuple[str, str], SetResult]:
-    """Every (configuration, set) stream, concurrently; keyed by (config name, set name)."""
+    """Every (configuration, set) stream, the shared ``sets`` and each configuration's
+    aimed set, concurrently; keyed by (config name, set name)."""
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         futures = {(cfg.name, stim.name): pool.submit(simulate, cfg, role, stim, sim)
                    for cfg, role in configs for stim in sets}
+        futures.update({(cfg.name, AIMED): pool.submit(simulate_aimed, cfg, role, sim)
+                        for cfg, role in configs})
         return {key: future.result() for key, future in futures.items()}
 
 
@@ -184,7 +201,7 @@ def run_record(configs: list[tuple[Config, str]], results: dict, sim: str, seed:
         "parameter_sets": {cfg.name: cfg.defines for cfg, _ in configs},
         "roles": {cfg.name: role for cfg, role in configs},
         "seeds": {"unit_disk": seed},
-        "stimulus_sets": describe(),
+        "stimulus_sets": {**describe(), AIMED: describe_aimed()},
         "sources_sha256": {portable(str(p)): hashlib.sha256(p.read_bytes()).hexdigest()
                            for p in sources},
         "scoreboard": [{"config": r.cfg.name, "stimulus_set": r.stimulus.name,
@@ -196,13 +213,10 @@ def run_record(configs: list[tuple[Config, str]], results: dict, sim: str, seed:
     }
 
 
-def run(out: Path, names: list[str] | None, sim: str, jobs: int) -> None:
-    configs = selected_configs(names)
-    info = manifest()
-    seed, target = info["seeds"]["unit_disk"], info["accuracy_target_pu"]
-    sets = [axis_sweep(), unit_disk(seed), saturation_set()]
-    results = simulate_all(configs, sets, sim, jobs)
-
+def write_measurements(out: Path, configs: list[tuple[Config, str]],
+                       results: dict[tuple[str, str], SetResult], target: float,
+                       record: dict) -> None:
+    """The measurement files of ``run`` from the simulated (configuration, set) results."""
     main_rows, sat_rows, archive = [], [], {}
     for cfg, _ in configs:
         parts = [results[(cfg.name, name)] for name in MAIN_SETS]
@@ -210,15 +224,23 @@ def run(out: Path, names: list[str] | None, sim: str, jobs: int) -> None:
             main_rows.append(error_row(part, target))
         sat_rows.append(saturation_row(results[(cfg.name, "saturation")], predicted_bounds(cfg)))
         archive[cfg.name] = axis_codes(results[(cfg.name, "axis_sweep")])
-
     out.mkdir(parents=True, exist_ok=True)
     write_csv(out / "accuracy_summary.csv", main_rows, SUMMARY_COLUMNS)
     write_csv(out / "saturation_summary.csv", sat_rows, SATURATION_COLUMNS)
     write_axis_archive(out / "axis_sweep_rtl.npz", archive, AXIS_VECTORS)
-    write_json(out / "run_record.json",
-               run_record(configs, results, sim, seed, measurement_command(names, sim)))
+    write_json(out / "run_record.json", record)
+
+
+def run(out: Path, names: list[str] | None, sim: str, jobs: int) -> None:
+    configs = selected_configs(names)
+    info = manifest()
+    seed, target = info["seeds"]["unit_disk"], info["accuracy_target_pu"]
+    sets = [axis_sweep(), unit_disk(seed), saturation_set()]
+    results = simulate_all(configs, sets, sim, jobs)
+    write_measurements(out, configs, results, target,
+                       run_record(configs, results, sim, seed, measurement_command(names, sim)))
     failures = sum(r.mismatches + r.latency_errors for r in results.values())
-    print(f"run: {len(configs)} configurations x {len(sets)} stimulus sets, "
+    print(f"run: {len(configs)} configurations x {len(sets) + 1} stimulus sets, "
           f"{sum(len(r.stimulus) for r in results.values())} RTL transactions, "
           f"{failures} scoreboard failures -> {portable(str(out))}/")
 
@@ -255,14 +277,13 @@ def report(out: Path, synth_dir: Path) -> None:
 
     predictions = [prediction_row(cfg, roles[cfg.name],
                                   {k: float(v["peak_abs_err_pu"]) for k, v in by_set[cfg.name].items()},
-                                  target) for cfg in configs]
+                                  target, computed_bound(cfg)) for cfg in configs]
     axis = axis_results(out, roles)
     decomposition = [decomposition_row(*item) for item in axis]
     period, synth = common_clock(synth_dir)
     costs = [cost_row(cfg, by_set[cfg.name][COMBINED], synth.get(cfg.name), period)
              for cfg in configs]
-    variation = synthesis_variation_pct(synth)
-    lowest = lowest_cost_rows(costs, variation)
+    lowest = lowest_cost_rows(costs, synth)
 
     write_csv(out / "prediction_check.csv", predictions, PREDICTION_COLUMNS)
     write_csv(out / "error_decomposition.csv", decomposition, DECOMPOSITION_COLUMNS)
@@ -272,7 +293,7 @@ def report(out: Path, synth_dir: Path) -> None:
                                       axis, manifest()["defaults"], target)
     accuracy_readme.write(out, read_json(out / "run_record.json"), target, summary,
                           read_csv(out / "saturation_summary.csv"), predictions, decomposition,
-                          costs, lowest, figures)
+                          costs, lowest, figures, axis)
     print(f"report: {len(configs)} configurations, {len(figures)} figures -> "
           f"{portable(str(out))}/")
 

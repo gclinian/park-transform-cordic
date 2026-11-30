@@ -3,18 +3,20 @@
     accuracy_vs_precision.png   measured peak and RMSE against the precision parameter,
                                 predicted [LB, UB], target and half-LSB floor
     error_decomposition.png     peak of each error term against the precision parameter
-    error_vs_phase.png          per-phase error of the default configurations
+    error_vs_phase.png          per-phase error of one configuration per family
     cost_vs_accuracy.png        cell area at the common clock against measured peak error
 
 Colours follow the architecture family as in results/synth and results/robot:
 slot ``Config.arch_code`` of the categorical palette (LUT blue, folded CORDIC
 orange, pipelined CORDIC aqua).  Lines that coincide (folded and pipelined
 outputs are bit-identical) are drawn solid and dashed on top of each other,
-markers as dot and ring, so both families stay visible.
+markers as dot and ring, so both families stay visible.  Axis limits and panel
+titles follow the data, so configurations added later are never cut off.
 """
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Iterable
 
 import matplotlib
 
@@ -29,6 +31,7 @@ from parkfx.fixed import PHASE_CODES  # noqa: E402
 
 from experiments.accuracy_bounds import E_OUT, engine_of  # noqa: E402
 from experiments.accuracy_diagnosis import TERMS, per_phase_peak, term_labels  # noqa: E402
+from experiments.accuracy_metrics import precision  # noqa: E402
 from experiments.accuracy_stimulus import AXIS_VECTORS  # noqa: E402
 
 SERIES = ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647")
@@ -39,13 +42,15 @@ SURFACE = "#ffffff"
 REFERENCE = "#8c8c8c"
 DPI = 150
 
-ENGINE_TITLE = {"lut": "Quarter-wave LUT", "cordic": "CORDIC, folded and pipelined"}
+ENGINE_NAME = {"lut": "Quarter-wave LUT", "cordic": "CORDIC"}
 ENGINE_AXIS = {"lut": "Quarter-wave ROM intervals 2^LUT_BITS (log scale)",
                "cordic": "CORDIC micro-rotations N_ITER"}
 TERM_STYLE = {"phase": "--", "word": ":", "output": "-."}
 BIN_CODES = 256                      # phase codes per bin of the full-turn view
 ZOOM_CODES = 192                     # phase codes of the zoomed view (3 lut256 intervals)
 ERROR_FLOOR = 1e-7                   # p.u.; exact-zero errors are drawn here on log axes
+ERROR_TOP = 0.08                     # p.u.; default top of the error axes
+VISIBLE_WINDOW = 1.1                 # UB/LB below this ratio is narrower than a line on log axes
 
 
 def color(arch: str) -> str:
@@ -58,10 +63,22 @@ def panel_key(cfg: Config) -> str:
     return engine_of(cfg) or cfg.arch
 
 
-def precision(cfg: Config) -> int:
-    """The number in the configuration name: ROM intervals for the LUT, N for a CORDIC."""
-    digits = cfg.name[len(cfg.arch):]
-    return int(digits)
+def listing(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def panel_title(key: str, cfgs: list[Config]) -> str:
+    """The engine, with the families actually drawn when they are not just the engine."""
+    archs = list(by_arch(cfgs))
+    name = ENGINE_NAME.get(key, key)
+    return name if archs == [key] else f"{name}: {listing(archs)}"
+
+
+def error_limits(values: Iterable[float]) -> tuple[float, float]:
+    """Log-axis limits: [ERROR_FLOOR, ERROR_TOP], widened to hold every positive value."""
+    finite = [v for v in values if np.isfinite(v) and v > 0]
+    return (min([ERROR_FLOOR, *(0.5 * v for v in finite)]),
+            max([ERROR_TOP, *(1.5 * v for v in finite)]))
 
 
 def style_axes(ax) -> None:
@@ -97,6 +114,13 @@ def reference_lines(ax, target: float, horizontal: bool = True, inline: bool = T
                     ha="right" if end else "left", va="bottom", fontsize=8.5, color=ink)
 
 
+def by_arch(cfgs: list[Config]) -> dict[str, list[Config]]:
+    out: dict[str, list[Config]] = {}
+    for cfg in cfgs:
+        out.setdefault(cfg.arch, []).append(cfg)
+    return out
+
+
 def panels(configs: list[Config]) -> list[tuple[str, list[Config]]]:
     """(panel key, configurations) in ARCH-code order of their first member."""
     groups: dict[str, list[Config]] = {}
@@ -115,13 +139,6 @@ def set_precision_axis(ax, key: str, values: list[int]) -> None:
                   color=TEXT, fontsize=10)
 
 
-def by_arch(cfgs: list[Config]) -> dict[str, list[Config]]:
-    out: dict[str, list[Config]] = {}
-    for cfg in cfgs:
-        out.setdefault(cfg.arch, []).append(cfg)
-    return out
-
-
 def series_style(index: int) -> dict:
     """First family in a panel solid with filled dots, later ones dashed with rings."""
     if index == 0:
@@ -130,15 +147,23 @@ def series_style(index: int) -> dict:
             "markerfacecolor": "none", "markeredgewidth": 1.5}
 
 
-def _log_error_axis(ax, label: str) -> None:
+def _log_error_axis(ax, label: str, values: Iterable[float]) -> None:
     ax.set_yscale("log")
+    ax.set_ylim(*error_limits(values))
     ax.set_ylabel(label, color=TEXT, fontsize=10)
 
 
 def _legend(ax, **kwargs) -> None:
-    """Opaque legend box, so lines passing behind it do not cross its text."""
-    ax.legend(frameon=True, facecolor=SURFACE, edgecolor=GRID, framealpha=1, fontsize=8.5,
-              labelcolor=TEXT, **kwargs)
+    """Opaque legend box, so lines passing behind it do not cross its text; none
+    when the panel has nothing labelled."""
+    if ax.get_legend_handles_labels()[0]:
+        ax.legend(frameon=True, facecolor=SURFACE, edgecolor=GRID, framealpha=1, fontsize=8.5,
+                  labelcolor=TEXT, **kwargs)
+
+
+def _note(ax, text: str) -> None:
+    ax.text(0.5, 0.5, text, transform=ax.transAxes, ha="center", va="center", fontsize=9.5,
+            color=TEXT_MUTED)
 
 
 def _save(fig, out: Path, name: str) -> str:
@@ -151,12 +176,12 @@ def _save(fig, out: Path, name: str) -> str:
 # accuracy_vs_precision.png
 # --------------------------------------------------------------------------
 
-def _bound(row: dict, key: str) -> float:
+def _number(row: dict, key: str) -> float:
     value = row.get(key, "")
     return float(value) if value not in ("", "none") else np.nan
 
 
-def _bounds_series(cfgs: list[Config], predictions: dict[str, dict]) -> tuple[list, list, list]:
+def bounds_series(cfgs: list[Config], predictions: dict[str, dict]) -> tuple[list, list, list]:
     """x, LB and UB per precision value (LB nan where none).  Bounds belong to the
     engine, so families sharing a panel share them; each precision appears once."""
     rows: dict[int, dict] = {}
@@ -164,11 +189,28 @@ def _bounds_series(cfgs: list[Config], predictions: dict[str, dict]) -> tuple[li
         if predictions.get(c.name, {}).get("predicted_ub_pu"):
             rows.setdefault(precision(c), predictions[c.name])
     x = sorted(rows)
-    return (x, [_bound(rows[k], "predicted_lb_axis_pu") for k in x],
-            [_bound(rows[k], "predicted_ub_pu") for k in x])
+    return (x, [_number(rows[k], "predicted_lb_axis_pu") for k in x],
+            [_number(rows[k], "predicted_ub_pu") for k in x])
 
 
-MEASURE_STYLE = {"measured peak": {"linewidth": 2}, "measured RMSE": {"linewidth": 1.2, "alpha": 0.75}}
+def finite_runs(values: np.ndarray) -> list[list[int]]:
+    """Index runs of consecutive finite values."""
+    runs: list[list[int]] = []
+    for i, finite in enumerate(np.isfinite(values)):
+        if finite and runs and runs[-1][-1] == i - 1:
+            runs[-1].append(i)
+        elif finite:
+            runs.append([i])
+    return runs
+
+
+def window_visible(lb: list[float], ub: list[float]) -> bool:
+    """True when some predicted window is wide enough to show as two lines on log axes."""
+    return any(not np.isfinite(lo) or hi / lo > VISIBLE_WINDOW for lo, hi in zip(lb, ub))
+
+
+MEASURE_STYLE = {"measured peak": {"linewidth": 2},
+                 "measured RMSE, unit disk": {"linewidth": 1.2, "alpha": 0.75}}
 
 
 def _draw_series(ax, cfgs: list[Config], label: str, values: dict[str, float]) -> None:
@@ -177,10 +219,44 @@ def _draw_series(ax, cfgs: list[Config], label: str, values: dict[str, float]) -
     for i, (arch, members) in enumerate(by_arch(cfgs).items()):
         members = [c for c in members if c.name in values]
         style = {**series_style(i), **MEASURE_STYLE.get(label, {"linewidth": 2})}
-        if label == "measured RMSE" and i == 0:
+        if label.startswith("measured RMSE") and i == 0:
             style["linestyle"] = (0, (1, 1.5))
         ax.plot([precision(c) for c in members], [values[c.name] for c in members],
                 color=color(arch), label=f"{arch}: {label}", zorder=3, **style)
+
+
+def _draw_bounds_top(ax, x: list, lb: list, ub: list) -> None:
+    if window_visible(lb, ub):
+        ax.plot(x, ub, color=TEXT_MUTED, linewidth=1, marker="_", markersize=10, zorder=2,
+                label="predicted UB (any input of norm <= 1)")
+        ax.plot(x, lb, color=TEXT_MUTED, linewidth=1, linestyle=(0, (3, 2)), marker="_",
+                markersize=10, zorder=2, label="predicted LB (axis-sweep peak)")
+    else:
+        ax.plot([], [], " ", label="predicted [LB, UB]: narrower than the line here; "
+                                   "see the panel below")
+
+
+def _draw_window(ax, cfgs: list[Config], by_set: dict, x: list, lb: list, ub: list) -> None:
+    """Axis-sweep peak / UB with the predicted window [LB/UB, 1]; no band where no LB."""
+    low = np.divide(lb, ub)
+    window = {"color": REFERENCE, "alpha": 0.2, "label": "predicted window [LB/UB, 1]"}
+    for run in finite_runs(low):
+        if len(run) > 1:
+            ax.fill_between(np.take(x, run), low[run], 1.0, linewidth=0, **window)
+        else:                               # a window with no neighbour: a band has no width
+            ax.vlines(np.take(x, run), low[run], 1.0, linewidth=10, **window)
+        window.pop("label", None)
+    ub_of = dict(zip(x, ub))
+    ratio = {c.name: float(by_set[c.name]["axis_sweep"]["peak_abs_err_pu"]) / ub_of[precision(c)]
+             for c in cfgs if precision(c) in ub_of}
+    _draw_series(ax, [c for c in cfgs if c.name in ratio], "axis-sweep peak / UB", ratio)
+    floor = min(np.nanmin(low) if np.isfinite(low).any() else 1.0, min(ratio.values()))
+    ax.set_ylim(floor - 0.15 * (1 - floor), 1 + 0.1 * (1 - floor))
+    for k, lo in zip(x, low):
+        if not np.isfinite(lo):
+            ax.annotate("no LB derived:\nno window", (k, 0), xycoords=("data", "axes fraction"),
+                        xytext=(-6, 6), textcoords="offset points", ha="right", va="bottom",
+                        fontsize=8.5, color=TEXT_MUTED)
 
 
 def plot_accuracy_vs_precision(out: Path, by_set: dict[str, dict[str, dict]],
@@ -192,36 +268,28 @@ def plot_accuracy_vs_precision(out: Path, by_set: dict[str, dict[str, dict]],
         for ax in (top, bottom):
             style_axes(ax)
             set_precision_axis(ax, key, sorted({precision(c) for c in cfgs}))
-        for label, column in (("measured peak", "peak_abs_err_pu"), ("measured RMSE", "rmse_pu")):
-            _draw_series(top, cfgs, label,
-                         {c.name: float(by_set[c.name]["combined"][column]) for c in cfgs})
-        x, lb, ub = _bounds_series(cfgs, predictions)
+        peak = {c.name: float(by_set[c.name]["combined"]["peak_abs_err_pu"]) for c in cfgs}
+        rmse = {c.name: float(by_set[c.name]["unit_disk"]["rmse_pu"]) for c in cfgs}
+        _draw_series(top, cfgs, "measured peak", peak)
+        _draw_series(top, cfgs, "measured RMSE, unit disk", rmse)
+        x, lb, ub = bounds_series(cfgs, predictions)
         if x:
-            top.plot(x, ub, color=TEXT_MUTED, linewidth=1, marker="_", markersize=10, zorder=2,
-                     label="predicted UB (any input of norm <= 1)")
-            top.plot(x, lb, color=TEXT_MUTED, linewidth=1, linestyle=(0, (3, 2)), marker="_",
-                     markersize=10, zorder=2, label="predicted LB (axis-sweep peak)")
-            low = np.nan_to_num(np.divide(lb, ub), nan=0.0)
-            bottom.fill_between(x, low, 1.0, color=REFERENCE, alpha=0.2, linewidth=0,
-                                label="predicted window [LB/UB, 1]")
-            ub_of = dict(zip(x, ub))
-            ratio = {c.name: float(by_set[c.name]["axis_sweep"]["peak_abs_err_pu"])
-                     / ub_of[precision(c)] for c in cfgs if precision(c) in ub_of}
-            _draw_series(bottom, [c for c in cfgs if c.name in ratio], "axis-sweep peak / UB", ratio)
-            floor = min(min(low), min(ratio.values()))
-            bottom.set_ylim(floor - 0.15 * (1 - floor), 1 + 0.1 * (1 - floor))
+            _draw_bounds_top(top, x, lb, ub)
+            _draw_window(bottom, cfgs, by_set, x, lb, ub)
+        else:
+            _note(bottom, "no derivation of bounds covers this engine")
         reference_lines(top, target)
-        _log_error_axis(top, "Absolute component error (p.u.)")
-        top.set_ylim(1e-7, 0.08)
-        top.set_title(ENGINE_TITLE.get(key, key), loc="left", color=TEXT, fontsize=11)
+        _log_error_axis(top, "Absolute component error (p.u.)",
+                        [*peak.values(), *rmse.values(), *ub, *lb])
+        top.set_title(panel_title(key, cfgs), loc="left", color=TEXT, fontsize=11)
         _legend(top, loc="lower left")
         bottom.set_ylabel("Axis-sweep peak / predicted UB", color=TEXT, fontsize=10)
-        bottom.set_title(f"{ENGINE_TITLE.get(key, key)}: measured peak inside the predicted window",
+        bottom.set_title(f"{panel_title(key, cfgs)}: measured peak inside the predicted window",
                          loc="left", color=TEXT, fontsize=10.5)
         _legend(bottom, loc="lower left")
     fig.suptitle("Measured error of the RTL outputs against float64 vs precision, with predicted "
-                 "bounds\n(top: peak and RMSE over all 65,536 phases x unit axes plus seeded "
-                 "unit-disk vectors, norm <= 1; bottom: axis-sweep peak relative to UB)",
+                 "bounds\n(top: peak over every tested vector of norm <= 1 and RMSE of the seeded "
+                 "unit-disk vectors; bottom: axis-sweep peak relative to UB)",
                  x=0.01, ha="left", color=TEXT, fontsize=11)
     fig.tight_layout()
     return _save(fig, out, "accuracy_vs_precision.png")
@@ -232,7 +300,7 @@ def plot_accuracy_vs_precision(out: Path, by_set: dict[str, dict[str, dict]],
 # --------------------------------------------------------------------------
 
 def _term_series(rows: list[dict], term: str) -> list[float]:
-    return [float(r[f"{term}_term_peak_pu"]) if r[f"{term}_term_peak_pu"] else np.nan for r in rows]
+    return [_number(r, f"{term}_term_peak_pu") for r in rows]
 
 
 def _distinct_archs(members: dict[str, list[dict]]) -> list[tuple[str, list[str]]]:
@@ -240,9 +308,9 @@ def _distinct_archs(members: dict[str, list[dict]]) -> list[tuple[str, list[str]
     fields = ["measured_peak_pu", *(f"{t}_term_peak_pu" for t in TERMS)]
     kept: list[tuple[str, list[str]]] = []
     for arch, rows in members.items():
-        values = [[r[f] for f in fields] for r in rows]
-        twin = next((k for k in kept if [[r[f] for f in fields] for r in members[k[0]]] == values),
-                    None)
+        values = [[r.get(f, "") for f in fields] for r in rows]
+        twin = next((k for k in kept
+                     if [[r.get(f, "") for f in fields] for r in members[k[0]]] == values), None)
         if twin is None:
             kept.append((arch, []))
         else:
@@ -267,26 +335,31 @@ def plot_decomposition(out: Path, decomposition: list[dict], target: float) -> s
         members = {a: [rows[c.name] for c in m] for a, m in by_arch(cfgs).items()}
         labels = SHORT_TERM.get(key, term_labels(cfgs[0]))
         series = _distinct_archs(members)
+        drawn: list[float] = []
         for arch, twins in series:
             x = [precision(Config.from_name(r["config"])) for r in members[arch]]
             prefix = f"{arch}: " if len(series) > 1 else ""
-            ax.plot(x, [float(r["measured_peak_pu"]) for r in members[arch]], color=color(arch),
-                    linewidth=4, alpha=0.45, solid_capstyle="round", zorder=3,
-                    label=f"{prefix}measured total")
+            total = [float(r["measured_peak_pu"]) for r in members[arch]]
+            ax.plot(x, total, color=color(arch), linewidth=4, alpha=0.45, solid_capstyle="round",
+                    zorder=3, label=f"{prefix}measured total")
+            drawn += total
             for term in TERMS:
-                ax.plot(x, _term_series(members[arch], term), color=color(arch), linewidth=1.2,
-                        linestyle=TERM_STYLE[term], marker=TERM_MARKER[term], markersize=5,
-                        zorder=4, label=f"{prefix}{labels[term]} term")
+                values = _term_series(members[arch], term)
+                if not np.isfinite(values).any():
+                    continue
+                ax.plot(x, values, color=color(arch), linewidth=1.2, linestyle=TERM_STYLE[term],
+                        marker=TERM_MARKER[term], markersize=5, zorder=4,
+                        label=f"{prefix}{labels[term]} term")
+                drawn += values
         names = "; ".join(" = ".join([a, *t]) + (" (identical)" if t else "") for a, t in series)
         reference_lines(ax, target)
         set_precision_axis(ax, key, sorted({precision(c) for c in cfgs}))
-        _log_error_axis(ax, "Peak absolute component error (p.u.)")
-        ax.set_ylim(1e-7, 0.08)
-        ax.set_title(ENGINE_TITLE.get(key, key), loc="left", color=TEXT, fontsize=11)
+        _log_error_axis(ax, "Peak absolute component error (p.u.)", drawn)
+        ax.set_title(panel_title(key, cfgs), loc="left", color=TEXT, fontsize=11)
         _legend(ax, loc="lower left", title=names, title_fontsize=8.5)
     fig.suptitle("Error decomposition of the measured axis-sweep error: peak of each term vs "
-                 "precision\n(per transaction, measured total = phase term + word term + output "
-                 "term; error_decomposition.csv)",
+                 "precision\n(per transaction, measured error = phase term + word term + output "
+                 "term; each term's peak falls on its own input; error_decomposition.csv)",
                  x=0.01, ha="left", color=TEXT, fontsize=11)
     fig.tight_layout()
     return _save(fig, out, "error_decomposition.png")
@@ -295,6 +368,20 @@ def plot_decomposition(out: Path, decomposition: list[dict], target: float) -> s
 # --------------------------------------------------------------------------
 # error_vs_phase.png
 # --------------------------------------------------------------------------
+
+def representatives(axis: list, defaults: list[str], verdicts: dict[str, str]) -> list:
+    """One axis result per family: its manifest default when selected, else its least
+    precise configuration that meets the target, else its most precise one."""
+    families: dict[str, list] = {}
+    for item in sorted(axis, key=lambda it: (it[0].arch_code, precision(it[0]))):
+        families.setdefault(item[0].arch, []).append(item)
+    chosen = []
+    for items in families.values():
+        default = [it for it in items if it[0].name in defaults]
+        passing = [it for it in items if verdicts.get(it[0].name) == "pass"]
+        chosen.append((default or passing or items[-1:])[0])
+    return chosen
+
 
 def identical_groups(items: list) -> list[tuple[tuple, list[str]]]:
     """Axis results with bit-identical RTL outputs merged: (first item, names of the others)."""
@@ -319,18 +406,25 @@ def figure_legend(fig, axes, rows: int) -> None:
                fontsize=9, labelcolor=TEXT)
 
 
-def plot_error_vs_phase(out: Path, axis: list, defaults: list[str], target: float) -> str:
-    """One row per default configuration (bit-identical ones share a row): full turn
-    (peak per bin) and the first phase codes (every code)."""
-    groups = identical_groups([item for item in axis if item[0].name in defaults])
+def plot_error_vs_phase(out: Path, axis: list, defaults: list[str], verdicts: dict[str, str],
+                        target: float) -> str:
+    """One row per family (bit-identical ones share a row): full turn (peak per bin)
+    and the first phase codes (every code)."""
+    chosen = representatives(axis, defaults, verdicts)
+    which = ("default configurations" if all(it[0].name in defaults for it in chosen) else
+             "one configuration per family: the default where selected, else the least precise "
+             "one meeting the target")
+    groups = identical_groups(chosen)
+    peaks = [per_phase_peak(it[0], it[2], it[3], it[4], len(AXIS_VECTORS)) for it, _ in groups]
+    # Values below ERROR_FLOOR are drawn at it, so only the top follows the data.
+    limits = (ERROR_FLOOR, error_limits(float(np.max(p["total"])) for p in peaks)[1])
     fig, axes = plt.subplots(len(groups), 2, figsize=(13, 2.7 * len(groups) + 1.4),
                              sharey=True, squeeze=False, facecolor=SURFACE,
                              gridspec_kw={"width_ratios": [1.5, 1]})
     degrees_per_code = 360 / PHASE_CODES
-    for row, ((cfg, _, stim, u, v), twins) in zip(axes, groups):
+    for row, ((cfg, *_), twins), terms in zip(axes, groups, peaks):
         names = " = ".join([cfg.name, *twins])
         name = names + (" (bit-identical outputs)" if twins else "")
-        terms = per_phase_peak(cfg, stim, u, v, len(AXIS_VECTORS))
         total, phase = terms["total"], terms["phase"]
         binned = total.reshape(-1, BIN_CODES).max(axis=1)
         edges = np.arange(len(binned) + 1) * BIN_CODES * degrees_per_code
@@ -339,7 +433,7 @@ def plot_error_vs_phase(out: Path, axis: list, defaults: list[str], target: floa
             style_axes(ax)
             reference_lines(ax, target, inline=False)
             ax.set_yscale("log")
-            ax.set_ylim(ERROR_FLOOR, 0.08)
+            ax.set_ylim(*limits)
         full.stairs(np.maximum(binned, ERROR_FLOOR), edges, baseline=None, color=color(cfg.arch),
                     linewidth=1.5, label=f"{names}: measured")
         full.set_xlim(0, 360)
@@ -360,10 +454,9 @@ def plot_error_vs_phase(out: Path, axis: list, defaults: list[str], target: floa
         zoom.set_title(zoom_title, loc="left", color=TEXT, fontsize=10.5)
     for ax in axes[-1]:
         ax.set_xlabel("Electrical angle theta (deg)", color=TEXT, fontsize=10)
-    fig.suptitle("Measured RTL error against float64 over phase, default configurations\n(largest "
-                 "|u| or |v| error of the four unit-axis transactions at each phase code; "
-                 f"exact zeros drawn at {ERROR_FLOOR:g})", x=0.01, ha="left", color=TEXT,
-                 fontsize=11)
+    fig.suptitle(f"Measured RTL error against float64 over phase, {which}\n(largest |u| or |v| "
+                 "error of the four unit-axis transactions at each phase code; exact zeros drawn "
+                 f"at {ERROR_FLOOR:g})", x=0.01, ha="left", color=TEXT, fontsize=11)
     figure_legend(fig, axes, len(groups))
     fig.tight_layout(rect=(0, 0.06, 1, 1))
     return _save(fig, out, "error_vs_phase.png")
@@ -379,6 +472,7 @@ _NEAR = ((9, -13, "left"), (-9, 5, "right"), (9, 5, "left"), (-9, -13, "right"),
 LABEL_CANDIDATES = _NEAR + tuple((round(1.7 * dx), round(1.5 * dy), a) for dx, dy, a in _NEAR)
 MARKER_CLEARANCE = 7                 # points around a plotted marker
 RING_CLEARANCE = 11                  # points around a highlight ring
+COST_ERROR_RANGE = (0.06, 3e-5)      # default x range (p.u.), reversed: better to the right
 
 
 def _segment_samples(xy: np.ndarray, per_segment: int = 24) -> np.ndarray:
@@ -429,11 +523,20 @@ def place_labels(fig, ax, labels: list[tuple[str, float, float]], lines: list[np
         taken.append(box)
 
 
-def plot_cost_vs_accuracy(out: Path, costs: list[dict], lowest: list[dict], target: float) -> str:
+def cost_error_range(peaks: list[float]) -> tuple[float, float]:
+    """Reversed x limits holding every peak: the default range, widened when needed."""
+    left, right = COST_ERROR_RANGE
+    return max([left, *(1.5 * p for p in peaks)]), min([right, *(0.5 * p for p in peaks)])
+
+
+def plot_cost_vs_accuracy(out: Path, costs: list[dict], lowest: list[dict],
+                          target: float) -> str | None:
+    """None when no configuration has a synthesis row."""
     rows = [r for r in costs if r.get("area_total_cell_um2")]
+    if not rows:
+        return None
     fig, ax = plt.subplots(figsize=(10, 6.4), facecolor=SURFACE)
     style_axes(ax)
-    ax.axvspan(1e-6, target, color="#f4f4f4", zorder=0)
     reference_lines(ax, target, horizontal=False)
     lines, labels = [], []
     for arch in sorted({r["arch"] for r in rows}, key=ARCH_CODES.get):
@@ -453,15 +556,17 @@ def plot_cost_vs_accuracy(out: Path, costs: list[dict], lowest: list[dict], targ
                edgecolor=TEXT, linewidth=1.4, zorder=4,
                label="ring: lowest-area configuration meeting the target, per family")
     ax.set_xscale("log")
-    ax.set_xlim(0.06, 3e-5)          # reversed: more accurate to the right
+    left, right = cost_error_range([float(r["measured_peak_pu"]) for r in rows])
+    ax.axvspan(right, target, color="#f4f4f4", zorder=0)
+    ax.set_xlim(left, right)
     ax.set_xlabel("Measured peak absolute component error (p.u., log scale; better to the right)",
                   color=TEXT, fontsize=10)
     ax.set_ylabel("Total cell area (um$^2$)", color=TEXT, fontsize=10)
     ax.yaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
     period = rows[0]["common_period_ns"]
     ax.set_title(f"Cost against accuracy: cell area at the common {period} ns clock (DC, SAED32 "
-                 "RVT ss0p95v125c, post-synthesis)\nagainst the measured RTL peak error over "
-                 "norm <= 1 vectors; shaded = meets the target", loc="left", color=TEXT,
+                 "RVT ss0p95v125c, post-synthesis)\nagainst the measured RTL peak error over the "
+                 "tested norm <= 1 vectors; shaded = meets the target", loc="left", color=TEXT,
                  fontsize=10.5)
     _legend(ax, loc="upper center", bbox_to_anchor=(0.5, -0.13), ncol=4)
     fig.tight_layout()
@@ -472,12 +577,14 @@ def plot_cost_vs_accuracy(out: Path, costs: list[dict], lowest: list[dict], targ
 
 def draw_all(out: Path, summary: list[dict], predictions: list[dict], decomposition: list[dict],
              costs: list[dict], lowest: list[dict], axis: list, defaults: list[str],
-             target: float) -> list[str]:
-    """Draw every figure into ``out``; returns the file names."""
+             target: float) -> dict[str, str | None]:
+    """Draw every figure into ``out``; figure role -> file name (None: nothing to draw)."""
     by_set: dict[str, dict[str, dict]] = {}
     for r in summary:
         by_set.setdefault(r["config"], {})[r["stimulus_set"]] = r
-    return [plot_accuracy_vs_precision(out, by_set, {r["config"]: r for r in predictions}, target),
-            plot_decomposition(out, decomposition, target),
-            plot_error_vs_phase(out, axis, defaults, target),
-            plot_cost_vs_accuracy(out, costs, lowest, target)]
+    verdicts = {name: sets["combined"]["meets_target"] for name, sets in by_set.items()}
+    return {"precision": plot_accuracy_vs_precision(out, by_set,
+                                                    {r["config"]: r for r in predictions}, target),
+            "decomposition": plot_decomposition(out, decomposition, target),
+            "phase": plot_error_vs_phase(out, axis, defaults, verdicts, target),
+            "cost": plot_cost_vs_accuracy(out, costs, lowest, target)}
