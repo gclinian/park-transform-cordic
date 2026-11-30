@@ -52,7 +52,10 @@ def manifest_row(cfg: Config) -> dict:
         if row["name"] == cfg.name:
             return row
     key = "lut_bits" if cfg.arch == "lut" else "n_iter"
-    return {"name": cfg.name, "arch": cfg.arch, key: getattr(cfg, key), "role": "other"}
+    row = {"name": cfg.name, "arch": cfg.arch, key: getattr(cfg, key), "role": "other"}
+    if cfg.unroll != 1:            # as the manifest writes it: only when it is not 1
+        row["unroll"] = cfg.unroll
+    return row
 
 
 def config_order(cfg: Config) -> tuple[int, int, str]:
