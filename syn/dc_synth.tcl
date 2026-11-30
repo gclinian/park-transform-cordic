@@ -12,6 +12,10 @@
 #   LUT_BITS       log2 of the quarter-wave intervals (used when ARCH = 0)
 #   N_ITER         CORDIC micro-rotations (used when ARCH = 1 .. 4)
 #   UNROLL         micro-rotations per clock (used when ARCH = 1 .. 4; 1 = baseline)
+#   HOLD_COEF      optional, default 1: the folded cores' register after the
+#                  rotation loads only with a result (docs/DESIGN.md 3.5, 9.2);
+#                  0 synthesises the every-edge loading, to measure what the
+#                  hold saves (used when ARCH = 1, 3)
 #   PERIOD_NS      clock period constraint in ns
 #   RTL_ROOT       directory holding rtl/files.f; the paths in it are relative to RTL_ROOT
 #   OUT_DIR        directory for reports, run record and netlist
@@ -29,6 +33,7 @@
 
 set run_start [clock seconds]
 
+if {![info exists HOLD_COEF]} { set HOLD_COEF 1 }
 foreach required {CONFIG ARCH LUT_BITS N_ITER UNROLL PERIOD_NS RTL_ROOT OUT_DIR WRITE_NETLIST} {
     if {![info exists $required]} {
         puts "PARK-ERROR: variable $required is not set"
@@ -97,7 +102,7 @@ foreach line [split [read $fh] "\n"] {
 close $fh
 
 must analyze -format sverilog $rtl_files
-must elaborate park_core -parameters "ARCH=$ARCH,LUT_BITS=$LUT_BITS,N_ITER=$N_ITER,UNROLL=$UNROLL"
+must elaborate park_core -parameters "ARCH=$ARCH,LUT_BITS=$LUT_BITS,N_ITER=$N_ITER,UNROLL=$UNROLL,HOLD_COEF=$HOLD_COEF"
 
 # The elaborated design carries its parameter values in its name; rename it so
 # the netlist top module is exactly park_core and a gate-level testbench can
@@ -264,6 +269,7 @@ puts $fh "arch=$ARCH"
 puts $fh "lut_bits=$LUT_BITS"
 puts $fh "n_iter=$N_ITER"
 puts $fh "unroll=$UNROLL"
+puts $fh "hold_coef=$HOLD_COEF"
 puts $fh "period_ns=$PERIOD_NS"
 puts $fh "dc_version=$sh_product_version"
 puts $fh "library=$LIB_NAME"

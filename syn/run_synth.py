@@ -3,7 +3,7 @@
 
 Every run is one (configuration, clock period) pair synthesised by
 syn/dc_synth.tcl in its own directory build/syn/<campaign>/<config>_<period>ps/.
-Two campaigns (SPEC.md section 3, "Resource cost"):
+Three campaigns (SPEC.md section 3, "Resource cost"; docs/DESIGN.md section 9):
 
   sweep   The nine required configurations over a ladder of clock periods from
           relaxed to clearly failing.  After each round the ladder is refined

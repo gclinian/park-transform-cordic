@@ -405,6 +405,7 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
         "lut_bits": info["lut_bits"] if is_lut else "",
         "n_iter": "" if is_lut else info["n_iter"],
         "unroll": "" if is_lut else info.get("unroll", "1"),
+        "hold_coef": info.get("hold_coef", "1") if arch_code in (1, 3) else "",
         "role": cfg["role"],
         "campaign": campaign,
         "period_constraint_ns": f"{period:.3f}",
