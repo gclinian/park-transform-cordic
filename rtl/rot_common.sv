@@ -95,17 +95,23 @@ package rot_common;
         return s;
     endfunction
 
-    // Micro-rotation i: a copy of cordic_step of cordic_common with x and y
-    // RW bits wide (a package function cannot take the width as a parameter,
-    // and Design Compiler reads no parameterized class); change both
-    // together.  The integer model asserts that no value leaves RW (x, y) or
-    // ZW (z) bits, so the wrap-around arithmetic is exact.  The fields are
-    // copied to signed locals so the shifts are arithmetic regardless of how
-    // a tool types packed-struct members.
+    // Micro-rotation i: the step of cordic_common (cordic_step) with x and y
+    // RW bits wide, written out again because a package function cannot take
+    // the width as a parameter and Design Compiler reads no parameterized
+    // class; change both together.  The integer model asserts that no value
+    // leaves RW (x, y) or ZW (z) bits, so the wrap-around arithmetic is exact.
+    // The fields are copied to signed locals so the shifts are arithmetic
+    // regardless of how a tool types packed-struct members.
+    //
+    // d = +1 when z >= 0.  Each word gets one adder whose second operand is
+    // inverted, with a carry-in of 1, where d asks for a subtraction
+    // (a - b = a + ~b + 1); an if/else on d would build an adder, a
+    // subtractor and a multiplexer per word.
     function automatic rot_state_t rot_step(input rot_state_t          s,
                                             input logic [ITER_W-1:0] i);
         logic signed [RW-1:0] x, y, x_shr, y_shr;
         logic signed [ZW-1:0] z, angle;
+        logic                 d_pos;   // d = +1
         rot_state_t           n;
         x     = s.x;
         y     = s.y;
@@ -113,15 +119,10 @@ package rot_common;
         x_shr = x >>> i;
         y_shr = y >>> i;
         angle = park_const_pkg::cordic_atan(i);
-        if (!z[ZW-1]) begin  // z >= 0: d = +1
-            n.x = x - y_shr;
-            n.y = y + x_shr;
-            n.z = z - angle;
-        end else begin       // z < 0: d = -1
-            n.x = x + y_shr;
-            n.y = y - x_shr;
-            n.z = z + angle;
-        end
+        d_pos = !z[ZW-1];
+        n.x   = x + (y_shr ^ {RW{d_pos}}) + RW'(d_pos);      // x - d (y >>> i)
+        n.y   = y + (x_shr ^ {RW{!d_pos}}) + RW'(!d_pos);    // y + d (x >>> i)
+        n.z   = z + (angle ^ {ZW{d_pos}}) + ZW'(d_pos);      // z - d ATAN[i]
         return n;
     endfunction
 

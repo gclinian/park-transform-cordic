@@ -424,7 +424,10 @@ cannot take the word width as a parameter in a form Design Compiler reads, so
 `rot_common::rot_step` is a copy of `cordic_common::cordic_step`, and the
 folded control and chain and the pipeline stage loop of the rotators are
 copies of those of `trig_cordic_folded` and `trig_cordic_pipe`. Each copy
-names its counterpart; a change to one belongs in both.
+names its counterpart; a change to one belongs in both. In the RTL each of
+`x'`, `y'`, `z'` is one adder whose second operand is inverted, with a
+carry-in of 1, where `d` asks for a subtraction (no separate subtractor and
+multiplexer).
 
 The products `x * X0` are full width (40 bit)
 and rounded once; rounding once more at the output is unavoidable because the
