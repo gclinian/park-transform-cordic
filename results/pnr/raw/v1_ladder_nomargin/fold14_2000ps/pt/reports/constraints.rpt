@@ -1,0 +1,52 @@
+****************************************
+Report : constraint
+	-all_violators
+	-path slack_only
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 00:22:34 2026
+****************************************
+
+
+   max_delay/setup ('clk' group)
+
+   Endpoint                                                  Slack
+   -----------------------------------------------------------------
+   u_dp/p_xc_reg_25_/D                                      -0.015  (VIOLATED)
+   u_dp/p_xs_reg_28_/D                                      -0.014  (VIOLATED)
+   u_dp/p_xc_reg_26_/D                                      -0.011  (VIOLATED)
+   u_dp/p_xc_reg_28_/D                                      -0.011  (VIOLATED)
+   u_dp/p_xc_reg_24_/D                                      -0.011  (VIOLATED)
+   u_dp/p_xc_reg_29_/D                                      -0.011  (VIOLATED)
+   u_dp/p_xc_reg_30_/D                                      -0.010  (VIOLATED)
+   u_dp/p_xc_reg_17_/D                                      -0.009  (VIOLATED)
+   u_dp/p_xc_reg_27_/D                                      -0.009  (VIOLATED)
+   u_dp/p_xs_reg_31_/D                                      -0.009  (VIOLATED)
+   u_dp/p_xs_reg_21_/D                                      -0.008  (VIOLATED)
+   u_dp/p_xc_reg_20_/D                                      -0.008  (VIOLATED)
+   u_dp/p_xs_reg_20_/D                                      -0.006  (VIOLATED)
+   u_dp/p_xs_reg_22_/D                                      -0.005  (VIOLATED)
+   u_dp/p_xs_reg_32_/D                                      -0.005  (VIOLATED)
+   u_dp/u_reg_1_/D                                          -0.004  (VIOLATED)
+   u_dp/p_xc_reg_19_/D                                      -0.002  (VIOLATED)
+   u_dp/p_ys_reg_29_/D                                      -0.002  (VIOLATED)
+   u_dp/p_xs_reg_24_/D                                      -0.001  (VIOLATED)
+   u_dp/p_xc_reg_21_/D                                      -0.001  (VIOLATED)
+
+
+
+   max_capacitance
+
+                             Required        Actual
+   Pin                      Capacitance    Capacitance       Slack
+   -----------------------------------------------------------------
+   u_dp/U70/Y                 64.000         70.404         -6.404  (VIOLATED)
+   u_dp/U41/Y                 32.000         37.681         -5.681  (VIOLATED)
+   u_dp/U255/Y                64.000         69.633         -5.633  (VIOLATED)
+   u_dp/U96/Y                 64.000         67.436         -3.436  (VIOLATED)
+   u_dp/U547/Y                 8.000          8.624         -0.624  (VIOLATED)
+   g_fold_u_trig/U375/Y       32.000         32.548         -0.548  (VIOLATED)
+   g_fold_u_trig/U57/Y        32.000         32.248         -0.248  (VIOLATED)
+
+
+1

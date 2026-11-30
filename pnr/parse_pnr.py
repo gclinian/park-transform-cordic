@@ -1,0 +1,1320 @@
+#!/usr/bin/env python3
+"""Turn the place-and-route runs of park_core into CSV files and records.
+
+Reads every run under build/pnr/<campaign>/<config>_<period>ps/ (written by
+pnr/run_pnr.py: syn/ Design Compiler, icc/ IC Compiler, pt/ PrimeTime) and
+writes, under results/pnr/:
+
+  pnr_summary.csv        one row per run, every campaign, failed runs included
+  achieved_clock.csv     per configuration: fastest closing ladder period, the
+                         common period, and the post-synthesis numbers of the
+                         same configuration for comparison
+  run_times.csv          wall-clock seconds per stage and per IC Compiler step
+  flow_record.txt        tool versions, settings and the exact commands
+  raw/<campaign>/<run>/  scrubbed tool reports every CSV number is read from
+  placement/<run>.json.gz  placement extract (cells, pins, routing density)
+                         of the runs the layout figures show (common period)
+
+Stage of every number (column `stage` and README): post-synthesis columns
+(prefix syn_) come from Design Compiler with the synthesis track's script;
+every other timing number is post-route PrimeTime with IC Compiler's TLU+
+extraction and a propagated clock (slow corner ss0p95v125c/Cmax: setup, hold,
+design rules; fast corner ff1p16vn40c/Cmin: hold, columns hold_fast_*);
+areas, wire lengths, routing DRCs and clock-tree statistics are IC Compiler's
+post-route reports.  Columns starting with est_ are vectorless power
+estimates.  Nothing is estimated by this script.
+
+Campaigns retired with `run_pnr.py retire` (an earlier flow version) are
+parsed like the others and judged by the current outcome rule; reports their
+flow did not write leave the columns empty.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import math
+import os
+import platform
+import re
+import shutil
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+BUILD_DIR = REPO_ROOT / "build" / "pnr"
+RESULTS_DIR = REPO_ROOT / "results" / "pnr"
+MANIFEST = REPO_ROOT / "params" / "manifest.json"
+sys.path.insert(0, str(REPO_ROOT / "syn"))
+sys.path.insert(0, str(REPO_ROOT / "pnr"))
+
+import parse_reports as synparse  # noqa: E402  (DC report parsers and the scrubber)
+import layout  # noqa: E402
+
+LAYERS = [f"M{i}" for i in range(1, 10)]
+STAGES = ("syn", "icc", "pt")
+TIMING_STAGE = ("post-route STA (PrimeTime), parasitics extracted by IC Compiler from TLU+, propagated clock; "
+                "setup, hold and design rules on ss0p95v125c with Cmax, hold also on ff1p16vn40c with Cmin "
+                "(hold_fast_*)")
+# Raw reports committed per run, by stage directory.
+RAW_REPORTS = {
+    "syn": ["area.rpt", "area_hier.rpt", "qor.rpt", "timing.rpt", "run_info.txt"],
+    "icc": ["qor.rpt", "area.rpt", "area_hier.rpt", "design_physical.rpt", "route_drc.rpt",
+            "pg_check.rpt", "lvs.rpt", "clock_tree.rpt", "power.rpt", "cell_table.txt",
+            "run_info.txt"],
+    "pt": ["global_timing.rpt", "timing_max.rpt", "timing_min.rpt", "clock_summary.rpt",
+           "annotation.rpt", "timing_blocks.rpt", "constraints.rpt", "interconnect.rpt",
+           "global_timing_fast.rpt", "timing_min_fast.rpt", "annotation_fast.rpt", "run_info.txt"],
+}
+# Long reports of which only the summary at the end is committed.
+# Block names of the synthesis parser -> the names used here (layout.block_of).
+SYN_BLOCK_NAMES = {"u_dp": "datapath", "u_trig": "trig", "u_rom_a": "rom_a", "u_rom_b": "rom_b", "top": "top"}
+RAW_TAIL_LINES = {"route_drc.rpt": 60, "pg_check.rpt": 12, "lvs.rpt": 25}
+
+
+def read(path: Path) -> str:
+    return path.read_text(errors="replace")
+
+
+def stage_done(stage_dir: Path) -> bool:
+    info = stage_dir / "run_info.txt"
+    return info.exists() and "status=done" in read(info)
+
+
+def report(run_dir: Path, stage: str, name: str) -> Path:
+    sub = "reports" if name.endswith(".rpt") else ""
+    return run_dir / stage / sub / name
+
+
+def _num(text: str, pattern: str, cast=float, flags=0):
+    m = re.search(pattern, text, flags)
+    if not m:
+        raise ValueError(f"pattern not found: {pattern}")
+    return cast(m.group(1))
+
+
+# ---------------------------------------------------------------------------
+# IC Compiler reports
+# ---------------------------------------------------------------------------
+def parse_physical(path: Path) -> dict:
+    """report_design -physical: floorplan, utilisation, signal wiring per layer, vias."""
+    t = read(path)
+    core = re.search(r"Core Size:\s+width ([\d.]+), height ([\d.]+); area ([\d.]+)", t)
+    chip = re.search(r"Chip Size:\s+width ([\d.]+), height ([\d.]+); area ([\d.]+)", t)
+    sig = t.split("Signal Wiring Statistics:")[1]
+    wl = {f"M{n}": float(v) for n, v in re.findall(r"metal(\d) Wire Length\(count\):\s+([\d.]+)", sig.split("====")[0])}
+    total_wl = _num(sig, r"Total Wire Length\(count\):\s+([\d.]+)")
+    vias = _num(sig, r"Total Number of Contacts:\s+(\d+)", int)
+    assert abs(sum(wl.values()) - total_wl) < 0.05 * len(wl) + 0.01, "per-layer wire lengths do not add up"
+    rings = t.split("Ring Wiring Statistics:")[1].split("Stripe Wiring Statistics:")[0]
+    stripes = t.split("Stripe Wiring Statistics:")[1].split("User Wiring Statistics:")[0]
+    followpin = t.split("PG follow-pin Wiring Statistics:")[1].split("Signal Wiring Statistics:")[0]
+
+    def wiring(text):
+        return {f"M{n}": (float(v), int(c)) for n, v, c in
+                re.findall(r"metal(\d) Wire Length\(count\):\s+([\d.]+)\((\d+)\)", text)}
+
+    return {
+        "core_w": float(core.group(1)), "core_h": float(core.group(2)), "core_area": float(core.group(3)),
+        "die_w": float(chip.group(1)), "die_h": float(chip.group(2)), "die_area": float(chip.group(3)),
+        "std_cell_area": _num(t, r"Total Std Cell Area:\s+([\d.]+)"),
+        "util_pct": _num(t, r"Std cells utilization:\s+([\d.]+)%"),
+        "rows": _num(t, r"Number of Cell Rows:\s+(\d+)", int),
+        "wl": wl, "wl_total": total_wl, "vias": vias,
+        "ring": wiring(rings), "stripe": wiring(stripes), "followpin": wiring(followpin),
+    }
+
+
+def parse_route_drc(path: Path) -> dict:
+    """verify_zrt_route: the final summary block."""
+    t = read(path).split("Verify Summary:")[-1]
+    antenna = re.search(r"Total number of antenna violations = (.+)", t).group(1).strip()
+    return {
+        "drc": _num(t, r"Total number of DRCs = (\d+)", int),
+        "open_nets": _num(t, r"Total number of open nets = (\d+)", int),
+        "antenna": antenna,
+    }
+
+
+def parse_pg_check(path: Path) -> dict:
+    """verify_pg_nets: floating shapes and pins per power net."""
+    t = read(path)
+    out = {}
+    for net, body in re.findall(r"Checking \[(\w+)\]:\n(.*?)(?=Checking \[|Checked \d+ nets)", t, re.S):
+        shapes = re.search(r"There are (\d+) floating shapes", body)
+        pins = re.search(r"There are (\d+) floating pins", body)
+        out[net] = {"floating_shapes": int(shapes.group(1)) if shapes else 0,
+                    "floating_pins": int(pins.group(1)) if pins else 0}
+    if not out:
+        raise ValueError(f"{path}: no power net checked")
+    return out
+
+
+def parse_lvs(path: Path) -> dict:
+    t = read(path)
+    return {
+        "open_nets": _num(t, r"Total OPEN Nets are (\d+)", int),
+        "short_nets": _num(t, r"Total SHORT Nets are (\d+)", int) if "SHORT Nets" in t else 0,
+        "eeq_errors": _num(t, r"Total Electrical Equivalent Error are (\d+)", int),
+    }
+
+
+def parse_clock_tree(path: Path) -> dict:
+    t = read(path)
+    m = re.search(r"^(\S+)\s+(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+([\d.]+)\s+(\d+)\s+([\d.]+)\s*$", t, re.M)
+    return {"clock": m.group(1), "sinks": int(m.group(2)), "ct_buffers": int(m.group(3)),
+            "clk_cells": int(m.group(4)), "skew": float(m.group(5)), "longest_path": float(m.group(6)),
+            "drc": int(m.group(7)), "buffer_area": float(m.group(8))}
+
+
+def parse_icc_qor(path: Path) -> dict:
+    t = read(path)
+    return {
+        "setup_wns": _num(t, r"Critical Path Slack:\s+(-?[\d.]+)"),
+        "setup_tns": _num(t, r"Total Negative Slack:\s+(-?[\d.]+)"),
+        "hold_wns": _num(t, r"Worst Hold Violation:\s+(-?[\d.]+)"),
+        "cell_area": _num(t, r"Cell Area:\s+([\d.]+)"),
+        "leaf_cells": _num(t, r"Leaf Cell Count:\s+(\d+)", int),
+        "seq_cells": _num(t, r"Sequential Cell Count:\s+(\d+)", int),
+        "bufinv_cells": _num(t, r"Buf/Inv Cell Count:\s+(\d+)", int),
+        "ct_bufinv_cells": _num(t, r"CT Buf/Inv Cell Count:\s+(\d+)", int),
+        "bufinv_area": _num(t, r"Buf/Inv Area:\s+([\d.]+)"),
+        "seq_area": _num(t, r"Noncombinational Area:\s+([\d.]+)"),
+        "drc_nets": _num(t, r"Nets With Violations:\s+(\d+)", int),
+    }
+
+
+_POWER_UW = {"pW": 1e-6, "nW": 1e-3, "uW": 1.0, "mW": 1e3, "W": 1e6}
+
+
+def parse_power(path: Path) -> dict:
+    t = read(path)
+
+    def value(label):
+        m = re.search(re.escape(label) + r"\s*=\s*([\d.e+-]+)\s*(pW|nW|uW|mW|W)\b", t)
+        return float(m.group(1)) * _POWER_UW[m.group(2)]
+
+    dyn, leak = value("Total Dynamic Power"), value("Cell Leakage Power")
+    clock = re.search(r"^clock_network\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)", t, re.M)
+    return {"dynamic_uw": dyn, "leakage_uw": leak, "total_uw": dyn + leak,
+            "clock_network_uw": float(clock.group(4)),
+            "toggle_rate": _num(t, r"power_default_toggle_rate\s*=\s*([\d.]+)"),
+            "static_probability": _num(t, r"power_default_static_probability\s*=\s*([\d.]+)")}
+
+
+# Library cells whose function is a buffer or an inverter (same rule as the
+# synthesis track, syn/parse_reports.py), and tie-off cells.
+BUF_INV_CELL = synparse.BUF_INV_CELL
+TIE_CELL = re.compile(r"^TIE[HL]")
+
+
+def cell_class(ref: str, sequential: bool) -> str:
+    if sequential:
+        return "seq"
+    if BUF_INV_CELL.match(ref):
+        return "bufinv"
+    if TIE_CELL.match(ref):
+        return "tie"
+    return "comb"
+
+
+def parse_cell_table(path: Path) -> dict:
+    """cell_table.txt written by icc_flow.tcl.
+
+    One line per standard cell (name, reference, area, sequential flag,
+    clock-tree flag) and one '#physical_only' line per filler reference.
+    Returns the cells with their category (block, or 'clock' for clock-tree
+    cells) and class, and the physical-only totals.
+    """
+    import gzip
+    opener = gzip.open if str(path).endswith(".gz") else open
+    cells, fillers = [], {}
+    with opener(path, "rt") as fh:
+        for line in fh:
+            if line.startswith("#physical_only"):
+                _, ref, count, area = line.split()
+                fillers[ref] = (int(count), float(area))
+                continue
+            if line.startswith("#") or not line.strip():
+                continue
+            name, ref, area, seq, clock = line.split()
+            category = "clock" if clock == "1" else layout.block_of(name)
+            cells.append({"name": name, "ref": ref, "area": float(area), "category": category,
+                          "class": cell_class(ref, seq == "1"), "hier": layout.block_of(name)})
+    return {"cells": cells, "fillers": fillers}
+
+
+def cell_table_path(run_dir: Path) -> Path:
+    plain = run_dir / "icc" / "cell_table.txt"
+    return plain if plain.exists() else plain.with_name("cell_table.txt.gz")
+
+
+def cell_totals(table: dict) -> dict:
+    """(category, class) -> [count, area]; fillers under ('filler', 'filler')."""
+    out: dict = defaultdict(lambda: [0, 0.0])
+    for c in table["cells"]:
+        entry = out[(c["category"], c["class"])]
+        entry[0] += 1
+        entry[1] += c["area"]
+    for ref, (count, area) in table["fillers"].items():
+        out[("filler", "filler")][0] += count
+        out[("filler", "filler")][1] += area
+    return {k: tuple(v) for k, v in out.items()}
+
+
+# ---------------------------------------------------------------------------
+# PrimeTime reports
+# ---------------------------------------------------------------------------
+def parse_pt_global(path: Path, kinds=("setup", "hold")) -> dict:
+    t = read(path)
+    out = {}
+    for kind, label in (("setup", "Setup violations"), ("hold", "Hold violations")):
+        if kind not in kinds:
+            continue
+        if f"No {kind} violations found" in t:
+            out[kind] = {"wns": 0.0, "tns": 0.0, "num": 0}
+            continue
+        block = t.split(label)[1]
+        out[kind] = {
+            "wns": _num(block, r"^WNS\s+(-?[\d.]+)", flags=re.M),
+            "tns": _num(block, r"^TNS\s+(-?[\d.]+)", flags=re.M),
+            "num": _num(block, r"^NUM\s+(\d+)", int, flags=re.M),
+        }
+    return out
+
+
+_PT_POINT = re.compile(r"^\s{2}(\S+) \((\S+)\)\s+(.*)$")
+
+
+def parse_pt_path(text: str) -> dict:
+    """Worst path of a PrimeTime report_timing -path_type full_clock_expanded
+    -input_pins -nets report.
+
+    Launch clock latency = arrival at the startpoint's clock pin; the data path
+    runs from there to the endpoint.  Net delay = sum of the increments at cell
+    input pins after the launch clock pin (and at an output port), i.e. the RC
+    delay of the wires; cell delay = data path delay - net delay.  Data path
+    delay is split per block by the instance path of each point.
+    """
+    if "Startpoint: " not in text:
+        raise ValueError("no timing path in report")
+    first = text.split("  Startpoint: ")[1]
+    start = first.split()[0]
+    end = re.search(r"Endpoint: (\S+)", first).group(1)
+    slack_m = re.search(r"slack \((MET|VIOLATED)[^)]*\)\s+(-?[\d.]+)", first)
+    arrival = float(re.search(r"data arrival time\s+(-?[\d.]+)", first).group(1))
+    launch, capture = first.split("data arrival time", 1)
+    # Start and end points are cell instances (their pins are <instance>/<pin>)
+    # or top-level ports.  Capture clock latency: arrival at the endpoint's
+    # clock pin in the required-time part, minus the capture edge.
+    capture_latency = None
+    end_is_port = " port" in first.split("Endpoint:")[1].split("Path Group")[0]
+    start_is_port = " port" in first.split("Endpoint:")[0]
+    if not end_is_port:
+        end_inst = end
+        for line in capture.splitlines():
+            m = _PT_POINT.match(line)
+            if m and m.group(1).rsplit("/", 1)[0] == end_inst:
+                nums = re.findall(r"-?\d+\.\d+", m.group(3))
+                capture_latency = float(nums[-1])
+                break
+        # the capture clock edge (one period) is included in that arrival
+        edge = float(re.search(r"clock \S+ \((?:rise|fall) edge\)\s+(-?[\d.]+)", capture).group(1))
+        capture_latency -= edge
+    start_inst = None if start_is_port else start
+    points = []
+    for line in launch.splitlines():
+        m = _PT_POINT.match(line)
+        if not m or m.group(2) == "net":
+            continue
+        nums = re.findall(r"-?\d+\.\d+", m.group(3))
+        points.append((m.group(1), m.group(2), [float(v) for v in nums]))
+    # launch clock latency: path value at the startpoint's clock pin (0 for an input port)
+    launch_latency = 0.0
+    data_start = 0
+    for k, (pin, ref, nums) in enumerate(points):
+        inst = pin.rsplit("/", 1)[0] if "/" in pin else None
+        if start_inst and inst == start_inst:
+            launch_latency = nums[-1]
+            data_start = k
+            break
+        if pin == start:          # input port startpoint
+            data_start = k
+            launch_latency = 0.0
+            break
+    net_delay = 0.0
+    per_block: dict[str, float] = defaultdict(float)
+    previous = points[data_start][2][-1]
+    prev_inst = None
+    for k in range(data_start, len(points)):
+        pin, ref, nums = points[k]
+        inst = pin.rsplit("/", 1)[0] if "/" in pin else None
+        step = nums[-1] - previous
+        previous = nums[-1]
+        if k == data_start:
+            prev_inst = inst
+            continue
+        if ref in ("in", "out", "inout"):
+            block = "port"
+            if ref == "out":
+                net_delay += step
+        else:
+            block = layout.block_of(pin)
+            if inst != prev_inst:     # first pin of a cell on the path is its input pin
+                net_delay += step
+        per_block[block] += step
+        prev_inst = inst
+    assert abs(previous - arrival) < 1e-6, "path steps do not end at the data arrival time"
+    data_path = arrival - launch_latency
+    logic = {k: v for k, v in per_block.items() if k != "port"}
+    crit_block = max(logic, key=logic.get) if logic else "port"
+    return {
+        "start": start, "end": end, "met": slack_m.group(1) == "MET", "slack": float(slack_m.group(2)),
+        "arrival": arrival, "launch_latency": launch_latency, "capture_latency": capture_latency,
+        "data_path": data_path, "net_delay": net_delay, "crit_block": crit_block,
+        "crit_block_delay": logic.get(crit_block, 0.0), "per_block": dict(per_block),
+    }
+
+
+def parse_pt_blocks(path: Path) -> dict[str, dict]:
+    parts = re.split(r"^BLOCK (\S+): .*$", read(path), flags=re.M)
+    out = {}
+    for name, body in zip(parts[1::2], parts[2::2]):
+        if "Startpoint: " in body:
+            out[name] = parse_pt_path(body)
+    return out
+
+
+_PT_DRV = {"max_capacitance": "max_cap", "max_transition": "max_tran"}
+
+
+def parse_pt_constraints(path: Path) -> dict:
+    """report_constraint -all_violators: violating rows per section.
+
+    Returns {section: [(object, slack), ...]} with the section names as PT
+    prints them (max_delay/setup, min_delay/hold, max_capacitance,
+    max_transition, ...).
+    """
+    out: dict[str, list] = {}
+    section = None
+    for line in read(path).splitlines():
+        head = re.match(r"^   ([a-z_]+(?:/[a-z_]+)?)(?: \(.*\))?\s*$", line)
+        if head:
+            section = head.group(1)
+            out.setdefault(section, [])
+            continue
+        m = re.match(r"^\s+(\S+)\s+.*?(-?\d+\.\d+)\s+\(VIOLATED\)", line)
+        if m and section:
+            out[section].append((m.group(1), float(m.group(2))))
+    return out
+
+
+def pt_drv_counts(path: Path) -> dict:
+    """Design-rule violations of PrimeTime's report_constraint (slow corner, library limits)."""
+    sections = parse_pt_constraints(path)
+    timing = {"max_delay/setup", "min_delay/hold"}
+    out = {}
+    for name, short in _PT_DRV.items():
+        rows = sections.get(name, [])
+        out[f"{short}_violations"] = len(rows)
+        out[f"{short}_worst"] = min((s for _, s in rows), default=None)
+    out["other_violations"] = sum(len(v) for k, v in sections.items() if k not in timing and k not in _PT_DRV)
+    out["other_sections"] = sorted(k for k, v in sections.items() if v and k not in timing and k not in _PT_DRV)
+    return out
+
+
+def parse_pt_clock_summary(path: Path) -> dict:
+    t = read(path)
+
+    def value(label):
+        block = t.split(label)[1]
+        return float(re.search(r"(-?\d+\.\d+)", block).group(1))
+
+    return {
+        "max_latency": value("Maximum setup launch latency:"),
+        "min_latency": value("Minimum setup capture latency:"),
+        "setup_skew": value("Maximum setup skew:"),
+        "hold_skew": value("Maximum hold skew:"),
+        "max_transition": value("Maximum active transition:"),
+    }
+
+
+def parse_pt_annotation(path: Path) -> dict:
+    t = read(path)
+    rows = {}
+    section = None
+    for line in t.splitlines():
+        if line.startswith("Internal nets"):
+            section = "internal"
+        elif line.startswith("Boundary/port nets"):
+            section = "boundary"
+        m = re.match(r"\s+- (Pin to pin|Driverless|Loadless) nets\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)", line)
+        if m and section:
+            rows[(section, m.group(1))] = [int(v) for v in m.groups()[1:]]
+    pin_to_pin_unannotated = rows[("internal", "Pin to pin")][4] + rows[("boundary", "Pin to pin")][4]
+    total = re.search(r"^\s+\|\s*(\d+)\s*\|\s*\d+\s*\|\s*\d+\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*$", t, re.M)
+    return {"pin_to_pin_unannotated": pin_to_pin_unannotated,
+            "nets": int(total.group(1)), "rc_networks": int(total.group(2)),
+            "not_annotated": int(total.group(3))}
+
+
+# ---------------------------------------------------------------------------
+# One run
+# ---------------------------------------------------------------------------
+def load_runner(run_dir: Path) -> dict:
+    path = run_dir / "runner.json"
+    return json.loads(read(path)) if path.exists() else {}
+
+
+def syn_dir_for(run_dir: Path) -> Path:
+    """The synthesis run whose netlist a layout run used (runner.json 'syn_run')."""
+    runner = load_runner(run_dir)
+    return run_dir.parent / runner["syn_run"] if runner.get("syn_run") else run_dir / "syn"
+
+
+def parse_sdc(path: Path) -> dict:
+    t = read(path)
+    m = re.search(r"create_clock \[get_ports clk\]\s+-period (\S+)", t)
+    io = {float(v) for v in re.findall(r"^set_(?:input|output)_delay -clock clk\s+(\S+)", t, re.M)}
+    if len(io) != 1:
+        raise ValueError(f"{path}: I/O delays {sorted(io)}")
+    return {"period_ns": float(m.group(1)), "io_delay_ns": io.pop()}
+
+
+def run_outcome(run_dir: Path) -> dict:
+    """met / not met of one run and why.  A run closes when PrimeTime shows no
+    negative setup or hold slack on the slow corner and no negative hold slack
+    on the fast corner (full precision, run_info.txt), PrimeTime reports no
+    design-rule violation (max capacitance, max transition, library limits),
+    the router reports no DRC violation and no open net, the power nets have
+    no floating shape or pin and verify_lvs finds no open or short."""
+    if not stage_done(syn_dir_for(run_dir)):
+        return {"met": False, "outcome": "failed (syn)", "reason": f"synthesis {syn_dir_for(run_dir).name} did not finish"}
+    for stage in ("icc", "pt"):
+        if not stage_done(run_dir / stage):
+            runner = load_runner(run_dir)
+            st = next((s for s in runner.get("stages", []) if s["stage"] == stage), {})
+            reason = f"{stage} did not finish" + (f" (exit {st['exit']})" if "exit" in st else "")
+            return {"met": False, "outcome": f"failed ({stage})", "reason": reason}
+    pt = synparse.parse_kv(run_dir / "pt" / "run_info.txt")
+    setup, hold = float(pt["setup_wns_ns"]), float(pt["hold_wns_ns"])
+    hold_fast = float(pt["hold_fast_wns_ns"]) if "hold_fast_wns_ns" in pt else None
+    drv = pt_drv_counts(report(run_dir, "pt", "constraints.rpt"))
+    drc = parse_route_drc(report(run_dir, "icc", "route_drc.rpt"))
+    pg = parse_pg_check(report(run_dir, "icc", "pg_check.rpt"))
+    lvs = parse_lvs(report(run_dir, "icc", "lvs.rpt"))
+    problems = []
+    if setup < 0:
+        problems.append(f"setup slack {setup:.6f} ns")
+    if hold < 0:
+        problems.append(f"hold slack {hold:.6f} ns (slow corner)")
+    if hold_fast is None:
+        problems.append("fast-corner hold not analysed (flow without it)")
+    elif hold_fast < 0:
+        problems.append(f"hold slack {hold_fast:.6f} ns (fast corner)")
+    if drv["max_cap_violations"]:
+        problems.append(f"{drv['max_cap_violations']} max capacitance violations in PrimeTime "
+                        f"(worst {drv['max_cap_worst']:.3f} fF)")
+    if drv["max_tran_violations"]:
+        problems.append(f"{drv['max_tran_violations']} max transition violations in PrimeTime "
+                        f"(worst {drv['max_tran_worst']:.3f} ns)")
+    if drv["other_violations"]:
+        problems.append(f"{drv['other_violations']} other PrimeTime violations ({', '.join(drv['other_sections'])})")
+    if drc["drc"]:
+        problems.append(f"{drc['drc']} routing DRC violations")
+    if drc["open_nets"]:
+        problems.append(f"{drc['open_nets']} open nets")
+    floating = sum(v["floating_shapes"] + v["floating_pins"] for v in pg.values())
+    if floating:
+        problems.append(f"{floating} floating power shapes/pins")
+    if lvs["open_nets"] or lvs["short_nets"]:
+        problems.append(f"verify_lvs: {lvs['open_nets']} open, {lvs['short_nets']} short nets")
+    if not problems:
+        return {"met": True, "outcome": "met", "reason": "setup, hold on both corners, design rules, routing DRC, opens and power nets clean"}
+    kind = ("setup violated" if setup < 0
+            else "hold violated" if hold < 0 or (hold_fast is not None and hold_fast < 0)
+            else "design rules (PrimeTime)" if drv["max_cap_violations"] or drv["max_tran_violations"]
+            or drv["other_violations"]
+            else "routing DRC" if drc["drc"] or drc["open_nets"]
+            else "power/LVS" if floating or lvs["open_nets"] or lvs["short_nets"]
+            else "fast-corner hold not analysed")
+    return {"met": False, "outcome": kind, "reason": "; ".join(problems)}
+
+
+def fmt(value, digits=3) -> str:
+    if value is None or value == "":
+        return ""
+    text = f"{value:.{digits}f}"
+    return "0." + "0" * digits if text == "-0." + "0" * digits and value > -0.5 * 10 ** -digits else text
+
+
+def slack_str(value: float, met: bool) -> str:
+    """3-decimal slack; a violation smaller than 0.5 ps keeps its minus sign."""
+    text = f"{value:.3f}"
+    if not met and not text.startswith("-"):
+        text = "-" + text
+    if met and text == "-0.000":
+        text = "0.000"
+    return text
+
+
+def summarize(run_dir: Path, campaign: str, manifest: dict) -> dict:
+    runner = load_runner(run_dir)
+    cfg = runner.get("config", {})
+    period_ps = int(run_dir.name.rsplit("_", 1)[1][:-2])
+    name = run_dir.name.rsplit("_", 1)[0]
+    outcome = run_outcome(run_dir)
+    stage_wall = {s["stage"]: s["wall_s"] for s in runner.get("stages", [])}
+    syn_record = syn_dir_for(run_dir) / "syn_runner.json"
+    if syn_record.exists():
+        stage_wall["syn"] = json.loads(read(syn_record))["stage"]["wall_s"]
+    camp_record = run_dir.parent / "campaign.json"
+    retired_from = json.loads(read(camp_record)).get("retired", {}) if camp_record.exists() else {}
+    row = {
+        "campaign": campaign,
+        "flow": f"retired (earlier flow; was campaign {retired_from['original_campaign']})" if retired_from else "current",
+        "config": name, "arch": cfg.get("arch", ""),
+        "lut_bits": cfg.get("lut_bits", "") if cfg.get("arch") == "lut" else "",
+        "n_iter": cfg.get("n_iter", "") if cfg.get("arch") != "lut" else "",
+        "role": cfg.get("role", ""),
+        "period_constraint_ns": f"{period_ps / 1000:.3f}",
+        "freq_constraint_mhz": f"{1e6 / period_ps:.1f}",
+        "outcome": outcome["outcome"], "met": "yes" if outcome["met"] else "no",
+        "outcome_reason": outcome["reason"],
+        "stage": TIMING_STAGE,
+    }
+    # Post-synthesis numbers of the netlist this run placed (synthesis track's parsers).
+    syn_dir = syn_dir_for(run_dir)
+    sdc = parse_sdc(run_dir / "constraints.sdc") if (run_dir / "constraints.sdc").exists() else None
+    if sdc:
+        assert abs(sdc["period_ns"] - period_ps / 1000) < 1e-9, f"{run_dir}: SDC period {sdc['period_ns']}"
+    row.update({"syn_run": f"{syn_dir.parent.name}/{syn_dir.name}",
+                "sdc_io_delay_ns": f"{sdc['io_delay_ns']:g}" if sdc else ""})
+    if stage_done(syn_dir):
+        syn_info = synparse.parse_kv(syn_dir / "run_info.txt")
+        row["syn_period_ns"] = f"{float(syn_info['period_ns']):.3f}"
+        timing = synparse.parse_timing(syn_dir / "reports" / "timing.rpt")
+        area = synparse.parse_area(syn_dir / "reports" / "area.rpt")
+        sqor = synparse.parse_qor(syn_dir / "reports" / "qor.rpt")
+        row.update({
+            "syn_worst_slack_ns": synparse.slack_text(timing), "syn_met": "yes" if timing["met"] else "no",
+            "syn_area_total_cell_um2": f"{area['cell_area']:.2f}", "syn_ff_count": sqor["seq_cells"],
+            "syn_crit_start": timing["start"], "syn_crit_end": timing["end"],
+            "syn_crit_block": SYN_BLOCK_NAMES.get(timing["crit_block"], timing["crit_block"]),
+        })
+        # per block, from report_area -hierarchy of the synthesised netlist
+        shier = synparse.parse_area_hier(syn_dir / "reports" / "area_hier.rpt")
+        trig_inst = next((k for k in shier if "/" not in k and k.endswith("u_trig")), None)
+        roms = {k.rsplit("/", 1)[1]: v for k, v in shier.items() if trig_inst and k.startswith(trig_inst + "/u_rom_")}
+        row.update({
+            "syn_area_datapath_um2": f"{shier.get('u_dp', 0.0):.2f}",
+            "syn_area_trig_engine_um2": f"{shier[trig_inst] - sum(roms.values()):.2f}" if trig_inst else "",
+            "syn_area_rom_a_um2": f"{roms['u_rom_a']:.2f}" if "u_rom_a" in roms else "",
+            "syn_area_rom_b_um2": f"{roms['u_rom_b']:.2f}" if "u_rom_b" in roms else "",
+        })
+    if not (stage_done(run_dir / "icc") and stage_done(run_dir / "pt")):
+        row.update({"syn_wall_s": stage_wall.get("syn", ""), "icc_wall_s": stage_wall.get("icc", ""),
+                    "pt_wall_s": stage_wall.get("pt", ""), "run_wall_s": runner.get("wall_s", "")})
+        row["_run_dir"] = run_dir
+        return row
+
+    icc_info = synparse.parse_kv(run_dir / "icc" / "run_info.txt")
+    phys = parse_physical(report(run_dir, "icc", "design_physical.rpt"))
+    drc = parse_route_drc(report(run_dir, "icc", "route_drc.rpt"))
+    pg = parse_pg_check(report(run_dir, "icc", "pg_check.rpt"))
+    lvs = parse_lvs(report(run_dir, "icc", "lvs.rpt"))
+    ct = parse_clock_tree(report(run_dir, "icc", "clock_tree.rpt"))
+    iqor = parse_icc_qor(report(run_dir, "icc", "qor.rpt"))
+    power = parse_power(report(run_dir, "icc", "power.rpt"))
+    table = parse_cell_table(cell_table_path(run_dir))
+    summary = cell_totals(table)
+    area_rpt = synparse.parse_area(report(run_dir, "icc", "area.rpt"))
+    hier = synparse.parse_area_hier(report(run_dir, "icc", "area_hier.rpt"))
+    pt_info = synparse.parse_kv(run_dir / "pt" / "run_info.txt")
+    glob = parse_pt_global(report(run_dir, "pt", "global_timing.rpt"))
+    wmax = parse_pt_path(read(report(run_dir, "pt", "timing_max.rpt")))
+    wmin = parse_pt_path(read(report(run_dir, "pt", "timing_min.rpt")))
+    clk = parse_pt_clock_summary(report(run_dir, "pt", "clock_summary.rpt"))
+    ann = parse_pt_annotation(report(run_dir, "pt", "annotation.rpt"))
+    blocks = parse_pt_blocks(report(run_dir, "pt", "timing_blocks.rpt"))
+    drv = pt_drv_counts(report(run_dir, "pt", "constraints.rpt"))
+    # fast corner and interconnect analysis: absent in runs of the earlier flow
+    fast = None
+    if report(run_dir, "pt", "timing_min_fast.rpt").exists():
+        fast = {"path": parse_pt_path(read(report(run_dir, "pt", "timing_min_fast.rpt"))),
+                "glob": parse_pt_global(report(run_dir, "pt", "global_timing_fast.rpt"), ("hold",))["hold"],
+                "ann": parse_pt_annotation(report(run_dir, "pt", "annotation_fast.rpt"))}
+        assert abs(fast["path"]["slack"] - float(pt_info["hold_fast_wns_ns"])) < 0.0006, \
+            f"{run_dir}: worst fast-corner hold path != WNS"
+    wires = None
+    if "crit_data_path_nowire_ns" in pt_info:
+        wires = {k: float(pt_info[k]) for k in ("crit_wire_cap_ff", "crit_pin_cap_ff", "crit_data_path_ns",
+                                                  "crit_data_path_nowire_ns", "crit_slack_nowire_ns")}
+
+    # --- cross-checks between independent reports of the same layout -------
+    def total(pred):
+        cnt = sum(c for (cat, kl), (c, a) in summary.items() if pred(cat, kl))
+        area = sum(a for (cat, kl), (c, a) in summary.items() if pred(cat, kl))
+        return cnt, area
+
+    std = lambda cat, kl: cat != "filler"  # noqa: E731
+    n_std, a_std = total(std)
+    assert abs(a_std - area_rpt["cell_area"]) < 0.05, f"{run_dir}: cell summary {a_std} != report_area"
+    assert abs(a_std - phys["std_cell_area"]) < 0.05, f"{run_dir}: cell summary != report_design"
+    assert n_std == iqor["leaf_cells"], f"{run_dir}: leaf cells {n_std} != report_qor {iqor['leaf_cells']}"
+    n_seq, a_seq = total(lambda cat, kl: kl == "seq")
+    assert n_seq == iqor["seq_cells"] and abs(a_seq - iqor["seq_area"]) < 0.05, f"{run_dir}: sequential"
+    n_bi, a_bi = total(lambda cat, kl: cat != "filler" and kl == "bufinv")
+    assert n_bi == iqor["bufinv_cells"] and abs(a_bi - iqor["bufinv_area"]) < 0.05, f"{run_dir}: buf/inv"
+    n_ct, a_ct = total(lambda cat, kl: cat == "clock")
+    assert n_ct == ct["ct_buffers"] and abs(a_ct - ct["buffer_area"]) < 0.01, f"{run_dir}: clock tree cells"
+    # report_area -hierarchy: every hierarchical instance holds exactly the cells
+    # named below it, clock-tree cells included.
+    for inst, absolute in hier.items():
+        if inst == "park_core":
+            continue
+        mine = sum(c["area"] for c in table["cells"] if c["name"].startswith(inst + "/"))
+        assert abs(mine - absolute) < 0.05, f"{run_dir}: {inst} area {mine} != report_area {absolute}"
+    assert abs(float(pt_info["setup_wns_ns"]) - glob["setup"]["wns"]) < 0.0006 or glob["setup"]["num"] == 0
+    assert abs(wmax["slack"] - float(pt_info["setup_wns_ns"])) < 0.0006, f"{run_dir}: worst path != WNS"
+    assert abs(wmin["slack"] - float(pt_info["hold_wns_ns"])) < 0.0006, f"{run_dir}: worst hold path != WNS"
+    if wires:
+        # the report's data path is the difference of two 3-decimal values: up to 1 ps off
+        assert abs(wires["crit_data_path_ns"] - wmax["data_path"]) < 0.0011, f"{run_dir}: interconnect path != worst path"
+
+    def cat_area(cat):
+        return sum(a for (c_, kl), (c, a) in summary.items() if c_ == cat)
+
+    def cat_count(cat):
+        return sum(c for (c_, kl), (c, a) in summary.items() if c_ == cat)
+
+    def class_area(kl):
+        return sum(a for (cat, k_), (c, a) in summary.items() if k_ == kl and cat not in ("filler", "clock"))
+
+    def class_count(kl):
+        return sum(c for (cat, k_), (c, a) in summary.items() if k_ == kl and cat not in ("filler", "clock"))
+
+    rom_cats = sorted(c for c in {cat for cat, _ in summary} if c.startswith("rom_"))
+    syn_area = float(row.get("syn_area_total_cell_um2", "nan"))
+    data_path = wmax["data_path"]
+    trig = blocks.get(next((b for b in blocks if b.endswith("u_trig")), ""), None)
+    dp = blocks.get("u_dp")
+    def opt(value, form):
+        return form.format(value) if value is not None else ""
+
+    row.update({
+        "setup_wns_ns": slack_str(wmax["slack"], wmax["met"]),
+        "setup_wns_exact_ns": pt_info["setup_wns_ns"],
+        "setup_tns_ns": f"{glob['setup']['tns']:.3f}",
+        "setup_violating_endpoints": glob["setup"]["num"],
+        "hold_wns_ns": slack_str(wmin["slack"], wmin["met"]),
+        "hold_tns_ns": f"{glob['hold']['tns']:.3f}",
+        "hold_violating_endpoints": glob["hold"]["num"],
+        "hold_fast_wns_ns": slack_str(fast["path"]["slack"], fast["path"]["met"]) if fast else "",
+        "hold_fast_tns_ns": f"{fast['glob']['tns']:.3f}" if fast else "",
+        "hold_fast_violating_endpoints": fast["glob"]["num"] if fast else "",
+        "hold_fast_start": fast["path"]["start"] if fast else "",
+        "hold_fast_end": fast["path"]["end"] if fast else "",
+        "pt_max_cap_violations": drv["max_cap_violations"],
+        "pt_max_cap_worst_slack_ff": opt(drv["max_cap_worst"], "{:.3f}"),
+        "pt_max_tran_violations": drv["max_tran_violations"],
+        "pt_max_tran_worst_slack_ns": opt(drv["max_tran_worst"], "{:.3f}"),
+        "pt_other_violations": drv["other_violations"],
+        "crit_start": wmax["start"], "crit_end": wmax["end"],
+        "crit_block": wmax["crit_block"], "crit_block_delay_ns": f"{wmax['crit_block_delay']:.3f}",
+        "crit_arrival_ns": f"{wmax['arrival']:.3f}",
+        "crit_launch_clock_latency_ns": f"{wmax['launch_latency']:.3f}",
+        "crit_capture_clock_latency_ns": fmt(wmax["capture_latency"]),
+        "crit_data_path_ns": f"{data_path:.3f}",
+        "crit_net_rc_delay_ns": f"{wmax['net_delay']:.3f}",
+        "crit_net_rc_delay_share_pct": f"{100 * wmax['net_delay'] / data_path:.1f}",
+        "crit_wire_cap_ff": opt(wires and wires["crit_wire_cap_ff"], "{:.1f}"),
+        "crit_pin_cap_ff": opt(wires and wires["crit_pin_cap_ff"], "{:.1f}"),
+        "crit_wire_cap_share_pct": opt(wires and 100 * wires["crit_wire_cap_ff"]
+                                       / (wires["crit_wire_cap_ff"] + wires["crit_pin_cap_ff"]), "{:.1f}"),
+        "crit_data_path_nowire_ns": opt(wires and wires["crit_data_path_nowire_ns"], "{:.3f}"),
+        "crit_wire_delay_ns": opt(wires and wires["crit_data_path_ns"] - wires["crit_data_path_nowire_ns"],
+                                  "{:.3f}"),
+        "crit_wire_delay_share_pct": opt(wires and 100 * (wires["crit_data_path_ns"] - wires["crit_data_path_nowire_ns"])
+                                         / wires["crit_data_path_ns"], "{:.1f}"),
+        "crit_slack_nowire_ns": opt(wires and wires["crit_slack_nowire_ns"], "{:.3f}"),
+        "trig_worst_setup_slack_ns": slack_str(trig["slack"], trig["met"]) if trig else "",
+        "trig_worst_end": trig["end"] if trig else "",
+        "dp_worst_setup_slack_ns": slack_str(dp["slack"], dp["met"]) if dp else "",
+        "dp_worst_end": dp["end"] if dp else "",
+        "icc_setup_wns_with_margin_ns": f"{iqor['setup_wns']:.3f}",
+        "icc_hold_worst_violation_ns": f"{iqor['hold_wns']:.3f}",
+        "die_width_um": f"{phys['die_w']:.2f}", "die_height_um": f"{phys['die_h']:.2f}",
+        "die_area_um2": f"{phys['die_area']:.2f}",
+        "core_width_um": f"{phys['core_w']:.2f}", "core_height_um": f"{phys['core_h']:.2f}",
+        "core_area_um2": f"{phys['core_area']:.2f}",
+        "util_target": icc_info["util_target"], "aspect_target": icc_info["aspect_target"],
+        "impl_margin_ns": f"{float(icc_info['impl_margin_ns']):.3f}",
+        "icc_max_cap_scale": icc_info.get("drv_cap_scale", ""),
+        "icc_max_tran_scale": icc_info.get("drv_tran_scale", ""),
+        "icc_setup_uncertainty_ns": f"{float(icc_info['impl_setup_uncertainty_ns']):.3f}",
+        "icc_hold_uncertainty_ns": f"{float(icc_info['impl_hold_margin_ns']):.3f}" if "impl_hold_margin_ns" in icc_info else "",
+        "signoff_setup_uncertainty_ns": f"{float(icc_info['sdc_setup_uncertainty_ns']):.3f}",
+        "placement_util_pct": f"{phys['util_pct']:.2f}",
+        "area_std_cells_um2": f"{a_std:.2f}",
+        "area_growth_vs_syn_pct": f"{100 * (a_std - syn_area) / syn_area:.1f}" if math.isfinite(syn_area) else "",
+        "area_comb_excl_bufinv_um2": f"{class_area('comb') + class_area('tie'):.2f}",
+        "area_bufinv_um2": f"{class_area('bufinv'):.2f}",
+        "area_seq_um2": f"{class_area('seq'):.2f}",
+        "area_clock_tree_um2": f"{cat_area('clock'):.2f}",
+        "area_filler_um2": f"{cat_area('filler'):.2f}",
+        "area_datapath_um2": f"{cat_area('datapath'):.2f}",
+        "area_trig_engine_um2": f"{cat_area('trig'):.2f}",
+        "area_rom_a_um2": f"{cat_area('rom_a'):.2f}" if "rom_a" in rom_cats else "",
+        "area_rom_b_um2": f"{cat_area('rom_b'):.2f}" if "rom_b" in rom_cats else "",
+        "area_top_um2": f"{cat_area('top'):.2f}",
+        "total_cells": n_std, "ff_count": n_seq,
+        "comb_cells_excl_bufinv": class_count("comb") + class_count("tie"),
+        "bufinv_cells": class_count("bufinv"), "tie_cells": class_count("tie"),
+        "clock_tree_cells": cat_count("clock"), "filler_cells": cat_count("filler"),
+        "cells_datapath": cat_count("datapath"), "cells_trig_engine": cat_count("trig"),
+        "cells_rom_a": cat_count("rom_a") if "rom_a" in rom_cats else "",
+        "cells_rom_b": cat_count("rom_b") if "rom_b" in rom_cats else "",
+        "wirelength_um": f"{phys['wl_total']:.1f}",
+        **{f"wl_{l}_um": f"{phys['wl'].get(l, 0.0):.1f}" for l in LAYERS},
+        "via_count": phys["vias"],
+        "clock_sinks": ct["sinks"], "clock_tree_buffers": ct["ct_buffers"],
+        "clock_skew_ns": f"{clk['setup_skew']:.3f}",
+        "clock_insertion_max_ns": f"{clk['max_latency']:.3f}",
+        "clock_insertion_min_ns": f"{clk['min_latency']:.3f}",
+        "icc_cts_skew_ns": f"{ct['skew']:.4f}", "icc_cts_longest_ns": f"{ct['longest_path']:.4f}",
+        "route_drc_violations": drc["drc"], "route_open_nets": drc["open_nets"],
+        "antenna_check": drc["antenna"],
+        "pg_floating_shapes": sum(v["floating_shapes"] for v in pg.values()),
+        "pg_floating_pins": sum(v["floating_pins"] for v in pg.values()),
+        "lvs_open_nets": lvs["open_nets"], "lvs_short_nets": lvs["short_nets"],
+        "icc_drv_violating_nets": iqor["drc_nets"],
+        "pt_unannotated_pin_to_pin_nets": ann["pin_to_pin_unannotated"],
+        "pt_fast_unannotated_pin_to_pin_nets": fast["ann"]["pin_to_pin_unannotated"] if fast else "",
+        "est_power_dynamic_uw": f"{power['dynamic_uw']:.1f}",
+        "est_power_leakage_uw": f"{power['leakage_uw']:.1f}",
+        "est_power_total_uw": f"{power['total_uw']:.1f}",
+        "est_power_clock_network_uw": f"{power['clock_network_uw']:.1f}",
+        "syn_wall_s": stage_wall.get("syn", ""), "icc_wall_s": stage_wall.get("icc", ""),
+        "pt_wall_s": stage_wall.get("pt", ""), "run_wall_s": runner.get("wall_s", ""),
+        "_run_dir": run_dir, "_icc_info": icc_info, "_pt_info": pt_info, "_phys": phys,
+        "_summary": summary, "_wmax": wmax, "_power": power,
+    })
+    return row
+
+
+def _top_local(path: Path) -> float:
+    """Local (non-hierarchical) cell area of the top design in report_area -hierarchy."""
+    body = read(path).split("Hierarchical area distribution")[1]
+    m = re.search(r"^park_core\s+[\d.]+\s+[\d.]+\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+park_core", body, re.M)
+    return float(m.group(1)) + float(m.group(2)) + float(m.group(3))
+
+
+# ---------------------------------------------------------------------------
+# Collection and outputs
+# ---------------------------------------------------------------------------
+def load_manifest() -> dict:
+    return json.loads(read(MANIFEST))
+
+
+def campaign_dirs() -> list[Path]:
+    return sorted(p for p in BUILD_DIR.glob("*") if (p / "rtl_snapshot").is_dir())
+
+
+def collect_rows(manifest: dict) -> list[dict]:
+    order = {c["name"]: i for i, c in enumerate(manifest["configs"])}
+    rows = []
+    for camp in campaign_dirs():
+        for run_dir in sorted(camp.glob("*_*ps")):
+            if (run_dir / "runner.json").exists():
+                rows.append(summarize(run_dir, camp.name, manifest))
+    rows.sort(key=lambda r: (r["campaign"], order.get(r["config"], len(order)), r["config"],
+                             float(r["period_constraint_ns"])))
+    return rows
+
+
+def write_csv(path: Path, rows: list[dict]) -> None:
+    """Columns in first-seen order over all rows (failed runs have fewer); '_' keys left out."""
+    columns: list[str] = []
+    for r in rows:
+        columns += [k for k in r if not k.startswith("_") and k not in columns]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=columns, extrasaction="ignore", lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+
+
+def read_csv(path: Path) -> list[dict]:
+    with open(path, newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def ladder_record(campaign: str = "ladder") -> dict:
+    path = BUILD_DIR / campaign / "campaign.json"
+    return json.loads(read(path)) if path.exists() else {}
+
+
+def retired(campaign: str) -> dict:
+    """The 'retired' record of a campaign of an earlier flow version ({} for a current one)."""
+    return ladder_record(campaign).get("retired", {})
+
+
+def ladder_campaigns() -> list[str]:
+    """Current (not retired) campaigns run by `run_pnr.py ladder` ('ladder' first)."""
+    names = [c.name for c in campaign_dirs() if c.name.startswith("ladder") and "ladder_ps" in ladder_record(c.name)
+             and not retired(c.name)]
+    return sorted(names, key=lambda n: (n != "ladder", n))
+
+
+def achieved_rows(rows: list[dict], manifest: dict, campaign: str = "ladder") -> list[dict]:
+    """Per configuration of the ladder campaign: fastest closing period, common
+    period, and the post-synthesis numbers they compare with."""
+    record = ladder_record(campaign)
+    if not record:
+        return []
+    synth = {r["config"]: r for r in read_csv(REPO_ROOT / "results" / "synth" / "achieved_clock.csv")} \
+        if (REPO_ROOT / "results" / "synth" / "achieved_clock.csv").exists() else {}
+    common = record.get("common_ps")
+    out = []
+    for name in record["configs"]:
+        mine = sorted((r for r in rows if r["campaign"] == campaign and r["config"] == name),
+                      key=lambda r: float(r["period_constraint_ns"]))
+        passing = [r for r in mine if r["met"] == "yes"]
+        best = passing[0] if passing else None
+        below = [r for r in mine if r["met"] == "no" and best and
+                 float(r["period_constraint_ns"]) < float(best["period_constraint_ns"])]
+        fail = below[-1] if below else None
+        at_common = next((r for r in mine if common and round(float(r["period_constraint_ns"]) * 1000) == common), None)
+        s = synth.get(name, {})
+        syn_period = float(s["achieved_period_ns"]) if s.get("achieved_period_ns") else None
+        syn_fail = float(s["first_fail_below_ns"]) if s.get("first_fail_below_ns") else None
+        best_p = float(best["period_constraint_ns"]) if best else None
+        fail_p = float(fail["period_constraint_ns"]) if fail else None
+        margins = {r.get("impl_margin_ns", "") for r in mine}
+        syn_periods = {r.get("syn_period_ns", "") for r in mine}
+        matched = all(r.get("syn_period_ns") == r["period_constraint_ns"] for r in mine)
+        # The true post-route limit lies in (fail_p, best_p], the post-synthesis one in
+        # (syn_fail, syn_period]; the degradation is bracketed by the extremes.
+        lo = 100 * (fail_p - syn_period) / syn_period if fail_p and syn_period else None
+        hi = 100 * (best_p - syn_fail) / syn_fail if best_p and syn_fail else None
+        out.append({
+            "campaign": campaign, "config": name,
+            "impl_margin_ns": margins.pop() if len(margins) == 1 else "mixed",
+            "stage": "post-route (PrimeTime setup and hold on both corners and design rules, extracted parasitics, "
+                     "propagated clock), zero routing DRC, clean power nets",
+            "syn_period_ns": ("each run's own period" if matched else syn_periods.pop() if len(syn_periods) == 1
+                              else "mixed"),
+            "ladder_tried": " ".join(f"{float(r['period_constraint_ns']):.3f}:{'met' if r['met'] == 'yes' else 'fail'}"
+                                     for r in mine),
+            "achieved_period_ns": f"{best_p:.3f}" if best else "",
+            "achieved_freq_mhz": f"{1000 / best_p:.1f}" if best else "",
+            "setup_wns_there_ns": best["setup_wns_ns"] if best else "",
+            "hold_wns_there_ns": best["hold_wns_ns"] if best else "",
+            "hold_fast_wns_there_ns": best.get("hold_fast_wns_ns", "") if best else "",
+            "first_failing_below_ns": fail["period_constraint_ns"] if fail else "",
+            "setup_wns_failing_below_exact_ns": fail.get("setup_wns_exact_ns", "") if fail else "",
+            "outcome_there": fail["outcome_reason"] if fail else ("bottom of the ladder" if best else ""),
+            "common_period_ns": f"{common / 1000:.3f}" if common else "",
+            "met_at_common": at_common["met"] if at_common else "",
+            "setup_wns_at_common_ns": at_common.get("setup_wns_ns", "") if at_common else "",
+            "post_synth_achieved_period_ns": f"{syn_period:.3f}" if syn_period else "",
+            "post_synth_first_fail_below_ns": f"{syn_fail:.3f}" if syn_fail else "",
+            "post_synth_stage": "results/synth/achieved_clock.csv (DC, ideal clock, wire-load model)" if syn_period else "",
+            "clock_degradation_min_pct": f"{lo:.1f}" if lo is not None else "",
+            "clock_degradation_max_pct": f"{hi:.1f}" if hi is not None else "",
+            "area_std_cells_at_common_um2": at_common.get("area_std_cells_um2", "") if at_common else "",
+            "syn_area_at_common_um2": at_common.get("syn_area_total_cell_um2", "") if at_common else "",
+            "area_growth_at_common_pct": at_common.get("area_growth_vs_syn_pct", "") if at_common else "",
+            "crit_block_at_common": at_common.get("crit_block", "") if at_common else "",
+            "syn_crit_block_at_common": at_common.get("syn_crit_block", "") if at_common else "",
+            "crit_start_at_common": at_common.get("crit_start", "") if at_common else "",
+            "crit_end_at_common": at_common.get("crit_end", "") if at_common else "",
+        })
+    return out
+
+
+def run_time_rows(rows: list[dict]) -> list[dict]:
+    out = []
+    for r in rows:
+        info = r.get("_icc_info", {})
+        out.append({
+            "campaign": r["campaign"], "config": r["config"], "period_constraint_ns": r["period_constraint_ns"],
+            "outcome": r["outcome"], "syn_wall_s": r.get("syn_wall_s", ""), "icc_wall_s": r.get("icc_wall_s", ""),
+            "pt_wall_s": r.get("pt_wall_s", ""), "run_wall_s": r.get("run_wall_s", ""),
+            **{k.replace("step_seconds_", "icc_step_") + "_s": v for k, v in info.items()
+               if k.startswith("step_seconds_")},
+        })
+    return out
+
+
+def first_path_only(text: str) -> str:
+    """A report_timing text cut after its first (worst) path; the parsers read only that one."""
+    parts = text.split("  Startpoint: ")
+    if len(parts) <= 2:
+        return text
+    return ("  Startpoint: ".join(parts[:2]).rstrip() + "\n\n[the other paths of the tool report are left out; "
+            "the worst path above is the one every CSV column is read from]\n")
+
+
+def make_scrubber():
+    base = synparse.scrubber()
+    subs = []
+    for var in ("ICC_HOME", "PT_HOME", "ICC2_HOME", "INNOVUS_HOME"):
+        val = os.environ.get(var)
+        if val:
+            subs += [(val, f"${var}"), (os.path.realpath(val), f"${var}")]
+    subs.sort(key=lambda s: -len(s[0]))
+
+    def scrub(text: str, run_dir: Path | None = None) -> str:
+        if run_dir is not None:
+            for stage in STAGES:
+                text = text.replace(str(run_dir / stage) + "/", "").replace(str(run_dir / stage), ".")
+            text = text.replace(str(run_dir) + "/", "../").replace(str(run_dir), "..")
+            for camp in (run_dir.parent, run_dir.parent.parent):
+                text = text.replace(str(camp / "rtl_snapshot"), "<rtl_snapshot>")
+            text = text.replace(str(BUILD_DIR) + "/", "build/pnr/")
+        for old, new in subs:
+            text = text.replace(old, new)
+        return base(text)
+
+    return scrub
+
+
+def gzip_bytes(path: Path, data: bytes) -> None:
+    import gzip
+    with open(path, "wb") as fh, gzip.GzipFile(fileobj=fh, mode="wb", mtime=0, filename="") as gz:
+        gz.write(data)
+
+
+def copy_raw(rows: list[dict], scrub) -> list[Path]:
+    root = RESULTS_DIR / "raw"
+    if root.exists():
+        shutil.rmtree(root)
+    written = []
+    for r in rows:
+        run_dir: Path = r["_run_dir"]
+        dst_run = root / r["campaign"] / run_dir.name
+        syn_dir = syn_dir_for(run_dir)
+        dst_syn = root / r["campaign"] / "syn" / syn_dir.name
+        if syn_dir.exists() and not dst_syn.exists():
+            for name in RAW_REPORTS["syn"] + ["syn_runner.json"]:
+                src = syn_dir / ("reports" if name.endswith(".rpt") else "") / name
+                if src.exists():
+                    dst = dst_syn / src.relative_to(syn_dir)
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    text = scrub(read(src), syn_dir)
+                    dst.write_text(first_path_only(text) if name == "timing.rpt" else text)
+                    written.append(dst)
+        sdc = run_dir / "constraints.sdc"
+        if sdc.exists():
+            dst = dst_run / "constraints.sdc"
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_text(scrub(read(sdc), run_dir))
+            written.append(dst)
+        for stage, names in RAW_REPORTS.items():
+            if stage == "syn":
+                continue
+            for name in names:
+                src = report(run_dir, stage, name)
+                if not src.exists():
+                    continue
+                dst = dst_run / src.relative_to(run_dir)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                text = scrub(read(src), run_dir)
+                if name in RAW_TAIL_LINES:
+                    lines = text.splitlines()
+                    keep = RAW_TAIL_LINES[name]
+                    if len(lines) > keep:
+                        text = (f"[first {len(lines) - keep} lines of the tool report left out; "
+                                f"the summary follows]\n" + "\n".join(lines[-keep:]) + "\n")
+                if name.endswith(".txt") and name.startswith("cell_table"):
+                    dst = dst.with_name(name + ".gz")
+                    gzip_bytes(dst, text.encode())
+                else:
+                    dst.write_text(text)
+                written.append(dst)
+        camp_record = run_dir.parent / "campaign.json"
+        dst = root / r["campaign"] / "campaign.json"
+        if camp_record.exists() and not dst.exists():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_text(scrub(read(camp_record)))
+            written.append(dst)
+        # which RTL the campaign implemented: SHA-256 of every file of its snapshot
+        hashes = run_dir.parent / "rtl_snapshot" / "hashes.json"
+        dst = root / r["campaign"] / "rtl_hashes.json"
+        if hashes.exists() and not dst.exists():
+            dst.write_text(read(hashes))
+            written.append(dst)
+        runner = run_dir / "runner.json"
+        if runner.exists():
+            dst = dst_run / "runner.json"
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_text(scrub(read(runner), run_dir))
+            written.append(dst)
+    return written
+
+
+# ---------------------------------------------------------------------------
+# Placement extracts for the layout figures
+# ---------------------------------------------------------------------------
+DENSITY_BIN_UM = 2.0
+
+
+def routing_density(wires: list[tuple], die: list[float]) -> dict:
+    """Signal wire length (um) per DENSITY_BIN_UM square bin, all layers together."""
+    import numpy as np
+    nx = int(math.ceil((die[2] - die[0]) / DENSITY_BIN_UM))
+    ny = int(math.ceil((die[3] - die[1]) / DENSITY_BIN_UM))
+    grid = np.zeros((ny, nx))
+    for _, x0, y0, x1, y1 in wires:
+        if y0 == y1:      # horizontal
+            lo, hi = sorted((x0, x1))
+            row = min(int((y0 - die[1]) / DENSITY_BIN_UM), ny - 1)
+            edges = np.arange(math.floor(lo / DENSITY_BIN_UM), math.floor(hi / DENSITY_BIN_UM) + 1)
+            for e in edges:
+                seg = min(hi, (e + 1) * DENSITY_BIN_UM) - max(lo, e * DENSITY_BIN_UM)
+                if seg > 0:
+                    grid[row, min(int(e), nx - 1)] += seg
+        elif x0 == x1:    # vertical
+            lo, hi = sorted((y0, y1))
+            col = min(int((x0 - die[0]) / DENSITY_BIN_UM), nx - 1)
+            edges = np.arange(math.floor(lo / DENSITY_BIN_UM), math.floor(hi / DENSITY_BIN_UM) + 1)
+            for e in edges:
+                seg = min(hi, (e + 1) * DENSITY_BIN_UM) - max(lo, e * DENSITY_BIN_UM)
+                if seg > 0:
+                    grid[min(int(e), ny - 1), col] += seg
+        else:
+            raise ValueError("diagonal wire segment in DEF")
+    return {"bin_um": DENSITY_BIN_UM, "nx": nx, "ny": ny,
+            "um": [[round(float(v), 1) for v in row] for row in grid]}
+
+
+def placement_extract(row: dict, lef_sizes: dict) -> dict:
+    run_dir: Path = row["_run_dir"]
+    d = layout.read_def(run_dir / "icc" / "park_core.def", with_wires=True)
+    table = parse_cell_table(run_dir / "icc" / "cell_table.txt")
+    category = {c["name"]: c["category"] for c in table["cells"]}
+    cats = list(layout.CATEGORIES)
+    cells = {"x": [], "y": [], "w": [], "h": [], "c": []}
+    fillers = 0
+    for comp in d["components"]:
+        if comp["name"] not in category:
+            if comp["source"] == "DIST" or comp["macro"].startswith("SHFILL"):
+                fillers += 1
+                continue
+            raise ValueError(f"{run_dir}: {comp['name']} is in the DEF but not in the cell table")
+        w, h = lef_sizes[comp["macro"]]
+        if comp["orient"] in ("E", "W", "FE", "FW"):
+            w, h = h, w
+        cat = category[comp["name"]]
+        if cat not in cats:
+            cats.append(cat)
+        cells["x"].append(round(comp["x"], 3))
+        cells["y"].append(round(comp["y"], 3))
+        cells["w"].append(round(w, 3))
+        cells["h"].append(round(h, 3))
+        cells["c"].append(cats.index(cat))
+    if len(cells["x"]) != len(table["cells"]):
+        raise ValueError(f"{run_dir}: DEF has {len(cells['x'])} standard cells, cell table {len(table['cells'])}")
+    if fillers != sum(n for n, _ in table["fillers"].values()):
+        raise ValueError(f"{run_dir}: DEF fillers {fillers} != cell table")
+    row_h = max(lef_sizes[c["macro"]][1] for c in d["components"][:50])
+    core = [min(r[0] for r in d["rows"]), min(r[1] for r in d["rows"]),
+            max(r[0] + r[2] for r in d["rows"]), max(r[1] for r in d["rows"]) + row_h]
+    wl = Counter()
+    for l, x0, y0, x1, y1 in d["wires"]:
+        wl[l] += abs(x1 - x0) + abs(y1 - y0)
+    return {
+        "run": f"{row['campaign']}/{run_dir.name}", "config": row["config"],
+        "period_ns": row["period_constraint_ns"], "die": d["die"], "core": core,
+        "categories": cats, "cells": cells, "fillers": fillers,
+        "pins": [{"x": p["x"], "y": p["y"], "dir": p["direction"]} for p in d["pins"]],
+        "def_wirelength_um": {k: round(v, 1) for k, v in sorted(wl.items())},
+        "density": routing_density(d["wires"], d["die"]),
+    }
+
+
+def figure_runs(rows: list[dict], campaign: str = "ladder") -> list[dict]:
+    """The runs the layout figures show: every ladder configuration at the common period."""
+    common = ladder_record(campaign).get("common_ps")
+    if not common:
+        return []
+    return [r for r in rows if r["campaign"] == campaign and r["met"] == "yes"
+            and round(float(r["period_constraint_ns"]) * 1000) == common]
+
+
+# ---------------------------------------------------------------------------
+# Flow record
+# ---------------------------------------------------------------------------
+def tcl_settings(path: Path) -> list[tuple[str, str, str]]:
+    """'set NAME value ;# comment' lines of the flow-settings block of a Tcl script."""
+    out = []
+    for line in read(path).splitlines():
+        m = re.match(r"set ([A-Z][A-Z0-9_]+)\s+(\S+(?: \S+)*?)\s*;#\s*(.*)$", line)
+        if m:
+            out.append(m.groups())
+    return out
+
+
+def flow_record(rows: list[dict], scrub) -> str:
+    done = [r for r in rows if "_icc_info" in r and not retired(r["campaign"])]
+    if not done:
+        return "no finished place-and-route run\n"
+    icc = done[0]["_icc_info"]
+    pt = done[0]["_pt_info"]
+    dc = synparse.parse_kv(syn_dir_for(done[0]["_run_dir"]) / "run_info.txt")
+    for key in ("icc_version", "tech_file", "tluplus_max", "tluplus_min", "util_target", "aspect_target", "library",
+                "min_library", "drv_cap_scale", "drv_tran_scale"):
+        values = {r["_icc_info"][key] for r in done}
+        if len(values) != 1:
+            sys.exit(f"runs differ in {key}: {sorted(values)}")
+    pt_versions = {r["_pt_info"]["pt_version"] for r in done}
+    if len(pt_versions) != 1:
+        sys.exit(f"runs differ in the PrimeTime version: {sorted(pt_versions)}")
+    cmds = {}
+    for stage in STAGES:
+        sdir = syn_dir_for(done[0]["_run_dir"]) if stage == "syn" else done[0]["_run_dir"] / stage
+        cmd = json.loads(read(sdir / "command.json"))["argv"]
+        cmds[stage] = scrub(" ".join(f"'{a}'" if (" " in a or ";" in a) else a for a in cmd),
+                            done[0]["_run_dir"])
+    camp_lines = []
+    for camp in campaign_dirs():
+        rec = json.loads(read(camp / "campaign.json")) if (camp / "campaign.json").exists() else {}
+        if rec.get("retired"):
+            camp_lines.append(f"  {camp.name}: retired campaign {rec['retired']['original_campaign']} "
+                              f"({rec['retired']['date']}): {rec['retired']['reason']}")
+        for inv in rec.get("invocations", []):
+            camp_lines.append(f"  {camp.name}: wall {inv['wall_s']} s, job limit {inv['jobs_limit']}, "
+                              f"peak {inv['peak_concurrency']} tool processes, "
+                              f"{inv['license_retries']} license retries")
+    import numpy, matplotlib  # versions only
+    settings = tcl_settings(REPO_ROOT / "pnr" / "icc_flow.tcl")
+    lines = [
+        "Place-and-route flow record (generated by pnr/parse_pnr.py from the run directories)",
+        "",
+        f"Synthesis              dc_shell {dc['dc_version']}, syn/dc_synth.tcl unchanged (the synthesis track's script), "
+        "WRITE_NETLIST=1, per configuration at each run's own clock period (run_pnr.py --syn-period-ns match)",
+        "Constraints per run     DC's SDC (constraints.sdc of each run; clock period and input/output delays",
+        "                       rescaled when a netlist synthesised at another period is placed); nothing else changed",
+        f"Place and route        icc_shell {icc['icc_version']} (IC Compiler, Milkyway flow, Zroute)",
+        f"Post-route STA         pt_shell {pt['pt_version']} (PrimeTime), pnr/pt_signoff.tcl",
+        f"Library                $SAED32_ROOT/lib/stdcell_rvt/db_nldm/{icc['library']}.db (timing, power), "
+        f"Milkyway reference library $SAED32_ROOT/lib/stdcell_rvt/milkyway/{icc['mw_reference_library']} (layout views)",
+        f"Technology file        $SAED32_ROOT/tech/milkyway/{icc['tech_file']}",
+        f"Extraction             IC Compiler extract_rc, min/max: $SAED32_ROOT/tech/star_rcxt/{icc['tluplus_max']} "
+        f"and {icc['tluplus_min']} with saed32nm_tf_itf_tluplus.map; both SPEF files to PrimeTime",
+        f"Corners                slow {icc['library']} with Cmax (setup, hold, design rules), fast {icc['min_library']} "
+        "with Cmin (hold); IC Compiler: set_min_library + set_operating_conditions -analysis_type bc_wc",
+        f"Timing stage           {TIMING_STAGE}",
+        f"Floorplan              core utilisation target {icc['util_target']}, aspect ratio {icc['aspect_target']} "
+        "(height/width), identical for every run",
+        f"Python                 {platform.python_version()}, numpy {numpy.__version__}, matplotlib {matplotlib.__version__}",
+        "",
+        "Flow settings of pnr/icc_flow.tcl (identical for every run of the current flow; campaign ladder_nomargin",
+        "sets MARGIN_NS to 0 with run_pnr.py --impl-margin-ns 0):",
+        *(f"  {k:<16} {v:<40} {c}" for k, v, c in settings),
+        "",
+        "Settings that differ from tool defaults:",
+        "  - SDC from Design Compiler (clock, 0.05 ns setup uncertainty, I/O delays 20 % of the period,",
+        "    driving cell, output load); after clock-tree synthesis the clock is propagated",
+        "    (set_propagated_clock); no hold uncertainty in the SDC",
+        "  - implementation margin: IC Compiler optimises with setup uncertainty = SDC value + MARGIN_NS",
+        "    (campaign ladder: 0.05 ns, ladder_nomargin: 0, column impl_margin_ns); PrimeTime signs off with",
+        "    the SDC value",
+        "  - hold margin: IC Compiler fixes hold with a hold uncertainty of HOLD_MARGIN_NS; PrimeTime signs off",
+        "    with none",
+        "  - set_fix_hold on the clock: hold fixed on the fast corner (min analysis)",
+        "  - design-rule margin: IC Compiler works to DRV_CAP_SCALE x the library's max_capacitance and",
+        "    DRV_TRAN_SCALE x its max_transition (set_attribute on the slow library's pins, in memory);",
+        "    PrimeTime checks the unscaled library limits",
+        "  - TIEH_RVT/TIEL_RVT (dont_use in the library) placed by connect_tie_cells for constant cell",
+        "    inputs; the constant output port in_ready stays tied to VDD (derive_pg_connection -tie)",
+        "  - I/O pins on M3, inputs on the left edge, outputs on the right edge, in port order",
+        "  - fillers SHFILL128/64/3/2/1_RVT without metal after routing, then route_zrt_eco",
+        "  - every other option of place_opt, clock_opt, route_zrt_group, route_opt, extract_rc is the tool default",
+        "    (no signal-integrity/crosstalk analysis, no on-chip variation, no antenna rules)",
+        "",
+        "Exact tool commands of one run (run_pnr.py fills CONFIG, ARCH, LUT_BITS, N_ITER, PERIOD_NS; synthesis",
+        "runs in build/pnr/<campaign>/syn/<config>_<syn period>ps/, the other stages in",
+        "build/pnr/<campaign>/<config>_<period>ps/<stage>/):",
+        *(f"  {stage}: {cmd}" for stage, cmd in cmds.items()),
+        "",
+        "Runner invocations (wall-clock time of the whole campaign, see run_times.csv for every run;",
+        "there syn_wall_s is the configuration's synthesis, shared by all runs of a campaign):",
+        *camp_lines,
+        "",
+        "Commands (from the repository root, after `source env.sh`; --rtl-root and --harness-root pointed",
+        "at the checkout that held the RTL and the simulation harness when these results were produced):",
+        "  python pnr/run_pnr.py retire --campaign <first-flow campaign> --as v1_<campaign> --reason '...'",
+        "  python pnr/run_pnr.py ladder --configs lut256 fold14 pipe14 --rtl-root <checkout>",
+        "  python pnr/run_pnr.py ladder --campaign ladder_nomargin --impl-margin-ns 0 --configs lut256 fold14 pipe14 --rtl-root <checkout>",
+        "  python pnr/run_pnr.py ladder --campaign repeat --ladder-ns 1.9 --start-ns 1.9 --configs lut256 fold14 pipe14 --rtl-root <checkout>",
+        "  python pnr/probe_flow.py --syn-dir build/pnr/ladder/syn/lut256_1900ps",
+        "  python pnr/parse_pnr.py",
+        "  python pnr/render_layout.py",
+        "  python pnr/gls_pnr.py --harness-root <checkout>",
+        "  python pnr/write_readme.py",
+        "  python pnr/check_pnr.py",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def assert_clean(paths: list[Path]) -> None:
+    for p in paths:
+        if p.suffix == ".gz":
+            import gzip
+            text = gzip.open(p, "rt").read()
+            tmp = p.with_suffix(".check")
+            tmp.write_text(text)
+            try:
+                synparse.assert_clean([tmp])
+            finally:
+                tmp.unlink()
+        else:
+            synparse.assert_clean([p])
+
+
+def main() -> None:
+    manifest = load_manifest()
+    rows = collect_rows(manifest)
+    if not rows:
+        sys.exit("no place-and-route runs under build/pnr/ (run pnr/run_pnr.py first)")
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    scrub = make_scrubber()
+    outputs = []
+    write_csv(RESULTS_DIR / "pnr_summary.csv", rows)
+    outputs.append(RESULTS_DIR / "pnr_summary.csv")
+    ach = [a for camp in ladder_campaigns() for a in achieved_rows(rows, manifest, camp)]
+    if ach:
+        write_csv(RESULTS_DIR / "achieved_clock.csv", ach)
+        outputs.append(RESULTS_DIR / "achieved_clock.csv")
+    write_csv(RESULTS_DIR / "run_times.csv", run_time_rows(rows))
+    outputs.append(RESULTS_DIR / "run_times.csv")
+    outputs += copy_raw(rows, scrub)
+    (RESULTS_DIR / "flow_record.txt").write_text(flow_record(rows, scrub))
+    outputs.append(RESULTS_DIR / "flow_record.txt")
+    place_dir = RESULTS_DIR / "placement"
+    if place_dir.exists():
+        shutil.rmtree(place_dir)
+    figs = figure_runs(rows)
+    if figs:
+        lef = layout.read_lef_sizes(Path(os.environ["SAED32_ROOT"]) / "lib" / "stdcell_rvt" / "lef"
+                                    / "saed32nm_rvt_1p9m.lef")
+        for r in figs:
+            ext = placement_extract(r, lef)
+            wl_icc = float(r["wirelength_um"])
+            wl_def = sum(ext["def_wirelength_um"].values())
+            assert abs(wl_def - wl_icc) / wl_icc < 0.03, \
+                f"{r['config']}: DEF wire length {wl_def:.0f} um vs IC Compiler {wl_icc:.0f} um"
+            path = place_dir / f"{r['config']}_{r['_run_dir'].name.rsplit('_', 1)[1]}.json.gz"
+            layout.write_json_gz(path, ext)
+            outputs.append(path)
+    assert_clean(outputs)
+    print(f"parsed {len(rows)} runs into {RESULTS_DIR.relative_to(REPO_ROOT)}/ "
+          f"({sum(r['met'] == 'yes' for r in rows)} met), {len(figs)} placement extracts")
+
+
+if __name__ == "__main__":
+    main()

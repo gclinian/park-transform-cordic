@@ -1,0 +1,76 @@
+****************************************
+Report : constraint
+	-all_violators
+	-path slack_only
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 00:26:44 2026
+****************************************
+
+
+   max_delay/setup ('clk' group)
+
+   Endpoint                                                  Slack
+   -----------------------------------------------------------------
+   u_dp/p_ys_reg_25_/D                                      -0.047  (VIOLATED)
+   u_dp/p_ys_reg_24_/D                                      -0.045  (VIOLATED)
+   u_dp/p_ys_reg_32_/D                                      -0.042  (VIOLATED)
+   u_dp/p_ys_reg_26_/D                                      -0.041  (VIOLATED)
+   u_dp/p_ys_reg_28_/D                                      -0.041  (VIOLATED)
+   u_dp/p_ys_reg_29_/D                                      -0.040  (VIOLATED)
+   u_dp/p_ys_reg_31_/D                                      -0.039  (VIOLATED)
+   u_dp/p_xc_reg_30_/D                                      -0.039  (VIOLATED)
+   u_dp/p_ys_reg_27_/D                                      -0.039  (VIOLATED)
+   u_dp/p_xc_reg_25_/D                                      -0.035  (VIOLATED)
+   u_dp/p_xc_reg_24_/D                                      -0.035  (VIOLATED)
+   u_dp/p_xc_reg_26_/D                                      -0.035  (VIOLATED)
+   u_dp/p_xc_reg_29_/D                                      -0.033  (VIOLATED)
+   u_dp/p_xc_reg_28_/D                                      -0.032  (VIOLATED)
+   u_dp/p_xc_reg_27_/D                                      -0.031  (VIOLATED)
+   u_dp/p_xc_reg_32_/D                                      -0.028  (VIOLATED)
+   u_dp/p_ys_reg_23_/D                                      -0.024  (VIOLATED)
+   u_dp/p_xc_reg_31_/D                                      -0.023  (VIOLATED)
+   u_dp/p_ys_reg_30_/D                                      -0.021  (VIOLATED)
+   u_dp/p_xs_reg_24_/D                                      -0.018  (VIOLATED)
+   u_dp/p_xs_reg_26_/D                                      -0.018  (VIOLATED)
+   u_dp/p_xs_reg_25_/D                                      -0.017  (VIOLATED)
+   u_dp/p_xs_reg_32_/D                                      -0.016  (VIOLATED)
+   u_dp/p_xs_reg_27_/D                                      -0.015  (VIOLATED)
+   u_dp/p_xs_reg_30_/D                                      -0.014  (VIOLATED)
+   u_dp/p_xs_reg_31_/D                                      -0.014  (VIOLATED)
+   u_dp/p_xs_reg_28_/D                                      -0.013  (VIOLATED)
+   u_dp/p_xs_reg_29_/D                                      -0.013  (VIOLATED)
+   u_dp/p_xc_reg_23_/D                                      -0.013  (VIOLATED)
+   u_dp/p_ys_reg_20_/D                                      -0.009  (VIOLATED)
+   u_dp/p_yc_reg_32_/D                                      -0.002  (VIOLATED)
+   u_dp/p_yc_reg_28_/D                                      -0.001  (VIOLATED)
+   u_dp/p_yc_reg_30_/D                                      -0.001  (VIOLATED)
+   u_dp/p_yc_reg_26_/D                                      -0.001  (VIOLATED)
+
+
+
+   max_capacitance
+
+                             Required        Actual
+   Pin                      Capacitance    Capacitance       Slack
+   -----------------------------------------------------------------
+   u_dp/U5074/Y               64.000         71.945         -7.945  (VIOLATED)
+   u_dp/U4938/Y               64.000         69.823         -5.823  (VIOLATED)
+   u_dp/U627/Y                82.000         85.789         -3.789  (VIOLATED)
+   g_pipe_u_trig/U171/Y       32.000         35.058         -3.058  (VIOLATED)
+   u_dp/U111/Y                82.000         84.769         -2.769  (VIOLATED)
+   g_pipe_u_trig/U172/Y       32.000         33.919         -1.919  (VIOLATED)
+   g_pipe_u_trig/U8371/Y      32.000         33.293         -1.293  (VIOLATED)
+   g_pipe_u_trig/U8445/Y      16.000         17.205         -1.205  (VIOLATED)
+   g_pipe_u_trig/U160/Y       16.000         17.031         -1.031  (VIOLATED)
+   g_pipe_u_trig/U7572/Y      32.000         32.937         -0.937  (VIOLATED)
+   U1/Y                       16.000         16.438         -0.438  (VIOLATED)
+   g_pipe_u_trig/U71/Y        16.000         16.365         -0.365  (VIOLATED)
+   g_pipe_u_trig/rot_y_reg_3__17_/QN    8.000    8.257      -0.257  (VIOLATED)
+   g_pipe_u_trig/U219/Y       32.000         32.117         -0.117  (VIOLATED)
+   g_pipe_u_trig/U179/Y       32.000         32.109         -0.109  (VIOLATED)
+   g_pipe_u_trig/rot_x_reg_2__19_/QN    8.000    8.078      -0.078  (VIOLATED)
+   g_pipe_u_trig/rot_x_reg_8__14_/Q    8.000    8.008       -0.008  (VIOLATED)
+
+
+1
