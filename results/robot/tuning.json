@@ -19,6 +19,12 @@
     "anti_windup_tracking_s": 0.003
   },
   "frozen_match_derived": true,
+  "position_design": {
+    "torque_constant_nm_per_a": 0.30000000000000004,
+    "rigid_body_stiffness_j_wn2_nm_per_rad": 31.582734083485946,
+    "gravity_stiffness_max_mgl_nm_per_rad": 0.14709975,
+    "gravity_to_rigid_body_stiffness_pct": 0.4657600244841243
+  },
   "current_loop": {
     "crossover_hz": 394.4485754313821,
     "phase_margin_deg": 68.57146189583723,
@@ -168,5 +174,47 @@
     "current_limit_active_ticks": 0,
     "voltage_limit_active_ticks": 0,
     "torque_constant_nm_per_a": 0.30000000000000004
+  },
+  "limiter_exercise": {
+    "step": {
+      "amplitude_deg": 90.0,
+      "duration_s": 0.5,
+      "current_reference_limit_a": 4.0,
+      "current_limit_active_ticks": 2276,
+      "peak_iq_ref_a": 4.0,
+      "peak_iq_a": 3.9991293271043173,
+      "voltage_limit_active_ticks": 3,
+      "peak_voltage_command_v": 13.856406460551018,
+      "voltage_limit_v": 13.856406460551018,
+      "peak_tracking_error_deg": 90.0,
+      "max_angle_deg": 99.45788140483432,
+      "final_angle_deg": 89.73321088468248
+    },
+    "reduced_bus": {
+      "dc_bus_v": 1.0,
+      "duration_s": 1.2,
+      "with_anti_windup": {
+        "current_limit_active_ticks": 2974,
+        "peak_iq_ref_a": 4.0,
+        "peak_iq_a": 0.7593746378213798,
+        "voltage_limit_active_ticks": 3983,
+        "peak_voltage_command_v": 0.577350269189626,
+        "voltage_limit_v": 0.5773502691896258,
+        "peak_tracking_error_deg": 10.08202811535008,
+        "max_angle_deg": 44.81196444741699,
+        "final_angle_deg": 44.81196444741699
+      },
+      "without_anti_windup": {
+        "current_limit_active_ticks": 8202,
+        "peak_iq_ref_a": 4.0,
+        "peak_iq_a": 1.228814533660148,
+        "voltage_limit_active_ticks": 9705,
+        "peak_voltage_command_v": 0.577350269189626,
+        "voltage_limit_v": 0.5773502691896258,
+        "peak_tracking_error_deg": 22.27856737667198,
+        "max_angle_deg": 67.27856737667199,
+        "final_angle_deg": 28.644949629342992
+      }
+    }
   }
 }

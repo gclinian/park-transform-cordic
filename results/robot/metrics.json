@@ -2,7 +2,7 @@
   "provenance": {
     "command": "python -m robot.run_demo",
     "params_file": "params/robot.json",
-    "params_sha256": "ffda3c9fe8cc5cd2e0bfedfe34f8848a74cd1f47a8dc3a6225f5b28eef9e5620",
+    "params_sha256": "9fb0a622f0158e599bf925b1a73292e1d77524dc27ecdc461ae5df8cb76b6804",
     "versions": {
       "python": "3.12.13",
       "numpy": "2.2.6",
@@ -30,8 +30,10 @@
         "kind": "achieved",
         "source": "results/synth/synth_summary.csv",
         "config_column": "config",
-        "frequency_column": "fmax_mhz",
-        "frequency_scale_hz": 1000000.0
+        "frequency_column": "freq_mhz",
+        "frequency_scale_hz": 1000000.0,
+        "timing_met_column": "met",
+        "timing_met_value": "yes"
       }
     ]
   },
@@ -56,7 +58,7 @@
       "config": "float",
       "backend": "float",
       "trace_csv": "results/robot/trace_float.csv",
-      "trace_sha256": "c8a3e06a07de965b62b59bc7164d111e1050c6602ea54be8caa044c5d9059967",
+      "trace_sha256": "1e7196dcbd637aee3eb56f9d07529112d54cc39eb01fa12f2e04d1e552800327",
       "ticks": 20000,
       "measured": {
         "tracking_rmse_deg": 0.16390941039033755,
@@ -107,7 +109,7 @@
       "config": "lut256",
       "backend": "model",
       "trace_csv": "results/robot/trace_lut256_model.csv",
-      "trace_sha256": "846190b38a9b9fcd6dcd4463ecf7d5526db2a65d393f5a1dcddd8806ce6264ec",
+      "trace_sha256": "bc74c9955321e3c6b85975408b69515d935a7d4d94fd0dd48b4cc42f9f73c36d",
       "ticks": 20000,
       "measured": {
         "tracking_rmse_deg": 0.16389836010810724,
@@ -131,6 +133,7 @@
           "ticks": 20000,
           "completed_transactions": 40000,
           "first_seq": 0,
+          "seq_source": "synthesised by ModelPark (accepted-transaction counter)",
           "violations": {
             "fwd_seq_not_consecutive": 0,
             "inv_seq_not_consecutive": 0,
@@ -208,7 +211,7 @@
       "config": "fold14",
       "backend": "model",
       "trace_csv": "results/robot/trace_fold14_model.csv",
-      "trace_sha256": "11136356eff63d810c0539b63f6d47b48132e1abfcf40b556ba390ffca574b1a",
+      "trace_sha256": "e0b86bdff77594585179716ca5bd8e34570a0ece329d4cfac0c41a8f99b2cf85",
       "ticks": 20000,
       "measured": {
         "tracking_rmse_deg": 0.1639030951326301,
@@ -232,6 +235,7 @@
           "ticks": 20000,
           "completed_transactions": 40000,
           "first_seq": 0,
+          "seq_source": "synthesised by ModelPark (accepted-transaction counter)",
           "violations": {
             "fwd_seq_not_consecutive": 0,
             "inv_seq_not_consecutive": 0,
@@ -309,7 +313,7 @@
       "config": "pipe14",
       "backend": "model",
       "trace_csv": "results/robot/trace_pipe14_model.csv",
-      "trace_sha256": "e6280e4a6165ff77a839c89338f60eb19821d5b72778bd2928031e66d2b6df1b",
+      "trace_sha256": "121fbe91702053eca2cc98e09c8ffe0204375bbdb7803b454f73b6a7cc558dab",
       "ticks": 20000,
       "measured": {
         "tracking_rmse_deg": 0.1639030951326301,
@@ -333,6 +337,7 @@
           "ticks": 20000,
           "completed_transactions": 40000,
           "first_seq": 0,
+          "seq_source": "synthesised by ModelPark (accepted-transaction counter)",
           "violations": {
             "fwd_seq_not_consecutive": 0,
             "inv_seq_not_consecutive": 0,
@@ -413,7 +418,7 @@
     "duration_s": 1.2,
     "injection": "stationary voltages returned by the inverse transform replaced by zero",
     "trace_csv": "results/robot/trace_fault_lut256_model.csv",
-    "trace_sha256": "1102e381d097c547bbe65c2c99c1e6d92d17e0bfd5775c63c3363c25aff4a4e8",
+    "trace_sha256": "e5efd5dadf9de91672d9483164dd2adee17495b3bf3fcb9961a4861fa46e0bc3",
     "measured": {
       "max_angle_deg": 0.0,
       "lift_window_max_error_deg": 45.0,
@@ -440,6 +445,7 @@
       "ticks": 12000,
       "completed_transactions": 24000,
       "first_seq": 0,
+      "seq_source": "synthesised by ModelPark (accepted-transaction counter)",
       "violations": {
         "fwd_seq_not_consecutive": 0,
         "inv_seq_not_consecutive": 0,
@@ -509,8 +515,8 @@
       720,
       408
     ],
-    "mp4_bytes": 82289,
-    "gif_bytes": 339393,
+    "mp4_bytes": 85590,
+    "gif_bytes": 338434,
     "mp4": "results/robot/arm_lut256_model.mp4",
     "gif": "results/robot/arm_lut256_model.gif",
     "summary_png": "results/robot/summary.png"
