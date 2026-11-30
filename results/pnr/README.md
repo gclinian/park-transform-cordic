@@ -235,7 +235,7 @@ The post-route timing differs from the synthesis view in three measured ways: ex
 
 The synthesised netlists at the common period are those of the synthesis track: cell area and worst slack of lut256, fold14 and pipe14 equal `results/synth/synth_summary.csv` (campaign `common`, 1.900 ns) to the last digit, and every campaign's RTL hashes (`raw/<campaign>/rtl_hashes.json`) equal `results/synth/rtl_sources.csv` (campaign `common`; `pnr/check_pnr.py`).
 
-Post-synthesis block areas are DC's `report_area -hierarchy` of the placed netlist (`syn_area_*`); layout block areas count every cell by its hierarchical name, with the clock-tree buffers and the top-level buffers separate (`area_*`).
+Post-synthesis block areas are DC's `report_area -hierarchy` of the placed netlist (`syn_area_*`); layout block areas count every cell by its hierarchical name, with the clock-tree buffers and the top-level buffers and inverters separate (`area_*`).
 
 ## Repeatability
 

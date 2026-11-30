@@ -638,7 +638,7 @@ def main() -> None:
             w("")
         w("Post-synthesis block areas are DC's `report_area -hierarchy` of the placed netlist (`syn_area_*`); "
           "layout block areas count every cell by its hierarchical name, with the clock-tree buffers and the "
-          "top-level buffers separate (`area_*`).")
+          "top-level buffers and inverters separate (`area_*`).")
         w("")
 
     # ---------------------------------------------------------------- repeat
