@@ -1,0 +1,26 @@
+{
+  "formats": {"A": 16, "W": 16, "F": 14, "CW": 18, "CF": 16, "XW": 24, "XF": 22, "ZW": 24, "NMAX": 24},
+  "accuracy_target_pu": 0.01,
+  "arch_codes": {"lut": 0, "fold": 1, "pipe": 2},
+  "defaults": ["lut256", "fold14", "pipe14"],
+  "configs": [
+    {"name": "lut64",   "arch": "lut",  "lut_bits": 6,  "role": "sweep"},
+    {"name": "lut256",  "arch": "lut",  "lut_bits": 8,  "role": "default"},
+    {"name": "lut1024", "arch": "lut",  "lut_bits": 10, "role": "sweep"},
+    {"name": "fold10",  "arch": "fold", "n_iter": 10,   "role": "sweep"},
+    {"name": "fold14",  "arch": "fold", "n_iter": 14,   "role": "default"},
+    {"name": "fold16",  "arch": "fold", "n_iter": 16,   "role": "sweep"},
+    {"name": "pipe10",  "arch": "pipe", "n_iter": 10,   "role": "sweep"},
+    {"name": "pipe14",  "arch": "pipe", "n_iter": 14,   "role": "default"},
+    {"name": "pipe16",  "arch": "pipe", "n_iter": 16,   "role": "sweep"},
+    {"name": "lut128",  "arch": "lut",  "lut_bits": 7,  "role": "extension"},
+    {"name": "lut512",  "arch": "lut",  "lut_bits": 9,  "role": "extension"},
+    {"name": "fold6",   "arch": "fold", "n_iter": 6,    "role": "extension"},
+    {"name": "fold8",   "arch": "fold", "n_iter": 8,    "role": "extension"},
+    {"name": "fold12",  "arch": "fold", "n_iter": 12,   "role": "extension"},
+    {"name": "pipe6",   "arch": "pipe", "n_iter": 6,    "role": "extension"},
+    {"name": "pipe8",   "arch": "pipe", "n_iter": 8,    "role": "extension"},
+    {"name": "pipe12",  "arch": "pipe", "n_iter": 12,   "role": "extension"}
+  ],
+  "seeds": {"random_regression": 20261130, "unit_disk": 314159, "protocol": 271828}
+}

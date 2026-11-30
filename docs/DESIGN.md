@@ -1,0 +1,333 @@
+# Design contract
+
+This file is the single source of truth for the numeric formats, pipeline
+boundaries, handshake, testbench protocol, Python API and repository layout.
+RTL, integer models, tests, experiments, synthesis scripts and the robot loop
+are all written against it. `SPEC.md` is the assignment brief; where this file
+is more specific, this file decides. If something here turns out to be wrong,
+fix this file in the same commit as the code.
+
+## 1. Tools
+
+| Purpose | Tool | Notes |
+|---|---|---|
+| RTL simulation | Synopsys VCS (`vcs -full64 -sverilog`) | primary simulator; replaces the Verilator/Icarus + cocotb stack suggested in the brief |
+| Cross-check simulation | Cadence Xcelium (`xrun -64bit -sv`) | optional second simulator for the regression |
+| Synthesis and timing | Synopsys Design Compiler (`dc_shell`, `compile_ultra`) | replaces Yosys |
+| Cell library | SAED 32/28 nm EDK, `stdcell_rvt`, NLDM `.db` | one common ASIC library for every design |
+| Models, harness, plots | Python 3.12, NumPy, SciPy, Matplotlib, imageio-ffmpeg, pytest | `.venv`, pinned in `requirements.txt` |
+
+`source env.sh` puts the tools and `.venv` on `PATH` and sets
+`PYTHONPATH=model:sim:.`. Scripts must take tool locations from the environment
+(`VCS_HOME`, `SYN_HOME`, `SAED32_ROOT`, ...), never from hard-coded site paths,
+and must never write license-server names into committed files.
+
+## 2. Mathematics
+
+`c = cos(theta_e)`, `s = sin(theta_e)`.
+
+| `mode` | inputs `(x, y)` | `u` | `v` |
+|---|---|---|---|
+| 0 forward | `(i_alpha, i_beta)` | `i_d = x c + y s` | `i_q = -x s + y c` |
+| 1 inverse | `(v_d, v_q)` | `v_alpha = x c - y s` | `v_beta = x s + y c` |
+
+## 3. Numeric formats (fixed, in `rtl/park_pkg.sv` and `model/parkfx/fixed.py`)
+
+| Name | Value | Meaning |
+|---|---|---|
+| `A` | 16 | phase width; code `k` is `2*pi*k/65536` rad, wraps |
+| `W`, `F` | 16, 14 | data word: signed Q2.14, value = code / 16384, range [-2, 2 - 2^-14] |
+| `CW`, `CF` | 18, 16 | coefficient: signed Q2.16, +1.0 = 65536 exactly |
+| `PW` | 34 | full-width signed product `W + CW` bits, scale 2^-30 |
+| `SW` | 35 | sum/difference of two products, one extra carry bit, scale 2^-30 |
+| `XW`, `XF` | 24, 22 | CORDIC internal x/y: signed Q2.22 |
+| `ZW` | 24 | CORDIC residual phase, signed, full turn = 2^24 units |
+| `NMAX` | 24 | largest supported CORDIC iteration count |
+
+### 3.1 Rounding and saturation (one definition, used everywhere)
+
+Round to nearest, ties away from zero, dropping `sh >= 1` fractional bits of a
+signed integer `v`:
+
+```
+rha(v, sh) = floor( (v + 2^(sh-1) - (v < 0 ? 1 : 0)) / 2^sh )
+```
+
+In RTL: add the bias in a word one bit wider than `v`, then arithmetic shift
+right by `sh`. `sat(v, n)` clamps to `[-2^(n-1), 2^(n-1) - 1]`.
+
+Every sign change is done on a value that has first been sign-extended by one
+bit. No input is ever negated directly: the forward-mode `-x s` term is formed by
+subtracting the full-width product.
+
+### 3.2 Common vector datapath (`park_datapath`, 2 register stages)
+
+Inputs (registered by the trig engine): `x, y` (Q2.14), `cos, sin` (Q2.16), `mode`, `valid`.
+
+- **Stage D1** registers four full-width products (34 bit):
+  `p_xc = x*cos`, `p_ys = y*sin`, `p_xs = x*sin`, `p_yc = y*cos`, plus `mode`, `valid`.
+- **Stage D2** forms the 35-bit sums from sign-extended products
+
+  | mode | `su` | `sv` |
+  |---|---|---|
+  | 0 | `p_xc + p_ys` | `p_yc - p_xs` |
+  | 1 | `p_xc - p_ys` | `p_xs + p_yc` |
+
+  then `u = sat(rha(su, 16), 16)`, `v = sat(rha(sv, 16), 16)`, and registers
+  `u`, `v`, `out_valid`. Rounding happens exactly once, after the sum.
+
+The integer oracle also returns `sat_u`, `sat_v` flags (clamp happened). They are
+verification-only; the RTL has no saturation pin.
+
+### 3.3 Generated constants (`scripts/gen_constants.py`)
+
+All from float64 `math.sin` / `math.atan` / `math.sqrt`, rounded with `rha`
+semantics on the exact real value (the script asserts that no value lies within
+1e-6 LSB of a rounding tie, so the output is platform independent).
+
+- `SIN_ROM[M][k] = round(sin(pi*k / 2^(M+1)) * 2^16)`, `k = 0 .. 2^M` inclusive
+  (`2^M + 1` entries, 17-bit unsigned, `SIN_ROM[M][2^M] = 65536`). `M = LUT_BITS`.
+- `ATAN[i] = round(atan(2^-i) / (2*pi) * 2^24)`, `i = 0 .. NMAX-1` (`ATAN[0] = 2^21`).
+- `K_N = prod_{i=0}^{N-1} sqrt(1 + 2^-2i)`; `X0[N] = round(2^22 / K_N)`, `N = 1 .. NMAX`.
+
+Outputs: `rtl/gen/park_const_pkg.sv` (package with the `ATAN` and `X0` tables
+and one `function automatic logic [16:0] sin_rom_M<M>(input logic [M:0] k)`
+case-statement ROM per supported `M` in {6, 7, 8, 9, 10}), and
+`params/constants.json` (same numbers for the Python side; the Python model
+computes its own tables and a test asserts they equal the JSON and therefore
+the RTL). The generated files are committed; `make gen` must reproduce them
+byte for byte.
+
+### 3.4 LUT engine (`trig_lut`, 2 register stages)
+
+`M = LUT_BITS`. Truncate the phase to the full-circle grid of `2^(M+2)` points
+before quadrant reconstruction:
+
+```
+g = theta[15 : 14-M]          (M+2 bits, low 14-M bits dropped)
+q = g[M+1 : M]                quadrant
+i = g[M-1 : 0]                index inside the quadrant
+a = SIN_ROM[i]                sin(phi)
+b = SIN_ROM[2^M - i]          cos(phi)     both addresses read in the same cycle
+```
+
+- **Stage L1** registers `a`, `b` (two ROM copies, one address each), `q`, `x`, `y`, `mode`, `valid`.
+- **Stage L2** registers the signed coefficients
+
+  | q | cos | sin |
+  |---|---|---|
+  | 0 | +b | +a |
+  | 1 | -a | +b |
+  | 2 | -b | -a |
+  | 3 | +a | -b |
+
+  (zero-extend 17-bit ROM data to 18-bit signed, then negate), plus aligned `x`, `y`, `mode`, `valid`.
+
+Axes are exact: `i = 0` reads `SIN_ROM[0] = 0` and `SIN_ROM[2^M] = 65536`.
+
+### 3.5 CORDIC engines (`trig_cordic_folded`, `trig_cordic_pipe`)
+
+Shared combinational pieces (same source for both schedules, in
+`rtl/cordic_common.sv` or the package): pre-rotation, one micro-rotation, post-rotation.
+
+```
+pre:   q  = theta[15:14]
+       z0 = { 2'b00, theta[13:0], 8'b0 }      signed 24 bit, in [0, 2^22)
+       x0 = X0[N_ITER],  y0 = 0
+step i (i = 0 .. N_ITER-1), all 24-bit two's complement:
+       d  = (z >= 0) ? +1 : -1
+       x' = x - d*(y >>> i)
+       y' = y + d*(x >>> i)
+       z' = z - d*ATAN[i]
+post:  xr = rha(x_N, 6), yr = rha(y_N, 6)     18-bit signed Q2.16 (round before any sign change)
+       q=0: cos=+xr sin=+yr   q=1: cos=-yr sin=+xr
+       q=2: cos=-xr sin=-yr   q=3: cos=+yr sin=-xr
+```
+
+`>>>` is an arithmetic right shift (floor). There is no special case for the
+axes: `theta = 0` runs the same recurrence, so CORDIC axis results are
+approximate (bounded by the residual angle) while LUT axis results are exact.
+Negation uses a 19-bit intermediate. The integer model asserts that no
+intermediate overflows 24 bits and that coefficients fit 18 bits.
+
+**Folded** (`trig_cordic_folded`): one `step` instance, registers `x, y, z`,
+iteration counter `cnt`, `busy`, `done`, and one held copy of `q, mode, x_in, y_in`.
+
+| edge | action |
+|---|---|
+| `E` (accept) | load `x<=x0, y<=0, z<=z0, cnt<=0, busy<=1`, latch `q, mode, x_in, y_in` |
+| `E+1 .. E+N` | micro-rotation `cnt`; `cnt<=cnt+1`; at the last one `busy<=0, done<=1` |
+| `E+N+1` | coefficient register loads `post(x, y, q)` with `valid = done`; `done<=0`; a new input may be accepted at this same edge |
+
+`in_ready = ~busy`. Trig latency `N+2`, initiation interval `N+1` (one load cycle + `N` iterations).
+
+**Pipelined** (`trig_cordic_pipe`): stage `P0` registers `pre` (accept edge),
+stages `P1 .. PN` register micro-rotations `0 .. N-1`, stage `P(N+1)` registers
+`post`. Every stage carries `valid` and the aligned `q, mode, x_in, y_in`
+(`q` is dropped after `post`). `in_ready = 1`. Trig latency `N+2`, II = 1.
+
+Both schedules use the same constants, widths and recurrence, so their outputs
+are bit-identical at equal `N_ITER` and their latencies are equal.
+
+### 3.6 Expected cycle numbers
+
+| ARCH | value | trig stages | core latency | II | `in_ready` |
+|---|---|---|---|---|---|
+| LUT | 0 | 2 | 4 | 1 | constant 1 |
+| folded CORDIC | 1 | N+2 | N+4 | N+1 | `~busy` |
+| pipelined CORDIC | 2 | N+2 | N+4 | 1 | constant 1 |
+
+These are design intent. The experiments measure them from RTL simulation logs.
+
+## 4. Top level
+
+```systemverilog
+module park_core #(
+    parameter int ARCH     = 0,   // 0 LUT, 1 folded CORDIC, 2 pipelined CORDIC
+    parameter int LUT_BITS = 8,   // log2 of quarter-wave intervals (ARCH 0)
+    parameter int N_ITER   = 14   // CORDIC micro-rotations (ARCH 1, 2)
+) (
+    input  logic               clk,
+    input  logic               rst,       // active-high, synchronous
+    input  logic               in_valid,
+    output logic               in_ready,
+    input  logic               mode,      // 0 forward, 1 inverse
+    input  logic [15:0]        theta,
+    input  logic signed [15:0] x,
+    input  logic signed [15:0] y,
+    output logic               out_valid,
+    output logic signed [15:0] u,
+    output logic signed [15:0] v
+);
+```
+
+Only the selected engine is generated (`generate if`). Hierarchy and instance
+names (synthesis reports area per instance, so keep them):
+
+```
+park_core
+ ├─ g_lut.u_trig   : trig_lut            (contains u_rom_a, u_rom_b : sin_rom)
+ ├─ g_fold.u_trig  : trig_cordic_folded
+ ├─ g_pipe.u_trig  : trig_cordic_pipe
+ └─ u_dp           : park_datapath
+```
+
+Every engine has the same boundary: `clk, rst, in_valid, in_ready, mode, theta,
+x, y` in; registered `out_valid, cos[17:0], sin[17:0], mode, x, y` out.
+
+### 4.1 Handshake and edge convention
+
+- Everything is sampled on the rising edge of `clk`. A value "at edge k" is the
+  value the pin holds just before edge k (what a flip-flop clocked at k captures).
+- **Input transfer** at edge k iff `in_valid && in_ready && !rst` at edge k.
+- **Output transfer** at edge k iff `out_valid && !rst` at edge k. The sink always accepts.
+- **Reset** at edge k (`rst` high): nothing is accepted, every valid/busy flag is
+  cleared, all work in flight is discarded, and a result sampled at a reset edge
+  is not delivered. `out_valid` is low from just after the reset edge until a
+  transaction accepted after reset completes. Data registers need no reset.
+- `in_ready` must not depend combinationally on `in_valid`.
+- Latency = output transfer edge - input transfer edge. II = distance between
+  consecutive input transfer edges when a request is offered on every cycle.
+
+Timing example (LUT, latency 4): input transferred at edge 0, engine registers
+load at edges 0 and 1, products at edge 2, `u/v/out_valid` at edge 3, so
+`out_valid` is sampled high at edge 4.
+
+```
+edge        0    1    2    3    4    5
+in_valid    1    0    0    0    0    0
+in_ready    1    1    1    1    1    1
+out_valid   0    0    0    0    1    0
+            ^ input transfer        ^ output transfer   latency = 4
+```
+
+## 5. Testbench (`tb/tb_park_core.sv`) command protocol
+
+One testbench serves batch files and persistent closed-loop runs. It reads
+whitespace-separated commands from `+cmd=<path>` and writes one event per line to
+`+rsp=<path>`, flushing after every line. Either path may be a regular file or a
+named pipe. `+vcd=<path>` dumps a VCD. The DUT configuration is fixed at compile
+time (`+define+ARCH=.. +define+LUT_BITS=.. +define+N_ITER=..`; `+define+GLS`
+instantiates a parameterless synthesized `park_core`).
+
+The testbench drives DUT inputs with nonblocking assignments on `posedge clk` and
+samples DUT outputs in the same `posedge clk` process region, i.e. it sees
+exactly what the DUT flops see. `cycle` counts rising edges from 0.
+
+Commands:
+
+| Command | Meaning |
+|---|---|
+| `T mode theta x y gap` | hold `in_valid` low for `gap` edges, then offer the transaction and hold it stable until accepted. Consecutive `T ... 0` commands offer a request on every available cycle. |
+| `R n` | assert `rst` for `n >= 1` edges with `in_valid` low |
+| `X mode theta x y n` | assert `rst` **and** `in_valid` together for `n` edges (must not be accepted) |
+| `I n` | idle `n` edges |
+| `D` | drain: idle until no accepted transaction is outstanding (or a timeout), then emit `D` |
+| `Q` | finish |
+
+Events:
+
+| Event | Meaning |
+|---|---|
+| `A cycle seq mode theta x y` | input transfer at edge `cycle`; `seq` counts accepted transactions from 0 |
+| `O cycle u v` | output transfer at edge `cycle` (signed decimal codes) |
+| `Z cycle` | `rst` sampled high at edge `cycle` |
+| `D cycle` | drain complete |
+| `E text` | testbench error (timeout, protocol violation) |
+
+Integers are decimal; `x y u v` are signed.
+
+## 6. Python packages
+
+`model/parkfx/` (pure Python + NumPy, no simulator needed):
+
+| Module | Contents |
+|---|---|
+| `fixed.py` | format constants, `rha`, `sat`, `quantize(value, frac_bits, width)`, `decode` |
+| `constants.py` | `sin_rom(lut_bits)`, `atan_table(nmax)`, `cordic_gain(n)`, `cordic_x0(n)` |
+| `config.py` | `Config(arch, lut_bits=8, n_iter=14)`, names `lut256`, `fold14`, `pipe14`, ..., `Config.from_name`, `.name`, `.latency`, `.ii`, `.defines` |
+| `engines.py` | scalar integer `trig_lut`, `trig_cordic`; vectorised NumPy equivalents |
+| `datapath.py` | scalar `park_dp(mode, x, y, c, s) -> (u, v, sat_u, sat_v)`; vectorised equivalent |
+| `core.py` | `park_int(cfg, mode, theta, x, y)`, `park_int_vec(...)` integer oracles |
+| `float_oracle.py` | `park_float(mode, theta, x, y)`: float64 rotation of the exactly decoded input codes, no rounding, no saturation. Shares no code with the integer model. |
+
+`sim/` (needs a simulator):
+
+| Module | Contents |
+|---|---|
+| `rtlsim.py` | `build(cfg, sim="vcs", gls_netlist=None)`, `run_batch(cfg, commands, ...) -> events`, `class RtlSession` (persistent process over named pipes: `transact(mode, theta, x, y) -> (u, v, accept_cycle, output_cycle)`, `reset(n)`, `close()`) |
+| `scoreboard.py` | replays an event log against the integer oracle in accepted order: mismatches, losses, duplicates, stale post-reset results, per-transaction latency, II statistics |
+
+Build products go to `build/<sim>/<config>/` (git-ignored).
+
+## 7. Configurations (`params/manifest.json`)
+
+| Name | ARCH | precision | role |
+|---|---|---|---|
+| `lut64`, `lut256`, `lut1024` | 0 | `LUT_BITS` 6, 8, 10 | required sweep; `lut256` is the default |
+| `fold10`, `fold14`, `fold16` | 1 | `N_ITER` 10, 14, 16 | required sweep; `fold14` is the default |
+| `pipe10`, `pipe14`, `pipe16` | 2 | `N_ITER` 10, 14, 16 | required sweep; `pipe14` is the default |
+| `lut128`, `lut512`, `fold6/8/12`, `pipe6/8/12` | | | extension rows that locate the 0.01 p.u. pass/fail boundary |
+
+Accuracy target: peak absolute component error <= 0.01 p.u. against float64 on
+vectors of norm <= 1.
+
+## 8. Repository layout and results
+
+```
+rtl/            park_pkg.sv park_core.sv park_datapath.sv trig_lut.sv sin_rom.sv
+                cordic_common.sv trig_cordic_folded.sv trig_cordic_pipe.sv gen/park_const_pkg.sv
+rtl/files.f     compile order
+scripts/        gen_constants.py and small utilities
+model/parkfx/   numeric models          sim/   simulator harness
+tb/             tb_park_core.sv         tests/ pytest regressions
+experiments/    accuracy, cycle behaviour, waveform, workload scripts
+syn/            Design Compiler scripts and report parsers
+robot/          plant, controllers, RTL-in-the-loop run, renderer
+params/         manifest.json, constants.json
+results/        tests/ accuracy/ cycle/ synth/ robot/   committed measurements (CSV, logs, figures)
+report/         REPORT.md and its figures
+```
+
+Every number in the report comes from a file under `results/`. Measured values,
+estimates and targets are kept in separate columns or files and labelled.
