@@ -354,3 +354,117 @@ transactions, mismatches, losses, duplicates, stale results, flushed requests,
 latency and II observed against the contract values, seeds), `versions_<sim>.json`
 (simulator, compiler, Python and package versions, the exact compile and run
 commands, parameter sets, seeds and source hashes) and `pytest_<sim>.log`.
+
+## 9. Extensions beyond the brief
+
+The brief fixes three designs (sections 3.4, 3.5) that all feed the common
+multiplier datapath. Synthesis of those three shows that the datapath's four
+16 x 18 multipliers set both the clock period and most of the area
+(`results/synth/`). The two extensions below explore what that finding
+suggests. They are additions: with `UNROLL = 1` and `ARCH` 0..2 the core is
+bit- and cycle-identical to the baseline, and every baseline result stays valid.
+
+### 9.1 `UNROLL`: micro-rotations per clock (ARCH 1, 2, 3, 4)
+
+New top-level parameter `UNROLL` (`parameter int UNROLL = 1`, declared after
+`N_ITER`; range `1 .. N_ITER`, checked at elaboration like the others; ignored
+by ARCH 0): the number of consecutive micro-rotations evaluated combinationally
+in one clock period. `C = ceil(N_ITER / UNROLL)` is the number of rotation cycles.
+
+- **Folded** (unfolding the iteration by `UNROLL`): the engine holds `UNROLL`
+  chained copies of `step`. In rotation cycle `c = 0 .. C-1` copy `j` applies
+  micro-rotation `i = c*UNROLL + j`; copies with `i >= N_ITER` pass their input
+  through unchanged (only possible in the last cycle). The counter counts
+  rotation cycles. Copy `j` only ever sees the shift amounts
+  `{j, j+UNROLL, j+2*UNROLL, ...}`.
+- **Pipelined** (coarser pipelining): one register stage after every `UNROLL`
+  micro-rotations. Stage `Pk`, `k = 1 .. C`, registers the state after
+  micro-rotations `(k-1)*UNROLL .. min(k*UNROLL, N_ITER) - 1`.
+
+The recurrence, constants, widths and order of the micro-rotations do not
+change, so **outputs are bit-identical for every `UNROLL`**; only the schedule
+changes. `UNROLL = N_ITER` gives a single-cycle rotation.
+
+### 9.2 Rotator cores: direct vector rotation without multipliers (ARCH 3, 4)
+
+The Park transform is a plane rotation: inverse mode is `R(+theta)`, forward
+mode is `R(-theta)`, with `R(phi) = [[cos phi, -sin phi], [sin phi, cos phi]]`.
+A rotation-mode CORDIC can therefore rotate the input vector itself instead of
+rotating a unit vector to produce `cos`/`sin` for four multipliers. ARCH 3
+(`park_rot_folded`, name `rfold`) and ARCH 4 (`park_rot_pipe`, name `rpipe`)
+do that. They contain **no `park_datapath` and no general multiplier**; the
+CORDIC gain is removed by multiplying both inputs by the constant `X0[N_ITER]`
+(a constant multiplication, which synthesis implements as shifts and adds).
+
+Formats: rotation word `RW = 25`, `RF = 22` (signed Q3.22: the rotated vector
+can reach norm `2*sqrt(2)`); residual phase `ZW = 24` as before.
+
+```
+pre:   phi = mode ? theta : (-theta mod 2^16)        forward rotates by -theta
+       q   = phi[15:14]
+       z0  = { 2'b00, phi[13:0], 8'b0 }              signed 24 bit, in [0, 2^22)
+       xs  = rha(x * X0[N_ITER], 14)                 Q2.14 * Q2.22 -> Q3.22, |xs| < 1.22 * 2^22
+       ys  = rha(y * X0[N_ITER], 14)
+       q=0: (x0, y0) = ( xs,  ys)      q=1: (x0, y0) = (-ys,  xs)
+       q=2: (x0, y0) = (-xs, -ys)      q=3: (x0, y0) = ( ys, -xs)      negation in 25 bits
+step i (i = 0 .. N_ITER-1), x and y 25-bit, z 24-bit two's complement:
+       d  = (z >= 0) ? +1 : -1
+       x' = x - d*(y >>> i)
+       y' = y + d*(x >>> i)
+       z' = z - d*ATAN[i]
+post:  u = sat(rha(x_N, 8), 16),  v = sat(rha(y_N, 8), 16)
+```
+
+The step is the recurrence of section 3.5 on a wider word; `ATAN`, `X0` and the
+`UNROLL` rule of 9.1 are shared. The products `x * X0` are full width (40 bit)
+and rounded once; rounding once more at the output is unavoidable because the
+rotation itself runs at 22 fractional bits. There is no special case for the
+axes. The integer model asserts that no intermediate leaves 25 bits (x, y) or
+24 bits (z). Saturation behaves like the baseline: the rounded result is
+clamped to the 16-bit word.
+
+Rotator results are **not** bit-identical to ARCH 0..2 (different arithmetic);
+they have their own integer oracle and are judged by the same float64 oracle
+and the same 0.01 p.u. target. `rfold` and `rpipe` are bit-identical to each
+other at equal `N_ITER`, for every `UNROLL`.
+
+**Folded rotator** (`C = ceil(N_ITER / UNROLL)`):
+
+| edge | action |
+|---|---|
+| `E` (accept) | load `x<=x0, y<=y0, z<=z0`, `cnt<=0`, `busy<=1` |
+| `E+1 .. E+C` | rotation cycle `cnt`; at the last one `busy<=0, done<=1` |
+| `E+C+1` | output register loads `post(x, y)` with `out_valid = done`; a new input may be accepted at this same edge |
+
+**Pipelined rotator**: stage `R0` registers `pre` (accept edge), stages
+`R1 .. RC` register the rotation cycles (the last one drops `z`), stage
+`R(C+1)` registers `post`. Every stage carries `valid`; no other alignment
+registers exist, because `x` and `y` are the data being rotated.
+
+Hierarchy: `g_rfold.u_rot : park_rot_folded`, `g_rpipe.u_rot : park_rot_pipe`
+(shared combinational functions in `rtl/rot_common.sv`).
+
+### 9.3 Cycle numbers with the extensions (`C = ceil(N_ITER / UNROLL)`)
+
+| ARCH | name | core latency | II | `in_ready` |
+|---|---|---|---|---|
+| 0 | `lut<intervals>` | 4 | 1 | constant 1 |
+| 1 | `fold<N>[u<UNROLL>]` | C + 4 | C + 1 | `~busy` |
+| 2 | `pipe<N>[u<UNROLL>]` | C + 4 | 1 | constant 1 |
+| 3 | `rfold<N>[u<UNROLL>]` | C + 2 | C + 1 | `~busy` |
+| 4 | `rpipe<N>[u<UNROLL>]` | C + 2 | 1 | constant 1 |
+
+The `u<UNROLL>` suffix is omitted when `UNROLL = 1`, so every baseline name is
+unchanged. `Config(arch, lut_bits=8, n_iter=14, unroll=1)` with `arch` in
+`lut, fold, pipe, rfold, rpipe`; `Config.defines` adds `UNROLL`; the testbench
+takes `+define+UNROLL=..`. `parkfx.core.park_int` dispatches on the
+architecture and returns `(u, v, sat_u, sat_v)` for all five.
+
+### 9.4 Extension configurations (`params/manifest.json`, role `arch-extension`)
+
+| Study | Configurations |
+|---|---|
+| Unrolling at N = 14 | `fold14u2/u4/u7/u14`, `pipe14u2/u4/u7/u14`, `rfold14u2/u4/u7/u14`, `rpipe14u2/u4/u7/u14` |
+| Rotator precision | `rfold8/10/12/14/16`, `rpipe8/10/12/14/16` |
+
+`rfold14` and `rpipe14` are the rotator counterparts of the baseline defaults.
