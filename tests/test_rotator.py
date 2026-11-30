@@ -4,16 +4,15 @@
     source env.sh && python -m pytest tests/test_rotator.py
 
 A rotator core rounds twice, both times with rha (ties away from zero): the
-gain product x * X0[N] to Q3.22 in pre, and x_N, y_N to Q2.14 in post.  How
-a tie is broken shows at the pins only when the tie is there and, for the
-gain product, only when its one LSB of Q3.22 survives the RF - F bits that
-post drops; random traffic rarely provides either.  Every rotator
-configuration in ``params/manifest.json`` therefore runs one directed batch,
-chosen with the integer model's stage functions (``parkfx.rotator``) from
-seeded random requests:
+gain product x * X0[N] to Q3.22 in pre, and x_N, y_N to Q2.14 in post.  The
+output ties (x_N or y_N exactly halfway between two output codes, in each
+quadrant and mode) are the ``rounding_ties`` segment of tests/test_arith.py,
+as for every other core.  A gain-product tie shows at the pins only when
+its one LSB of Q3.22 survives the RF - F bits that post drops, which random
+traffic rarely provides, so every rotator configuration in
+``params/manifest.json`` runs one directed batch, chosen with the integer
+model's stage functions (``parkfx.rotator``) from seeded random requests:
 
-* ``output_ties``: x_N or y_N lies exactly halfway between two output codes;
-  four requests each for a negative and a positive tie on each component.
 * ``gain_ties``: x or y is a code at which x * X0[N] is an exact tie, and
   rounding that tie the other way (towards zero) would change u or v; four
   requests each for a negative and a positive tie on each component.
@@ -39,7 +38,7 @@ import scoreboard
 from parkfx import Config, load_manifest
 from parkfx.constants import cordic_x0
 from parkfx.fixed import PHASE_CODES
-from parkfx.rotator import GAIN_SHIFT, POST_SHIFT, rot_post_vec, rot_pre_vec, rot_step_vec
+from parkfx.rotator import GAIN_SHIFT, rot_post_vec, rot_pre_vec, rot_step_vec
 
 ROOT = Path(__file__).resolve().parents[1]
 SEEDS = json.loads((ROOT / "params" / "manifest.json").read_text())["seeds"]
@@ -84,21 +83,6 @@ def _pick(kinds: dict[tuple[int, int], np.ndarray], table: np.ndarray) -> list[t
     return rows
 
 
-def output_tie_requests(cfg: Config) -> list[tuple]:
-    rng = np.random.default_rng([SEEDS["random_regression"], STREAM_LABEL, cfg.n_iter])
-    mode = rng.integers(0, 2, CANDIDATES)
-    theta = rng.integers(0, PHASE_CODES, CANDIDATES)
-    x, y = rng.integers(-(1 << 15), 1 << 15, (2, CANDIDATES))
-    x_n, y_n, (_, _, sat_u, sat_v) = _rotate(mode, theta, x, y, cfg.n_iter)
-    half = 1 << (POST_SHIFT - 1)
-    kinds = {}
-    for component, (word, clipped) in enumerate(((x_n, sat_u), (y_n, sat_v))):
-        tie = (word % (1 << POST_SHIFT) == half) & ~clipped
-        kinds[(component, -1)] = tie & (word < 0)
-        kinds[(component, +1)] = tie & (word > 0)
-    return _pick(kinds, np.stack([mode, theta, x, y], axis=1))
-
-
 def gain_tie_codes(n_iter: int) -> np.ndarray:
     """Input codes c with c * X0[N] exactly halfway between two Q3.22 values."""
     codes = np.arange(-(1 << 15), 1 << 15)
@@ -126,7 +110,7 @@ def gain_tie_requests(cfg: Config) -> list[tuple]:
 
 @functools.lru_cache(maxsize=None)
 def tie_segments(cfg: Config) -> dict[str, list[tuple]]:
-    return {"output_ties": output_tie_requests(cfg), "gain_ties": gain_tie_requests(cfg)}
+    return {"gain_ties": gain_tie_requests(cfg)}
 
 
 def run_ties(cfg: Config, sim: str, extra_defines: dict | None = None) -> list[rtlsim.Event]:
@@ -185,12 +169,14 @@ def test_gain_tie_codes_are_exact_ties_of_both_signs(n_iter):
 
 @pytest.mark.rtl
 @pytest.mark.parametrize("cfg", CONFIGS, ids=str)
-def test_rounding_ties_match_the_oracle(tie_events, cfg, sim, evidence):
+def test_rounding_ties_match_the_oracle(tie_events, cfg, sim, evidence, measure):
     report = scoreboard.check_events(cfg, tie_events)
     evidence.add("rotator_ties", cfg, sim, report,
                  seeds={"random_regression": SEEDS["random_regression"]})
+    measure("rounding_ties", cfg, sim, rounding_point="gain product x * X0[N]",
+            requests=report.accepted, mismatches=len(report.mismatches))
     report.assert_ok()
-    assert report.accepted == sum(map(len, tie_segments(cfg).values())) == 8 * PER_KIND
+    assert report.accepted == sum(map(len, tie_segments(cfg).values())) == 4 * PER_KIND
     assert set(report.latencies.tolist()) == {cfg.latency}
 
 

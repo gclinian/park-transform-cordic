@@ -666,6 +666,7 @@ them after the manifest rows with the role `corner`, and its CSV has an
   65,536 phase codes plus 10,000 random requests; each group is compared with
   its folded `UNROLL = 1` member. The groups hold the 9.4 rows and the corners
   as well as the baseline pairs.
-- `tests/test_rotator.py`: exact rounding ties of both signs at the rotator's
-  two rounding points (for the gain product, ties whose direction reaches the
-  output), and the instance path of 9.2 with `u_dp` idle.
+- `tests/test_rotator.py`: exact rounding ties of both signs of the gain
+  product, whose direction reaches the output (the output ties of the
+  rotator are the `rounding_ties` segment of `tests/test_arith.py`, as for
+  every core), and the instance path of 9.2 with `u_dp` idle.
