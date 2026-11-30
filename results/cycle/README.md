@@ -10,10 +10,10 @@ Every configuration of `params/manifest.json` (43) ran the same command stream o
 
 - **Latency is constant.** In 43 of 43 configurations the latency of all 1,025 transactions of the run has one value, and in 43 of 43 it equals the design value (lut256 4, fold14 18 and pipe14 18 edges for the defaults). Forward and inverse transactions take the same number of edges in 43 of 43. (`cycle.csv`: `check_latency_constant`, `check_latency_vs_design`, `measured_latency_forward_*`, `measured_latency_inverse_*`)
 - **II = 1 where the design promises it.** 24 of 24 configurations designed for II = 1 measure an accept interval of exactly 1 edge during start-up and after it, over the whole burst: lut64, lut256, lut1024, pipe10, pipe14, pipe16, lut128, lut512, pipe6, pipe8, pipe12, pipe14u2, pipe14u4, pipe14u7, pipe14u14, rpipe14u2, rpipe14u4, rpipe14u7, rpipe14u14, rpipe8, rpipe10, rpipe12, rpipe14 and rpipe16. (`cycle.csv`: `check_ii_1`, `measured_ii_fill_*`, `measured_ii_steady_*`)
-- **Measured II above 1:** fold10 11, fold14 15, fold16 17, fold6 7, fold8 9, fold12 13, fold14u2 8, fold14u4 5, fold14u7 3, fold14u14 2, rfold14u2 8, rfold14u4 5, rfold14u7 3, rfold14u14 2, rfold8 9, rfold10 11, rfold12 13, rfold14 15 and rfold16 17 edges, each equal to its design value (`cycle.csv`: `measured_ii_steady_*`, `check_ii_vs_design`). In the waveform of fold14, each II of 15 edges is 1 accept edge (the setup cycle that loads the request) plus 14 edges with `in_ready` low (`waveform.csv`: `measured_ready_low_edges_*`), during which `u_trig.cnt` steps through 14 values (0..13) (`waveform/fold14.csv`).
+- **Measured II above 1:** fold10 11, fold14 15, fold16 17, fold6 7, fold8 9, fold12 13, fold14u2 8, fold14u4 5, fold14u7 3, fold14u14 2, rfold14u2 8, rfold14u4 5, rfold14u7 3, rfold14u14 2, rfold8 9, rfold10 11, rfold12 13, rfold14 15 and rfold16 17 edges, each equal to its design value (`cycle.csv`: `measured_ii_steady_*`, `check_ii_vs_design`). In the waveform of fold14, each II of 15 edges is 1 accept edge (the setup cycle that loads the request) plus 14 edges with `in_ready` low (`waveform.csv`: `measured_ready_low_edges_*`), during which `u_trig.cnt` steps through 14 values (0..13) (`waveform/fold14.csv`). In the waveform of fold14u2, each II of 8 edges is 1 accept edge (the setup cycle that loads the request) plus 7 edges with `in_ready` low (`waveform.csv`: `measured_ready_low_edges_*`), during which `u_trig.cnt` steps through 7 values (0..6) (`waveform/fold14u2.csv`). In the waveform of rfold14, each II of 15 edges is 1 accept edge (the setup cycle that loads the request) plus 14 edges with `in_ready` low (`waveform.csv`: `measured_ready_low_edges_*`), during which `u_rot.cnt` steps through 14 values (0..13) (`waveform/rfold14.csv`).
 - **Burst of 1,024, first input to last output:** lut256 1,027, fold14 15,363 and pipe14 1,041 edges. In 43 of 43 configurations this equals (requests - 1) x II + latency, so after start-up a result leaves the core every II edges (`cycle.csv`: `measured_burst_duration`, `measured_output_interval_*`, `check_burst_vs_design`).
 - **Every result is bit-exact.** 47,150 transactions in 46 runs: 0 integer-oracle mismatches, 0 losses, 0 duplicates (`cycle.csv`: `oracle_*`).
-- **Two simulators agree.** The xrun 22.03-s003 event logs of lut256, fold14 and pipe14 are byte-identical to VCS Q-2020.03's (`cycle.csv`: `check_cross_sim`). In the waveform runs, 3 of 3 configurations give the same value on every design signal both simulators dump, at every edge (`waveform.csv`: `check_xcheck_waveform`).
+- **Two simulators agree.** The xrun 22.03-s003 event logs of lut256, fold14 and pipe14 are byte-identical to VCS Q-2020.03's (`cycle.csv`: `check_cross_sim`). In the waveform runs, 6 of 6 configurations give the same value on every design signal both simulators dump, at every edge (`waveform.csv`: `check_xcheck_waveform`).
 
 ## Findings: workload
 
@@ -50,11 +50,26 @@ All configurations and the cross-check runs: [`cycle.md`](cycle.md).
 
 *`waveform_pipe14.png`: pipe14 with its internal control signals, drawn from `waveform/pipe14.csv` (xrun 22.03-s003).*
 
-| Config | Drawn on | Latency, measured | II at start-up, measured | II after start-up, measured in the long run (cycle.csv) | in_ready low between burst acceptances (edges) | Latency / II, design | Cross-check | Same events | Same waveform (signals x edges) |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
-| lut256 | xrun 22.03-s003 | 4 | 1 | 1 | 0 | 4 / 1 | VCS Q-2020.03 | pass | pass (84 x 17) |
-| fold14 | xrun 22.03-s003 | 18 | 15 | 15 | 14 | 18 / 15 | VCS Q-2020.03 | pass | pass (72 x 73) |
-| pipe14 | xrun 22.03-s003 | 18 | 1 | 1 | 0 | 18 / 1 | VCS Q-2020.03 | pass | pass (93 x 45) |
+![fold14u2 timing diagram](waveform_fold14u2.png)
+
+*`waveform_fold14u2.png`: fold14u2 with its internal control signals, drawn from `waveform/fold14u2.csv` (xrun 22.03-s003).*
+
+![rfold14 timing diagram](waveform_rfold14.png)
+
+*`waveform_rfold14.png`: rfold14 with its internal control signals, drawn from `waveform/rfold14.csv` (xrun 22.03-s003).*
+
+![rpipe14 timing diagram](waveform_rpipe14.png)
+
+*`waveform_rpipe14.png`: rpipe14 with its internal control signals, drawn from `waveform/rpipe14.csv` (xrun 22.03-s003).*
+
+| Config | Drawn on | Latency, measured | Rotation cycles, measured | II at start-up, measured | II after start-up, measured in the long run (cycle.csv) | in_ready low between burst acceptances (edges) | Latency / C / II, design | Cross-check | Same events | Same waveform (signals x edges) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
+| lut256 | xrun 22.03-s003 | 4 | – | 1 | 1 | 0 | 4 / 0 / 1 | VCS Q-2020.03 | pass | pass (84 x 17) |
+| fold14 | xrun 22.03-s003 | 18 | 14 | 15 | 15 | 14 | 18 / 14 / 15 | VCS Q-2020.03 | pass | pass (72 x 73) |
+| pipe14 | xrun 22.03-s003 | 18 | 14 | 1 | 1 | 0 | 18 / 14 / 1 | VCS Q-2020.03 | pass | pass (93 x 45) |
+| fold14u2 | xrun 22.03-s003 | 11 | 7 | 8 | 8 | 7 | 11 / 7 / 8 | VCS Q-2020.03 | pass | pass (73 x 45) |
+| rfold14 | xrun 22.03-s003 | 16 | 14 | 15 | 15 | 14 | 16 / 14 / 15 | VCS Q-2020.03 | pass | pass (67 x 69) |
+| rpipe14 | xrun 22.03-s003 | 16 | 14 | 1 | 1 | 0 | 16 / 14 / 1 | VCS Q-2020.03 | pass | pass (90 x 41) |
 
 ## Workload of the defaults
 

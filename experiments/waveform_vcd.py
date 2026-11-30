@@ -239,21 +239,26 @@ def _short(path: str) -> str:
     return ".".join(path.split(".")[-2:]) if path.count(".") > 2 else path.split(".")[-1]
 
 
-def internal_signals(vcd: Vcd) -> list[SignalSpec]:
+def internal_signals(vcd: Vcd, datapath: bool = True) -> list[SignalSpec]:
     """Control signals inside the core: engine first, then the engine output
-    valid and the datapath's valid bits, in declaration order."""
+    valid and the datapath's valid bits, in declaration order.  Without
+    ``datapath`` (the rotator cores, docs/DESIGN.md 9.2, whose ``u_dp`` idles
+    with constant inputs) only the engine's own signals."""
     inner = [p for p in vcd.variables
              if p.startswith(DUT + ".") and p.count(".") > 2
              and CONTROL_NAME.fullmatch(p.rsplit(".", 1)[1])]
     engine = [p for p in inner if ".u_dp." not in p]
-    datapath = [p for p in inner if ".u_dp." in p]
-    paths = _thin(engine) + ([ENGINE_OUT] if ENGINE_OUT in vcd.variables else []) + datapath
+    paths = _thin(engine)
+    if datapath:
+        paths += ([ENGINE_OUT] if ENGINE_OUT in vcd.variables else []) + [
+            p for p in inner if ".u_dp." in p]
     return [SignalSpec(_short(p), p, vcd.variables[p].width, group="internal") for p in paths]
 
 
-def select_signals(vcd: Vcd) -> list[SignalSpec]:
+def select_signals(vcd: Vcd, datapath: bool = True) -> list[SignalSpec]:
     """Figure rows in data-flow order: inputs, internal control, outputs."""
-    return _interface(vcd, INPUTS) + internal_signals(vcd) + _interface(vcd, OUTPUTS)
+    return (_interface(vcd, INPUTS) + internal_signals(vcd, datapath)
+            + _interface(vcd, OUTPUTS))
 
 
 # --------------------------------------------------------------------------
@@ -303,10 +308,11 @@ def _check_transfers(values: dict[str, list[int | None]], events: Sequence[Event
             raise WaveformError(f"edge {o.cycle}: waveform result differs from {o}")
 
 
-def extract(vcd: Vcd, events: Sequence[Event], last_edge: int) -> Extract:
+def extract(vcd: Vcd, events: Sequence[Event], last_edge: int,
+            datapath: bool = True) -> Extract:
     """Per-edge values of :func:`select_signals`, checked against ``events``."""
     edges = _edge_times(vcd, last_edge)
-    signals = select_signals(vcd)
+    signals = select_signals(vcd, datapath)
     late = off_edge_changes(vcd, [s.path for s in signals], edges)
     if late:
         raise WaveformError(f"signals change between clock edges: {late[:3]}")

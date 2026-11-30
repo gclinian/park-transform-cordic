@@ -603,6 +603,7 @@ def test_waveform_summary_is_regenerated_from_the_committed_extracts():
 def test_committed_waveforms_cover_the_manifest_defaults():
     drawn = [r["config"] for r in rec.read_csv(waveform.SUMMARY_PATH)]
     assert set(cycle.manifest()["defaults"]) <= set(drawn)
+    assert set(waveform.default_configs()) <= set(drawn)
     assert sorted(p.name for p in waveform.EXTRACT_DIR.iterdir()) == sorted(
         f"{n}.{ext}" for n in drawn for ext in ("csv", "json"))
     assert sorted(p.name for p in cycle.OUT_DIR.glob("waveform_*.png")) == sorted(

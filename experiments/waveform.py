@@ -11,7 +11,10 @@ four do not depend on the burst length), with a burst of three: a reset, one
 isolated request, a drain, two idle edges, three requests offered on every
 cycle, a drain.  Its transfers are therefore the first ``A`` and ``O`` lines of
 ``results/cycle/events/<config>_vcs.log``.  Each configuration named (default:
-the manifest defaults) runs it twice with a VCD dump: on Xcelium, whose
+the five designs of ``experiments.cycle.designs``, the manifest defaults and
+their rotator counterparts, and ``UNROLLED_EXAMPLE``, a folded core whose
+counter advances two micro-rotations per clock) runs it twice with a VCD
+dump: on Xcelium, whose
 ``$dumpvars`` includes unpacked arrays such as the pipeline valid bits
 ``vld[k]`` (VCS leaves unpacked arrays out of a VCD unless compiled with
 ``+memcbk``, which the shared harness does not use), and on VCS as a
@@ -32,7 +35,7 @@ Writes ``results/cycle/``:
     waveform/<config>.csv    every drawn signal at every edge (x = unknown)
     waveform/<config>.json   signals, events, commands, simulators, cross-check
     waveform_<config>.png    one labelled timing diagram per configuration
-    waveform_compare.png     all configurations on one edge axis
+    waveform_compare.png     the five designs on one edge axis
     waveform.csv, .md        measured latency, II and stall edges, cross-check results
 """
 from __future__ import annotations
@@ -60,6 +63,14 @@ MD_PATH = OUT_DIR / "waveform.md"
 VCD_DIR = rec.ROOT / "build" / "cycle"
 DRAW_SIM, CHECK_SIM = "xrun", "vcs"
 BURST = 3
+# The unrolled example: the folded CORDIC of the default precision with two
+# micro-rotations per clock (docs/DESIGN.md 9.1), whose counter steps once per
+# two micro-rotations.
+UNROLLED_EXAMPLE = Config("fold", n_iter=14, unroll=2).name
+
+
+def default_configs() -> list[str]:
+    return [*cycle.designs(), UNROLLED_EXAMPLE]
 
 
 def scenario(burst: int) -> list[tuple]:
@@ -92,7 +103,7 @@ def measure(cfg: Config, cmds: list[tuple], sim: str, check_sim: str) -> tuple[d
     with ThreadPoolExecutor(max_workers=2) as pool:
         runs = list(pool.map(lambda s: simulate(cfg, s, cmds), (sim, check_sim)))
     (events, vcd), (ref_events, ref_vcd) = runs
-    extract = wv.extract(vcd, events, events[-1].cycle)
+    extract = wv.extract(vcd, events, events[-1].cycle, datapath=cfg.has_datapath)
     return {
         "config": cfg.name, "arch": cfg.arch, "parameter_set": cfg.defines,
         "sim": sim, "simulator": rtlsim.simulator_version(sim),
@@ -182,6 +193,14 @@ SUMMARY_COLUMNS = {
     "xcheck_edges_compared": "edges compared",
     "check_xcheck_waveform": "every shared signal has the same value at every edge",
     "figure": "timing diagram",
+    "measured_rotation_cycles_min": "fewest rotation cycles of a request in the waveform: "
+                                    "edges after its acceptance with busy high (folded), or "
+                                    "edge at which the last rotation stage's valid is high - "
+                                    "acceptance - 1 (pipelined); empty without rotation",
+    "measured_rotation_cycles_max": "most rotation cycles of a request in the waveform",
+    "design_rotation_cycles": "C = ceil(N_ITER / UNROLL) (parkfx.Config.rotation_cycles)",
+    "check_rotation_cycles": "measured rotation cycles = C for every request (n/a without "
+                             "rotation)",
 }
 
 
@@ -207,31 +226,55 @@ def summary_row(record: dict, wave: wp.Wave) -> dict[str, str]:
         "check_xcheck_waveform": cm.PASS if xc["events_identical"] and not xc["signals_differing"]
                                  else cm.FAIL,
         "figure": f"waveform_{cfg.name}.png",
+        **rotation_cells(wave),
     }
 
 
+def rotation_cells(wave: wp.Wave) -> dict[str, str]:
+    cycles = wp.rotation_cycles(wave)
+    design = wave.cfg.rotation_cycles
+    if cycles is None:
+        return {"measured_rotation_cycles_min": "", "measured_rotation_cycles_max": "",
+                "design_rotation_cycles": str(design),
+                "check_rotation_cycles": cm.NOT_APPLICABLE if design == 0 else cm.FAIL}
+    return {"measured_rotation_cycles_min": str(min(cycles)),
+            "measured_rotation_cycles_max": str(max(cycles)),
+            "design_rotation_cycles": str(design),
+            "check_rotation_cycles": cm.PASS if set(cycles) == {design} else cm.FAIL}
+
+
 def summary_table(rows: list[dict[str, str]]) -> str:
-    headers = ["Config", "Drawn on", "Latency, measured", "II at start-up, measured",
+    headers = ["Config", "Drawn on", "Latency, measured", "Rotation cycles, measured",
+               "II at start-up, measured",
                "II after start-up, measured in the long run (cycle.csv)",
-               "in_ready low between burst acceptances (edges)", "Latency / II, design",
+               "in_ready low between burst acceptances (edges)", "Latency / C / II, design",
                "Cross-check", "Same events", "Same waveform (signals x edges)"]
-    body = [[r["config"], r["simulator"], r["measured_latency_isolated"], r["measured_ii_startup"],
-             r["measured_ii_after_startup_long_run"] or "–",
-             r["measured_ready_low_edges_min"] if r["measured_ready_low_edges_min"]
-             == r["measured_ready_low_edges_max"] else
-             f"{r['measured_ready_low_edges_min']}..{r['measured_ready_low_edges_max']}",
-             f"{r['design_latency']} / {r['design_ii']}", r["xcheck_simulator"],
-             r["check_xcheck_events"],
+    body = [[r["config"], r["simulator"], r["measured_latency_isolated"],
+             spread(r["measured_rotation_cycles_min"], r["measured_rotation_cycles_max"]),
+             r["measured_ii_startup"], r["measured_ii_after_startup_long_run"] or "–",
+             spread(r["measured_ready_low_edges_min"], r["measured_ready_low_edges_max"]),
+             f"{r['design_latency']} / {r['design_rotation_cycles']} / {r['design_ii']}",
+             r["xcheck_simulator"], r["check_xcheck_events"],
              f"{r['check_xcheck_waveform']} ({r['xcheck_signals_compared']} x "
              f"{r['xcheck_edges_compared']})"] for r in rows]
-    return table(headers, body, [False, False, True, True, True, True, True, False, False, False])
+    return table(headers, body, [False, False, True, True, True, True, True, True, False, False,
+                                 False])
+
+
+def compared(names: list[str]) -> list[str]:
+    """The configurations of the comparison figure: the five designs among
+    ``names`` (all of ``names`` when none of them is one)."""
+    five = [n for n in cycle.designs() if n in names]
+    return five or names
 
 
 def draw(names: list[str]) -> list[dict[str, str]]:
     loaded = [load_wave(name) for name in names]
     for _, wave in loaded:
         st.save(wp.single_figure(wave), OUT_DIR / f"waveform_{wave.cfg.name}.png")
-    st.save(wp.comparison_figure([wave for _, wave in loaded]), OUT_DIR / "waveform_compare.png")
+    waves = {wave.cfg.name: wave for _, wave in loaded}
+    st.save(wp.comparison_figure([waves[n] for n in compared(names)]),
+            OUT_DIR / "waveform_compare.png")
     rows = [summary_row(record, wave) for record, wave in loaded]
     rec.write_csv(SUMMARY_PATH, list(SUMMARY_COLUMNS), rows)
     rec.write_text(MD_PATH, "# Waveform runs: measured cycle numbers and cross-check\n\n"
@@ -267,10 +310,10 @@ def remove_stale(names: list[str]) -> None:
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="python -m experiments.waveform",
                                      description=__doc__.split("\n\n")[0])
-    parser.add_argument("--configs", nargs="+", metavar="NAME",
-                        default=list(cycle.manifest()["defaults"]),
-                        help="configurations to simulate and extract (default: the manifest "
-                             "defaults); extracts of other manifest configurations are kept")
+    parser.add_argument("--configs", nargs="+", metavar="NAME", default=default_configs(),
+                        help="configurations to simulate and extract (default: "
+                             f"{' '.join(default_configs())}); extracts of other manifest "
+                             "configurations are kept")
     parser.add_argument("--sim", choices=rtlsim.SIMULATORS, default=DRAW_SIM,
                         help=f"simulator of the drawn waveform (default {DRAW_SIM})")
     parser.add_argument("--xcheck-sim", choices=rtlsim.SIMULATORS, default=CHECK_SIM,
@@ -296,7 +339,8 @@ def main(argv: list[str] | None = None) -> int:
     else:
         cmds = scenario(args.burst)
         configs = [Config.from_name(n) for n in args.configs]
-        with ThreadPoolExecutor(max_workers=len(configs)) as pool:
+        # two simulators per configuration: about cycle.JOBS processes at once
+        with ThreadPoolExecutor(max_workers=max(1, cycle.JOBS // 2)) as pool:
             done = list(pool.map(lambda c: measure(c, cmds, args.sim, args.xcheck_sim), configs))
         for record, extract in done:
             write_extract(record, extract)
