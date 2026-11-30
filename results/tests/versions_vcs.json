@@ -1,5 +1,5 @@
 {
- "date_utc": "2026-11-30T15:24:32+00:00",
+ "date_utc": "2026-11-30T17:37:46+00:00",
  "simulator": "VCS Q-2020.03",
  "python": "3.12.13",
  "platform": "Linux-3.10.0-1160.36.2.el7.x86_64-x86_64-with-glibc2.17",
@@ -14,23 +14,77 @@
  },
  "pytest_command": "python -m pytest -v --sim=vcs --record=results/tests",
  "compile_commands": {
-  "lut64": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/lut64/csrc -o build/vcs/lut64/simv -top tb_park_core +define+ARCH=0 +define+LUT_BITS=6 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
-  "lut256": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/lut256/csrc -o build/vcs/lut256/simv -top tb_park_core +define+ARCH=0 +define+LUT_BITS=8 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
-  "lut1024": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/lut1024/csrc -o build/vcs/lut1024/simv -top tb_park_core +define+ARCH=0 +define+LUT_BITS=10 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
-  "fold10": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold10/csrc -o build/vcs/fold10/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=10 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
-  "fold14": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold14/csrc -o build/vcs/fold14/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
-  "fold16": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold16/csrc -o build/vcs/fold16/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=16 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
-  "pipe10": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe10/csrc -o build/vcs/pipe10/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=10 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
-  "pipe14": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe14/csrc -o build/vcs/pipe14/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
-  "pipe16": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe16/csrc -o build/vcs/pipe16/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=16 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
-  "lut128": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/lut128/csrc -o build/vcs/lut128/simv -top tb_park_core +define+ARCH=0 +define+LUT_BITS=7 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
-  "lut512": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/lut512/csrc -o build/vcs/lut512/simv -top tb_park_core +define+ARCH=0 +define+LUT_BITS=9 +define+N_ITER=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
-  "fold6": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold6/csrc -o build/vcs/fold6/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=6 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
-  "fold8": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold8/csrc -o build/vcs/fold8/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=8 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
-  "fold12": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold12/csrc -o build/vcs/fold12/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=12 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
-  "pipe6": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe6/csrc -o build/vcs/pipe6/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=6 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
-  "pipe8": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe8/csrc -o build/vcs/pipe8/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=8 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv",
-  "pipe12": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe12/csrc -o build/vcs/pipe12/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=12 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_core.sv tb/tb_park_core.sv"
+  "lut64": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/lut64/csrc -o build/vcs/lut64/simv -top tb_park_core +define+ARCH=0 +define+LUT_BITS=6 +define+N_ITER=14 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "lut256": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/lut256/csrc -o build/vcs/lut256/simv -top tb_park_core +define+ARCH=0 +define+LUT_BITS=8 +define+N_ITER=14 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "lut1024": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/lut1024/csrc -o build/vcs/lut1024/simv -top tb_park_core +define+ARCH=0 +define+LUT_BITS=10 +define+N_ITER=14 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold10": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold10/csrc -o build/vcs/fold10/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=10 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold14": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold14/csrc -o build/vcs/fold14/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=14 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold16": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold16/csrc -o build/vcs/fold16/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=16 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe10": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe10/csrc -o build/vcs/pipe10/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=10 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe14": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe14/csrc -o build/vcs/pipe14/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=14 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe16": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe16/csrc -o build/vcs/pipe16/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=16 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "lut128": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/lut128/csrc -o build/vcs/lut128/simv -top tb_park_core +define+ARCH=0 +define+LUT_BITS=7 +define+N_ITER=14 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "lut512": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/lut512/csrc -o build/vcs/lut512/simv -top tb_park_core +define+ARCH=0 +define+LUT_BITS=9 +define+N_ITER=14 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold6": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold6/csrc -o build/vcs/fold6/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=6 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold8": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold8/csrc -o build/vcs/fold8/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=8 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold12": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold12/csrc -o build/vcs/fold12/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=12 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe6": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe6/csrc -o build/vcs/pipe6/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=6 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe8": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe8/csrc -o build/vcs/pipe8/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=8 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe12": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe12/csrc -o build/vcs/pipe12/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=12 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold14u2": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold14u2/csrc -o build/vcs/fold14u2/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=14 +define+UNROLL=2 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold14u4": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold14u4/csrc -o build/vcs/fold14u4/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=14 +define+UNROLL=4 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold14u7": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold14u7/csrc -o build/vcs/fold14u7/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=14 +define+UNROLL=7 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold14u14": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold14u14/csrc -o build/vcs/fold14u14/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=14 +define+UNROLL=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe14u2": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe14u2/csrc -o build/vcs/pipe14u2/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=14 +define+UNROLL=2 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe14u4": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe14u4/csrc -o build/vcs/pipe14u4/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=14 +define+UNROLL=4 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe14u7": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe14u7/csrc -o build/vcs/pipe14u7/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=14 +define+UNROLL=7 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe14u14": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe14u14/csrc -o build/vcs/pipe14u14/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=14 +define+UNROLL=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rfold14u2": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rfold14u2/csrc -o build/vcs/rfold14u2/simv -top tb_park_core +define+ARCH=3 +define+LUT_BITS=8 +define+N_ITER=14 +define+UNROLL=2 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rfold14u4": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rfold14u4/csrc -o build/vcs/rfold14u4/simv -top tb_park_core +define+ARCH=3 +define+LUT_BITS=8 +define+N_ITER=14 +define+UNROLL=4 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rfold14u7": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rfold14u7/csrc -o build/vcs/rfold14u7/simv -top tb_park_core +define+ARCH=3 +define+LUT_BITS=8 +define+N_ITER=14 +define+UNROLL=7 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rfold14u14": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rfold14u14/csrc -o build/vcs/rfold14u14/simv -top tb_park_core +define+ARCH=3 +define+LUT_BITS=8 +define+N_ITER=14 +define+UNROLL=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rpipe14u2": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rpipe14u2/csrc -o build/vcs/rpipe14u2/simv -top tb_park_core +define+ARCH=4 +define+LUT_BITS=8 +define+N_ITER=14 +define+UNROLL=2 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rpipe14u4": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rpipe14u4/csrc -o build/vcs/rpipe14u4/simv -top tb_park_core +define+ARCH=4 +define+LUT_BITS=8 +define+N_ITER=14 +define+UNROLL=4 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rpipe14u7": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rpipe14u7/csrc -o build/vcs/rpipe14u7/simv -top tb_park_core +define+ARCH=4 +define+LUT_BITS=8 +define+N_ITER=14 +define+UNROLL=7 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rpipe14u14": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rpipe14u14/csrc -o build/vcs/rpipe14u14/simv -top tb_park_core +define+ARCH=4 +define+LUT_BITS=8 +define+N_ITER=14 +define+UNROLL=14 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rfold8": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rfold8/csrc -o build/vcs/rfold8/simv -top tb_park_core +define+ARCH=3 +define+LUT_BITS=8 +define+N_ITER=8 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rfold10": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rfold10/csrc -o build/vcs/rfold10/simv -top tb_park_core +define+ARCH=3 +define+LUT_BITS=8 +define+N_ITER=10 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rfold12": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rfold12/csrc -o build/vcs/rfold12/simv -top tb_park_core +define+ARCH=3 +define+LUT_BITS=8 +define+N_ITER=12 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rfold14": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rfold14/csrc -o build/vcs/rfold14/simv -top tb_park_core +define+ARCH=3 +define+LUT_BITS=8 +define+N_ITER=14 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rfold16": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rfold16/csrc -o build/vcs/rfold16/simv -top tb_park_core +define+ARCH=3 +define+LUT_BITS=8 +define+N_ITER=16 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rpipe8": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rpipe8/csrc -o build/vcs/rpipe8/simv -top tb_park_core +define+ARCH=4 +define+LUT_BITS=8 +define+N_ITER=8 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rpipe10": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rpipe10/csrc -o build/vcs/rpipe10/simv -top tb_park_core +define+ARCH=4 +define+LUT_BITS=8 +define+N_ITER=10 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rpipe12": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rpipe12/csrc -o build/vcs/rpipe12/simv -top tb_park_core +define+ARCH=4 +define+LUT_BITS=8 +define+N_ITER=12 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rpipe14": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rpipe14/csrc -o build/vcs/rpipe14/simv -top tb_park_core +define+ARCH=4 +define+LUT_BITS=8 +define+N_ITER=14 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rpipe16": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rpipe16/csrc -o build/vcs/rpipe16/simv -top tb_park_core +define+ARCH=4 +define+LUT_BITS=8 +define+N_ITER=16 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold1": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold1/csrc -o build/vcs/fold1/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=1 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe1": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe1/csrc -o build/vcs/pipe1/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=1 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rfold1": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rfold1/csrc -o build/vcs/rfold1/simv -top tb_park_core +define+ARCH=3 +define+LUT_BITS=8 +define+N_ITER=1 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rpipe1": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rpipe1/csrc -o build/vcs/rpipe1/simv -top tb_park_core +define+ARCH=4 +define+LUT_BITS=8 +define+N_ITER=1 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold10u3": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold10u3/csrc -o build/vcs/fold10u3/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=10 +define+UNROLL=3 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold10u10": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold10u10/csrc -o build/vcs/fold10u10/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=10 +define+UNROLL=10 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe10u3": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe10u3/csrc -o build/vcs/pipe10u3/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=10 +define+UNROLL=3 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe10u10": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe10u10/csrc -o build/vcs/pipe10u10/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=10 +define+UNROLL=10 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rfold10u3": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rfold10u3/csrc -o build/vcs/rfold10u3/simv -top tb_park_core +define+ARCH=3 +define+LUT_BITS=8 +define+N_ITER=10 +define+UNROLL=3 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rfold10u10": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rfold10u10/csrc -o build/vcs/rfold10u10/simv -top tb_park_core +define+ARCH=3 +define+LUT_BITS=8 +define+N_ITER=10 +define+UNROLL=10 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rpipe10u3": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rpipe10u3/csrc -o build/vcs/rpipe10u3/simv -top tb_park_core +define+ARCH=4 +define+LUT_BITS=8 +define+N_ITER=10 +define+UNROLL=3 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rpipe10u10": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rpipe10u10/csrc -o build/vcs/rpipe10u10/simv -top tb_park_core +define+ARCH=4 +define+LUT_BITS=8 +define+N_ITER=10 +define+UNROLL=10 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold24": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold24/csrc -o build/vcs/fold24/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=24 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold24u5": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold24u5/csrc -o build/vcs/fold24u5/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=24 +define+UNROLL=5 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold24u23": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold24u23/csrc -o build/vcs/fold24u23/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=24 +define+UNROLL=23 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "fold24u24": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/fold24u24/csrc -o build/vcs/fold24u24/simv -top tb_park_core +define+ARCH=1 +define+LUT_BITS=8 +define+N_ITER=24 +define+UNROLL=24 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe24": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe24/csrc -o build/vcs/pipe24/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=24 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe24u5": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe24u5/csrc -o build/vcs/pipe24u5/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=24 +define+UNROLL=5 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe24u23": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe24u23/csrc -o build/vcs/pipe24u23/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=24 +define+UNROLL=23 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "pipe24u24": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/pipe24u24/csrc -o build/vcs/pipe24u24/simv -top tb_park_core +define+ARCH=2 +define+LUT_BITS=8 +define+N_ITER=24 +define+UNROLL=24 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rfold24": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rfold24/csrc -o build/vcs/rfold24/simv -top tb_park_core +define+ARCH=3 +define+LUT_BITS=8 +define+N_ITER=24 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rfold24u5": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rfold24u5/csrc -o build/vcs/rfold24u5/simv -top tb_park_core +define+ARCH=3 +define+LUT_BITS=8 +define+N_ITER=24 +define+UNROLL=5 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rfold24u23": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rfold24u23/csrc -o build/vcs/rfold24u23/simv -top tb_park_core +define+ARCH=3 +define+LUT_BITS=8 +define+N_ITER=24 +define+UNROLL=23 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rfold24u24": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rfold24u24/csrc -o build/vcs/rfold24u24/simv -top tb_park_core +define+ARCH=3 +define+LUT_BITS=8 +define+N_ITER=24 +define+UNROLL=24 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rpipe24": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rpipe24/csrc -o build/vcs/rpipe24/simv -top tb_park_core +define+ARCH=4 +define+LUT_BITS=8 +define+N_ITER=24 +define+UNROLL=1 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rpipe24u5": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rpipe24u5/csrc -o build/vcs/rpipe24u5/simv -top tb_park_core +define+ARCH=4 +define+LUT_BITS=8 +define+N_ITER=24 +define+UNROLL=5 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rpipe24u23": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rpipe24u23/csrc -o build/vcs/rpipe24u23/simv -top tb_park_core +define+ARCH=4 +define+LUT_BITS=8 +define+N_ITER=24 +define+UNROLL=23 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv",
+  "rpipe24u24": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/rpipe24u24/csrc -o build/vcs/rpipe24u24/simv -top tb_park_core +define+ARCH=4 +define+LUT_BITS=8 +define+N_ITER=24 +define+UNROLL=24 rtl/gen/park_const_pkg.sv rtl/park_pkg.sv rtl/cordic_common.sv rtl/rot_common.sv rtl/sin_rom.sv rtl/trig_lut.sv rtl/trig_cordic_folded.sv rtl/trig_cordic_pipe.sv rtl/park_datapath.sv rtl/park_rot_folded.sv rtl/park_rot_pipe.sv rtl/park_core.sv tb/tb_park_core.sv"
  },
  "compile_directory": "build/vcs/<config> (the paths above are absolute when run)",
  "run_command": "build/vcs/<config>/simv +cmd=<run>/cmd.txt +rsp=<run>/rsp.txt -l <run>/sim.log",
@@ -39,87 +93,428 @@
   "lut64": {
    "ARCH": 0,
    "LUT_BITS": 6,
-   "N_ITER": 14
+   "N_ITER": 14,
+   "UNROLL": 1
   },
   "lut256": {
    "ARCH": 0,
    "LUT_BITS": 8,
-   "N_ITER": 14
+   "N_ITER": 14,
+   "UNROLL": 1
   },
   "lut1024": {
    "ARCH": 0,
    "LUT_BITS": 10,
-   "N_ITER": 14
+   "N_ITER": 14,
+   "UNROLL": 1
   },
   "fold10": {
    "ARCH": 1,
    "LUT_BITS": 8,
-   "N_ITER": 10
+   "N_ITER": 10,
+   "UNROLL": 1
   },
   "fold14": {
    "ARCH": 1,
    "LUT_BITS": 8,
-   "N_ITER": 14
+   "N_ITER": 14,
+   "UNROLL": 1
   },
   "fold16": {
    "ARCH": 1,
    "LUT_BITS": 8,
-   "N_ITER": 16
+   "N_ITER": 16,
+   "UNROLL": 1
   },
   "pipe10": {
    "ARCH": 2,
    "LUT_BITS": 8,
-   "N_ITER": 10
+   "N_ITER": 10,
+   "UNROLL": 1
   },
   "pipe14": {
    "ARCH": 2,
    "LUT_BITS": 8,
-   "N_ITER": 14
+   "N_ITER": 14,
+   "UNROLL": 1
   },
   "pipe16": {
    "ARCH": 2,
    "LUT_BITS": 8,
-   "N_ITER": 16
+   "N_ITER": 16,
+   "UNROLL": 1
   },
   "lut128": {
    "ARCH": 0,
    "LUT_BITS": 7,
-   "N_ITER": 14
+   "N_ITER": 14,
+   "UNROLL": 1
   },
   "lut512": {
    "ARCH": 0,
    "LUT_BITS": 9,
-   "N_ITER": 14
+   "N_ITER": 14,
+   "UNROLL": 1
   },
   "fold6": {
    "ARCH": 1,
    "LUT_BITS": 8,
-   "N_ITER": 6
+   "N_ITER": 6,
+   "UNROLL": 1
   },
   "fold8": {
    "ARCH": 1,
    "LUT_BITS": 8,
-   "N_ITER": 8
+   "N_ITER": 8,
+   "UNROLL": 1
   },
   "fold12": {
    "ARCH": 1,
    "LUT_BITS": 8,
-   "N_ITER": 12
+   "N_ITER": 12,
+   "UNROLL": 1
   },
   "pipe6": {
    "ARCH": 2,
    "LUT_BITS": 8,
-   "N_ITER": 6
+   "N_ITER": 6,
+   "UNROLL": 1
   },
   "pipe8": {
    "ARCH": 2,
    "LUT_BITS": 8,
-   "N_ITER": 8
+   "N_ITER": 8,
+   "UNROLL": 1
   },
   "pipe12": {
    "ARCH": 2,
    "LUT_BITS": 8,
-   "N_ITER": 12
+   "N_ITER": 12,
+   "UNROLL": 1
+  },
+  "fold14u2": {
+   "ARCH": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 2
+  },
+  "fold14u4": {
+   "ARCH": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 4
+  },
+  "fold14u7": {
+   "ARCH": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 7
+  },
+  "fold14u14": {
+   "ARCH": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 14
+  },
+  "pipe14u2": {
+   "ARCH": 2,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 2
+  },
+  "pipe14u4": {
+   "ARCH": 2,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 4
+  },
+  "pipe14u7": {
+   "ARCH": 2,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 7
+  },
+  "pipe14u14": {
+   "ARCH": 2,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 14
+  },
+  "rfold14u2": {
+   "ARCH": 3,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 2
+  },
+  "rfold14u4": {
+   "ARCH": 3,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 4
+  },
+  "rfold14u7": {
+   "ARCH": 3,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 7
+  },
+  "rfold14u14": {
+   "ARCH": 3,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 14
+  },
+  "rpipe14u2": {
+   "ARCH": 4,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 2
+  },
+  "rpipe14u4": {
+   "ARCH": 4,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 4
+  },
+  "rpipe14u7": {
+   "ARCH": 4,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 7
+  },
+  "rpipe14u14": {
+   "ARCH": 4,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 14
+  },
+  "rfold8": {
+   "ARCH": 3,
+   "LUT_BITS": 8,
+   "N_ITER": 8,
+   "UNROLL": 1
+  },
+  "rfold10": {
+   "ARCH": 3,
+   "LUT_BITS": 8,
+   "N_ITER": 10,
+   "UNROLL": 1
+  },
+  "rfold12": {
+   "ARCH": 3,
+   "LUT_BITS": 8,
+   "N_ITER": 12,
+   "UNROLL": 1
+  },
+  "rfold14": {
+   "ARCH": 3,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 1
+  },
+  "rfold16": {
+   "ARCH": 3,
+   "LUT_BITS": 8,
+   "N_ITER": 16,
+   "UNROLL": 1
+  },
+  "rpipe8": {
+   "ARCH": 4,
+   "LUT_BITS": 8,
+   "N_ITER": 8,
+   "UNROLL": 1
+  },
+  "rpipe10": {
+   "ARCH": 4,
+   "LUT_BITS": 8,
+   "N_ITER": 10,
+   "UNROLL": 1
+  },
+  "rpipe12": {
+   "ARCH": 4,
+   "LUT_BITS": 8,
+   "N_ITER": 12,
+   "UNROLL": 1
+  },
+  "rpipe14": {
+   "ARCH": 4,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 1
+  },
+  "rpipe16": {
+   "ARCH": 4,
+   "LUT_BITS": 8,
+   "N_ITER": 16,
+   "UNROLL": 1
+  },
+  "fold1": {
+   "ARCH": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 1,
+   "UNROLL": 1
+  },
+  "pipe1": {
+   "ARCH": 2,
+   "LUT_BITS": 8,
+   "N_ITER": 1,
+   "UNROLL": 1
+  },
+  "rfold1": {
+   "ARCH": 3,
+   "LUT_BITS": 8,
+   "N_ITER": 1,
+   "UNROLL": 1
+  },
+  "rpipe1": {
+   "ARCH": 4,
+   "LUT_BITS": 8,
+   "N_ITER": 1,
+   "UNROLL": 1
+  },
+  "fold10u3": {
+   "ARCH": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 10,
+   "UNROLL": 3
+  },
+  "fold10u10": {
+   "ARCH": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 10,
+   "UNROLL": 10
+  },
+  "pipe10u3": {
+   "ARCH": 2,
+   "LUT_BITS": 8,
+   "N_ITER": 10,
+   "UNROLL": 3
+  },
+  "pipe10u10": {
+   "ARCH": 2,
+   "LUT_BITS": 8,
+   "N_ITER": 10,
+   "UNROLL": 10
+  },
+  "rfold10u3": {
+   "ARCH": 3,
+   "LUT_BITS": 8,
+   "N_ITER": 10,
+   "UNROLL": 3
+  },
+  "rfold10u10": {
+   "ARCH": 3,
+   "LUT_BITS": 8,
+   "N_ITER": 10,
+   "UNROLL": 10
+  },
+  "rpipe10u3": {
+   "ARCH": 4,
+   "LUT_BITS": 8,
+   "N_ITER": 10,
+   "UNROLL": 3
+  },
+  "rpipe10u10": {
+   "ARCH": 4,
+   "LUT_BITS": 8,
+   "N_ITER": 10,
+   "UNROLL": 10
+  },
+  "fold24": {
+   "ARCH": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 24,
+   "UNROLL": 1
+  },
+  "fold24u5": {
+   "ARCH": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 24,
+   "UNROLL": 5
+  },
+  "fold24u23": {
+   "ARCH": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 24,
+   "UNROLL": 23
+  },
+  "fold24u24": {
+   "ARCH": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 24,
+   "UNROLL": 24
+  },
+  "pipe24": {
+   "ARCH": 2,
+   "LUT_BITS": 8,
+   "N_ITER": 24,
+   "UNROLL": 1
+  },
+  "pipe24u5": {
+   "ARCH": 2,
+   "LUT_BITS": 8,
+   "N_ITER": 24,
+   "UNROLL": 5
+  },
+  "pipe24u23": {
+   "ARCH": 2,
+   "LUT_BITS": 8,
+   "N_ITER": 24,
+   "UNROLL": 23
+  },
+  "pipe24u24": {
+   "ARCH": 2,
+   "LUT_BITS": 8,
+   "N_ITER": 24,
+   "UNROLL": 24
+  },
+  "rfold24": {
+   "ARCH": 3,
+   "LUT_BITS": 8,
+   "N_ITER": 24,
+   "UNROLL": 1
+  },
+  "rfold24u5": {
+   "ARCH": 3,
+   "LUT_BITS": 8,
+   "N_ITER": 24,
+   "UNROLL": 5
+  },
+  "rfold24u23": {
+   "ARCH": 3,
+   "LUT_BITS": 8,
+   "N_ITER": 24,
+   "UNROLL": 23
+  },
+  "rfold24u24": {
+   "ARCH": 3,
+   "LUT_BITS": 8,
+   "N_ITER": 24,
+   "UNROLL": 24
+  },
+  "rpipe24": {
+   "ARCH": 4,
+   "LUT_BITS": 8,
+   "N_ITER": 24,
+   "UNROLL": 1
+  },
+  "rpipe24u5": {
+   "ARCH": 4,
+   "LUT_BITS": 8,
+   "N_ITER": 24,
+   "UNROLL": 5
+  },
+  "rpipe24u23": {
+   "ARCH": 4,
+   "LUT_BITS": 8,
+   "N_ITER": 24,
+   "UNROLL": 23
+  },
+  "rpipe24u24": {
+   "ARCH": 4,
+   "LUT_BITS": 8,
+   "N_ITER": 24,
+   "UNROLL": 24
   }
  },
  "seeds": {
@@ -130,14 +525,17 @@
  "sources_sha256": {
   "rtl/gen/park_const_pkg.sv": "7c31e6f1d9a240d97f1e6a17452a589c267fef9ae0b6ccea8315f329861b2f06",
   "rtl/park_pkg.sv": "a97bee79f469418e279fb745510e106f5687a57274b88c5884e579a95091c49d",
-  "rtl/cordic_common.sv": "37ab7bbd88159acc02bb34872e6868bb8cb900a200f42be760683440d0b24676",
+  "rtl/cordic_common.sv": "61274464c1d0ed6b92f5d46a7fca6f8f2ff0ebabdf6ac6f5d641df458a84db45",
+  "rtl/rot_common.sv": "7b0c6f8593a3a426dc88ded68b302d1fb3855ea110238cd111e2b65cdb28c94f",
   "rtl/sin_rom.sv": "c2f5d7a2e0ad705570890eea51a38908e21b05434b66ec4f9d72fc8dbfeb8a39",
   "rtl/trig_lut.sv": "5b74110e19de5f809a9cde2ae9c433f0bfcc383896237c469912f23584b1e778",
-  "rtl/trig_cordic_folded.sv": "a072718f0f711199b3f981c9459d535808197cca230144f7e8b033cf38f88060",
-  "rtl/trig_cordic_pipe.sv": "984ec808faf741ed9d25ab02b34524ab716cf590caeb269fc83e8e1a1c74c41c",
+  "rtl/trig_cordic_folded.sv": "4ab91157b65937877629cdc3ee7d38636bb53511e4bfa1c45bc0f8b1a430d007",
+  "rtl/trig_cordic_pipe.sv": "c20849625086dd106e4112a166c16b66b7ddaafa8c126e7ffe586c72089ea054",
   "rtl/park_datapath.sv": "f10e41b28b87ed80baee2593df24c64677ac2c6aa8cfe79e8b46824cda1410f2",
-  "rtl/park_core.sv": "e3dc248ae67cf3977bf2a6c42a43c36f3dbc1f9d9cc55eea3692c51ea9a8f6ea",
-  "tb/tb_park_core.sv": "b02d4714943a02f84f16d78b39095cb6922b86e054ca2314803338686dfd1a01"
+  "rtl/park_rot_folded.sv": "7194afc1f0017eeaafc0627ddc29eeeda2848ed472b88df0129b80d0cb0eeb2f",
+  "rtl/park_rot_pipe.sv": "29e95d539cde6d7b317912fccb2d5208f1bfbbbd791d0cd01f7f5437e667e37c",
+  "rtl/park_core.sv": "183bdbde7d6e6e2efdc09bf5a91fac5e28d36662dffcb00d25981741814787bd",
+  "tb/tb_park_core.sv": "6003aaa52788612412ec54ba55b44fe0b6bf852336efe36b6f8938da8427cbdf"
  },
  "c_compiler": "gcc (GCC) 4.8.5 20150623 (Red Hat 4.8.5-44)"
 }

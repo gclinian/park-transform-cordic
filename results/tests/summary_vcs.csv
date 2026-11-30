@@ -1,18 +1,72 @@
-config,role,ARCH,LUT_BITS,N_ITER,transactions,delivered,flushed_by_reset,mismatches,losses,duplicates,stale,latency_errors,testbench_errors,protocol_errors,latency_expected,latency_observed,ii_expected,ii_observed,seeds,ok
-lut64,sweep,0,6,14,5432,5421,11,0,0,0,0,0,0,0,4,4,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
-lut256,default,0,8,14,41432,41421,11,0,0,0,0,0,0,0,4,4,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
-lut1024,sweep,0,10,14,5432,5421,11,0,0,0,0,0,0,0,4,4,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
-fold10,sweep,1,8,10,81018,81000,18,0,0,0,0,0,0,0,14,14,11,11,protocol=271828 random_regression=20261130 unit_disk=314159,True
-fold14,default,1,8,14,117038,117016,22,0,0,0,0,0,0,0,18,18,15,15,protocol=271828 random_regression=20261130 unit_disk=314159,True
-fold16,sweep,1,8,16,81048,81024,24,0,0,0,0,0,0,0,20,20,17,17,protocol=271828 random_regression=20261130 unit_disk=314159,True
-pipe10,sweep,2,8,10,81018,80986,32,0,0,0,0,0,0,0,14,14,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
-pipe14,default,2,8,14,117038,116998,40,0,0,0,0,0,0,0,18,18,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
-pipe16,sweep,2,8,16,81048,81004,44,0,0,0,0,0,0,0,20,20,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
-lut128,extension,0,7,14,5432,5421,11,0,0,0,0,0,0,0,4,4,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
-lut512,extension,0,9,14,5432,5421,11,0,0,0,0,0,0,0,4,4,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
-fold6,extension,1,8,6,5462,5448,14,0,0,0,0,0,0,0,10,10,7,7,protocol=271828 random_regression=20261130 unit_disk=314159,True
-fold8,extension,1,8,8,5472,5456,16,0,0,0,0,0,0,0,12,12,9,9,protocol=271828 random_regression=20261130 unit_disk=314159,True
-fold12,extension,1,8,12,5492,5472,20,0,0,0,0,0,0,0,16,16,13,13,protocol=271828 random_regression=20261130 unit_disk=314159,True
-pipe6,extension,2,8,6,5462,5438,24,0,0,0,0,0,0,0,10,10,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
-pipe8,extension,2,8,8,5472,5444,28,0,0,0,0,0,0,0,12,12,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
-pipe12,extension,2,8,12,5492,5456,36,0,0,0,0,0,0,0,16,16,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+config,role,ARCH,LUT_BITS,N_ITER,UNROLL,transactions,delivered,flushed_by_reset,mismatches,losses,duplicates,stale,latency_errors,testbench_errors,protocol_errors,latency_expected,latency_observed,ii_expected,ii_observed,seeds,ok
+lut64,sweep,0,6,14,1,5432,5421,11,0,0,0,0,0,0,0,4,4,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+lut256,default,0,8,14,1,41432,41421,11,0,0,0,0,0,0,0,4,4,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+lut1024,sweep,0,10,14,1,5432,5421,11,0,0,0,0,0,0,0,4,4,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+fold10,sweep,1,8,10,1,156554,156536,18,0,0,0,0,0,0,0,14,14,11,11,protocol=271828 random_regression=20261130 unit_disk=314159,True
+fold14,default,1,8,14,1,192574,192552,22,0,0,0,0,0,0,0,18,18,15,15,protocol=271828 random_regression=20261130 unit_disk=314159,True
+fold16,sweep,1,8,16,1,81048,81024,24,0,0,0,0,0,0,0,20,20,17,17,protocol=271828 random_regression=20261130 unit_disk=314159,True
+pipe10,sweep,2,8,10,1,156554,156522,32,0,0,0,0,0,0,0,14,14,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+pipe14,default,2,8,14,1,192574,192534,40,0,0,0,0,0,0,0,18,18,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+pipe16,sweep,2,8,16,1,81048,81004,44,0,0,0,0,0,0,0,20,20,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+lut128,extension,0,7,14,1,5432,5421,11,0,0,0,0,0,0,0,4,4,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+lut512,extension,0,9,14,1,5432,5421,11,0,0,0,0,0,0,0,4,4,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+fold6,extension,1,8,6,1,5462,5448,14,0,0,0,0,0,0,0,10,10,7,7,protocol=271828 random_regression=20261130 unit_disk=314159,True
+fold8,extension,1,8,8,1,5472,5456,16,0,0,0,0,0,0,0,12,12,9,9,protocol=271828 random_regression=20261130 unit_disk=314159,True
+fold12,extension,1,8,12,1,5492,5472,20,0,0,0,0,0,0,0,16,16,13,13,protocol=271828 random_regression=20261130 unit_disk=314159,True
+pipe6,extension,2,8,6,1,5462,5438,24,0,0,0,0,0,0,0,10,10,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+pipe8,extension,2,8,8,1,5472,5444,28,0,0,0,0,0,0,0,12,12,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+pipe12,extension,2,8,12,1,5492,5456,36,0,0,0,0,0,0,0,16,16,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+fold14u2,arch-extension,1,8,14,2,81003,80988,15,0,0,0,0,0,0,0,11,11,8,8,protocol=271828 random_regression=20261130 unit_disk=314159,True
+fold14u4,arch-extension,1,8,14,4,80988,80976,12,0,0,0,0,0,0,0,8,8,5,5,protocol=271828 random_regression=20261130 unit_disk=314159,True
+fold14u7,arch-extension,1,8,14,7,80978,80968,10,0,0,0,0,0,0,0,6,6,3,3,protocol=271828 random_regression=20261130 unit_disk=314159,True
+fold14u14,arch-extension,1,8,14,14,80973,80962,11,0,0,0,0,0,0,0,5,5,2,2,protocol=271828 random_regression=20261130 unit_disk=314159,True
+pipe14u2,arch-extension,2,8,14,2,81003,80977,26,0,0,0,0,0,0,0,11,11,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+pipe14u4,arch-extension,2,8,14,4,80988,80968,20,0,0,0,0,0,0,0,8,8,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+pipe14u7,arch-extension,2,8,14,7,80978,80962,16,0,0,0,0,0,0,0,6,6,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+pipe14u14,arch-extension,2,8,14,14,80973,80960,13,0,0,0,0,0,0,0,5,5,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+rfold14u2,arch-extension,3,8,14,2,81025,81012,13,0,0,0,0,0,0,0,9,9,8,8,protocol=271828 random_regression=20261130 unit_disk=314159,True
+rfold14u4,arch-extension,3,8,14,4,81010,81000,10,0,0,0,0,0,0,0,6,6,5,5,protocol=271828 random_regression=20261130 unit_disk=314159,True
+rfold14u7,arch-extension,3,8,14,7,81000,80992,8,0,0,0,0,0,0,0,4,4,3,3,protocol=271828 random_regression=20261130 unit_disk=314159,True
+rfold14u14,arch-extension,3,8,14,14,80995,80988,7,0,0,0,0,0,0,0,3,3,2,2,protocol=271828 random_regression=20261130 unit_disk=314159,True
+rpipe14u2,arch-extension,4,8,14,2,81025,81003,22,0,0,0,0,0,0,0,9,9,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+rpipe14u4,arch-extension,4,8,14,4,81010,80994,16,0,0,0,0,0,0,0,6,6,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+rpipe14u7,arch-extension,4,8,14,7,81000,80989,11,0,0,0,0,0,0,0,4,4,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+rpipe14u14,arch-extension,4,8,14,14,80995,80986,9,0,0,0,0,0,0,0,3,3,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+rfold8,arch-extension,3,8,8,1,81030,81016,14,0,0,0,0,0,0,0,10,10,9,9,protocol=271828 random_regression=20261130 unit_disk=314159,True
+rfold10,arch-extension,3,8,10,1,81040,81024,16,0,0,0,0,0,0,0,12,12,11,11,protocol=271828 random_regression=20261130 unit_disk=314159,True
+rfold12,arch-extension,3,8,12,1,81050,81032,18,0,0,0,0,0,0,0,14,14,13,13,protocol=271828 random_regression=20261130 unit_disk=314159,True
+rfold14,arch-extension,3,8,14,1,117060,117040,20,0,0,0,0,0,0,0,16,16,15,15,protocol=271828 random_regression=20261130 unit_disk=314159,True
+rfold16,arch-extension,3,8,16,1,81070,81048,22,0,0,0,0,0,0,0,18,18,17,17,protocol=271828 random_regression=20261130 unit_disk=314159,True
+rpipe8,arch-extension,4,8,8,1,81030,81006,24,0,0,0,0,0,0,0,10,10,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+rpipe10,arch-extension,4,8,10,1,81040,81012,28,0,0,0,0,0,0,0,12,12,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+rpipe12,arch-extension,4,8,12,1,81050,81018,32,0,0,0,0,0,0,0,14,14,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+rpipe14,arch-extension,4,8,14,1,117060,117024,36,0,0,0,0,0,0,0,16,16,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+rpipe16,arch-extension,4,8,16,1,81070,81030,40,0,0,0,0,0,0,0,18,18,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+fold1,corner,1,8,1,1,75536,75536,0,0,0,0,0,0,0,0,5,5,2,2,random_regression=20261130,True
+pipe1,corner,2,8,1,1,75536,75536,0,0,0,0,0,0,0,0,5,5,1,1,random_regression=20261130,True
+rfold1,corner,3,8,1,1,75536,75536,0,0,0,0,0,0,0,0,3,3,2,2,random_regression=20261130,True
+rpipe1,corner,4,8,1,1,75536,75536,0,0,0,0,0,0,0,0,3,3,1,1,random_regression=20261130,True
+fold10u3,corner,1,8,10,3,75536,75536,0,0,0,0,0,0,0,0,8,8,5,5,random_regression=20261130,True
+fold10u10,corner,1,8,10,10,75536,75536,0,0,0,0,0,0,0,0,5,5,2,2,random_regression=20261130,True
+pipe10u3,corner,2,8,10,3,75536,75536,0,0,0,0,0,0,0,0,8,8,1,1,random_regression=20261130,True
+pipe10u10,corner,2,8,10,10,75536,75536,0,0,0,0,0,0,0,0,5,5,1,1,random_regression=20261130,True
+rfold10u3,corner,3,8,10,3,75536,75536,0,0,0,0,0,0,0,0,6,6,5,5,random_regression=20261130,True
+rfold10u10,corner,3,8,10,10,75536,75536,0,0,0,0,0,0,0,0,3,3,2,2,random_regression=20261130,True
+rpipe10u3,corner,4,8,10,3,75536,75536,0,0,0,0,0,0,0,0,6,6,1,1,random_regression=20261130,True
+rpipe10u10,corner,4,8,10,10,75536,75536,0,0,0,0,0,0,0,0,3,3,1,1,random_regression=20261130,True
+fold24,corner,1,8,24,1,75536,75536,0,0,0,0,0,0,0,0,28,28,25,25,random_regression=20261130,True
+fold24u5,corner,1,8,24,5,75536,75536,0,0,0,0,0,0,0,0,9,9,6,6,random_regression=20261130,True
+fold24u23,corner,1,8,24,23,75536,75536,0,0,0,0,0,0,0,0,6,6,3,3,random_regression=20261130,True
+fold24u24,corner,1,8,24,24,75536,75536,0,0,0,0,0,0,0,0,5,5,2,2,random_regression=20261130,True
+pipe24,corner,2,8,24,1,75536,75536,0,0,0,0,0,0,0,0,28,28,1,1,random_regression=20261130,True
+pipe24u5,corner,2,8,24,5,75536,75536,0,0,0,0,0,0,0,0,9,9,1,1,random_regression=20261130,True
+pipe24u23,corner,2,8,24,23,75536,75536,0,0,0,0,0,0,0,0,6,6,1,1,random_regression=20261130,True
+pipe24u24,corner,2,8,24,24,75536,75536,0,0,0,0,0,0,0,0,5,5,1,1,random_regression=20261130,True
+rfold24,corner,3,8,24,1,75536,75536,0,0,0,0,0,0,0,0,26,26,25,25,random_regression=20261130,True
+rfold24u5,corner,3,8,24,5,75536,75536,0,0,0,0,0,0,0,0,7,7,6,6,random_regression=20261130,True
+rfold24u23,corner,3,8,24,23,75536,75536,0,0,0,0,0,0,0,0,4,4,3,3,random_regression=20261130,True
+rfold24u24,corner,3,8,24,24,75536,75536,0,0,0,0,0,0,0,0,3,3,2,2,random_regression=20261130,True
+rpipe24,corner,4,8,24,1,75536,75536,0,0,0,0,0,0,0,0,26,26,1,1,random_regression=20261130,True
+rpipe24u5,corner,4,8,24,5,75536,75536,0,0,0,0,0,0,0,0,7,7,1,1,random_regression=20261130,True
+rpipe24u23,corner,4,8,24,23,75536,75536,0,0,0,0,0,0,0,0,4,4,1,1,random_regression=20261130,True
+rpipe24u24,corner,4,8,24,24,75536,75536,0,0,0,0,0,0,0,0,3,3,1,1,random_regression=20261130,True
