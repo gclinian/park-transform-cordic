@@ -10,7 +10,11 @@ clock) come from results/pnr/pnr_summary.csv.
 Output, all at the same physical scale (SCALE_PX_PER_UM pixels per um of die):
   results/pnr/layout_<config>.png         one core, cells coloured by block
   results/pnr/layout_all.png              every core side by side, for slides
-  results/pnr/layout_<config>_routing.png routed signal wire density, same scale
+  results/pnr/layout_all_routing.png      routed signal wire density of every
+                                          core, same scale; the colour scale is
+                                          capped at the 99.5th percentile of the
+                                          bins (DENSITY_CAP_PERCENTILE), denser
+                                          bins saturate (arrow on the colour bar)
 
 Fillers are not drawn; the core rows show as a pale background.  The renderer
 is deterministic: fixed sizes and DPI, no timestamp in the PNG metadata.
@@ -49,7 +53,7 @@ COLOURS = {
     "rom_a": "#00b894",
     "rom_b": "#0e6b57",
     "clock": "#191919",
-    "top": "#bdbdbd",
+    "top": "#6b6b6b",
 }
 LABELS = {
     "datapath": "shared datapath (u_dp)",
@@ -57,13 +61,14 @@ LABELS = {
     "rom_a": "sine ROM copy a (u_rom_a)",
     "rom_b": "sine ROM copy b (u_rom_b)",
     "clock": "clock-tree buffers",
-    "top": "top-level buffers (placement)",
+    "top": "top-level buffers/inverters",
 }
 SURFACE = "#ffffff"
 CORE_BG = "#f1f1f1"
 DIE_EDGE = "#666666"
 TEXT = "#191919"
 TEXT_2 = "#555555"
+DENSITY_CAP_PERCENTILE = 99.5  # routing map: top of the colour scale
 
 
 def load_summary() -> dict[str, dict]:
@@ -91,7 +96,10 @@ def draw_core(ax, ext: dict, mode: str = "blocks", vmax: float | None = None) ->
     """Draw one die into ax in die coordinates (um)."""
     x0, y0, x1, y1 = ext["die"]
     cx0, cy0, cx1, cy1 = ext["core"]
-    ax.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, facecolor=SURFACE, edgecolor=DIE_EDGE, lw=0.8))
+    # clip_on=False: the axes end exactly at the die edge, so a clipped outline
+    # would lose the half of its width outside the axes on every side
+    ax.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, facecolor=SURFACE, edgecolor=DIE_EDGE, lw=0.8,
+                           clip_on=False))
     ax.add_patch(Rectangle((cx0, cy0), cx1 - cx0, cy1 - cy0, facecolor=CORE_BG, edgecolor="none"))
     if mode == "blocks":
         verts, cat = cell_polys(ext)
@@ -159,8 +167,9 @@ def scale_bar(fig, ax, length_um: float, label: str) -> None:
     px = length_um * SCALE_PX_PER_UM
     x_left = bbox.x0
     y = 38 / fig_h
+    # butt caps: the default projecting caps would add half the line width at each end
     fig.add_artist(plt.Line2D([x_left, x_left + px / fig_w], [y, y], color=TEXT, lw=3,
-                              transform=fig.transFigure))
+                              solid_capstyle="butt", transform=fig.transFigure))
     fig.text(x_left + px / fig_w + 8 / fig_w, y, label, va="center", ha="left", fontsize=12,
              color=TEXT, family=FONT)
 
@@ -211,7 +220,7 @@ def render_combined(exts: list[dict], summary: dict, out: Path, mode: str = "blo
     fig = plt.figure(figsize=(W / DPI, H / DPI), dpi=DPI, facecolor=SURFACE)
     vmax = None
     if mode == "routing":
-        vmax = max(float(np.percentile(np.asarray(e["density"]["um"], float), 99.5)) for e in exts) \
+        vmax = max(float(np.percentile(np.asarray(e["density"]["um"], float), DENSITY_CAP_PERCENTILE)) for e in exts) \
             / exts[0]["density"]["bin_um"] ** 2
     for ext, box in zip(exts, new_boxes):
         ax = add_axes_px(fig, box, W, H)
@@ -238,8 +247,9 @@ def render_combined(exts: list[dict], summary: dict, out: Path, mode: str = "blo
     else:
         sm = plt.cm.ScalarMappable(cmap="Blues", norm=plt.Normalize(0, vmax))
         cax = fig.add_axes([(W - MARGIN_PX["right"] - 420) / W, 62 / H, 400 / W, 14 / H])
-        cb = fig.colorbar(sm, cax=cax, orientation="horizontal")
-        cb.set_label("signal wire per area (um / um²), all metal layers", fontsize=12)
+        cb = fig.colorbar(sm, cax=cax, orientation="horizontal", extend="max")
+        cb.set_label(f"signal wire per area (um / um²), all metal layers; capped at the "
+                     f"{DENSITY_CAP_PERCENTILE:g}th percentile", fontsize=12)
         cb.ax.tick_params(labelsize=11)
     scale_bar(fig, fig.axes[0], 50.0, "50 um")
     fig.savefig(out, dpi=DPI, facecolor=SURFACE, metadata={"Software": None})
