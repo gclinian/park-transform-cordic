@@ -35,6 +35,11 @@ module trig_cordic_pipe
     output logic signed [W-1:0]  out_y
 );
 
+    // rst is a synchronous reset: Design Compiler keeps it next to each
+    // flip-flop instead of folding it into the logic in front (which can
+    // leave a gate-level simulation at X under reset, as q & ~q).
+    // synopsys sync_set_reset "rst"
+
     // Stage registers, indexed by stage number k of Pk.
     logic                 vld   [0:N_ITER];
     cordic_tag_t          tag   [0:N_ITER];

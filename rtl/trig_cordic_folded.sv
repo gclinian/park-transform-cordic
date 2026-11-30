@@ -38,6 +38,11 @@ module trig_cordic_folded
     output logic signed [W-1:0]  out_y
 );
 
+    // rst is a synchronous reset: Design Compiler keeps it next to each
+    // flip-flop instead of folding it into the logic in front (which can
+    // leave a gate-level simulation at X under reset, as q & ~q).
+    // synopsys sync_set_reset "rst"
+
     localparam int               CNT_W = (N_ITER > 1) ? $clog2(N_ITER) : 1;
     localparam logic [CNT_W-1:0] LAST  = CNT_W'(N_ITER - 1);
 

@@ -30,6 +30,11 @@ module park_datapath
     output logic signed [W-1:0]  v
 );
 
+    // rst is a synchronous reset: Design Compiler keeps it next to each
+    // flip-flop instead of folding it into the logic in front (which can
+    // leave a gate-level simulation at X under reset, as q & ~q).
+    // synopsys sync_set_reset "rst"
+
     // ---- stage D1: products ------------------------------------------------
     logic                 valid_d1, mode_d1;
     logic signed [PW-1:0] p_xc, p_ys, p_xs, p_yc;

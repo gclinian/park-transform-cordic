@@ -34,6 +34,11 @@ module trig_lut
     output logic signed [W-1:0]  out_y
 );
 
+    // rst is a synchronous reset: Design Compiler keeps it next to each
+    // flip-flop instead of folding it into the logic in front (which can
+    // leave a gate-level simulation at X under reset, as q & ~q).
+    // synopsys sync_set_reset "rst"
+
     localparam int M = LUT_BITS;
 
     // ---- phase grid and the two ROM reads ----------------------------------

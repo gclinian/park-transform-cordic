@@ -247,6 +247,10 @@ x, y` in; registered `out_valid, cos[17:0], sin[17:0], mode, x, y` out.
   cleared, all work in flight is discarded, and a result sampled at a reset edge
   is not delivered. `out_valid` is low from just after the reset edge until a
   transaction accepted after reset completes. Data registers need no reset.
+  Every module with a reset marks it for Design Compiler
+  (`// synopsys sync_set_reset "rst"`), which keeps the reset next to each
+  flip-flop instead of folding it into the logic in front; folded into that
+  logic it can leave a gate-level simulation at X under reset (`q & ~q`).
 - `in_ready` must not depend combinationally on `in_valid` (the testbench
   probes this in every cycle, section 5).
 - Latency = output transfer edge - input transfer edge. II = distance between
