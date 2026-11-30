@@ -385,6 +385,19 @@ def test_run_batch_raises_on_testbench_errors(monkeypatch):
     assert events[1] == TbError("drain timeout: 1 accepted transaction(s) outstanding")
 
 
+def test_run_reports_the_console_when_the_simulator_never_starts(monkeypatch, tmp_path):
+    """A simulator that fails before opening its -l log (no license, say) only
+    says why on its console; the error must carry that text."""
+    fake = tmp_path / "simv"
+    fake.write_text("#!/bin/sh\necho 'Failed to obtain license'\nexit 255\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(rtlsim, "build", lambda *args: fake)
+    monkeypatch.setattr(rtlsim, "RUN_ROOT", tmp_path / "run")
+    with pytest.raises(rtlsim.RtlSimError,
+                       match=r"(?s)exit 255.*sim.log is missing.*Failed to obtain license"):
+        rtlsim.run_batch(LUT256, ["R 1", "D"])
+
+
 def test_run_stream_pairs_events_and_detects_losses(monkeypatch):
     requests = (np.array([0, 1]), np.array([QUARTER, QUARTER]), np.array([ONE, ONE]),
                 np.array([0, 0]))

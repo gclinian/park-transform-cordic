@@ -9,7 +9,9 @@
 ``sim`` is ``"vcs"`` (Synopsys VCS, the primary simulator) or ``"xrun"``
 (Cadence Xcelium).  Build products go to ``build/<sim>/<config>/``; every run
 gets a fresh scratch directory under ``build/run/``, removed after a clean run
-and kept, with its simulator log, when the run fails.
+and kept, with its simulator log and the simulator's own console output
+(``stdout.log``), when the run fails.  Compiles and runs wait in the license
+queue instead of failing when every license is checked out.
 
 Events come back as the small named tuples :class:`Accept`, :class:`Output`,
 :class:`Reset`, :class:`Drained` and :class:`TbError`, one per line of the
@@ -54,6 +56,9 @@ REPLY_TIMEOUT = 60.0    # s; persistent session: longest wait for one reply
 # A failed run is recognised from its log as well as its exit status, because
 # VCS simv exits with status 0 after $fatal.
 _LOG_FAILURE = re.compile(r"^(?:Fatal|Error)[:-]|\*[EF],", re.MULTILINE)
+# A simulator that cannot start (no license, say) reports it only on its
+# console, before it opens its -l log; runs keep that output here.
+CONSOLE_LOG = "stdout.log"
 
 
 class RtlSimError(RuntimeError):
@@ -219,12 +224,12 @@ def _compile_command(cfg: Config, sim: str, out: Path,
         watched = sources
     files = [str(path) for path in sources]
     if sim == "vcs":
-        argv = ["vcs", "-full64", "-sverilog", "-timescale=1ns/1ps",
+        argv = ["vcs", "-full64", "-licqueue", "-sverilog", "-timescale=1ns/1ps",
                 f"-Mdir={out / 'csrc'}", "-o", str(out / "simv"), "-top", TB_TOP,
                 *defines, *files]
     else:
         # -access +r lets $dumpvars see every signal, as VCS does by default.
-        argv = ["xrun", "-64bit", "-sv", "-timescale", "1ns/1ps", "-elaborate",
+        argv = ["xrun", "-64bit", "-sv", "-licqueue", "-timescale", "1ns/1ps", "-elaborate",
                 "-access", "+r", "-nowarn", "DSEMEL", "-xmlibdirpath", str(out),
                 "-snapshot", TB_TOP, "-top", TB_TOP, *defines, *files]
     return argv, watched
@@ -286,8 +291,8 @@ def build(cfg: Config, sim: str = "vcs", gls_netlist: Path | str | None = None,
 
 def _run_command(sim: str, built: Path, plusargs: list[str], log: Path) -> list[str]:
     if sim == "vcs":
-        return [str(built), *plusargs, "-l", str(log)]
-    return ["xrun", "-64bit", "-R", "-xmlibdirpath", str(built), "-snapshot", TB_TOP,
+        return [str(built), "+vcs+lic+wait", *plusargs, "-l", str(log)]
+    return ["xrun", "-64bit", "-R", "-licqueue", "-xmlibdirpath", str(built), "-snapshot", TB_TOP,
             "-nowarn", "DSEM2009", "-l", str(log), *plusargs]
 
 
@@ -319,6 +324,15 @@ def _log_failure(path: Path) -> str | None:
         return None
     start = text.rfind("\n", 0, match.start()) + 1
     return "\n".join(text[start:].splitlines()[:4])
+
+
+def _diagnosis(log: Path) -> str:
+    """Why a run failed: the first failure line of its simulator log, else the
+    log's tail; the tail of the console output when the log was never opened."""
+    if not log.is_file():
+        return (f"({log.name} is missing; the simulator printed:)\n"
+                f"{_tail(log.with_name(CONSOLE_LOG))}")
+    return _log_failure(log) or _tail(log)
 
 
 def _new_run_dir(sim: str, cfg: Config) -> Path:
@@ -355,16 +369,16 @@ def _simulate(cfg: Config, sim: str, command_text: str, vcd, gls_netlist,
     cmd.write_text(command_text)
     argv = _run_command(sim, built, _plusargs(cmd, rsp, vcd, edge_timeout), log)
     try:
-        result = subprocess.run(argv, cwd=run_dir, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                timeout=timeout)
+        with open(run_dir / CONSOLE_LOG, "wb") as console:
+            result = subprocess.run(argv, cwd=run_dir, stdout=console,
+                                    stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                    timeout=timeout)
     except subprocess.TimeoutExpired:
         raise RtlSimError(f"{sim} run of {cfg.name} exceeded {timeout:.0f} s; "
                           f"kept {run_dir}") from None
-    failure = _log_failure(log)
-    if result.returncode != 0 or failure or not rsp.is_file():
+    if result.returncode != 0 or _log_failure(log) or not rsp.is_file():
         raise RtlSimError(f"{sim} run of {cfg.name} failed (exit {result.returncode}); "
-                          f"kept {run_dir}\n{failure or _tail(log)}")
+                          f"kept {run_dir}\n{_diagnosis(log)}")
     data = rsp.read_bytes()
     shutil.rmtree(run_dir, ignore_errors=True)
     return data
@@ -569,10 +583,11 @@ class RtlSession:
         try:
             self._res.rsp_fd = os.open(rsp, os.O_RDONLY | os.O_NONBLOCK)
             self._res.cmd_fd = os.open(cmd, os.O_RDWR | os.O_NONBLOCK)
-            self._res.proc = subprocess.Popen(
-                _run_command(sim, built, _plusargs(cmd, rsp, vcd, None), self._log),
-                cwd=self.run_dir, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,
-                stdin=subprocess.DEVNULL)
+            with open(self.run_dir / CONSOLE_LOG, "wb") as console:
+                self._res.proc = subprocess.Popen(
+                    _run_command(sim, built, _plusargs(cmd, rsp, vcd, None), self._log),
+                    cwd=self.run_dir, stdout=console, stderr=subprocess.STDOUT,
+                    stdin=subprocess.DEVNULL)
             self._reset(reset_edges, start_timeout)
         except BaseException:
             self._fail()
@@ -612,10 +627,9 @@ class RtlSession:
             pass                    # not reading any more; the exit status below tells
         self._finalizer.detach()
         status = self._res.release(keep_run_dir=True)
-        failure = _log_failure(self._log)
-        if status != 0 or failure:
+        if status != 0 or _log_failure(self._log):
             raise RtlSimError(f"{self.sim} session of {self.cfg.name} ended with exit "
-                              f"{status}; kept {self.run_dir}\n{failure or _tail(self._log)}")
+                              f"{status}; kept {self.run_dir}\n{_diagnosis(self._log)}")
         shutil.rmtree(self.run_dir, ignore_errors=True)
 
     def __enter__(self) -> RtlSession:
@@ -637,10 +651,10 @@ class RtlSession:
 
     def _fail(self) -> None:
         """Kill the simulator and remove the pipes, keeping the run directory
-        when the simulator got as far as writing a log."""
+        with its logs."""
         if self._finalizer.alive:
             self._finalizer.detach()
-            self._res.release(keep_run_dir=self._log.exists(), grace=0)
+            self._res.release(keep_run_dir=True, grace=0)
             for pipe in ("cmd.pipe", "rsp.pipe"):
                 (self.run_dir / pipe).unlink(missing_ok=True)
 
@@ -651,7 +665,7 @@ class RtlSession:
         if status is not None:
             raise RtlSimError(f"{self.sim} session of {self.cfg.name} exited (status {status}) "
                               f"while {waiting_for}; kept {self.run_dir}\n"
-                              f"{_log_failure(self._log) or _tail(self._log)}")
+                              f"{_diagnosis(self._log)}")
 
     def _send(self, data: bytes, deadline: float) -> None:
         while data:
