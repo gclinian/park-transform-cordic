@@ -2,17 +2,17 @@
  "simulator": "xrun 22.03-s003",
  "pytest_exit_status": 0,
  "pytest_outcomes": {
-  "passed": 95,
+  "passed": 171,
   "failed": 0,
   "error": 0,
   "skipped": 0,
-  "deselected": 1301
+  "deselected": 1536
  },
  "regression_ok": true,
  "totals": {
-  "transactions": 207420,
-  "delivered": 207291,
-  "flushed_by_reset": 129,
+  "transactions": 229208,
+  "delivered": 229021,
+  "flushed_by_reset": 187,
   "mismatches": 0,
   "losses": 0,
   "duplicates": 0,
@@ -352,6 +352,438 @@
      "protocol_errors": 0,
      "latency_observed": [
       18
+     ],
+     "ii_observed": [
+      1
+     ],
+     "ok": true
+    }
+   }
+  },
+  {
+   "config": "fold14u4",
+   "role": "arch-extension",
+   "ARCH": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 4,
+   "transactions": 5452,
+   "delivered": 5440,
+   "flushed_by_reset": 12,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_expected": 8,
+   "latency_observed": [
+    8
+   ],
+   "ii_expected": 5,
+   "ii_observed": [
+    5
+   ],
+   "ok": true,
+   "seeds": {
+    "protocol": 271828,
+    "random_regression": 20261130,
+    "unit_disk": 314159
+   },
+   "runs": {
+    "directed": {
+     "transactions": 1196,
+     "delivered": 1196,
+     "flushed_by_reset": 0,
+     "mismatches": 0,
+     "losses": 0,
+     "duplicates": 0,
+     "stale": 0,
+     "latency_errors": 0,
+     "testbench_errors": 0,
+     "protocol_errors": 0,
+     "latency_observed": [
+      8
+     ],
+     "ii_observed": [],
+     "ok": true
+    },
+    "protocol": {
+     "transactions": 256,
+     "delivered": 244,
+     "flushed_by_reset": 12,
+     "mismatches": 0,
+     "losses": 0,
+     "duplicates": 0,
+     "stale": 0,
+     "latency_errors": 0,
+     "testbench_errors": 0,
+     "protocol_errors": 0,
+     "latency_observed": [
+      8
+     ],
+     "ii_observed": [
+      5
+     ],
+     "ok": true
+    },
+    "random_full_range": {
+     "transactions": 2000,
+     "delivered": 2000,
+     "flushed_by_reset": 0,
+     "mismatches": 0,
+     "losses": 0,
+     "duplicates": 0,
+     "stale": 0,
+     "latency_errors": 0,
+     "testbench_errors": 0,
+     "protocol_errors": 0,
+     "latency_observed": [
+      8
+     ],
+     "ii_observed": [
+      5
+     ],
+     "ok": true
+    },
+    "random_unit_disk": {
+     "transactions": 2000,
+     "delivered": 2000,
+     "flushed_by_reset": 0,
+     "mismatches": 0,
+     "losses": 0,
+     "duplicates": 0,
+     "stale": 0,
+     "latency_errors": 0,
+     "testbench_errors": 0,
+     "protocol_errors": 0,
+     "latency_observed": [
+      8
+     ],
+     "ii_observed": [
+      5
+     ],
+     "ok": true
+    }
+   }
+  },
+  {
+   "config": "pipe14u4",
+   "role": "arch-extension",
+   "ARCH": 2,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 4,
+   "transactions": 5452,
+   "delivered": 5432,
+   "flushed_by_reset": 20,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_expected": 8,
+   "latency_observed": [
+    8
+   ],
+   "ii_expected": 1,
+   "ii_observed": [
+    1
+   ],
+   "ok": true,
+   "seeds": {
+    "protocol": 271828,
+    "random_regression": 20261130,
+    "unit_disk": 314159
+   },
+   "runs": {
+    "directed": {
+     "transactions": 1196,
+     "delivered": 1196,
+     "flushed_by_reset": 0,
+     "mismatches": 0,
+     "losses": 0,
+     "duplicates": 0,
+     "stale": 0,
+     "latency_errors": 0,
+     "testbench_errors": 0,
+     "protocol_errors": 0,
+     "latency_observed": [
+      8
+     ],
+     "ii_observed": [],
+     "ok": true
+    },
+    "protocol": {
+     "transactions": 256,
+     "delivered": 236,
+     "flushed_by_reset": 20,
+     "mismatches": 0,
+     "losses": 0,
+     "duplicates": 0,
+     "stale": 0,
+     "latency_errors": 0,
+     "testbench_errors": 0,
+     "protocol_errors": 0,
+     "latency_observed": [
+      8
+     ],
+     "ii_observed": [
+      1
+     ],
+     "ok": true
+    },
+    "random_full_range": {
+     "transactions": 2000,
+     "delivered": 2000,
+     "flushed_by_reset": 0,
+     "mismatches": 0,
+     "losses": 0,
+     "duplicates": 0,
+     "stale": 0,
+     "latency_errors": 0,
+     "testbench_errors": 0,
+     "protocol_errors": 0,
+     "latency_observed": [
+      8
+     ],
+     "ii_observed": [
+      1
+     ],
+     "ok": true
+    },
+    "random_unit_disk": {
+     "transactions": 2000,
+     "delivered": 2000,
+     "flushed_by_reset": 0,
+     "mismatches": 0,
+     "losses": 0,
+     "duplicates": 0,
+     "stale": 0,
+     "latency_errors": 0,
+     "testbench_errors": 0,
+     "protocol_errors": 0,
+     "latency_observed": [
+      8
+     ],
+     "ii_observed": [
+      1
+     ],
+     "ok": true
+    }
+   }
+  },
+  {
+   "config": "rfold14u4",
+   "role": "arch-extension",
+   "ARCH": 3,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 4,
+   "transactions": 5442,
+   "delivered": 5432,
+   "flushed_by_reset": 10,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_expected": 6,
+   "latency_observed": [
+    6
+   ],
+   "ii_expected": 5,
+   "ii_observed": [
+    5
+   ],
+   "ok": true,
+   "seeds": {
+    "protocol": 271828,
+    "random_regression": 20261130,
+    "unit_disk": 314159
+   },
+   "runs": {
+    "directed": {
+     "transactions": 1196,
+     "delivered": 1196,
+     "flushed_by_reset": 0,
+     "mismatches": 0,
+     "losses": 0,
+     "duplicates": 0,
+     "stale": 0,
+     "latency_errors": 0,
+     "testbench_errors": 0,
+     "protocol_errors": 0,
+     "latency_observed": [
+      6
+     ],
+     "ii_observed": [],
+     "ok": true
+    },
+    "protocol": {
+     "transactions": 246,
+     "delivered": 236,
+     "flushed_by_reset": 10,
+     "mismatches": 0,
+     "losses": 0,
+     "duplicates": 0,
+     "stale": 0,
+     "latency_errors": 0,
+     "testbench_errors": 0,
+     "protocol_errors": 0,
+     "latency_observed": [
+      6
+     ],
+     "ii_observed": [
+      5
+     ],
+     "ok": true
+    },
+    "random_full_range": {
+     "transactions": 2000,
+     "delivered": 2000,
+     "flushed_by_reset": 0,
+     "mismatches": 0,
+     "losses": 0,
+     "duplicates": 0,
+     "stale": 0,
+     "latency_errors": 0,
+     "testbench_errors": 0,
+     "protocol_errors": 0,
+     "latency_observed": [
+      6
+     ],
+     "ii_observed": [
+      5
+     ],
+     "ok": true
+    },
+    "random_unit_disk": {
+     "transactions": 2000,
+     "delivered": 2000,
+     "flushed_by_reset": 0,
+     "mismatches": 0,
+     "losses": 0,
+     "duplicates": 0,
+     "stale": 0,
+     "latency_errors": 0,
+     "testbench_errors": 0,
+     "protocol_errors": 0,
+     "latency_observed": [
+      6
+     ],
+     "ii_observed": [
+      5
+     ],
+     "ok": true
+    }
+   }
+  },
+  {
+   "config": "rpipe14u4",
+   "role": "arch-extension",
+   "ARCH": 4,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 4,
+   "transactions": 5442,
+   "delivered": 5426,
+   "flushed_by_reset": 16,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_expected": 6,
+   "latency_observed": [
+    6
+   ],
+   "ii_expected": 1,
+   "ii_observed": [
+    1
+   ],
+   "ok": true,
+   "seeds": {
+    "protocol": 271828,
+    "random_regression": 20261130,
+    "unit_disk": 314159
+   },
+   "runs": {
+    "directed": {
+     "transactions": 1196,
+     "delivered": 1196,
+     "flushed_by_reset": 0,
+     "mismatches": 0,
+     "losses": 0,
+     "duplicates": 0,
+     "stale": 0,
+     "latency_errors": 0,
+     "testbench_errors": 0,
+     "protocol_errors": 0,
+     "latency_observed": [
+      6
+     ],
+     "ii_observed": [],
+     "ok": true
+    },
+    "protocol": {
+     "transactions": 246,
+     "delivered": 230,
+     "flushed_by_reset": 16,
+     "mismatches": 0,
+     "losses": 0,
+     "duplicates": 0,
+     "stale": 0,
+     "latency_errors": 0,
+     "testbench_errors": 0,
+     "protocol_errors": 0,
+     "latency_observed": [
+      6
+     ],
+     "ii_observed": [
+      1
+     ],
+     "ok": true
+    },
+    "random_full_range": {
+     "transactions": 2000,
+     "delivered": 2000,
+     "flushed_by_reset": 0,
+     "mismatches": 0,
+     "losses": 0,
+     "duplicates": 0,
+     "stale": 0,
+     "latency_errors": 0,
+     "testbench_errors": 0,
+     "protocol_errors": 0,
+     "latency_observed": [
+      6
+     ],
+     "ii_observed": [
+      1
+     ],
+     "ok": true
+    },
+    "random_unit_disk": {
+     "transactions": 2000,
+     "delivered": 2000,
+     "flushed_by_reset": 0,
+     "mismatches": 0,
+     "losses": 0,
+     "duplicates": 0,
+     "stale": 0,
+     "latency_errors": 0,
+     "testbench_errors": 0,
+     "protocol_errors": 0,
+     "latency_observed": [
+      6
      ],
      "ii_observed": [
       1

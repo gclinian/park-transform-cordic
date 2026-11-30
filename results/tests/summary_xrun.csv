@@ -2,5 +2,9 @@ config,role,ARCH,LUT_BITS,N_ITER,UNROLL,transactions,delivered,flushed_by_reset,
 lut256,default,0,8,14,1,41432,41421,11,0,0,0,0,0,0,0,4,4,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
 fold14,default,1,8,14,1,41502,41480,22,0,0,0,0,0,0,0,18,18,15,15,protocol=271828 random_regression=20261130 unit_disk=314159,True
 pipe14,default,2,8,14,1,41502,41462,40,0,0,0,0,0,0,0,18,18,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+fold14u4,arch-extension,1,8,14,4,5452,5440,12,0,0,0,0,0,0,0,8,8,5,5,protocol=271828 random_regression=20261130 unit_disk=314159,True
+pipe14u4,arch-extension,2,8,14,4,5452,5432,20,0,0,0,0,0,0,0,8,8,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
+rfold14u4,arch-extension,3,8,14,4,5442,5432,10,0,0,0,0,0,0,0,6,6,5,5,protocol=271828 random_regression=20261130 unit_disk=314159,True
+rpipe14u4,arch-extension,4,8,14,4,5442,5426,16,0,0,0,0,0,0,0,6,6,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
 rfold14,arch-extension,3,8,14,1,41492,41472,20,0,0,0,0,0,0,0,16,16,15,15,protocol=271828 random_regression=20261130 unit_disk=314159,True
 rpipe14,arch-extension,4,8,14,1,41492,41456,36,0,0,0,0,0,0,0,16,16,1,1,protocol=271828 random_regression=20261130 unit_disk=314159,True
