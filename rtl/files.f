@@ -1,9 +1,12 @@
 rtl/gen/park_const_pkg.sv
 rtl/park_pkg.sv
 rtl/cordic_common.sv
+rtl/rot_common.sv
 rtl/sin_rom.sv
 rtl/trig_lut.sv
 rtl/trig_cordic_folded.sv
 rtl/trig_cordic_pipe.sv
 rtl/park_datapath.sv
+rtl/park_rot_folded.sv
+rtl/park_rot_pipe.sv
 rtl/park_core.sv
