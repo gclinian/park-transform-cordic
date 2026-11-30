@@ -322,7 +322,7 @@ def datapath_block(ax, x, y0, y1, inputs, outputs, *, stage_top, d1, d2, out_end
     d1 and d2 are (name, edge) label pairs for the stage lines.
     """
     block(ax, x, y0, DP_W, y1 - y0, rounded=False, dashed=True, zorder=1)
-    text(ax, x + DP_W / 2, y0 - 0.6, "park_datapath\n(Figure 1)", va="top", style="italic")
+    text(ax, x + DP_W / 2, y0 - 0.6, "park_datapath\n(own figure)", va="top", style="italic")
     bars = []
     for centre, (name, edge) in ((DP_D1, d1), (DP_D2, d2)):
         bx = x + centre - DP_BAR_W / 2

@@ -24,12 +24,12 @@ PIPE_CFG = Config("pipe", n_iter=14)
 
 
 # ==========================================================================
-# Figure 1: common vector datapath
+# park_datapath: common vector datapath
 # ==========================================================================
 
 def draw_datapath():
     fig, ax = sc.sheet(61.0)
-    sc.title(ax, 60.2, "park_datapath: common vector datapath of all three cores",
+    sc.title(ax, 60.2, "park_datapath: vector datapath of ARCH 0, 1, 2 (not of the rotators)",
              "Four full-width products (D1), then mode-selected add/subtract, one rounding\n"
              "and one saturation (D2).  Latency 2, II 1.")
 
@@ -145,7 +145,7 @@ def draw_datapath():
 
 
 # ==========================================================================
-# Figure 2: LUT core
+# lut_core: LUT core
 # ==========================================================================
 
 def draw_lut_core():
@@ -272,7 +272,7 @@ def draw_lut_core():
 
 
 # ==========================================================================
-# Figure 3: folded CORDIC core
+# cordic_folded_core: folded CORDIC core
 # ==========================================================================
 
 def draw_folded_core():
@@ -451,7 +451,7 @@ def draw_folded_core():
 
 
 # ==========================================================================
-# Figure 4: pipelined CORDIC core
+# cordic_pipe_core: pipelined CORDIC core
 # ==========================================================================
 
 def draw_pipe_core():
