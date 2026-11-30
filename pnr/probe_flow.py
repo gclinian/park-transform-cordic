@@ -30,7 +30,7 @@
 Results: results/pnr/probes.csv and results/pnr/probes_log.txt (scrubbed key
 lines).  Runs go to build/pnr_probe/ (never mixed with the flow runs).
 
-    python pnr/probe_flow.py --syn-dir build/pnr/ladder/syn/lut256_1900ps
+    python pnr/probe_flow.py [--syn-dir build/pnr/ladder/syn/lut256_<common period>ps]
 """
 
 from __future__ import annotations
@@ -253,24 +253,31 @@ def tool_innovus() -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--syn-dir", type=Path, required=True,
+    ap.add_argument("--syn-dir", type=Path, default=None,
                     help="a synthesis run (build/pnr/<campaign>/syn/<config>_<period>ps) whose netlist and "
-                         "SDC the power-plan probes place and route")
+                         "SDC the power-plan probes place and route (default: lut256 of campaign ladder at "
+                         "its common period)")
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--closure-period-ns", type=float, default=2.0,
                     help="clock period of the timing-closure probes")
     ap.add_argument("--hold-syn-dir", type=Path, default=None,
                     help="synthesis run for the hold-margin probe (default: pipe14 next to --syn-dir)")
-    ap.add_argument("--margin-period-ns", type=float, default=1.9,
-                    help="clock period of the hold-margin and design-rule-scale probes")
+    ap.add_argument("--margin-period-ns", type=float, default=None,
+                    help="clock period of the hold-margin and design-rule-scale probes (default: the period "
+                         "the --syn-dir netlist was synthesised at)")
     ap.add_argument("--only", nargs="*", help="probe names to run (default: all)")
     args = ap.parse_args()
+    if args.syn_dir is None:
+        common = parse_pnr.ladder_record("ladder").get("common_ps")
+        if not common:
+            sys.exit("build/pnr/ladder has no common period; give --syn-dir")
+        args.syn_dir = parse_pnr.BUILD_DIR / "ladder" / "syn" / f"lut256_{common}ps"
     syn_dir = args.syn_dir.resolve()
     if not (syn_dir / "park_core.v").exists():
         sys.exit(f"{syn_dir} has no synthesised netlist")
     period = f"{float(parse_pnr.synparse.parse_kv(syn_dir / 'run_info.txt')['period_ns']):.3f}"
     hold_syn = (args.hold_syn_dir or syn_dir.parent / syn_dir.name.replace(syn_dir.name.split("_")[0], "pipe14")).resolve()
-    margin_ps = round(args.margin_period_ns * 1000)
+    margin_ps = round(float(period) * 1000) if args.margin_period_ns is None else round(args.margin_period_ns * 1000)
     jobs = ([(tool_icc2, ()), (tool_innovus, ())] + [(pg_variant, (n, syn_dir, period)) for n in PG_VARIANTS]
             + [(closure_variant, (n, syn_dir, round(args.closure_period_ns * 1000))) for n in ROUTE_VARIANTS]
             + [(margin_variant, ("hold_margin0", hold_syn, margin_ps)),

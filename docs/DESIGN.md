@@ -423,7 +423,7 @@ model/parkfx/   numeric models          sim/   simulator harness
 tb/             tb_park_core.sv         tests/ pytest regressions (fixtures/: stand-in netlists)
 experiments/    accuracy, cycle behaviour, waveform, workload scripts
 syn/            Design Compiler scripts and report parsers; syn/gls/ gate-level simulation and power
-pnr/            IC Compiler and PrimeTime scripts, report parsers, layout figures
+pnr/            IC Compiler, PrimeTime and PrimePower scripts, report parsers, layout figures
 robot/          plant, controllers, RTL-in-the-loop run, renderer
 params/         manifest.json, constants.json, robot.json
 docs/           DESIGN.md, related work and references; figures/ architecture and timing diagrams

@@ -115,14 +115,16 @@ gls: ## gate-level simulation and activity-based power of the default netlists; 
 	$(ENV) python syn/gls/plot.py
 	$(ENV) python syn/gls/report.py
 
-pnr: ## place and route the default cores (IC Compiler, PrimeTime), then pnr-report
+pnr: ## place and route the five default designs (IC Compiler, PrimeTime, PrimePower; hours), then pnr-report
 	$(ENV) python pnr/run_pnr.py ladder --jobs $(PNR_JOBS) --fresh
 	$(ENV) python pnr/run_pnr.py ladder --campaign ladder_nomargin --impl-margin-ns 0 --jobs $(PNR_JOBS) --fresh
-	$(ENV) python pnr/run_pnr.py ladder --campaign repeat --ladder-ns 1.9 --start-ns 1.9 --jobs $(PNR_JOBS) --fresh
+	$(ENV) python pnr/run_pnr.py ladder --campaign repeat --at-common-of ladder --jobs $(PNR_JOBS) --fresh
+	$(ENV) python pnr/probe_flow.py --jobs $(PNR_JOBS)
 	$(ENV) python pnr/gls_pnr.py --random 4000
+	$(ENV) python pnr/power_pnr.py
 	$(MAKE) pnr-report
 
-pnr-report: ## rebuild results/pnr (tables, layout figures, README, checks) from build/pnr
+pnr-report: ## rebuild results/pnr from build/pnr (without it: only what results/synth feeds), then check it
 	$(ENV) python pnr/parse_pnr.py
 	$(ENV) python pnr/render_layout.py
 	$(ENV) python pnr/write_readme.py
