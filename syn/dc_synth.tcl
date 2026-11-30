@@ -16,6 +16,13 @@
 #                  rotation loads only with a result (docs/DESIGN.md 3.5, 9.2);
 #                  0 synthesises the every-edge loading, to measure what the
 #                  hold saves (used when ARCH = 1, 3)
+#   CONSTRAIN_INPUTS  optional, default 1.  0 declares every path that starts
+#                  at a data input false (set_false_path -from), so only the
+#                  register-to-register and output paths constrain the clock:
+#                  an ablation that measures how fast a core's own stages
+#                  could run when the input-to-register path is not the limit
+#                  (docs/DESIGN.md section 9.2).  With the default the script
+#                  compiles exactly what it compiled before this variable.
 #   PERIOD_NS      clock period constraint in ns
 #   RTL_ROOT       directory holding rtl/files.f; the paths in it are relative to RTL_ROOT
 #   OUT_DIR        directory for reports, run record and netlist
@@ -34,6 +41,7 @@
 set run_start [clock seconds]
 
 if {![info exists HOLD_COEF]} { set HOLD_COEF 1 }
+if {![info exists CONSTRAIN_INPUTS]} { set CONSTRAIN_INPUTS 1 }
 foreach required {CONFIG ARCH LUT_BITS N_ITER UNROLL PERIOD_NS RTL_ROOT OUT_DIR WRITE_NETLIST} {
     if {![info exists $required]} {
         puts "PARK-ERROR: variable $required is not set"
@@ -129,6 +137,19 @@ must link
 
 redirect [file join $rpt_dir check_design.rpt] { check_design }
 
+# Every register bit as elaboration inferred it, by name, before anything is
+# optimised (a read-only query): the flip-flop check follows each bit from
+# here to the mapped netlist (registers.rpt) or to the message that removed it.
+proc write_elaborated_registers {path} {
+    set fh [open $path w]
+    puts $fh "# register bits inferred at elaboration (hierarchical name, cell)"
+    foreach_in_collection c [sort_collection [all_registers] full_name] {
+        puts $fh "[get_object_name $c] [get_attribute -quiet $c ref_name]"
+    }
+    close $fh
+}
+must write_elaborated_registers [file join $rpt_dir registers_elab.rpt]
+
 # ---------------------------------------------------------------------------
 # Constraints: one clock, I/O delays proportional to the period.
 # ---------------------------------------------------------------------------
@@ -151,6 +172,11 @@ set_output_delay $io_delay_ns -clock clk [all_outputs]
 suppress_message UID-401
 set_driving_cell -library $LIB_NAME -lib_cell $DRIVING_CELL $data_inputs
 set_load $output_load [all_outputs]
+if {!$CONSTRAIN_INPUTS} {
+    # Ablation only (see CONSTRAIN_INPUTS above); never set in the campaigns
+    # whose numbers are compared with each other.
+    set_false_path -from $data_inputs
+}
 
 redirect [file join $rpt_dir check_timing.rpt] { check_timing }
 
@@ -209,6 +235,16 @@ redirect [file join $rpt_dir timing_reg2reg.rpt] {
 }
 redirect [file join $rpt_dir timing_in2reg.rpt] {
     report_timing -from $data_inputs -to [all_registers -data_pins] \
+        -delay_type max -max_paths 1 -significant_digits 3 -nosplit
+}
+# The other two path classes, so that the four together cover every
+# constrained path: the worst slack of the design is the smallest of the four.
+redirect [file join $rpt_dir timing_reg2out.rpt] {
+    report_timing -from [all_registers -clock_pins] -to [all_outputs] \
+        -delay_type max -max_paths 1 -significant_digits 3 -nosplit
+}
+redirect [file join $rpt_dir timing_in2out.rpt] {
+    report_timing -from $data_inputs -to [all_outputs] \
         -delay_type max -max_paths 1 -significant_digits 3 -nosplit
 }
 redirect [file join $rpt_dir constraints.rpt] { report_constraint -all_violators -nosplit -significant_digits 3 }
@@ -273,6 +309,105 @@ must ungroup -all -flatten
 redirect [file join $rpt_dir area_flat.rpt]      { report_area -nosplit }
 redirect [file join $rpt_dir reference_flat.rpt] { report_reference -nosplit }
 
+# Every flip-flop of the mapped netlist with its library cell, whether its own
+# output reaches its data input through logic only (feedback=1: a register
+# that can hold its value, built as a multiplexer in front of an ordinary
+# flip-flop rather than as an enable flip-flop) and, per input pin other than
+# the clock, the library cell (or port, or constant) driving it: which
+# registers survive mapping (the flip-flop check compares the names with
+# registers_elab.rpt), and how a register that holds its value is built.
+proc write_register_inventory {path} {
+    set fh [open $path w]
+    puts $fh "# register  lib_cell  feedback=0|1  pin=driver_lib_cell(driver_pin) ..."
+    set regs [get_cells -hierarchical -filter "is_hierarchical==false && is_sequential==true"]
+    foreach_in_collection c [sort_collection $regs full_name] {
+        set data_pins [get_pins -of_objects $c -filter "pin_direction==in && is_clock_pin!=true"]
+        set sources [all_fanin -to $data_pins -flat -startpoints_only -only_cells]
+        set feedback [expr {[sizeof_collection [remove_from_collection $sources [remove_from_collection $sources $c]]] > 0}]
+        set fields [list [get_object_name $c] [get_attribute $c ref_name] "feedback=$feedback"]
+        foreach_in_collection p [get_pins -of_objects $c -filter "pin_direction==in"] {
+            set pin [lindex [split [get_object_name $p] /] end]
+            if {[get_attribute -quiet $p is_clock_pin] eq "true"} { continue }
+            set net [get_nets -quiet -of_objects $p]
+            set what "unconnected"
+            if {[sizeof_collection $net] > 0} {
+                set drv [get_pins -quiet -leaf -of_objects $net -filter "pin_direction==out"]
+                set port [get_ports -quiet -of_objects $net]
+                if {[sizeof_collection $drv] > 0} {
+                    set d [index_collection $drv 0]
+                    set dcell [get_cells -of_objects $d]
+                    set what "[get_attribute $dcell ref_name]([lindex [split [get_object_name $d] /] end])"
+                } elseif {[sizeof_collection $port] > 0} {
+                    set what "port([get_object_name [index_collection $port 0]])"
+                } else {
+                    set what "[get_object_name $net]"
+                }
+            }
+            lappend fields "$pin=$what"
+        }
+        puts $fh [join $fields " "]
+    }
+    close $fh
+}
+must write_register_inventory [file join $rpt_dir registers.rpt]
+
+# Combinational cells by the registers they feed or the pins they hang from,
+# so that blocks the hierarchy does not separate get an area of their own:
+#   dp_products  the cone of u_dp's product registers: the four 16 x 18
+#                multipliers (and the buffering of their operands)
+#   dp_sums      the cone of u_dp's u/v registers: sums, rounding, saturation
+#   in_xy        everything between the x, y pins and the first registers:
+#                for the rotators the gain-compensation constant multipliers,
+#                their rounding and the quarter turn of pre
+#   in_theta     the same from the theta pins (z0 and quadrant, or the ROMs)
+#   rotation     the cone of the rotation registers (CORDIC and rotator
+#                engines): the micro-rotation chain, its shifters and the
+#                load multiplexers
+#   post         the cone of the register after the rotation: post-rotation
+#                and, where it holds, its recirculating multiplexers
+# Cones may overlap (a cell in two cones is counted in both); a cone without
+# registers or pins in this design is reported as 0 cells.
+proc cone_cells {kind objects} {
+    if {[sizeof_collection $objects] == 0} { return {} }
+    if {$kind eq "fanin"} {
+        set cells [all_fanin -to $objects -flat -only_cells]
+    } else {
+        set cells [all_fanout -from $objects -flat -only_cells]
+    }
+    return [filter_collection $cells "is_sequential!=true"]
+}
+proc data_pins_of {pattern} {
+    set regs [get_cells -quiet -hierarchical -filter "is_sequential==true && full_name=~$pattern"]
+    if {[sizeof_collection $regs] == 0} { return {} }
+    return [get_pins -of_objects $regs -filter "pin_direction==in && is_clock_pin!=true"]
+}
+proc write_cones {path} {
+    set fh [open $path w]
+    puts $fh "# cone  combinational_cells  area_um2"
+    set specs [list \
+        dp_products fanin [data_pins_of "u_dp/p_*_reg*"] \
+        dp_sums     fanin [add_to_collection [data_pins_of "u_dp/u_reg*"] [data_pins_of "u_dp/v_reg*"]] \
+        in_xy       fanout [get_ports -quiet {x[*] y[*]}] \
+        in_theta    fanout [get_ports -quiet {theta[*]}] \
+        rotation    fanin [data_pins_of "*u_*/rot*_reg*"] \
+        post        fanin [add_to_collection [add_to_collection [data_pins_of "*u_trig/out_cos_reg*"] \
+                              [data_pins_of "*u_trig/out_sin_reg*"]] \
+                              [add_to_collection [data_pins_of "*u_rot/u_reg*"] [data_pins_of "*u_rot/v_reg*"]]]]
+    foreach {label kind objects} $specs {
+        set n 0
+        set area 0.0
+        foreach_in_collection c [cone_cells $kind $objects] {
+            set a [get_attribute -quiet $c area]
+            if {$a eq ""} { continue }
+            incr n
+            set area [expr {$area + $a}]
+        }
+        puts $fh [format "%s %d %.6f" $label $n $area]
+    }
+    close $fh
+}
+must write_cones [file join $rpt_dir cones.rpt]
+
 # ---------------------------------------------------------------------------
 # Run record: settings and versions the parser copies into the CSV.
 # ---------------------------------------------------------------------------
@@ -283,6 +418,7 @@ puts $fh "lut_bits=$LUT_BITS"
 puts $fh "n_iter=$N_ITER"
 puts $fh "unroll=$UNROLL"
 puts $fh "hold_coef=$HOLD_COEF"
+puts $fh "constrain_inputs=$CONSTRAIN_INPUTS"
 puts $fh "period_ns=$PERIOD_NS"
 puts $fh "dc_version=$sh_product_version"
 puts $fh "library=$LIB_NAME"
