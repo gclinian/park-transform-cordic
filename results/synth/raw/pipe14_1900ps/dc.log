@@ -1,0 +1,638 @@
+
+                           Design Compiler Graphical 
+                                 DC Ultra (TM)
+                                  DFTMAX (TM)
+                              Power Compiler (TM)
+                                 DesignWare (R)
+                                 DC Expert (TM)
+                               Design Vision (TM)
+                               HDL Compiler (TM)
+                               VHDL Compiler (TM)
+                                  DFT Compiler
+                               Design Compiler(R)
+
+                 Version V-2023.12 for linux64 - Nov 27, 2023 
+
+                    Copyright (c) 1988 - 2023 Synopsys, Inc.
+   This software and the associated documentation are proprietary to Synopsys,
+ Inc. This software may only be used in accordance with the terms and conditions
+ of a written license agreement with Synopsys, Inc. All other use, reproduction,
+   or distribution of this software is strictly prohibited.  Licensed Products
+     communicate with Synopsys servers for the purpose of providing software
+    updates, detecting software piracy and verifying that customers are using
+    Licensed Products in conformity with the applicable License Key for such
+  Licensed Products. Synopsys will use information gathered in connection with
+    this process to deliver software updates and pursue software pirates and
+                                   infringers.
+
+ Inclusivity & Diversity - Visit SolvNetPlus to read the "Synopsys Statement on
+            Inclusivity and Diversity" (Refer to article 000036315 at
+                        https://solvnetplus.synopsys.com)
+Initializing...
+Running PRESTO HDLC
+Compiling source file <rtl_snapshot>/rtl/gen/park_const_pkg.sv
+Compiling source file <rtl_snapshot>/rtl/park_pkg.sv
+Compiling source file <rtl_snapshot>/rtl/cordic_common.sv
+Compiling source file <rtl_snapshot>/rtl/sin_rom.sv
+Compiling source file <rtl_snapshot>/rtl/trig_lut.sv
+Compiling source file <rtl_snapshot>/rtl/trig_cordic_folded.sv
+Compiling source file <rtl_snapshot>/rtl/trig_cordic_pipe.sv
+Compiling source file <rtl_snapshot>/rtl/park_datapath.sv
+Compiling source file <rtl_snapshot>/rtl/park_core.sv
+Presto compilation completed successfully.
+Loading db file '$SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db'
+Loading db file '$SYN_HOME/libraries/syn/dw_foundation.sldb'
+Loading db file '$SYN_HOME/libraries/syn/gtech.db'
+Loading db file '$SYN_HOME/libraries/syn/standard.sldb'
+  Loading link library 'saed32rvt_ss0p95v125c'
+  Loading link library 'gtech'
+Running PRESTO HDLC
+Presto compilation completed successfully. (park_core_ARCH2_LUT_BITS8_N_ITER14)
+Elaborated 1 design.
+Current design is now 'park_core_ARCH2_LUT_BITS8_N_ITER14'.
+Information: Building the design 'trig_cordic_pipe' instantiated from design 'park_core_ARCH2_LUT_BITS8_N_ITER14' with
+	the parameters "N_ITER=14". (HDL-193)
+
+Statistics for case statements in always block at line 96 in file
+	'<rtl_snapshot>/rtl/trig_cordic_pipe.sv'
+===============================================
+|           Line           |  full/ parallel  |
+===============================================
+|           105            |    auto/auto     |
+===============================================
+
+Inferred memory devices in process
+	in routine trig_cordic_pipe_N_ITER14 line 50 in file
+		'<rtl_snapshot>/rtl/trig_cordic_pipe.sv'.
+===============================================================================
+|    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
+===============================================================================
+|       vld_reg       | Flip-flop |   1   |  N  | N  | N  | N  | N  | N  | N  |
+===============================================================================
+
+Inferred memory devices in process
+	in routine trig_cordic_pipe_N_ITER14 line 55 in file
+		'<rtl_snapshot>/rtl/trig_cordic_pipe.sv'.
+===============================================================================
+|    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
+===============================================================================
+|      rot_z_reg      | Flip-flop |  24   |  Y  | N  | N  | N  | N  | N  | N  |
+|       tag_reg       | Flip-flop |  35   |  Y  | N  | N  | N  | N  | N  | N  |
+===============================================================================
+
+Inferred memory devices in process
+	in routine trig_cordic_pipe_N_ITER14 line 79 in file
+		'<rtl_snapshot>/rtl/trig_cordic_pipe.sv'.
+===============================================================================
+|    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
+===============================================================================
+|       vld_reg       | Flip-flop |  14   |  Y  | N  | N  | N  | N  | N  | N  |
+===============================================================================
+
+Inferred memory devices in process
+	in routine trig_cordic_pipe_N_ITER14 line 84 in file
+		'<rtl_snapshot>/rtl/trig_cordic_pipe.sv'.
+===============================================================================
+|    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
+===============================================================================
+|      rot_x_reg      | Flip-flop |  336  |  Y  | N  | N  | N  | N  | N  | N  |
+|      rot_y_reg      | Flip-flop |  336  |  Y  | N  | N  | N  | N  | N  | N  |
+|       tag_reg       | Flip-flop |  490  |  Y  | N  | N  | N  | N  | N  | N  |
+===============================================================================
+
+Inferred memory devices in process
+	in routine trig_cordic_pipe_N_ITER14 line 91 in file
+		'<rtl_snapshot>/rtl/trig_cordic_pipe.sv'.
+===============================================================================
+|    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
+===============================================================================
+|      rot_z_reg      | Flip-flop |  289  |  Y  | N  | N  | N  | N  | N  | N  |
+===============================================================================
+
+Inferred memory devices in process
+	in routine trig_cordic_pipe_N_ITER14 line 98 in file
+		'<rtl_snapshot>/rtl/trig_cordic_pipe.sv'.
+===============================================================================
+|    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
+===============================================================================
+|    out_valid_reg    | Flip-flop |   1   |  N  | N  | N  | N  | N  | N  | N  |
+===============================================================================
+
+Inferred memory devices in process
+	in routine trig_cordic_pipe_N_ITER14 line 103 in file
+		'<rtl_snapshot>/rtl/trig_cordic_pipe.sv'.
+===============================================================================
+|    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
+===============================================================================
+|     out_cos_reg     | Flip-flop |  18   |  Y  | N  | N  | N  | N  | N  | N  |
+|     out_sin_reg     | Flip-flop |  18   |  Y  | N  | N  | N  | N  | N  | N  |
+|    out_mode_reg     | Flip-flop |   1   |  N  | N  | N  | N  | N  | N  | N  |
+|      out_x_reg      | Flip-flop |  16   |  Y  | N  | N  | N  | N  | N  | N  |
+|      out_y_reg      | Flip-flop |  16   |  Y  | N  | N  | N  | N  | N  | N  |
+===============================================================================
+Presto compilation completed successfully. (trig_cordic_pipe_N_ITER14)
+Information: Building the design 'park_datapath'. (HDL-193)
+
+Inferred memory devices in process
+	in routine park_datapath line 37 in file
+		'<rtl_snapshot>/rtl/park_datapath.sv'.
+===============================================================================
+|    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
+===============================================================================
+|    valid_d1_reg     | Flip-flop |   1   |  N  | N  | N  | N  | N  | N  | N  |
+===============================================================================
+
+Inferred memory devices in process
+	in routine park_datapath line 42 in file
+		'<rtl_snapshot>/rtl/park_datapath.sv'.
+===============================================================================
+|    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
+===============================================================================
+|      p_xc_reg       | Flip-flop |  34   |  Y  | N  | N  | N  | N  | N  | N  |
+|      p_ys_reg       | Flip-flop |  34   |  Y  | N  | N  | N  | N  | N  | N  |
+|      p_xs_reg       | Flip-flop |  34   |  Y  | N  | N  | N  | N  | N  | N  |
+|      p_yc_reg       | Flip-flop |  34   |  Y  | N  | N  | N  | N  | N  | N  |
+|     mode_d1_reg     | Flip-flop |   1   |  N  | N  | N  | N  | N  | N  | N  |
+===============================================================================
+
+Inferred memory devices in process
+	in routine park_datapath line 63 in file
+		'<rtl_snapshot>/rtl/park_datapath.sv'.
+===============================================================================
+|    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
+===============================================================================
+|    out_valid_reg    | Flip-flop |   1   |  N  | N  | N  | N  | N  | N  | N  |
+===============================================================================
+
+Inferred memory devices in process
+	in routine park_datapath line 68 in file
+		'<rtl_snapshot>/rtl/park_datapath.sv'.
+===============================================================================
+|    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
+===============================================================================
+|        u_reg        | Flip-flop |  16   |  Y  | N  | N  | N  | N  | N  | N  |
+|        v_reg        | Flip-flop |  16   |  Y  | N  | N  | N  | N  | N  | N  |
+===============================================================================
+Presto compilation completed successfully. (park_datapath)
+Current design is 'park_core_ARCH2_LUT_BITS8_N_ITER14'.
+Information: Renaming design park_core_ARCH2_LUT_BITS8_N_ITER14.db:park_core_ARCH2_LUT_BITS8_N_ITER14 to park_core_ARCH2_LUT_BITS8_N_ITER14.db:park_core. (UIMG-45)
+Current design is 'park_core'.
+Current design is 'park_core'.
+
+  Linking design 'park_core'
+  Using the following designs and libraries:
+  --------------------------------------------------------------------------
+  * (3 designs)               park_core_ARCH2_LUT_BITS8_N_ITER14.db, etc
+  saed32rvt_ss0p95v125c (library) $SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db
+  dw_foundation.sldb (library) $SYN_HOME/libraries/syn/dw_foundation.sldb
+
+Using operating conditions 'ss0p95v125c' found in library 'saed32rvt_ss0p95v125c'.
+Information: Performing leakage power optimization. (PWR-850)
+CPU Load: 10%, Ram Free: 156 GB, Swap Free: 30 GB, Work Disk Free: 130 GB, Tmp Disk Free: 130 GB
+Analyzing: "$SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db"
+Library analysis succeeded.
+Information: Evaluating DesignWare library utilization. (UISN-27)
+
+============================================================================
+| DesignWare Building Block Library  |         Version         | Available |
+============================================================================
+| Basic DW Building Blocks           | V-2023.12-DWBB_202312.0 |     *     |
+| Licensed DW Building Blocks        | V-2023.12-DWBB_202312.0 |     *     |
+============================================================================
+
+====================================================================================================
+| Flow Information                                                                                 |
+----------------------------------------------------------------------------------------------------
+| Flow         | Design Compiler WLM                                                               |
+| Command Line | compile_ultra -no_autoungroup                                                     |
+====================================================================================================
+| Design Information                                      | Value                                  |
+====================================================================================================
+| Number of Scenarios                                     | 0                                      |
+| Leaf Cell Count                                         | 2017                                   |
+| Number of User Hierarchies                              | 2                                      |
+| Sequential Cell Count                                   | 1766                                   |
+| Macro Count                                             | 0                                      |
+| Number of Power Domains                                 | 0                                      |
+| Number of Path Groups                                   | 2                                      |
+| Number of VT Class                                      | 1                                      |
+| Number of Clocks                                        | 1                                      |
+| Number of Dont Touch Cells                              | 92                                     |
+| Number of Dont Touch Nets                               | 0                                      |
+| Number of Size Only Cells                               | 0                                      |
+| Design with UPF Data                                    | false                                  |
+====================================================================================================
+Information: Sequential output inversion is enabled.  SVF file must be used for formal verification. (OPT-1208)
+
+Information: There are 121 potential problems in your design. Please run 'check_design' for more information. (LINT-99)
+
+  Simplifying Design 'park_core'
+
+Loaded alib file './alib-52/saed32rvt_ss0p95v125c.db.alib'
+CPU Load: 17%, Ram Free: 156 GB, Swap Free: 30 GB, Work Disk Free: 130 GB, Tmp Disk Free: 130 GB
+Information: State dependent leakage is now switched from on to off.
+
+  Beginning Pass 1 Mapping
+  ------------------------
+  Processing 'trig_cordic_pipe_N_ITER14'
+Information: The register 'rot_y_reg[1][0]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][0]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][1]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][2]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][3]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][4]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][5]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][6]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][7]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][8]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][9]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][10]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][11]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][12]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][13]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][14]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][15]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][16]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][17]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][18]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][19]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][20]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][21]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][22]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[1][23]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_z_reg[0][0]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_z_reg[0][1]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_z_reg[0][2]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_z_reg[0][3]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_z_reg[0][4]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_z_reg[0][5]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_z_reg[0][6]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_z_reg[0][7]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_z_reg[0][22]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_z_reg[0][23]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][21]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][18]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][17]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][15]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][14]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][12]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][11]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][10]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][8]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][5]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][4]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][3]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][1]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][2]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][6]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][7]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][9]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][13]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][16]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][19]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][20]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][22]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[1][23]' is a constant and will be removed. (OPT-1206)
+ Implement Synthetic for 'trig_cordic_pipe_N_ITER14'.
+Information: The register 'rot_x_reg[2][23]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[2][22]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[2][18]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[2][15]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[2][12]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[2][5]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[2][0]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[2][23]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[2][22]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[2][18]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[2][15]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[2][12]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[2][5]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[2][0]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[2][20]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[2][17]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[2][14]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[2][11]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[2][9]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[2][7]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[2][4]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_x_reg[2][3]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[2][20]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[2][17]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[2][14]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[2][11]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[2][9]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[2][7]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[2][4]' is a constant and will be removed. (OPT-1206)
+Information: The register 'rot_y_reg[2][3]' is a constant and will be removed. (OPT-1206)
+Information: Added key list 'DesignWare' to design 'trig_cordic_pipe_N_ITER14'. (DDB-72)
+Information: The register 'rot_z_reg[12][0]' will be removed. (OPT-1207)
+Information: The register 'rot_z_reg[12][1]' will be removed. (OPT-1207)
+  Processing 'park_datapath'
+ Implement Synthetic for 'park_datapath'.
+  Processing 'park_core'
+CPU Load: 17%, Ram Free: 157 GB, Swap Free: 30 GB, Work Disk Free: 130 GB, Tmp Disk Free: 130 GB
+
+  Updating timing information
+Information: Updating design information... (UID-85)
+Information: The library cell 'PMT3_RVT' in the library 'saed32rvt_ss0p95v125c' is not characterized for internal power. (PWR-536)
+Information: The library cell 'PMT2_RVT' in the library 'saed32rvt_ss0p95v125c' is not characterized for internal power. (PWR-536)
+Information: The library cell 'PMT1_RVT' in the library 'saed32rvt_ss0p95v125c' is not characterized for internal power. (PWR-536)
+Information: The library cell 'NMT3_RVT' in the library 'saed32rvt_ss0p95v125c' is not characterized for internal power. (PWR-536)
+Information: The library cell 'NMT2_RVT' in the library 'saed32rvt_ss0p95v125c' is not characterized for internal power. (PWR-536)
+Information: The library cell 'NMT1_RVT' in the library 'saed32rvt_ss0p95v125c' is not characterized for internal power. (PWR-536)
+Information: The target library(s) contains cell(s), other than black boxes, that are not characterized for internal power. (PWR-24)
+Information: The register 'g_pipe.u_trig/rot_y_reg[3][23]' is a constant and will be removed. (OPT-1206)
+Information: The register 'g_pipe.u_trig/rot_x_reg[3][23]' is a constant and will be removed. (OPT-1206)
+Information: The register 'g_pipe.u_trig/rot_z_reg[1][0]' is a constant and will be removed. (OPT-1206)
+Information: The register 'g_pipe.u_trig/rot_z_reg[2][0]' is a constant and will be removed. (OPT-1206)
+Information: The register 'g_pipe.u_trig/rot_z_reg[1][1]' is a constant and will be removed. (OPT-1206)
+Information: The register 'g_pipe.u_trig/rot_z_reg[1][2]' is a constant and will be removed. (OPT-1206)
+Information: The register 'g_pipe.u_trig/rot_z_reg[1][3]' is a constant and will be removed. (OPT-1206)
+Information: The register 'g_pipe.u_trig/rot_z_reg[1][4]' is a constant and will be removed. (OPT-1206)
+Information: The register 'g_pipe.u_trig/rot_z_reg[1][5]' is a constant and will be removed. (OPT-1206)
+Information: The register 'g_pipe.u_trig/rot_z_reg[1][6]' is a constant and will be removed. (OPT-1206)
+Information: The register 'g_pipe.u_trig/rot_z_reg[1][7]' is a constant and will be removed. (OPT-1206)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_z_reg[1][23]' is removed because it is merged to 'g_pipe.u_trig/rot_z_reg[1][21]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_z_reg[1][22]' is removed because it is merged to 'g_pipe.u_trig/rot_z_reg[1][21]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_x_reg[2][16]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][10]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_x_reg[2][13]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][10]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_x_reg[2][2]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][10]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_x_reg[2][1]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][10]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_y_reg[2][21]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][10]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_y_reg[2][19]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][10]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_y_reg[2][8]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][10]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_y_reg[2][6]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][10]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_z_reg[2][7]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][10]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_z_reg[2][6]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][10]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_z_reg[2][5]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][10]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_z_reg[2][4]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][10]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_z_reg[2][3]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][10]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_z_reg[2][1]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][10]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_z_reg[2][2]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][19]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_y_reg[2][1]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][19]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_y_reg[2][2]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][19]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_y_reg[2][10]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][19]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_y_reg[2][13]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][19]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_y_reg[2][16]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][19]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_x_reg[2][6]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][19]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_x_reg[2][8]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][19]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_x_reg[2][21]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[2][19]'. (OPT-1215)
+
+Threshold voltage group cell usage:
+>> saed32cell_svt 100.00%
+
+  Beginning Mapping Optimizations  (Ultra High effort)
+  -------------------------------
+Information: Added key list 'DesignWare' to design 'trig_cordic_pipe_N_ITER14_RSOP_235'. (DDB-72)
+Information: Updating design information... (UID-85)
+Information: The register 'g_pipe.u_trig/rot_z_reg[11][0]' will be removed. (OPT-1207)
+Information: The register 'g_pipe.u_trig/rot_z_reg[10][0]' will be removed. (OPT-1207)
+Information: The register 'g_pipe.u_trig/rot_z_reg[11][1]' will be removed. (OPT-1207)
+Information: The register 'g_pipe.u_trig/rot_z_reg[10][1]' will be removed. (OPT-1207)
+  Mapping Optimization (Phase 1)
+  Mapping Optimization (Phase 2)
+Information: Added key list 'DesignWare' to design 'park_datapath'. (DDB-72)
+Information: The register 'g_pipe.u_trig/rot_z_reg[3][0]' is a constant and will be removed. (OPT-1206)
+Information: The register 'g_pipe.u_trig/rot_z_reg[4][0]' is a constant and will be removed. (OPT-1206)
+Information: The register 'g_pipe.u_trig/rot_z_reg[5][0]' is a constant and will be removed. (OPT-1206)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_z_reg[3][1]' is removed because it is merged to 'g_pipe.u_trig/rot_y_reg[3][0]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_z_reg[2][23]' is removed because it is merged to 'g_pipe.u_trig/rot_z_reg[2][21]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_z_reg[2][22]' is removed because it is merged to 'g_pipe.u_trig/rot_z_reg[2][21]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_z_reg[3][7]' is removed because it is merged to 'g_pipe.u_trig/rot_y_reg[3][17]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_z_reg[3][6]' is removed because it is merged to 'g_pipe.u_trig/rot_y_reg[3][17]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_x_reg[3][5]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[3][18]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_z_reg[3][5]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[3][17]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_z_reg[3][4]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[3][17]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_y_reg[3][5]' is removed because it is merged to 'g_pipe.u_trig/rot_y_reg[3][18]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_y_reg[3][6]' is removed because it is merged to 'g_pipe.u_trig/rot_y_reg[3][19]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_x_reg[3][6]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[3][19]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_y_reg[3][16]' is removed because it is merged to 'g_pipe.u_trig/rot_y_reg[3][13]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_x_reg[3][16]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[3][13]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_z_reg[3][2]' is removed because it is merged to 'g_pipe.u_trig/rot_x_reg[3][0]'. (OPT-1215)
+
+                                  TOTAL                                                
+   ELAPSED            WORST NEG   SETUP    DESIGN                              LEAKAGE 
+    TIME      AREA      SLACK     COST    RULE COST         ENDPOINT            POWER  
+  --------- --------- --------- --------- --------- ------------------------- ---------
+    0:00:24   53069.1      0.06       3.7    3475.9                           4086681856.0000
+    0:00:25   52334.1      0.06       3.2    3415.2                           4049799680.0000
+
+Threshold voltage group cell usage:
+>> saed32cell_svt 100.00%
+
+  Beginning Constant Register Removal
+  -----------------------------------
+Information: The register 'g_pipe.u_trig/rot_z_reg[6][0]' is a constant and will be removed. (OPT-1206)
+Information: The register 'g_pipe.u_trig/rot_z_reg[7][0]' is a constant and will be removed. (OPT-1206)
+Information: The register 'g_pipe.u_trig/rot_z_reg[8][0]' is a constant and will be removed. (OPT-1206)
+Information: The register 'g_pipe.u_trig/rot_z_reg[9][0]' is a constant and will be removed. (OPT-1206)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_z_reg[3][22]' is removed because it is merged to 'g_pipe.u_trig/rot_z_reg[3][21]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_z_reg[3][23]' is removed because it is merged to 'g_pipe.u_trig/rot_z_reg[3][21]'. (OPT-1215)
+
+Threshold voltage group cell usage:
+>> saed32cell_svt 100.00%
+
+  Beginning Global Optimizations
+  ------------------------------
+  Numerical Synthesis (Phase 1)
+  Numerical Synthesis (Phase 2)
+  Global Optimization (Phase 1)
+  Global Optimization (Phase 2)
+  Global Optimization (Phase 3)
+  Global Optimization (Phase 4)
+  Global Optimization (Phase 5)
+  Global Optimization (Phase 6)
+  Global Optimization (Phase 7)
+  Global Optimization (Phase 8)
+  Global Optimization (Phase 9)
+  Global Optimization (Phase 10)
+  Global Optimization (Phase 11)
+  Global Optimization (Phase 12)
+  Global Optimization (Phase 13)
+  Global Optimization (Phase 14)
+  Global Optimization (Phase 15)
+  Global Optimization (Phase 16)
+  Global Optimization (Phase 17)
+  Global Optimization (Phase 18)
+  Global Optimization (Phase 19)
+  Global Optimization (Phase 20)
+  Global Optimization (Phase 21)
+  Global Optimization (Phase 22)
+  Global Optimization (Phase 23)
+  Global Optimization (Phase 24)
+  Global Optimization (Phase 25)
+  Global Optimization (Phase 26)
+  Global Optimization (Phase 27)
+  Global Optimization (Phase 28)
+  Global Optimization (Phase 29)
+  Global Optimization (Phase 30)
+  Mapping 'park_datapath_DW_mult_tc_4'
+
+Threshold voltage group cell usage:
+>> saed32cell_svt 100.00%
+
+  Beginning Isolate Ports
+  -----------------------
+
+Threshold voltage group cell usage:
+>> saed32cell_svt 100.00%
+
+  Beginning Delay Optimization
+  ----------------------------
+    0:00:32   45962.7      0.18      10.2    5439.7                           2476382464.0000
+    0:00:38   46214.1      0.00       0.0    4616.2                           2508615680.0000
+    0:00:38   46214.1      0.00       0.0    4616.2                           2508615680.0000
+    0:00:38   46213.0      0.02       0.2    4616.2                           2508474880.0000
+
+Threshold voltage group cell usage:
+>> saed32cell_svt 100.00%
+    0:00:40   45829.5      0.02       0.2    4543.7                           2492018176.0000
+    0:00:40   45496.6      0.11       3.8    5416.7                           2473824768.0000
+
+  Beginning WLM Backend Optimization
+  --------------------------------------
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_z_reg[4][22]' is removed because it is merged to 'g_pipe.u_trig/rot_z_reg[4][21]'. (OPT-1215)
+Information: In design 'park_core', the register 'g_pipe.u_trig/rot_z_reg[4][23]' is removed because it is merged to 'g_pipe.u_trig/rot_z_reg[4][21]'. (OPT-1215)
+    0:00:44   44773.8      0.10       3.2    5245.9                           2356368896.0000
+    0:00:44   44778.9      0.09       3.1    5245.8                           2358328320.0000
+    0:00:44   44778.9      0.09       3.1    5245.8                           2358328320.0000
+    0:00:44   44778.9      0.09       3.1    5245.8                           2358328320.0000
+    0:00:44   44778.9      0.09       3.1    5245.8                           2358328320.0000
+    0:00:45   44785.5      0.09       2.6    5156.1                           2363641088.0000
+    0:00:45   44785.5      0.09       2.6    5156.1                           2363641088.0000
+    0:00:59   45143.6      0.00       0.0    4626.7                           2419916544.0000
+    0:00:59   45143.6      0.00       0.0    4626.7                           2419916544.0000
+    0:00:59   45143.6      0.00       0.0    4626.7                           2419916544.0000
+    0:00:59   45143.6      0.00       0.0    4626.7                           2419916544.0000
+    0:00:59   45143.6      0.00       0.0    4626.7                           2419916544.0000
+    0:00:59   45143.6      0.00       0.0    4626.7                           2419916544.0000
+    0:00:59   45143.6      0.00       0.0    4626.7                           2419916544.0000
+    0:00:59   45143.6      0.00       0.0    4626.7                           2419916544.0000
+    0:00:59   45143.6      0.00       0.0    4626.7                           2419916544.0000
+    0:00:59   45143.6      0.00       0.0    4626.7                           2419916544.0000
+    0:00:59   45143.6      0.00       0.0    4626.7                           2419916544.0000
+    0:00:59   45143.6      0.00       0.0    4626.7                           2419916544.0000
+    0:00:59   45143.6      0.00       0.0    4626.7                           2419916544.0000
+    0:00:59   45143.6      0.00       0.0    4626.7                           2419916544.0000
+    0:00:59   45143.6      0.00       0.0    4626.7                           2419916544.0000
+    0:00:59   45143.6      0.00       0.0    4626.7                           2419916544.0000
+    0:00:59   45143.6      0.00       0.0    4626.7                           2419916544.0000
+
+
+  Beginning Design Rule Fixing  (max_transition)  (max_capacitance)
+  ----------------------------
+
+                                  TOTAL                                                
+   ELAPSED            WORST NEG   SETUP    DESIGN                              LEAKAGE 
+    TIME      AREA      SLACK     COST    RULE COST         ENDPOINT            POWER  
+  --------- --------- --------- --------- --------- ------------------------- ---------
+    0:00:59   45143.6      0.00       0.0    4626.7                           2419916544.0000
+  Global Optimization (Phase 31)
+  Global Optimization (Phase 32)
+  Global Optimization (Phase 33)
+    0:01:00   45312.4      0.00       0.0       0.5                           2444610304.0000
+    0:01:00   45312.4      0.00       0.0       0.5                           2444610304.0000
+
+Threshold voltage group cell usage:
+>> saed32cell_svt 100.00%
+
+
+  Beginning Leakage Power Optimization  (max_leakage_power 0)
+  ------------------------------------
+
+                                  TOTAL                                                
+   ELAPSED            WORST NEG   SETUP    DESIGN                              LEAKAGE 
+    TIME      AREA      SLACK     COST    RULE COST         ENDPOINT            POWER  
+  --------- --------- --------- --------- --------- ------------------------- ---------
+    0:01:00   45312.4      0.00       0.0       0.5                           2444610304.0000
+    0:01:00   45312.4      0.00       0.0       0.5                           2444610304.0000
+    0:01:00   45312.4      0.00       0.0       0.5                           2444610304.0000
+    0:01:00   45312.4      0.00       0.0       0.5                           2444610304.0000
+    0:01:02   45212.5      0.00       0.0       0.5                           2376399872.0000
+    0:01:02   45212.5      0.00       0.0       0.5                           2376399872.0000
+    0:01:02   45212.5      0.00       0.0       0.5                           2376399872.0000
+    0:01:02   45212.5      0.00       0.0       0.5                           2376399872.0000
+    0:01:02   45212.5      0.00       0.0       0.5                           2376399872.0000
+    0:01:02   45212.5      0.00       0.0       0.5                           2376399872.0000
+    0:01:02   45212.5      0.00       0.0       0.5                           2376399872.0000
+    0:01:02   45212.5      0.00       0.0       0.5                           2376399872.0000
+    0:01:02   45212.5      0.00       0.0       0.5                           2376399872.0000
+    0:01:02   45212.5      0.00       0.0       0.5                           2376399872.0000
+    0:01:02   45212.5      0.00       0.0       0.5                           2376399872.0000
+    0:01:02   45212.5      0.00       0.0       0.5                           2376399872.0000
+    0:01:02   45212.5      0.00       0.0       0.5                           2376399872.0000
+    0:01:02   45212.5      0.00       0.0       0.5                           2376399872.0000
+    0:01:02   45212.5      0.00       0.0       0.5                           2376399872.0000
+    0:01:02   45212.5      0.00       0.0       0.5                           2376399872.0000
+    0:01:02   45212.5      0.00       0.0       0.5                           2376399872.0000
+    0:01:02   45212.5      0.00       0.0       0.5                           2376399872.0000
+    0:01:02   45212.5      0.00       0.0       0.5                           2376399872.0000
+
+                                  TOTAL                                                
+   ELAPSED            WORST NEG   SETUP    DESIGN                              LEAKAGE 
+    TIME      AREA      SLACK     COST    RULE COST         ENDPOINT            POWER  
+  --------- --------- --------- --------- --------- ------------------------- ---------
+    0:01:02   45212.5      0.00       0.0       0.5                           2376399872.0000
+    0:01:03   44772.0      0.02       0.3       0.5                           2300188416.0000
+    0:01:04   44777.1      0.00       0.0       0.5                           2300112128.0000
+    0:01:04   44777.1      0.00       0.0       0.5                           2300112128.0000
+    0:01:04   44774.3      0.00       0.0       0.5                           2299255296.0000
+    0:01:06   44707.7      0.00       0.0       0.4                           2288511488.0000
+    0:01:06   44707.7      0.00       0.0       0.4                           2288511488.0000
+    0:01:06   44707.7      0.00       0.0       0.4                           2288511488.0000
+    0:01:06   44707.7      0.00       0.0       0.4                           2288511488.0000
+    0:01:06   44707.7      0.00       0.0       0.4                           2288511488.0000
+    0:01:06   44707.7      0.00       0.0       0.4                           2288511488.0000
+    0:01:07   44688.7      0.00       0.0       1.3                           2281989120.0000
+CPU Load: 19%, Ram Free: 156 GB, Swap Free: 30 GB, Work Disk Free: 130 GB, Tmp Disk Free: 130 GB
+Loading db file '$SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db'
+
+
+Note: Symbol # after min delay cost means estimated hold TNS across all active scenarios 
+
+
+  Optimization Complete
+  ---------------------
+Warning: Design 'park_core' contains 1 high-fanout nets. A fanout number of 1000 will be used for delay calculations involving these nets. (TIM-134)
+     Net 'u_dp/clk': 1611 load(s), 1 driver(s)
+Information: State dependent leakage is now switched from off to on.
+Information: Propagating switching activity (low effort zero delay simulation). (PWR-6)
+CPU Load: 19%, Ram Free: 156 GB, Swap Free: 30 GB, Work Disk Free: 130 GB, Tmp Disk Free: 130 GB
+Information: Total number of MV cells in the design.
+----------------------------------------------------------------------------------------------------
+ MV Cells                                           Total Number                                   
+----------------------------------------------------------------------------------------------------
+ Level Shifter:                                     0                                             
+ Enable Level Shifter:                              0                                             
+ Isolation Cell:                                    0                                             
+ Retention Cell:                                    0                                             
+ Retention Clamp Cell:                              0                                             
+ Switch Cell:                                       0                                             
+ Always-On Cell:                                    0                                             
+ Repeater Cell:                                     0                                             
+
+----------------------------------------------------------------------------------------------------
+Unmapped MV Cells 
+----------------------------------------------------------------------------------------------------
+0 Isolation Cells are unmapped 
+0 Retention Clamp Cells are unmapped 
+----------------------------------------------------------------------------------------------------
+Current design is 'park_core'.
+Current instance is the top-level of design 'park_core'.
+Current instance is '/park_core/g_pipe_u_trig'.
+Current instance is the top-level of design 'park_core'.
+Current instance is '/park_core/u_dp'.
+Current instance is the top-level of design 'park_core'.
+Writing verilog file 'park_core.v'.
+Warning: Verilog 'assign' or 'tran' statements are written out. (VO-4)
+Information: Annotated 'cell' delays are assumed to include load delay. (UID-282)
+Information: Writing timing information to file 'park_core.sdf'. (WT-3)
+Warning: Design 'park_core' inherited license information from design 'trig_cordic_pipe_N_ITER14'. (DDB-74)
+Information: Added key list 'DesignWare' to design 'park_core'. (DDB-72)
+
+Memory usage for this session 227 Mbytes.
+Memory usage for this session including child processes 227 Mbytes.
+CPU usage for this session 143 seconds ( 0.04 hours ).
+Elapsed time for this session 146 seconds ( 0.04 hours ).
+
+Thank you...

@@ -1,0 +1,419 @@
+ 
+****************************************
+Report : resources
+Design : park_core
+Version: V-2023.12
+Date   : Mon Nov 30 22:18:35 2026
+****************************************
+
+
+No resource sharing information to report.
+
+No implementations to report
+ 
+****************************************
+Design : park_datapath
+****************************************
+
+Resource Report for this hierarchy in file
+        <rtl_snapshot>/rtl/park_datapath.sv
+=============================================================================
+| Cell           | Module         | Parameters | Contained Operations       |
+=============================================================================
+| mult_x_2       | DW_mult_tc     | a_width=16 | mult_43 (park_datapath.sv:43) |
+              |                | b_width=18 |                            |
+| mult_x_3       | DW_mult_tc     | a_width=16 | mult_44 (park_datapath.sv:44) |
+              |                | b_width=18 |                            |
+| mult_x_4       | DW_mult_tc     | a_width=16 | mult_45 (park_datapath.sv:45) |
+              |                | b_width=18 |                            |
+| mult_x_5       | DW_mult_tc     | a_width=16 | mult_46 (park_datapath.sv:46) |
+              |                | b_width=18 |                            |
+| DP_OP_35J1_127_3961             |            |                            |
+|                | DP_OP_35J1_127_3961 |       |                            |
+| DP_OP_36J1_128_3961             |            |                            |
+|                | DP_OP_36J1_128_3961 |       |                            |
+| DP_OP_12_137_4453               |            |                            |
+|                | DP_OP_12_137_4453 |         |                            |
+| DP_OP_13_138_4453               |            |                            |
+|                | DP_OP_13_138_4453 |         |                            |
+| DP_OP_11_139_6774               |            |                            |
+|                | DP_OP_11_139_6774 |         |                            |
+| DP_OP_12_140_6774               |            |                            |
+|                | DP_OP_12_140_6774 |         |                            |
+=============================================================================
+
+Datapath Report for DP_OP_35J1_127_3961
+==============================================================================
+| Cell                 | Contained Operations                                |
+==============================================================================
+| DP_OP_35J1_127_3961  | sub_45_2_C69_rn (park_pkg.sv:45)                    |
+|                      | add_46_C69_rn (park_pkg.sv:46)                      |
+|                      | gt_53_C69_rn (park_pkg.sv:53)                       |
+|                      | lt_54_C69_rn (park_pkg.sv:54)                       |
+==============================================================================
+
+==============================================================================
+|       |      | Data     |       |                                          |
+| Var   | Type | Class    | Width | Expression                               |
+==============================================================================
+| I1    | PI   | Unsigned | 1     |                                          |
+| I2    | PI   | Signed   | 35    |                                          |
+| T25   | IFO  | Signed   | 20    | O1[35:16]                                |
+| O1    | PO   | Signed   | 36    | $unsigned(16'b1000000000000000) - I1 + I2 ( park_pkg.sv:45 park_pkg.sv:46 ) |
+| O2    | PO   | Signed   | 1     | T25 > $signed(16'b0111111111111111) (park_pkg.sv:53) |
+| O3    | PO   | Signed   | 1     | T25 < $signed(16'b1000000000000000) (park_pkg.sv:54) |
+==============================================================================
+
+Datapath Report for DP_OP_36J1_128_3961
+==============================================================================
+| Cell                 | Contained Operations                                |
+==============================================================================
+| DP_OP_36J1_128_3961  | sub_45_2_C70_rn (park_pkg.sv:45)                    |
+|                      | add_46_C70_rn (park_pkg.sv:46)                      |
+|                      | gt_53_C70_rn (park_pkg.sv:53)                       |
+|                      | lt_54_C70_rn (park_pkg.sv:54)                       |
+==============================================================================
+
+==============================================================================
+|       |      | Data     |       |                                          |
+| Var   | Type | Class    | Width | Expression                               |
+==============================================================================
+| I1    | PI   | Unsigned | 1     |                                          |
+| I2    | PI   | Signed   | 35    |                                          |
+| T27   | IFO  | Signed   | 20    | O1[35:16]                                |
+| O1    | PO   | Signed   | 36    | $unsigned(16'b1000000000000000) - I1 + I2 ( park_pkg.sv:45 park_pkg.sv:46 ) |
+| O2    | PO   | Signed   | 1     | T27 > $signed(16'b0111111111111111) (park_pkg.sv:53) |
+| O3    | PO   | Signed   | 1     | T27 < $signed(16'b1000000000000000) (park_pkg.sv:54) |
+==============================================================================
+
+Datapath Report for DP_OP_12_137_4453
+==============================================================================
+| Cell                 | Contained Operations                                |
+==============================================================================
+| DP_OP_12_137_4453    | sub_56 (park_datapath.sv:56)                        |
+==============================================================================
+
+==============================================================================
+|       |      | Data     |       |                                          |
+| Var   | Type | Class    | Width | Expression                               |
+==============================================================================
+| I1    | PI   | Signed   | 34    |                                          |
+| I2    | PI   | Signed   | 34    |                                          |
+| O1    | PO   | Signed   | 35    | I1 - I2 (park_datapath.sv:56)            |
+==============================================================================
+
+Datapath Report for DP_OP_13_138_4453
+==============================================================================
+| Cell                 | Contained Operations                                |
+==============================================================================
+| DP_OP_13_138_4453    | add_59 (park_datapath.sv:59)                        |
+==============================================================================
+
+==============================================================================
+|       |      | Data     |       |                                          |
+| Var   | Type | Class    | Width | Expression                               |
+==============================================================================
+| I1    | PI   | Signed   | 34    |                                          |
+| I2    | PI   | Signed   | 34    |                                          |
+| O1    | PO   | Signed   | 35    | I1 + I2 (park_datapath.sv:59)            |
+==============================================================================
+
+Datapath Report for DP_OP_11_139_6774
+==============================================================================
+| Cell                 | Contained Operations                                |
+==============================================================================
+| DP_OP_11_139_6774    | add_55 (park_datapath.sv:55)                        |
+==============================================================================
+
+==============================================================================
+|       |      | Data     |       |                                          |
+| Var   | Type | Class    | Width | Expression                               |
+==============================================================================
+| I1    | PI   | Signed   | 34    |                                          |
+| I2    | PI   | Signed   | 34    |                                          |
+| O1    | PO   | Signed   | 35    | I1 + I2 (park_datapath.sv:55)            |
+==============================================================================
+
+Datapath Report for DP_OP_12_140_6774
+==============================================================================
+| Cell                 | Contained Operations                                |
+==============================================================================
+| DP_OP_12_140_6774    | sub_58 (park_datapath.sv:58)                        |
+==============================================================================
+
+==============================================================================
+|       |      | Data     |       |                                          |
+| Var   | Type | Class    | Width | Expression                               |
+==============================================================================
+| I1    | PI   | Signed   | 34    |                                          |
+| I2    | PI   | Signed   | 34    |                                          |
+| O1    | PO   | Signed   | 35    | I1 - I2 (park_datapath.sv:58)            |
+==============================================================================
+
+
+Implementation Report
+===============================================================================
+|                    |                  | Current            | Set            |
+| Cell               | Module           | Implementation     | Implementation |
+===============================================================================
+| mult_x_2           | DW_mult_tc       | pparch (area,speed)                 |
+|                    |                  | mult_arch: benc_radix4              |
+| mult_x_3           | DW_mult_tc       | pparch (area,speed)                 |
+|                    |                  | mult_arch: benc_radix4              |
+| mult_x_4           | DW_mult_tc       | pparch (area,speed)                 |
+|                    |                  | mult_arch: benc_radix4              |
+| mult_x_5           | DW_mult_tc       | pparch (area,speed)                 |
+|                    |                  | mult_arch: benc_radix4              |
+| DP_OP_35J1_127_3961                   |                    |                |
+|                    | DP_OP_35J1_127_3961 | str (area,speed)                 |
+| DP_OP_36J1_128_3961                   |                    |                |
+|                    | DP_OP_36J1_128_3961 | str (area,speed)                 |
+| DP_OP_12_137_4453  | DP_OP_12_137_4453 | str (area,speed)  |                |
+| DP_OP_13_138_4453  | DP_OP_13_138_4453 | str (area,speed)  |                |
+| DP_OP_11_139_6774  | DP_OP_11_139_6774 | str (area,speed)  |                |
+| DP_OP_12_140_6774  | DP_OP_12_140_6774 | str (area,speed)  |                |
+===============================================================================
+
+ 
+****************************************
+Design : trig_cordic_pipe_N_ITER14
+****************************************
+
+Resource Report for this hierarchy in file
+        <rtl_snapshot>/rtl/trig_cordic_pipe.sv
+=============================================================================
+| Cell           | Module         | Parameters | Contained Operations       |
+=============================================================================
+| sub_x_5        | DW01_sub       | width=24   | sub_80_C77_G2_rn (cordic_common.sv:80) |
+| add_x_8        | DW01_add       | width=24   | add_84_C77_G2_rn (cordic_common.sv:84) |
+| sub_x_11       | DW01_sub       | width=24   | sub_78_C77_G3_rn (cordic_common.sv:78) |
+| add_x_12       | DW01_add       | width=24   | add_79_C77_G3_rn (cordic_common.sv:79) |
+| sub_x_13       | DW01_sub       | width=24   | sub_80_C77_G3_rn (cordic_common.sv:80) |
+| add_x_14       | DW01_add       | width=24   | add_82_C77_G3_rn (cordic_common.sv:82) |
+| sub_x_15       | DW01_sub       | width=24   | sub_83_C77_G3_rn (cordic_common.sv:83) |
+| add_x_16       | DW01_add       | width=24   | add_84_C77_G3_rn (cordic_common.sv:84) |
+| sub_x_19       | DW01_sub       | width=24   | sub_78_C77_G4_rn (cordic_common.sv:78) |
+| add_x_20       | DW01_add       | width=24   | add_79_C77_G4_rn (cordic_common.sv:79) |
+| sub_x_21       | DW01_sub       | width=24   | sub_80_C77_G4_rn (cordic_common.sv:80) |
+| add_x_22       | DW01_add       | width=24   | add_82_C77_G4_rn (cordic_common.sv:82) |
+| sub_x_23       | DW01_sub       | width=24   | sub_83_C77_G4_rn (cordic_common.sv:83) |
+| add_x_24       | DW01_add       | width=24   | add_84_C77_G4_rn (cordic_common.sv:84) |
+| sub_x_27       | DW01_sub       | width=24   | sub_78_C77_G5_rn (cordic_common.sv:78) |
+| add_x_28       | DW01_add       | width=24   | add_79_C77_G5_rn (cordic_common.sv:79) |
+| sub_x_29       | DW01_sub       | width=24   | sub_80_C77_G5_rn (cordic_common.sv:80) |
+| add_x_30       | DW01_add       | width=24   | add_82_C77_G5_rn (cordic_common.sv:82) |
+| sub_x_31       | DW01_sub       | width=24   | sub_83_C77_G5_rn (cordic_common.sv:83) |
+| add_x_32       | DW01_add       | width=24   | add_84_C77_G5_rn (cordic_common.sv:84) |
+| sub_x_35       | DW01_sub       | width=24   | sub_78_C77_G6_rn (cordic_common.sv:78) |
+| add_x_36       | DW01_add       | width=24   | add_79_C77_G6_rn (cordic_common.sv:79) |
+| sub_x_37       | DW01_sub       | width=24   | sub_80_C77_G6_rn (cordic_common.sv:80) |
+| add_x_38       | DW01_add       | width=24   | add_82_C77_G6_rn (cordic_common.sv:82) |
+| sub_x_39       | DW01_sub       | width=24   | sub_83_C77_G6_rn (cordic_common.sv:83) |
+| add_x_40       | DW01_add       | width=24   | add_84_C77_G6_rn (cordic_common.sv:84) |
+| sub_x_43       | DW01_sub       | width=24   | sub_78_C77_G7_rn (cordic_common.sv:78) |
+| add_x_44       | DW01_add       | width=24   | add_79_C77_G7_rn (cordic_common.sv:79) |
+| sub_x_45       | DW01_sub       | width=24   | sub_80_C77_G7_rn (cordic_common.sv:80) |
+| add_x_46       | DW01_add       | width=24   | add_82_C77_G7_rn (cordic_common.sv:82) |
+| sub_x_47       | DW01_sub       | width=24   | sub_83_C77_G7_rn (cordic_common.sv:83) |
+| add_x_48       | DW01_add       | width=24   | add_84_C77_G7_rn (cordic_common.sv:84) |
+| sub_x_51       | DW01_sub       | width=24   | sub_78_C77_G8_rn (cordic_common.sv:78) |
+| add_x_52       | DW01_add       | width=24   | add_79_C77_G8_rn (cordic_common.sv:79) |
+| sub_x_53       | DW01_sub       | width=24   | sub_80_C77_G8_rn (cordic_common.sv:80) |
+| add_x_54       | DW01_add       | width=24   | add_82_C77_G8_rn (cordic_common.sv:82) |
+| sub_x_55       | DW01_sub       | width=24   | sub_83_C77_G8_rn (cordic_common.sv:83) |
+| add_x_56       | DW01_add       | width=24   | add_84_C77_G8_rn (cordic_common.sv:84) |
+| sub_x_59       | DW01_sub       | width=24   | sub_78_C77_G9_rn (cordic_common.sv:78) |
+| add_x_60       | DW01_add       | width=24   | add_79_C77_G9_rn (cordic_common.sv:79) |
+| sub_x_61       | DW01_sub       | width=24   | sub_80_C77_G9_rn (cordic_common.sv:80) |
+| add_x_62       | DW01_add       | width=24   | add_82_C77_G9_rn (cordic_common.sv:82) |
+| sub_x_63       | DW01_sub       | width=24   | sub_83_C77_G9_rn (cordic_common.sv:83) |
+| add_x_64       | DW01_add       | width=24   | add_84_C77_G9_rn (cordic_common.sv:84) |
+| sub_x_67       | DW01_sub       | width=24   | sub_78_C77_G10_rn (cordic_common.sv:78) |
+| add_x_68       | DW01_add       | width=24   | add_79_C77_G10_rn (cordic_common.sv:79) |
+| sub_x_69       | DW01_sub       | width=24   | sub_80_C77_G10_rn (cordic_common.sv:80) |
+| add_x_70       | DW01_add       | width=24   | add_82_C77_G10_rn (cordic_common.sv:82) |
+| sub_x_71       | DW01_sub       | width=24   | sub_83_C77_G10_rn (cordic_common.sv:83) |
+| add_x_72       | DW01_add       | width=24   | add_84_C77_G10_rn (cordic_common.sv:84) |
+| sub_x_75       | DW01_sub       | width=24   | sub_78_C77_G11_rn (cordic_common.sv:78) |
+| add_x_76       | DW01_add       | width=24   | add_79_C77_G11_rn (cordic_common.sv:79) |
+| sub_x_77       | DW01_sub       | width=24   | sub_80_C77_G11_rn (cordic_common.sv:80) |
+| add_x_78       | DW01_add       | width=24   | add_82_C77_G11_rn (cordic_common.sv:82) |
+| sub_x_79       | DW01_sub       | width=24   | sub_83_C77_G11_rn (cordic_common.sv:83) |
+| add_x_80       | DW01_add       | width=24   | add_84_C77_G11_rn (cordic_common.sv:84) |
+| sub_x_83       | DW01_sub       | width=24   | sub_78_C77_G12_rn (cordic_common.sv:78) |
+| add_x_84       | DW01_add       | width=24   | add_79_C77_G12_rn (cordic_common.sv:79) |
+| sub_x_85       | DW01_sub       | width=24   | sub_80_C77_G12_rn (cordic_common.sv:80) |
+| add_x_86       | DW01_add       | width=24   | add_82_C77_G12_rn (cordic_common.sv:82) |
+| sub_x_87       | DW01_sub       | width=24   | sub_83_C77_G12_rn (cordic_common.sv:83) |
+| add_x_88       | DW01_add       | width=24   | add_84_C77_G12_rn (cordic_common.sv:84) |
+| sub_x_91       | DW01_sub       | width=24   | sub_78_C77_G13_rn (cordic_common.sv:78) |
+| add_x_92       | DW01_add       | width=24   | add_79_C77_G13_rn (cordic_common.sv:79) |
+| sub_x_93       | DW01_sub       | width=24   | sub_80_C77_G13_rn (cordic_common.sv:80) |
+| add_x_94       | DW01_add       | width=24   | add_82_C77_G13_rn (cordic_common.sv:82) |
+| sub_x_95       | DW01_sub       | width=24   | sub_83_C77_G13_rn (cordic_common.sv:83) |
+| add_x_96       | DW01_add       | width=24   | add_84_C77_G13_rn (cordic_common.sv:84) |
+| sub_x_99       | DW01_sub       | width=24   | sub_78_C77_G14_rn (cordic_common.sv:78) |
+| add_x_100      | DW01_add       | width=24   | add_79_C77_G14_rn (cordic_common.sv:79) |
+| add_x_101      | DW01_add       | width=24   | add_82_C77_G14_rn (cordic_common.sv:82) |
+| sub_x_102      | DW01_sub       | width=24   | sub_83_C77_G14_rn (cordic_common.sv:83) |
+| sub_x_105      | DW01_sub       | width=7    | sub_45_2_C101_C96_rn (park_pkg.sv:45) |
+| sub_x_106      | DW01_sub       | width=7    | sub_45_2_C102_C96_rn (park_pkg.sv:45) |
+| DP_OP_236J1_122_5029            |            |                            |
+|                | DP_OP_236J1_122_5029 |      |                            |
+| DP_OP_237J1_123_5029            |            |                            |
+|                | DP_OP_237J1_123_5029 |      |                            |
+| DP_OP_12J1_124_7381             |            |                            |
+|                | DP_OP_12J1_124_7381 |       |                            |
+=============================================================================
+
+Datapath Report for DP_OP_236J1_122_5029
+==============================================================================
+| Cell                 | Contained Operations                                |
+==============================================================================
+| DP_OP_236J1_122_5029 | add_46_C101_C96_rn (park_pkg.sv:46)                 |
+|                      | sub_103_C96_rn (cordic_common.sv:103)               |
+==============================================================================
+
+==============================================================================
+|       |      | Data     |       |                                          |
+| Var   | Type | Class    | Width | Expression                               |
+==============================================================================
+| I1    | PI   | Signed   | 24    |                                          |
+| I2    | PI   | Unsigned | 6     |                                          |
+| T227  | IFO  | Unsigned | 18    | O1[23:6]                                 |
+| O1    | PO   | Unsigned | 24    | I1 + I2 (park_pkg.sv:46)                 |
+| O2    | PO   | Signed   | 18    | $signed(1'b0) - T227 (cordic_common.sv:103) |
+==============================================================================
+
+Datapath Report for DP_OP_237J1_123_5029
+==============================================================================
+| Cell                 | Contained Operations                                |
+==============================================================================
+| DP_OP_237J1_123_5029 | add_46_C102_C96_rn (park_pkg.sv:46)                 |
+|                      | sub_104_C96_rn (cordic_common.sv:104)               |
+==============================================================================
+
+==============================================================================
+|       |      | Data     |       |                                          |
+| Var   | Type | Class    | Width | Expression                               |
+==============================================================================
+| I1    | PI   | Signed   | 24    |                                          |
+| I2    | PI   | Unsigned | 6     |                                          |
+| T228  | IFO  | Unsigned | 18    | O1[23:6]                                 |
+| O1    | PO   | Unsigned | 24    | I1 + I2 (park_pkg.sv:46)                 |
+| O2    | PO   | Signed   | 18    | $signed(1'b0) - T228 (cordic_common.sv:104) |
+==============================================================================
+
+Datapath Report for DP_OP_12J1_124_7381
+==============================================================================
+| Cell                 | Contained Operations                                |
+==============================================================================
+| DP_OP_12J1_124_7381  | sub_80_C77_rn (cordic_common.sv:80)                 |
+|                      | add_84_C77_rn (cordic_common.sv:84)                 |
+==============================================================================
+
+==============================================================================
+|       |      | Data     |       |                                          |
+| Var   | Type | Class    | Width | Expression                               |
+==============================================================================
+| I1    | PI   | Signed   | 24    |                                          |
+| I2    | PI   | Unsigned | 1     |                                          |
+| O1    | PO   | Signed   | 24    | addsub(I1,$unsigned(22'b1000000000000000000000),I2) ( cordic_common.sv:80 cordic_common.sv:84 ) |
+==============================================================================
+
+
+Datapath Extraction Report
+
+Information: Operator associated with resources 'add_46_C101_C96_rn (park_pkg.sv:46)' in design 'trig_cordic_pipe_N_ITER14' breaks the datapath extraction because there is leakage due to truncation on the fanout of its driver 'sub_45_2_C101_C96_rn (park_pkg.sv:45)'.  (HDL-120)
+
+Information: Operator associated with resources 'add_46_C102_C96_rn (park_pkg.sv:46)' in design 'trig_cordic_pipe_N_ITER14' breaks the datapath extraction because there is leakage due to truncation on the fanout of its driver 'sub_45_2_C102_C96_rn (park_pkg.sv:45)'.  (HDL-120)
+
+
+Implementation Report
+===============================================================================
+|                    |                  | Current            | Set            |
+| Cell               | Module           | Implementation     | Implementation |
+===============================================================================
+| sub_x_5            | DW01_sub         | apparch (area)     |                |
+| add_x_8            | DW01_add         | apparch (area)     |                |
+| sub_x_11           | DW01_sub         | apparch (area)     |                |
+| add_x_12           | DW01_add         | apparch (area)     |                |
+| sub_x_13           | DW01_sub         | apparch (area)     |                |
+| add_x_14           | DW01_add         | apparch (area)     |                |
+| sub_x_15           | DW01_sub         | apparch (area)     |                |
+| add_x_16           | DW01_add         | apparch (area)     |                |
+| sub_x_19           | DW01_sub         | pparch (area,speed)                 |
+| add_x_20           | DW01_add         | pparch (area,speed)                 |
+| sub_x_21           | DW01_sub         | apparch (area)     |                |
+| add_x_22           | DW01_add         | pparch (area,speed)                 |
+| sub_x_23           | DW01_sub         | pparch (area,speed)                 |
+| add_x_24           | DW01_add         | apparch (area)     |                |
+| sub_x_27           | DW01_sub         | pparch (area,speed)                 |
+| add_x_28           | DW01_add         | pparch (area,speed)                 |
+| sub_x_29           | DW01_sub         | apparch (area)     |                |
+| add_x_30           | DW01_add         | pparch (area,speed)                 |
+| sub_x_31           | DW01_sub         | pparch (area,speed)                 |
+| add_x_32           | DW01_add         | pparch (area,speed)                 |
+| sub_x_35           | DW01_sub         | pparch (area,speed)                 |
+| add_x_36           | DW01_add         | pparch (area,speed)                 |
+| sub_x_37           | DW01_sub         | apparch (area)     |                |
+| add_x_38           | DW01_add         | pparch (area,speed)                 |
+| sub_x_39           | DW01_sub         | pparch (area,speed)                 |
+| add_x_40           | DW01_add         | apparch (area)     |                |
+| sub_x_43           | DW01_sub         | pparch (area,speed)                 |
+| add_x_44           | DW01_add         | pparch (area,speed)                 |
+| sub_x_45           | DW01_sub         | apparch (area)     |                |
+| add_x_46           | DW01_add         | pparch (area,speed)                 |
+| sub_x_47           | DW01_sub         | pparch (area,speed)                 |
+| add_x_48           | DW01_add         | apparch (area)     |                |
+| sub_x_51           | DW01_sub         | pparch (area,speed)                 |
+| add_x_52           | DW01_add         | pparch (area,speed)                 |
+| sub_x_53           | DW01_sub         | apparch (area)     |                |
+| add_x_54           | DW01_add         | pparch (area,speed)                 |
+| sub_x_55           | DW01_sub         | pparch (area,speed)                 |
+| add_x_56           | DW01_add         | apparch (area)     |                |
+| sub_x_59           | DW01_sub         | pparch (area,speed)                 |
+| add_x_60           | DW01_add         | pparch (area,speed)                 |
+| sub_x_61           | DW01_sub         | apparch (area)     |                |
+| add_x_62           | DW01_add         | pparch (area,speed)                 |
+| sub_x_63           | DW01_sub         | pparch (area,speed)                 |
+| add_x_64           | DW01_add         | apparch (area)     |                |
+| sub_x_67           | DW01_sub         | pparch (area,speed)                 |
+| add_x_68           | DW01_add         | pparch (area,speed)                 |
+| sub_x_69           | DW01_sub         | apparch (area)     |                |
+| add_x_70           | DW01_add         | pparch (area,speed)                 |
+| sub_x_71           | DW01_sub         | pparch (area,speed)                 |
+| add_x_72           | DW01_add         | apparch (area)     |                |
+| sub_x_75           | DW01_sub         | pparch (area,speed)                 |
+| add_x_76           | DW01_add         | pparch (area,speed)                 |
+| sub_x_77           | DW01_sub         | apparch (area)     |                |
+| add_x_78           | DW01_add         | pparch (area,speed)                 |
+| sub_x_79           | DW01_sub         | pparch (area,speed)                 |
+| add_x_80           | DW01_add         | apparch (area)     |                |
+| sub_x_83           | DW01_sub         | pparch (area,speed)                 |
+| add_x_84           | DW01_add         | pparch (area,speed)                 |
+| sub_x_85           | DW01_sub         | apparch (area)     |                |
+| add_x_86           | DW01_add         | pparch (area,speed)                 |
+| sub_x_87           | DW01_sub         | pparch (area,speed)                 |
+| add_x_88           | DW01_add         | apparch (area)     |                |
+| sub_x_91           | DW01_sub         | pparch (area,speed)                 |
+| add_x_92           | DW01_add         | pparch (area,speed)                 |
+| sub_x_93           | DW01_sub         | apparch (area)     |                |
+| add_x_94           | DW01_add         | pparch (area,speed)                 |
+| sub_x_95           | DW01_sub         | pparch (area,speed)                 |
+| add_x_96           | DW01_add         | apparch (area)     |                |
+| sub_x_99           | DW01_sub         | pparch (area,speed)                 |
+| add_x_100          | DW01_add         | pparch (area,speed)                 |
+| add_x_101          | DW01_add         | pparch (area,speed)                 |
+| sub_x_102          | DW01_sub         | pparch (area,speed)                 |
+| sub_x_105          | DW01_sub         | apparch (area)     |                |
+| sub_x_106          | DW01_sub         | apparch (area)     |                |
+| DP_OP_236J1_122_5029                  |                    |                |
+|                    | DP_OP_236J1_122_5029 | str (area,speed)                |
+| DP_OP_237J1_123_5029                  |                    |                |
+|                    | DP_OP_237J1_123_5029 | str (area,speed)                |
+| DP_OP_12J1_124_7381                   |                    |                |
+|                    | DP_OP_12J1_124_7381 | str (area)      |                |
+===============================================================================
+
+1
