@@ -55,7 +55,7 @@ RAW_REPORTS = {
     "syn": ["area.rpt", "area_hier.rpt", "qor.rpt", "timing.rpt", "run_info.txt"],
     "icc": ["qor.rpt", "area.rpt", "area_hier.rpt", "design_physical.rpt", "route_drc.rpt",
             "pg_check.rpt", "lvs.rpt", "clock_tree.rpt", "power.rpt", "cell_table.txt",
-            "timing_max.rpt", "run_info.txt"],
+            "run_info.txt"],
     "pt": ["global_timing.rpt", "timing_max.rpt", "timing_min.rpt", "clock_summary.rpt",
            "annotation.rpt", "timing_blocks.rpt", "run_info.txt"],
 }
@@ -810,6 +810,15 @@ def run_time_rows(rows: list[dict]) -> list[dict]:
     return out
 
 
+def first_path_only(text: str) -> str:
+    """A report_timing text cut after its first (worst) path; the parsers read only that one."""
+    parts = text.split("  Startpoint: ")
+    if len(parts) <= 2:
+        return text
+    return ("  Startpoint: ".join(parts[:2]).rstrip() + "\n\n[the other paths of the tool report are left out; "
+            "the worst path above is the one every CSV column is read from]\n")
+
+
 def make_scrubber():
     base = synparse.scrubber()
     subs = []
@@ -856,7 +865,8 @@ def copy_raw(rows: list[dict], scrub) -> list[Path]:
                 if src.exists():
                     dst = dst_syn / src.relative_to(syn_dir)
                     dst.parent.mkdir(parents=True, exist_ok=True)
-                    dst.write_text(scrub(read(src), syn_dir))
+                    text = scrub(read(src), syn_dir)
+                    dst.write_text(first_path_only(text) if name == "timing.rpt" else text)
                     written.append(dst)
         sdc = run_dir / "constraints.sdc"
         if sdc.exists():

@@ -175,10 +175,11 @@ def main() -> None:
             ["Routing", "`route_opt` (Zroute global, track and detail routing plus post-route optimisation, "
              "default effort, no signal-integrity mode)"],
             ["Fillers", "SHFILL128/64/3/2/1_RVT without metal, then `route_zrt_eco`"],
-            ["Checks in IC Compiler", "`verify_zrt_route` (routing DRC, opens; the EDK provides no antenna rules for "
-             "IC Compiler), `verify_pg_nets` (floating power shapes and pins), `verify_lvs` (opens, shorts)"],
+            ["Checks in IC Compiler", "`verify_zrt_route` (routing DRC against the technology-file rules, opens; the "
+             "EDK's IC Compiler antenna rules `saed32nm_ant_1p9m.tcl` are not loaded, so no antenna check), "
+             "`verify_pg_nets` (floating power shapes and pins), `verify_lvs` (opens, shorts)"],
             ["Extraction", "`extract_rc` with `saed32nm_1p9m_Cmax.tluplus` (max corner only), SPEF to PrimeTime"],
-            ["Post-route STA", "PrimeTime: routed netlist, SPEF, the synthesis SDC, `set_propagated_clock`; setup and "
+            ["Post-route STA", "PrimeTime: routed netlist, SPEF, the run's SDC (`constraints.sdc`), `set_propagated_clock`; setup and "
              "hold on ss0p95v125c with Cmax parasitics; clock uncertainty 0.05 ns (setup) kept from the SDC, none for "
              "hold; no OCV, no crosstalk"],
             ["Outcome", "a run is *met* when PrimeTime setup and hold WNS are >= 0 (full precision), the router reports "
@@ -479,9 +480,9 @@ def main() -> None:
         "**One corner.** Setup and hold are analysed on ss0p95v125c with Cmax parasitics only. A hold sign-off "
         "would use a fast corner and Cmin; no multi-corner, OCV or crosstalk analysis was run.",
         "**No sign-off DRC/LVS.** The routing DRC count is IC Compiler's own (`verify_zrt_route`, technology-file "
-        "rules); the EDK's IC Validator and Hercules rule decks were not run (neither tool is installed). "
-        "`verify_lvs` is IC Compiler's connectivity check, not a layout-versus-schematic run. No antenna rules "
-        "were loaded. No GDS was written.",
+        "rules). The EDK ships sign-off rule decks for IC Validator and Hercules only, and neither tool is "
+        "installed (Calibre is, but the EDK has no Calibre deck). `verify_lvs` is IC Compiler's connectivity "
+        "check, not a layout-versus-schematic run. No antenna rules were loaded. No GDS was written.",
         "**Power plan.** Rails and a core ring only, no straps (see Power plan); no IR-drop or EM analysis.",
         "**Power is an estimate.** Vectorless, default switching activity, no SAIF.",
         "**Ladder resolution.** 100 ps steps; achieved periods are upper bounds within one step.",
