@@ -151,6 +151,11 @@ approximate (bounded by the residual angle) while LUT axis results are exact.
 Negation uses a 19-bit intermediate. The integer model asserts that no
 intermediate overflows 24 bits and that coefficients fit 18 bits.
 
+`N_ITER` up to `NMAX = 24` is accepted, but with `ZW = 24` the late arctangents
+are a unit or less (`ATAN[21] = ATAN[22] = 1`, `ATAN[23] = 0`): from `N = 21`
+on, further micro-rotations no longer change the peak coefficient error, which
+is then set by the floor shifts and the Q2.16 rounding.
+
 **Folded** (`trig_cordic_folded`): one `step` instance, registers `x, y, z`,
 iteration counter `cnt`, `busy`, `done`, and one held copy of `q, mode, x_in, y_in`.
 
@@ -306,7 +311,7 @@ blocks until the other side is there.
 |---|---|
 | `fixed.py` | format constants, `rha`, `sat`, `quantize(value, frac_bits, width)`, `decode` |
 | `constants.py` | `sin_rom(lut_bits)`, `atan_table(nmax)`, `cordic_gain(n)`, `cordic_x0(n)` |
-| `config.py` | `Config(arch, lut_bits=8, n_iter=14)`, names `lut256`, `fold14`, `pipe14`, ..., `Config.from_name`, `.name`, `.latency`, `.ii`, `.defines` |
+| `config.py` | `Config(arch, lut_bits=8, n_iter=14)`, names `lut256`, `fold14`, `pipe14`, ..., `Config.from_name`, `.name`, `.latency`, `.ii`, `.defines` (every compile macro), `.parameters` (ARCH and the precision parameter the architecture uses), `.engine` (`lut` or `cordic`: architectures with one engine are schedules of one recurrence), `.precision`; `supported_configs()` lists every configuration `park_core` accepts. Everything architecture-specific lives here. |
 | `engines.py` | scalar integer `trig_lut`, `trig_cordic`; vectorised NumPy equivalents |
 | `datapath.py` | scalar `park_dp(mode, x, y, c, s) -> (u, v, sat_u, sat_v)`; vectorised equivalent |
 | `core.py` | `park_int(cfg, mode, theta, x, y)`, `park_int_vec(...)` integer oracles |
