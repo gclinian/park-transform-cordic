@@ -1,0 +1,60 @@
+ESTIMATE: power from gate-level switching activity (SAIF duty)
+Information: Propagating switching activity (low effort zero delay simulation). (PWR-6)
+ 
+****************************************
+Report : power
+        -analysis_effort low
+Design : park_core
+Version: V-2023.12
+Date   : <date>
+****************************************
+
+
+Library(s) Used:
+
+    saed32rvt_ss0p95v125c (File: $SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db)
+
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+Design        Wire Load Model            Library
+------------------------------------------------
+park_core              ForQA             saed32rvt_ss0p95v125c
+
+
+Global Operating Voltage = 0.95 
+Power-specific unit information :
+    Voltage Units = 1V
+    Capacitance Units = 1.000000ff
+    Time Units = 1ns
+    Dynamic Power Units = 1uW    (derived from V,C,T units)
+    Leakage Power Units = 1pW
+
+
+Attributes
+----------
+i - Including register clock pin internal power
+
+
+  Cell Internal Power  = 960.7426 uW  (100%)
+  Net Switching Power  =  48.7520 nW    (0%)
+                         ---------
+Total Dynamic Power    = 960.7914 uW  (100%)
+
+Cell Leakage Power     = 901.8881 uW
+
+
+                 Internal         Switching           Leakage            Total
+Power Group      Power            Power               Power              Power   (   %    )  Attrs
+--------------------------------------------------------------------------------------------------
+io_pad             0.0000            0.0000            0.0000            0.0000  (   0.00%)
+memory             0.0000            0.0000            0.0000            0.0000  (   0.00%)
+black_box          0.0000            0.0000            0.0000            0.0000  (   0.00%)
+clock_network    960.6367            0.0000            0.0000          960.6367  (  51.57%)  i
+register       1.1902e-02        2.7027e-03        1.5358e+08          153.5983  (   8.25%)
+sequential         0.0000            0.0000            0.0000            0.0000  (   0.00%)
+combinational  9.3829e-02        4.6047e-02        7.4830e+08          748.4442  (  40.18%)
+--------------------------------------------------------------------------------------------------
+Total            960.7424 uW     4.8750e-02 uW     9.0189e+08 pW     1.8627e+03 uW
+1

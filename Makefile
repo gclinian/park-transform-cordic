@@ -31,7 +31,7 @@ TEST_RESULTS := results/tests
 TEST_STAGE   := build/test_record
 
 .PHONY: help setup gen gen-check test figures figures-check sweep accuracy accuracy-report \
-        cycle cycle-report synth synth-report pnr pnr-report demo demo-model clean
+        cycle cycle-report synth synth-report gls pnr pnr-report demo demo-model clean
 
 help: ## list the targets and variables
 	@echo "targets:"
@@ -104,6 +104,15 @@ synth-report: ## rebuild results/synth (tables, checks, figures) from the report
 	$(ENV) python syn/parse_reports.py
 	$(ENV) python syn/check_synth.py
 	$(ENV) python syn/plot_synth.py
+
+gls: ## gate-level simulation and activity-based power of the default netlists; writes results/gls
+	$(ENV) python syn/gls/netlists.py
+	$(ENV) python syn/gls/functional.py
+	$(ENV) python syn/gls/timing.py
+	$(ENV) python syn/gls/sdf_check.py
+	$(ENV) python syn/gls/power.py
+	$(ENV) python syn/gls/plot.py
+	$(ENV) python syn/gls/report.py
 
 pnr: ## place and route the default cores (IC Compiler, PrimeTime), then pnr-report
 	$(ENV) python pnr/run_pnr.py ladder --jobs $(PNR_JOBS) --fresh
