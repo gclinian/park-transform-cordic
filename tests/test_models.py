@@ -571,11 +571,12 @@ def rotator_error_bound(n_iter: int) -> float:
     rounds the result to Q2.14.  Against the exact rotation each component is
     off by at most the sum of
 
-    * the residual angle: every step takes atan(2**-i) off |z_i| <= atan(2**(1-i))
-      <= 2 atan(2**-i), so |z_N| <= atan(2**(1-N)) rad, plus pi / 2**ZW for the
-      rounding of ATAN[N-1] (test_rotator_residual_phase_converges checks
-      |z_N| <= ATAN[N-1]).  Turning a vector of norm <= 1 by a wrong angle
-      moves it by at most that angle;
+    * the residual angle: |z_N| <= ATAN[N-1], i.e. atan(2**(1-N)) rad plus
+      pi / 2**ZW for the rounding of ATAN[N-1].  Halving does not prove it:
+      ATAN[i-1] > 2 ATAN[i] at i = 15, 17, 21 and 23 of the rounded table.
+      test_rotator_residual_phase_converges does, by enumerating all 2**14
+      start residues.  Turning a vector of norm <= 1 by a wrong angle moves it
+      by at most that angle;
     * the ATAN rounding: z books the rounded constants while the vector turns
       by the exact atan(2**-i), N constants within half a unit each: N pi / 2**ZW;
     * word arithmetic, in LSB = 2**-22: x * X0 rounded (0.71 LSB in norm, grown
@@ -820,11 +821,13 @@ def test_one_family_and_precision_gives_identical_integers():
 @pytest.mark.parametrize("n_iter", ROTATOR_N_IN_MANIFEST)
 def test_rotator_saturation_at_the_rails(n_iter):
     """Extreme vectors (norm up to 2 sqrt 2) at every phase code, both modes.
-    Every error term of rotator_error_bound grows at most in proportion to the
-    norm, so each output lies within tol = 2 sqrt 2 * bound of the exact result
-    clamped to [-2, 2 - 2**-14].  A result beyond a rail by more than tol is
-    clamped to it and flagged, one inside by more than tol is not flagged, and a
-    flag only comes with a rail code."""
+    The angle and gain terms of rotator_error_bound (residual angle, ATAN and
+    X0 rounding) grow in proportion to the norm, at most 2 sqrt 2; the
+    word-arithmetic and rounding terms do not grow.  So each output lies within
+    tol = 2 sqrt 2 * bound of the exact result clamped to [-2, 2 - 2**-14]
+    (at N = 8 the worst case uses 99.4 % of it).  A result beyond a rail by
+    more than tol is clamped to it and flagged, one inside by more than tol is
+    not flagged, and a flag only comes with a rail code."""
     tol = 2 * math.sqrt(2) * rotator_error_bound(n_iter)
     x, y = np.array(SATURATION_VECTORS).T
     mode, theta = np.array([0, 1])[:, None, None], ALL_PHASES[None, :, None]

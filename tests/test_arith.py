@@ -221,8 +221,10 @@ def axis_tolerance(cfg: Config) -> int:
     (DESIGN.md 3.4), so the products, and with them the outputs, are exact.
 
     CORDIC with N micro-rotations: the residual angle after the last step is
-    bounded by the last micro-rotation angle, |z_N| <= atan(2^-(N-1)) (each
-    step at least halves the bound), plus half a unit of 2*pi/2^24 for each
+    bounded by the last micro-rotation angle, |z_N| <= atan(2^-(N-1)) (shown
+    by enumerating all 2^14 start residues in
+    test_models.test_rotator_residual_phase_converges; z follows the same
+    recurrence in both families), plus half a unit of 2*pi/2^24 for each
     of the N rounded ATAN constants.  A unit vector rotated by an angle off
     by eps moves by at most eps p.u., i.e. 2^14 * eps codes.  One more code
     covers everything else, which stays below 0.8 code: the X0 rounding and
@@ -233,7 +235,8 @@ def axis_tolerance(cfg: Config) -> int:
     steps turn the input vector itself, so the residual-angle term is the
     same, and the rest stays below 0.7 code: the X0 rounding, the rounded
     gain product and the truncating shifts on the Q3.22 word (under
-    (1.5 N + 2)/256 code) and the output rounding (1/2 code).
+    (1.5 N + 1)/256 code, as in test_models.rotator_error_bound) and the
+    output rounding (1/2 code).
     """
     if cfg.arch == "lut":
         return 0
