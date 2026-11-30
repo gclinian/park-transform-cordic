@@ -90,9 +90,10 @@ semantics on the exact real value (the script asserts that no value lies within
 - `ATAN[i] = round(atan(2^-i) / (2*pi) * 2^24)`, `i = 0 .. NMAX-1` (`ATAN[0] = 2^21`).
 - `K_N = prod_{i=0}^{N-1} sqrt(1 + 2^-2i)`; `X0[N] = round(2^22 / K_N)`, `N = 1 .. NMAX`.
 
-Outputs: `rtl/gen/park_const_pkg.sv` (package with the `ATAN` and `X0` tables
-and one `function automatic logic [16:0] sin_rom_M<M>(input logic [M:0] k)`
-case-statement ROM per supported `M` in {6, 7, 8, 9, 10}), and
+Outputs: `rtl/gen/park_const_pkg.sv` (package `park_const_pkg` with the
+case-statement functions `cordic_atan(i)` for `ATAN[i]`, `cordic_x0(n)` for
+`X0[n]`, and one ROM `function automatic logic [16:0] sin_rom_m<M>(input logic
+[M:0] k)` per supported `M` in {6, 7, 8, 9, 10}), and
 `params/constants.json` (same numbers for the Python side; the Python model
 computes its own tables and a test asserts they equal the JSON and therefore
 the RTL). The generated files are committed; `make gen` must reproduce them
@@ -157,7 +158,7 @@ iteration counter `cnt`, `busy`, `done`, and one held copy of `q, mode, x_in, y_
 |---|---|
 | `E` (accept) | load `x<=x0, y<=0, z<=z0, cnt<=0, busy<=1`, latch `q, mode, x_in, y_in` |
 | `E+1 .. E+N` | micro-rotation `cnt`; `cnt<=cnt+1`; at the last one `busy<=0, done<=1` |
-| `E+N+1` | coefficient register loads `post(x, y, q)` with `valid = done`; `done<=0`; a new input may be accepted at this same edge |
+| `E+N+1` | coefficient register holds `post(x, y, q)` with `valid = done` (the data registers load on every edge; only `valid` is gated); `done<=0`; a new input may be accepted at this same edge |
 
 `in_ready = ~busy`. Trig latency `N+2`, initiation interval `N+1` (one load cycle + `N` iterations).
 
@@ -165,6 +166,10 @@ iteration counter `cnt`, `busy`, `done`, and one held copy of `q, mode, x_in, y_
 stages `P1 .. PN` register micro-rotations `0 .. N-1`, stage `P(N+1)` registers
 `post`. Every stage carries `valid` and the aligned `q, mode, x_in, y_in`
 (`q` is dropped after `post`). `in_ready = 1`. Trig latency `N+2`, II = 1.
+Two registers a literal reading would add are left out because they carry no
+information: `P0` stores only `z0` (the start vector `(X0[N], 0)` is a
+constant applied at micro-rotation 0), and `PN` stores no `z` (`post` does not
+read it). That is 72 flip-flops fewer than `x, y, z` in every stage.
 
 Both schedules use the same constants, widths and recurrence, so their outputs
 are bit-identical at equal `N_ITER` and their latencies are equal.

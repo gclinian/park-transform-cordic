@@ -1,0 +1,45 @@
+ 
+****************************************
+Report : constraint
+        -all_violators
+Design : park_core
+Version: V-2023.12
+Date   : Mon Nov 30 22:18:35 2026
+****************************************
+
+
+   max_transition
+
+                             Required        Actual
+   Net                      Transition     Transition        Slack
+   -----------------------------------------------------------------
+   g_pipe_u_trig/rot_z_2__21_    0.086        0.094         -0.008  (VIOLATED)
+       PIN :   g_pipe_u_trig/rot_z_reg_2__21_/Q    0.086    0.094   -0.008 (VIOLATED)
+   g_pipe_u_trig/rot_y[277]    0.086          0.091         -0.005  (VIOLATED)
+       PIN :   g_pipe_u_trig/rot_y_reg_3__17_/Q    0.086    0.091   -0.005 (VIOLATED)
+   g_pipe_u_trig/rot_x[46]     0.086          0.089         -0.003  (VIOLATED)
+       PIN :   g_pipe_u_trig/rot_x_reg_13__23_/Q    0.086    0.089   -0.003 (VIOLATED)
+   u_dp/mode_d1                0.086          0.086          0.000  (VIOLATED: increase significant digits)
+
+   -----------------------------------------------------------------
+   Total                      4                 -0.016  
+
+   max_capacitance
+
+                             Required        Actual
+   Net                      Capacitance    Capacitance       Slack
+   -----------------------------------------------------------------
+   g_pipe_u_trig/n7920         8.000          8.207         -0.207  (VIOLATED)
+
+   -----------------------------------------------------------------
+   Total                      1                 -0.207  
+
+   max_leakage_power
+
+                             Required        Actual
+   Design                   Leakage Power  Leakage Power     Slack
+   -----------------------------------------------------------------
+   park_core                   0.000       2684180992.000 -2684180992.000 (VIOLATED)
+
+
+1

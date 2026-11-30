@@ -1,0 +1,220 @@
+{
+  "design_targets": {
+    "position_natural_frequency_hz": 10.0,
+    "position_damping_ratio": 1.0,
+    "current_bandwidth_hz": 400.0
+  },
+  "derived_gains": {
+    "position_kp_a_per_rad": 105.27578027828648,
+    "position_kd_a_s_per_rad": 3.2843654971624456,
+    "current_kp_v_per_a": 4.523893421169302,
+    "current_ki_v_per_a_s": 1507.9644737231008,
+    "anti_windup_tracking_s": 0.003
+  },
+  "frozen_gains": {
+    "position_kp_a_per_rad": 105.3,
+    "position_kd_a_s_per_rad": 3.284,
+    "current_kp_v_per_a": 4.524,
+    "current_ki_v_per_a_s": 1508.0,
+    "anti_windup_tracking_s": 0.003
+  },
+  "frozen_match_derived": true,
+  "position_design": {
+    "torque_constant_nm_per_a": 0.30000000000000004,
+    "rigid_body_stiffness_j_wn2_nm_per_rad": 31.582734083485946,
+    "gravity_stiffness_max_mgl_nm_per_rad": 0.14709975,
+    "gravity_to_rigid_body_stiffness_pct": 0.4657600244841243
+  },
+  "current_loop": {
+    "crossover_hz": 394.4485754313821,
+    "phase_margin_deg": 68.57146189583723,
+    "gain_margin_db": 12.139288707255515,
+    "max_closed_loop_pole_abs": 0.9665840838780416
+  },
+  "linearised_loop": [
+    {
+      "theta_ref_deg": 0.0,
+      "equilibrium_theta_deg": 0.0,
+      "equilibrium_residual": 0.0,
+      "max_pole_abs": 0.9942930686842889,
+      "poles": [
+        {
+          "z_abs": 0.9942930686842889,
+          "s_real": -57.23278071107125,
+          "s_imag": 0.0,
+          "wn_rad_s": 57.23278071107125,
+          "zeta": 1.0
+        },
+        {
+          "z_abs": 0.9927905452321043,
+          "s_real": -72.35568473001128,
+          "s_imag": 0.0,
+          "wn_rad_s": 72.35568473001128,
+          "zeta": 1.0
+        },
+        {
+          "z_abs": 0.9665840838780388,
+          "s_real": -339.8698579606618,
+          "s_imag": 0.0,
+          "wn_rad_s": 339.8698579606618,
+          "zeta": 1.0
+        },
+        {
+          "z_abs": 0.9662441730101555,
+          "s_real": -343.38709618579776,
+          "s_imag": 0.0,
+          "wn_rad_s": 343.38709618579776,
+          "zeta": 1.0
+        },
+        {
+          "z_abs": 0.5957764898001854,
+          "s_real": -5178.896993670735,
+          "s_imag": 0.0,
+          "wn_rad_s": 5178.896993670735,
+          "zeta": 1.0
+        },
+        {
+          "z_abs": 0.5560330288971054,
+          "s_real": -5869.275820047348,
+          "s_imag": 0.0,
+          "wn_rad_s": 5869.275820047348,
+          "zeta": 1.0
+        },
+        {
+          "z_abs": 0.44459898770689427,
+          "s_real": -8105.825543172189,
+          "s_imag": 0.0,
+          "wn_rad_s": 8105.825543172189,
+          "zeta": 1.0
+        },
+        {
+          "z_abs": 0.41782069657064536,
+          "s_real": -8727.028940577593,
+          "s_imag": 0.0,
+          "wn_rad_s": 8727.028940577593,
+          "zeta": 1.0
+        }
+      ]
+    },
+    {
+      "theta_ref_deg": 45.0,
+      "equilibrium_theta_deg": 44.81196444742122,
+      "equilibrium_residual": 2.498001805406602e-16,
+      "max_pole_abs": 0.9943288543976153,
+      "poles": [
+        {
+          "z_abs": 0.9943288543976153,
+          "s_real": -56.87287606640343,
+          "s_imag": 0.0,
+          "wn_rad_s": 56.87287606640343,
+          "zeta": 1.0
+        },
+        {
+          "z_abs": 0.9927548210104362,
+          "s_real": -72.71552764550755,
+          "s_imag": 0.0,
+          "wn_rad_s": 72.71552764550755,
+          "zeta": 1.0
+        },
+        {
+          "z_abs": 0.9665840838780244,
+          "s_real": -339.86985796081115,
+          "s_imag": 0.0,
+          "wn_rad_s": 339.86985796081115,
+          "zeta": 1.0
+        },
+        {
+          "z_abs": 0.9662441479801551,
+          "s_real": -343.3873552300583,
+          "s_imag": 0.0,
+          "wn_rad_s": 343.3873552300583,
+          "zeta": 1.0
+        },
+        {
+          "z_abs": 0.5957765405383297,
+          "s_real": -5178.8961420402475,
+          "s_imag": 0.0,
+          "wn_rad_s": 5178.8961420402475,
+          "zeta": 1.0
+        },
+        {
+          "z_abs": 0.5560330290812066,
+          "s_real": -5869.275816736374,
+          "s_imag": 0.0,
+          "wn_rad_s": 5869.275816736374,
+          "zeta": 1.0
+        },
+        {
+          "z_abs": 0.44459898748918475,
+          "s_real": -8105.8255480689495,
+          "s_imag": 0.0,
+          "wn_rad_s": 8105.8255480689495,
+          "zeta": 1.0
+        },
+        {
+          "z_abs": 0.41782066275863405,
+          "s_real": -8727.029749824549,
+          "s_imag": 0.0,
+          "wn_rad_s": 8727.029749824549,
+          "zeta": 1.0
+        }
+      ]
+    }
+  ],
+  "float_run": {
+    "peak_tracking_error_deg": 0.36530562028179364,
+    "hold_mean_error_deg": -0.1880348019191884,
+    "hold_droop_predicted_deg": -0.18803555257878013,
+    "max_angle_deg": 45.12579224543607,
+    "min_angle_deg": -0.31468195178744174,
+    "peak_iq_a": 0.7630962275971835,
+    "current_limit_a": 4.0,
+    "peak_voltage_v": 0.9054339112077268,
+    "voltage_limit_v": 13.856406460551018,
+    "current_limit_active_ticks": 0,
+    "voltage_limit_active_ticks": 0,
+    "torque_constant_nm_per_a": 0.30000000000000004
+  },
+  "limiter_exercise": {
+    "step": {
+      "amplitude_deg": 90.0,
+      "duration_s": 0.5,
+      "current_reference_limit_a": 4.0,
+      "current_limit_active_ticks": 2276,
+      "peak_iq_ref_a": 4.0,
+      "peak_iq_a": 3.9991293271043173,
+      "voltage_limit_active_ticks": 3,
+      "peak_voltage_command_v": 13.856406460551018,
+      "voltage_limit_v": 13.856406460551018,
+      "peak_tracking_error_deg": 90.0,
+      "max_angle_deg": 99.45788140483432,
+      "final_angle_deg": 89.73321088468248
+    },
+    "reduced_bus": {
+      "dc_bus_v": 1.0,
+      "duration_s": 1.2,
+      "with_anti_windup": {
+        "current_limit_active_ticks": 2974,
+        "peak_iq_ref_a": 4.0,
+        "peak_iq_a": 0.7593746378213798,
+        "voltage_limit_active_ticks": 3983,
+        "peak_voltage_command_v": 0.577350269189626,
+        "voltage_limit_v": 0.5773502691896258,
+        "peak_tracking_error_deg": 10.08202811535008,
+        "max_angle_deg": 44.81196444741699,
+        "final_angle_deg": 44.81196444741699
+      },
+      "without_anti_windup": {
+        "current_limit_active_ticks": 8202,
+        "peak_iq_ref_a": 4.0,
+        "peak_iq_a": 1.228814533660148,
+        "voltage_limit_active_ticks": 9705,
+        "peak_voltage_command_v": 0.577350269189626,
+        "voltage_limit_v": 0.5773502691896258,
+        "peak_tracking_error_deg": 22.27856737667198,
+        "max_angle_deg": 67.27856737667199,
+        "final_angle_deg": 28.644949629342992
+      }
+    }
+  }
+}

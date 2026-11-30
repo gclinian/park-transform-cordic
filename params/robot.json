@@ -1,0 +1,111 @@
+{
+  "description": "Frozen parameters of the robot-joint demonstration (SPEC.md section 4). Every run (float reference, ModelPark, RtlPark, fault injection, convergence check) loads this file unchanged. SI units throughout; angles in the trajectory block are in degrees only where the key says so.",
+
+  "motor_arm": {
+    "pole_pairs": 4,
+    "resistance_ohm": 0.6,
+    "inductance_h": 0.0018,
+    "flux_linkage_wb": 0.05,
+    "inertia_kg_m2": 0.008,
+    "viscous_damping_nm_s_per_rad": 0.02,
+    "link_mass_kg": 0.15,
+    "com_distance_m": 0.10,
+    "gravity_m_s2": 9.80665,
+    "note": "Surface-mounted PMSM, Ld = Lq = inductance_h. Joint angle zero points straight down; positive angles lift the link."
+  },
+
+  "drive": {
+    "dc_bus_v": 24.0,
+    "voltage_vector_limit_v": 13.856406460551018,
+    "current_reference_limit_a": 4.0,
+    "current_base_a": 4.0,
+    "voltage_base_v": 16.0,
+    "note": "voltage_vector_limit_v = dc_bus_v / sqrt(3) (linear-modulation limit of a space-vector inverter); the loader checks the identity. Per-unit codes are Q2.14 = value / base, rounded half away from zero then saturated (parkfx.fixed.quantize_clip)."
+  },
+
+  "timing": {
+    "sample_rate_hz": 10000,
+    "command_delay_ticks": 1,
+    "rk4_substeps_per_tick": 10,
+    "transform_budget_ticks": 1,
+    "note": "Sample-and-hold policy shared by every run: the plant is sampled at tick k, both transforms and the controllers run during tick k, and the returned stationary voltages are applied to the plant from tick k + command_delay_ticks for one period (zero-order hold, as a synchronous PWM update). The plant is integrated with fixed-step RK4, rk4_substeps_per_tick steps per controller period. The forward + inverse transform pair of one tick must complete within transform_budget_ticks controller periods."
+  },
+
+  "gains": {
+    "position_kp_a_per_rad": 105.3,
+    "position_kd_a_s_per_rad": 3.284,
+    "current_kp_v_per_a": 4.524,
+    "current_ki_v_per_a_s": 1508.0,
+    "anti_windup_tracking_s": 0.003,
+    "design": {
+      "position_natural_frequency_hz": 10.0,
+      "position_damping_ratio": 1.0,
+      "current_bandwidth_hz": 400.0,
+      "procedure": "Current loop: PI zero placed on the electrical pole (ki/kp = R/L), which leaves an integrator-like open loop kp/(L s) with crossover = current_bandwidth_hz; the delay of one computational tick plus the zero-order hold (1.5 periods) costs 21.6 degrees there. Position loop: PD on the rigid-body model J s^2 + b s with torque constant Kt = 1.5 p psi, kp = J wn^2 / Kt, kd = (2 zeta J wn - b) / Kt; the gravity stiffness m g l cos(theta), at most m g l = 0.147 N m/rad, is neglected against J wn^2 = 31.6 N m/rad (0.47 %). wn sits 40 times below the current bandwidth so the current loop looks like a unit gain to the position loop. Anti-windup by back-calculation with tracking time constant kp/ki. Gains are rounded to four significant digits and frozen; robot.tuning re-derives them and checks discrete-time pole locations and margins, and run_demo records the float-run checks in results/robot/tuning.json."
+    }
+  },
+
+  "trajectory": {
+    "lift_amplitude_deg": 45.0,
+    "lift_start_s": 0.2,
+    "lift_duration_s": 0.4,
+    "return_start_s": 1.2,
+    "return_duration_s": 0.4,
+    "duration_s": 2.0,
+    "note": "Hold 0 deg until lift_start_s, half-cosine lift to the amplitude, hold until return_start_s, half-cosine return to 0 deg, settle until duration_s. The reference speed is the analytic derivative."
+  },
+
+  "criteria": {
+    "peak_tracking_error_deg": 2.0,
+    "lift_window_s": [0.8, 1.2],
+    "lift_tolerance_deg": 1.0,
+    "return_window_s": [1.8, 2.0],
+    "return_tolerance_deg": 1.0,
+    "model_deviation_from_float": {
+      "theta_peak_deg": 0.01,
+      "iq_peak_a": 0.04
+    },
+    "convergence_theta_peak_deg": 1e-6,
+    "note": "The motion follows the command when the peak |theta - theta_ref| over the whole run stays below peak_tracking_error_deg, the joint stays within lift_tolerance_deg of the lift amplitude for the whole lift window (the lift is completed), and within return_tolerance_deg of 0 deg for the whole return window. Windows are half-open [start, end) in seconds. model_deviation_from_float bounds the peak deviation of a quantised (ModelPark or RtlPark) run from the float reference: 0.04 A is the 0.01 p.u. transform accuracy target expressed on the 4 A current base, and 0.01 deg is well below the float run's own peak tracking error (about 0.37 deg), so a run inside both bounds is indistinguishable from the float reference at the scale of the tracking error. convergence_theta_peak_deg bounds the step-halving difference of the float run."
+  },
+
+  "limiter_exercise": {
+    "step_amplitude_deg": 90.0,
+    "step_duration_s": 0.5,
+    "reduced_dc_bus_v": 1.0,
+    "reduced_bus_duration_s": 1.2,
+    "note": "Two float-model scenarios that drive the limits the nominal demo never reaches (peak i_q there is about 0.8 A against 4 A, peak |v| about 0.9 V against 13.9 V). Step: the reference jumps from 0 to step_amplitude_deg at t = 0, so the position PD asks for far more than the current-reference limit. Reduced bus: the standard trajectory with dc_bus_v replaced by reduced_dc_bus_v (vector limit reduced_dc_bus_v / sqrt(3)), run once with the frozen back-calculation anti-windup and once with it disabled (tracking time constant infinite). Gains and every other parameter stay frozen. Results go to results/robot/tuning.json (limiter_exercise)."
+  },
+
+  "fault_injection": {
+    "config": "lut256",
+    "duration_s": 1.2,
+    "note": "Short run in which the stationary voltages returned by the inverse transform are replaced by zero before they reach the plant; both transactions still take place every tick. It must fail the lift criterion."
+  },
+
+  "demo": {
+    "default_configs": ["lut256", "fold14", "pipe14"],
+    "animation_config": "lut256",
+    "animation_fps": 25,
+    "animation_playback_speed": 0.5
+  },
+
+  "clocks": [
+    {
+      "name": "assumed_100MHz",
+      "kind": "assumed",
+      "frequency_hz": 100000000.0
+    },
+    {
+      "name": "achieved_post_synthesis",
+      "kind": "achieved",
+      "source": "results/synth/synth_summary.csv",
+      "config_column": "config",
+      "frequency_column": "freq_constraint_mhz",
+      "frequency_scale_hz": 1000000.0,
+      "timing_met_column": "met",
+      "timing_met_value": "yes",
+      "note": "The synthesis summary has one row per Design Compiler run (several clock periods per configuration, sweep and common-clock campaigns). The achieved clock of a configuration is the highest frequency among its rows whose timing_met_column equals timing_met_value, i.e. the smallest clock period that met timing; rows that violated timing are never used. Reported as not available when the file is missing or no row of the configuration met timing."
+    }
+  ]
+}
