@@ -14,11 +14,17 @@ position and current controllers, trajectory) is float64 software.
     backends    FloatPark (float reference), ModelPark (integer oracle),
                 RtlPark (live RTL simulator), ZeroVoltageFault (fault injection)
     loop        sample-and-hold closed loop, one trace row per controller tick
-    trace       trace columns and CSV format
+    trace       trace columns (including the words of every transaction), CSV
+                format and loader
     checks      pre-render checks, metrics, cycle budget, RTL-vs-model comparison
+    compare     recorded transactions replayed on the integer model; cores
+                compared with each other, open and closed loop
+    synth_inputs  achieved clock and area from results/synth, by RTL revision
     tuning      gain derivation and loop analysis behind the frozen gains
-    render      summary figure, MP4 / GIF animation
-    run_demo    command-line entry point: python -m robot.run_demo --help
+    render      summary and five-core figures, MP4 / GIF animations
+    run_demo    simulation step (then the report step): python -m robot.run_demo --help
+    report      report step from recorded traces, no simulator: python -m robot.report
+    readme      results/robot/README.md from the report's CSV files
 
 Design decisions shared by every run:
 

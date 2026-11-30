@@ -1,11 +1,20 @@
-"""Static summary figure and the arm animation (MP4 + GIF) from recorded traces.
+"""Figures and the arm animations (MP4 + GIF), from recorded traces only.
 
-Rendering only replays traces; it never runs the loop.  Colours follow the
+Rendering replays traces; it never runs the loop.  Colours follow the
 entity: the float reference is drawn in ink, each core configuration in the
-categorical slot of its architecture family (LUT, folded CORDIC, pipelined
-CORDIC take slots 1-3 of the reference palette), commanded references
-dashed: grey, except the i_q reference of the animation, which is drawn in
-dashed ink on top of the coloured feedback band it coincides with.
+categorical slot of its architecture (Config.arch, in ARCH order: LUT,
+folded CORDIC, pipelined CORDIC, folded rotator and pipelined rotator take
+slots 1-5 of the reference palette, as in the synthesis and cycle figures);
+commanded references are dashed: grey, except the i_q reference of the
+animation, which is drawn in dashed ink on top of the coloured feedback band
+it coincides with.  Text is always ink, never a series colour.
+
+    render_summary    six time-series panels: angle, tracking error, deviations
+                      from the float run, i_q, v_q
+    render_cores      the five-core comparison: tracking error, deviation from
+                      the float run, cycles per tick, differences between cores
+    render_animation  the arm beside its i_q trace, 1200 px wide, with a caption
+                      that names the core and where its transforms came from
 """
 from __future__ import annotations
 
@@ -33,6 +42,8 @@ SERIES_SLOTS = ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"
 # docs/DESIGN.md section 9.2 take the next two.
 FAMILY_SLOT = {"lut": 0, "fold": 1, "pipe": 2, "rfold": 3, "rpipe": 4}
 LINE_WIDTH = 1.5           # points; about 2 px at the figure resolutions below
+# No software tag in the PNG files, so a rerun on another host gives the same bytes.
+PNG_METADATA = {"Software": None}
 
 
 def series_colors(configs: list[str]) -> dict[str, str]:
@@ -127,7 +138,7 @@ def render_summary(path: Path, reference: Trace, runs: list[Trace], params: Robo
                  "float reference and fixed-point cores in the loop", x=0.01, ha="left",
                  fontsize=12, color=INK)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
-    FigureCanvasAgg(fig).print_png(str(path))
+    FigureCanvasAgg(fig).print_png(str(path), metadata=PNG_METADATA)
 
 
 # --------------------------------------------------------------------------
@@ -141,6 +152,11 @@ LINK_LENGTH_M = 0.2       # drawn length (twice the centre-of-mass distance)
 ARM_HALF_WIDTH_M = 0.010
 SHADOW_HALF_WIDTH_M = 0.017
 COMMAND_HALF_WIDTH_M = 0.024
+# 1200 x 672 px: legible at 1200 px without scaling, both sides multiples of 16.
+ANIMATION_SIZE_IN = (12.0, 6.72)
+ANIMATION_DPI = 100
+GIF_COLORS = 96
+GIF_LIMIT_BYTES = 8_000_000
 
 
 def _link_outline(theta: float, half_width: float, length: float = LINK_LENGTH_M) -> np.ndarray:
@@ -166,10 +182,40 @@ def _phase_name(t: float, params: RobotParams) -> str:
     return "settle"
 
 
+def core_description(config: str) -> str:
+    """One phrase describing a configuration's architecture (docs/DESIGN.md 3, 9)."""
+    cfg = Config.from_name(config)
+    unroll = f", {cfg.unroll} micro-rotations per clock" if cfg.unroll > 1 else ""
+    return {
+        "lut": f"quarter-wave sine ROM, {2 ** cfg.lut_bits} intervals per quarter turn, "
+               "feeding four multipliers",
+        "fold": f"folded CORDIC, {cfg.n_iter} micro-rotations{unroll}, feeding four multipliers",
+        "pipe": f"pipelined CORDIC, {cfg.n_iter} micro-rotations{unroll}, feeding four multipliers",
+        "rfold": f"folded CORDIC rotator, {cfg.n_iter} micro-rotations{unroll}, no multipliers",
+        "rpipe": f"pipelined CORDIC rotator, {cfg.n_iter} micro-rotations{unroll}, no multipliers",
+    }[cfg.arch]
+
+
+def animation_caption(run: Trace, params: RobotParams, simulator: str | None) -> str:
+    """Where every transform of the animated run came from, in three lines."""
+    n = 2 * len(run)
+    tick_us = 1e6 / params.timing.sample_rate_hz
+    duration = len(run) / params.timing.sample_rate_hz
+    if run.backend == "rtl":
+        source = (f"was computed by the simulated RTL of the {run.config} core, cycle by cycle"
+                  + (f" in {simulator}." if simulator else "."))
+    else:
+        source = f"was computed by the bit-exact integer model of the {run.config} core (no RTL simulation)."
+    return (f"Every forward and inverse Park transform in this animation ({n:,}: two per {tick_us:g} µs "
+            f"control tick over {duration:g} s)\n{source}\n{run.config}: {core_description(run.config)}.")
+
+
 def render_animation(mp4_path: Path, gif_path: Path, run: Trace, reference: Trace,
-                     params: RobotParams) -> dict:
+                     params: RobotParams, simulator: str | None = None) -> dict:
     """Arm view (target outline, float overlay, arm of ``run``) beside the i_q
-    trace of ``run`` with a moving cursor.  Returns frame and file statistics."""
+    trace of ``run`` with a moving cursor, 1200 px wide, with a caption that
+    names the core and says where every transform came from.  Returns frame
+    and file statistics; the GIF must stay below :data:`GIF_LIMIT_BYTES`."""
     color = series_colors([run.config])[run.config]
     t = run["time_s"]
     fs = params.timing.sample_rate_hz
@@ -178,29 +224,31 @@ def render_animation(mp4_path: Path, gif_path: Path, run: Trace, reference: Trac
     n_frames = int(round(t[-1] / sim_per_frame)) + 1
     ticks = np.minimum(np.round(np.arange(n_frames) * sim_per_frame * fs).astype(int), len(t) - 1)
 
-    fig = Figure(figsize=(9.6, 5.44), dpi=100, facecolor="white")   # 960 x 544: multiple of 16
+    fig = Figure(figsize=ANIMATION_SIZE_IN, dpi=ANIMATION_DPI, facecolor="white")
     canvas = FigureCanvasAgg(fig)
-    gs = fig.add_gridspec(1, 2, width_ratios=(1.0, 1.3), left=0.03, right=0.97,
-                          top=0.80, bottom=0.11, wspace=0.12)
-    ax_arm, ax_iq = fig.add_subplot(gs[0]), fig.add_subplot(gs[1])
-    source = "live RTL simulation" if run.backend == "rtl" else "bit-exact integer model"
-    fig.suptitle(f"One-link arm, {run.config} Park core in the loop ({source})",
-                 x=0.03, y=0.97, ha="left", fontsize=13, color=INK)
-    fig.text(0.03, 0.895, f"Playback at {params.animation_playback_speed:g}x real time. "
-             "Zero angle points straight down.", fontsize=9, color=INK_SECONDARY)
+    # Arm panel top left, the per-frame readout below it, the current panel right.
+    ax_arm = fig.add_axes((0.025, 0.215, 0.40, 0.49))
+    ax_iq = fig.add_axes((0.485, 0.10, 0.49, 0.58))
+    in_loop = "simulated RTL" if run.backend == "rtl" else "integer model"
+    fig.text(0.025, 0.955, f"One-link robot arm with the {run.config} Park core in the loop ({in_loop})",
+             ha="left", va="top", fontsize=17, color=INK)
+    fig.text(0.025, 0.897, animation_caption(run, params, simulator), ha="left", va="top",
+             fontsize=11.5, color=INK, linespacing=1.4)
+    fig.text(0.025, 0.762, f"Playback at {params.animation_playback_speed:g}x real time. "
+             "Zero angle points straight down.", ha="left", va="top", fontsize=11, color=INK_SECONDARY)
 
     # Arm panel: limits cover the swing from just below 0 to the lift angle.
     amp = params.trajectory.amplitude_rad
     ax_arm.set_xlim(-0.11, 0.25)
-    ax_arm.set_ylim(-0.26, 0.05)
+    ax_arm.set_ylim(-0.25, 0.04)
     ax_arm.set_aspect("equal")
     ax_arm.axis("off")
     for ang in (0.0, amp):
         inner, outer = LINK_LENGTH_M * 1.03, LINK_LENGTH_M * 1.08
         ax_arm.plot([inner * math.sin(ang), outer * math.sin(ang)],
                     [-inner * math.cos(ang), -outer * math.cos(ang)], color=AXIS, lw=1.0)
-        ax_arm.text(1.15 * LINK_LENGTH_M * math.sin(ang), -1.15 * LINK_LENGTH_M * math.cos(ang),
-                    f"{math.degrees(ang):.0f}°", color=INK_SECONDARY, fontsize=9,
+        ax_arm.text(1.16 * LINK_LENGTH_M * math.sin(ang), -1.16 * LINK_LENGTH_M * math.cos(ang),
+                    f"{math.degrees(ang):.0f}°", color=INK_SECONDARY, fontsize=11,
                     ha="center", va="center")
     arc = np.linspace(-0.1, amp + 0.1, 64)
     ax_arm.plot(1.055 * LINK_LENGTH_M * np.sin(arc), -1.055 * LINK_LENGTH_M * np.cos(arc),
@@ -208,17 +256,17 @@ def render_animation(mp4_path: Path, gif_path: Path, run: Trace, reference: Trac
     target = Polygon(_link_outline(0.0, COMMAND_HALF_WIDTH_M), closed=True, fill=False,
                      ec=REFERENCE, lw=1.2, ls="--", label="command")
     shadow = Polygon(_link_outline(0.0, SHADOW_HALF_WIDTH_M), closed=True, fc=INK, alpha=0.22,
-                     ec="none", label="float reference run")
+                     ec="none", label="float64 reference run")
     arm = Polygon(_link_outline(0.0, ARM_HALF_WIDTH_M), closed=True, fc=color, ec="none",
-                  label=f"{run.config} run ({run.backend})")
+                  label=f"{run.config} run ({in_loop})")
     for patch in (target, shadow, arm):
         ax_arm.add_patch(patch)
     ax_arm.add_patch(Polygon(np.array([[-0.035, 0.014], [0.035, 0.014], [0.024, 0.0], [-0.024, 0.0]]),
                              closed=True, fc=AXIS, ec="none"))
-    ax_arm.plot([0], [0], marker="o", ms=8, mfc=INK, mec="white", mew=2)
-    fig.legend(handles=[target, shadow, arm], loc="upper left", bbox_to_anchor=(0.03, 0.87),
-               fontsize=8.5, frameon=False, labelcolor=INK)
-    readout = fig.text(0.03, 0.03, "", fontsize=9, color=INK, family="monospace", va="bottom")
+    ax_arm.plot([0], [0], marker="o", ms=9, mfc=INK, mec="white", mew=2)
+    ax_arm.legend(handles=[target, shadow, arm], loc="upper right", bbox_to_anchor=(1.02, 1.02),
+                  fontsize=10.5, frameon=False, labelcolor=INK)
+    readout = fig.text(0.025, 0.025, "", fontsize=10.5, color=INK, family="monospace", va="bottom")
 
     # Current panel.  Feedback tracks the reference to a few hundredths of an
     # ampere, so the feedback is drawn as a wider band and the dashed
@@ -227,18 +275,23 @@ def render_animation(mp4_path: Path, gif_path: Path, run: Trace, reference: Trac
                label=f"i_q feedback returned by {run.config}")
     ax_iq.plot(t, run["iq_ref_a"], color=INK, lw=0.8 * LINE_WIDTH, ls=(0, (4, 3)),
                label="i_q reference")
-    _style_axes(ax_iq, "q-axis current", "i_q (A)")
-    ax_iq.set_xlabel("time (s)", fontsize=9, color=INK_SECONDARY)
-    ax_iq.legend(fontsize=8, frameon=False, labelcolor=INK, loc="upper right")
+    _style_axes(ax_iq, "", "i_q (A)")
+    ax_iq.set_title("q-axis current", loc="left", fontsize=13, color=INK)
+    ax_iq.yaxis.label.set_fontsize(11)
+    ax_iq.tick_params(labelsize=10)
+    ax_iq.set_xlabel("time (s)", fontsize=11, color=INK_SECONDARY)
+    ax_iq.legend(fontsize=10.5, frameon=False, labelcolor=INK, loc="upper right")
     cursor = ax_iq.axvline(0.0, color=INK, lw=1.0)
-    dot, = ax_iq.plot([0], [0], marker="o", ms=8, mfc=color, mec="white", mew=2)
+    dot, = ax_iq.plot([0], [0], marker="o", ms=9, mfc=color, mec="white", mew=2)
 
+    stamps = ("RTL" if run.backend == "rtl" else "model") + " clock edges"
     width, height = canvas.get_width_height()
-    gif_frames = []
+    frames = []
     writer = imageio_ffmpeg.write_frames(
         str(mp4_path), (width, height), fps=fps, codec="libx264", pix_fmt_in="rgb24",
         pix_fmt_out="yuv420p",
-        output_params=["-crf", "26", "-preset", "slow", "-movflags", "+faststart"])
+        # A fixed thread count: x264's output depends on it, so the file would differ between hosts.
+        output_params=["-crf", "26", "-preset", "slow", "-threads", "4", "-movflags", "+faststart"])
     writer.send(None)
     try:
         for k in ticks:
@@ -246,24 +299,125 @@ def render_animation(mp4_path: Path, gif_path: Path, run: Trace, reference: Trac
             target.set_xy(_link_outline(th_ref, COMMAND_HALF_WIDTH_M))
             shadow.set_xy(_link_outline(th_float, SHADOW_HALF_WIDTH_M))
             arm.set_xy(_link_outline(th, ARM_HALF_WIDTH_M))
-            readout.set_text(f"t = {t[k]:5.3f} s   {_phase_name(t[k], params)}\n"
-                             f"command  {math.degrees(th_ref):7.3f} deg\n"
-                             f"{run.config:<8s} {math.degrees(th):7.3f} deg\n"
-                             f"float    {math.degrees(th_float):7.3f} deg")
+            lines = [f"t = {t[k]:5.3f} s   {_phase_name(t[k], params)}",
+                     f"command  {math.degrees(th_ref):7.3f} deg",
+                     f"{run.config:<8s} {math.degrees(th):7.3f} deg",
+                     f"float64  {math.degrees(th_float):7.3f} deg"]
+            if run.has_transactions:
+                fa, fo = run["fwd_accept_cycle"][k], run["fwd_output_cycle"][k]
+                ia, io = run["inv_accept_cycle"][k], run["inv_output_cycle"][k]
+                lines.append(f"{stamps}: forward {fa}->{fo}, inverse {ia}->{io}")
+            readout.set_text("\n".join(lines))
             cursor.set_xdata([t[k], t[k]])
             dot.set_data([t[k]], [run["iq_fb_a"][k]])
             canvas.draw()
-            frame = np.asarray(canvas.buffer_rgba())[:, :, :3]
-            writer.send(np.ascontiguousarray(frame))
-            gif_frames.append(Image.fromarray(frame).resize((width * 3 // 4, height * 3 // 4),
-                                                            Image.LANCZOS))
+            frame = np.ascontiguousarray(np.asarray(canvas.buffer_rgba())[:, :, :3])
+            writer.send(frame)
+            frames.append(Image.fromarray(frame))
     finally:
         writer.close()
 
-    palette = gif_frames[len(gif_frames) // 2].quantize(colors=64, method=Image.Quantize.MEDIANCUT)
-    quantised = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in gif_frames]
+    palette = frames[len(frames) // 2].quantize(colors=GIF_COLORS, method=Image.Quantize.MEDIANCUT)
+    quantised = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in frames]
     quantised[0].save(gif_path, save_all=True, append_images=quantised[1:],
                       duration=round(1000 / fps), loop=0, optimize=True)
-    return {"frames": n_frames, "fps": fps, "playback_speed": params.animation_playback_speed,
-            "video_size_px": [width, height], "gif_size_px": [width * 3 // 4, height * 3 // 4],
-            "mp4_bytes": mp4_path.stat().st_size, "gif_bytes": gif_path.stat().st_size}
+    gif_bytes = gif_path.stat().st_size
+    return {"config": run.config, "backend": run.backend, "frames": n_frames, "fps": fps,
+            "playback_speed": params.animation_playback_speed,
+            "video_size_px": [width, height], "gif_size_px": [width, height],
+            "mp4_bytes": mp4_path.stat().st_size, "gif_bytes": gif_bytes,
+            "gif_limit_bytes": GIF_LIMIT_BYTES, "gif_within_limit": gif_bytes < GIF_LIMIT_BYTES,
+            "caption": animation_caption(run, params, simulator).replace("\n", " ")}
+
+
+# --------------------------------------------------------------------------
+# Five-core comparison
+# --------------------------------------------------------------------------
+
+def _bar_panel(ax, names: list[str], values: list[float], colors: dict[str, str], labels: list[str],
+               title: str, xlabel: str) -> None:
+    """Horizontal bars, one per core (top to bottom in run order), the value at the tip."""
+    y = np.arange(len(names))[::-1]
+    ax.barh(y, values, height=0.55, color=[colors[n] for n in names], edgecolor="white", linewidth=0)
+    span = max(values) if values and max(values) > 0 else 1.0
+    for yi, value, text in zip(y, values, labels):
+        ax.text(value + 0.015 * span, yi, text, va="center", ha="left", fontsize=9.5, color=INK)
+    ax.set_xlim(0, span * 1.45)
+    _style_axes(ax, title, "")
+    ax.set_yticks(y, names)
+    ax.tick_params(axis="y", labelsize=10, labelcolor=INK, length=0)
+    ax.grid(True, axis="x", color=GRID, linewidth=0.8)
+    ax.grid(False, axis="y")
+    ax.set_xlabel(xlabel, fontsize=9.5, color=INK_SECONDARY)
+
+
+def render_cores(path: Path, cores: list[dict], pairs: list[dict], reference: dict,
+                 budget_note: str) -> None:
+    """Four panels comparing the cores of one demo run.
+
+    ``cores``: per core ``config``, ``tracking_peak_deg``, ``tracking_rmse_deg``,
+    ``dev_float_theta_peak_deg``, ``forward_latency_cycles``,
+    ``inverse_latency_cycles``; ``pairs``: ``config_a``, ``config_b``,
+    ``theta_peak_diff_deg``, ``closed_loop_values_identical``; ``reference``:
+    the float run's ``tracking_peak_deg`` and ``tracking_rmse_deg``."""
+    names = [c["config"] for c in cores]
+    colors = series_colors(names)
+    fig = Figure(figsize=(12, 8.4), dpi=120, facecolor="white")
+    (ax_trk, ax_dev), (ax_cyc, ax_pair) = fig.subplots(2, 2)
+
+    _bar_panel(ax_trk, names, [c["tracking_peak_deg"] for c in cores], colors,
+               [f"peak {c['tracking_peak_deg']:.4f}, RMS {c['tracking_rmse_deg']:.4f} deg" for c in cores],
+               "Tracking error over the run (measured)",
+               f"peak |angle - command| (deg); dashed: float64 run, peak "
+               f"{reference['tracking_peak_deg']:.4f}, RMS {reference['tracking_rmse_deg']:.4f}")
+    ax_trk.axvline(reference["tracking_peak_deg"], color=INK, lw=1.0, ls=(0, (4, 3)))
+
+    dev = [1e6 * c["dev_float_theta_peak_deg"] for c in cores]
+    _bar_panel(ax_dev, names, dev, colors, [f"{v:.1f}" for v in dev],
+               "Joint angle against the float64 run (measured)",
+               "peak |angle - float64 angle| (microdegree)")
+
+    total = [c["forward_latency_cycles"] + c["inverse_latency_cycles"] for c in cores]
+    _bar_panel(ax_cyc, names, total, colors,
+               [f"{t} = {c['forward_latency_cycles']} + {c['inverse_latency_cycles']}"
+                for t, c in zip(total, cores)],
+               f"Core cycles per control tick ({cores[0].get('cycle_source', 'clock edges')})",
+               "forward latency + inverse latency (cycles)")
+    ax_cyc.text(0.0, -0.30, budget_note, transform=ax_cyc.transAxes, fontsize=9, color=INK_SECONDARY,
+                va="top")
+
+    n = len(names)
+    grid = np.full((n, n), np.nan)
+    identical = np.zeros((n, n), dtype=bool)
+    for p in pairs:
+        i, j = names.index(p["config_a"]), names.index(p["config_b"])
+        grid[i, j] = grid[j, i] = 1e6 * p["theta_peak_diff_deg"]
+        identical[i, j] = identical[j, i] = p["closed_loop_values_identical"]
+    finite = grid[np.isfinite(grid)]
+    vmax = float(finite.max()) if finite.size and finite.max() > 0 else 1.0
+    from matplotlib.colors import LinearSegmentedColormap
+    ramp = LinearSegmentedColormap.from_list("ink", ["#f4f4f4", "#6b6b6b"])
+    ax_pair.imshow(np.where(np.isfinite(grid), grid, 0.0), cmap=ramp, vmin=0.0, vmax=vmax)
+    for i in range(n):
+        for j in range(n):
+            if i == j:
+                text = "-"
+            elif identical[i, j]:
+                text = "same"
+            else:
+                text = f"{grid[i, j]:.1f}"
+            shade = np.isfinite(grid[i, j]) and grid[i, j] > 0.6 * vmax
+            ax_pair.text(j, i, text, ha="center", va="center", fontsize=9.5,
+                         color="white" if shade else INK)
+    ax_pair.set_xticks(range(n), names, rotation=30, ha="right")
+    ax_pair.set_yticks(range(n), names)
+    ax_pair.tick_params(length=0, labelsize=10, labelcolor=INK)
+    for side in ax_pair.spines.values():
+        side.set_visible(False)
+    ax_pair.set_title("Joint angle between cores, peak difference\n"
+                      "(microdegree; same = bit-identical values)", loc="left", fontsize=10, color=INK)
+
+    fig.suptitle(f"Robot joint, {n} Park cores in the closed loop: tracking, deviation and cycles",
+                 x=0.01, ha="left", fontsize=13, color=INK)
+    fig.tight_layout(rect=(0, 0.02, 1, 0.95), h_pad=3.0)
+    FigureCanvasAgg(fig).print_png(str(path), metadata=PNG_METADATA)

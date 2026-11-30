@@ -32,7 +32,7 @@ TEST_RESULTS := results/tests
 TEST_STAGE   := build/test_record
 
 .PHONY: help setup gen gen-check test figures figures-check sweep accuracy accuracy-report \
-        cycle cycle-report synth synth-report gls pnr pnr-report demo demo-model clean
+        cycle cycle-report synth synth-report gls pnr pnr-report demo demo-report demo-model clean
 
 help: ## list the targets and variables
 	@echo "targets:"
@@ -128,11 +128,19 @@ pnr-report: ## rebuild results/pnr (tables, layout figures, README, checks) from
 	$(ENV) python pnr/write_readme.py
 	$(ENV) python pnr/check_pnr.py
 
-demo: ## closed-loop robot joint with the RTL simulator in the loop; writes results/robot
-	$(ENV) python -m robot.run_demo --backend rtl
+# Cores of `make demo` (each with the RTL simulator in the loop, plus a fault
+# run) and the ones animated; the report step reads them from the record.
+DEMO_CONFIGS := lut256 fold14 pipe14 rfold14 rpipe14
+DEMO_ANIMATE := lut256 rfold14
+
+demo: ## robot joint with the RTL of every default core in the loop, then demo-report; writes results/robot
+	$(ENV) python -m robot.run_demo --backend rtl --configs $(DEMO_CONFIGS) --animate $(DEMO_ANIMATE)
+
+demo-report: ## rebuild results/robot's metrics, tables, figures and animations from its traces and results/synth (no simulator)
+	$(ENV) python -m robot.report
 
 demo-model: ## the same closed loop with the integer model instead of a simulator
-	$(ENV) python -m robot.run_demo
+	$(ENV) python -m robot.run_demo --configs $(DEMO_CONFIGS) --animate $(DEMO_ANIMATE)
 
 clean: ## remove build/ (simulator and synthesis scratch) and Python caches
 	rm -rf build .pytest_cache
