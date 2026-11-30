@@ -524,7 +524,7 @@ def test_budget_counts_missed_ticks_at_the_boundary(model_traces):
 
 # Layout of the synthesis track's results/synth/synth_summary.csv (one row per
 # Design Compiler run, several clock periods per configuration).
-SYNTH_SUMMARY = """config,arch,campaign,period_ns,freq_mhz,worst_slack_ns,met
+SYNTH_SUMMARY = """config,arch,campaign,period_constraint_ns,freq_constraint_mhz,worst_slack_ns,met
 lut256,lut,sweep,0.800,1250.0,-0.120,no
 lut256,lut,sweep,1.000,1000.0,0.010,yes
 lut256,lut,sweep,2.000,500.0,0.950,yes
@@ -543,8 +543,8 @@ def test_achieved_clock_uses_only_rows_that_met_timing(tmp_path):
     assert (lut["rows_for_config"], lut["rows_met_timing"]) == (4, 3)
     assert not checks.resolve_clock(achieved, "pipe14", root=tmp_path)["available"]   # never met
     assert not checks.resolve_clock(achieved, "fold14", root=tmp_path)["available"]   # no rows
-    summary.write_text(SYNTH_SUMMARY.replace("freq_mhz", "fmax"))
-    assert "no column 'freq_mhz'" in checks.resolve_clock(achieved, "lut256", root=tmp_path)["reason"]
+    summary.write_text(SYNTH_SUMMARY.replace("freq_constraint_mhz", "fmax"))
+    assert "no column 'freq_constraint_mhz'" in checks.resolve_clock(achieved, "lut256", root=tmp_path)["reason"]
     missing = checks.resolve_clock(achieved, "lut256", root=tmp_path / "elsewhere")
     assert not missing["available"] and "not found" in missing["reason"]
 
