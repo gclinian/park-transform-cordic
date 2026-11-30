@@ -1,0 +1,43 @@
+"""Integer oracles for the full ``park_core``: trig engine followed by the datapath.
+
+These are the bit-exact references the RTL scoreboard compares against.  They
+model values only; cycle timing is described by :class:`parkfx.config.Config`.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+from .config import Config
+from .datapath import park_dp, park_dp_vec
+from .engines import trig_cordic, trig_cordic_vec, trig_lut, trig_lut_vec
+
+
+def trig_int(cfg: Config, theta: int) -> tuple[int, int]:
+    """Coefficients ``(cos, sin)`` in Q2.16 produced by the engine of ``cfg``."""
+    if cfg.arch == "lut":
+        return trig_lut(theta, cfg.lut_bits)
+    return trig_cordic(theta, cfg.n_iter)       # folded and pipelined: same recurrence
+
+
+def trig_int_vec(cfg: Config, theta) -> tuple[np.ndarray, np.ndarray]:
+    """Array version of :func:`trig_int`."""
+    if cfg.arch == "lut":
+        return trig_lut_vec(theta, cfg.lut_bits)
+    return trig_cordic_vec(theta, cfg.n_iter)
+
+
+def park_int(cfg: Config, mode: int, theta: int, x: int, y: int) -> tuple[int, int, bool, bool]:
+    """One transaction -> ``(u, v, sat_u, sat_v)``, all codes as plain ints."""
+    c, s = trig_int(cfg, theta)
+    return park_dp(mode, x, y, c, s)
+
+
+def park_int_vec(cfg: Config, mode, theta, x, y):
+    """Array version of :func:`park_int`; ``mode, theta, x, y`` broadcast.
+
+    The engine runs on ``theta`` alone before broadcasting, so a sweep shaped
+    ``theta[:, None]`` against vectors ``x[None, :]`` costs one engine
+    evaluation per phase code.
+    """
+    c, s = trig_int_vec(cfg, theta)
+    return park_dp_vec(mode, x, y, c, s)
