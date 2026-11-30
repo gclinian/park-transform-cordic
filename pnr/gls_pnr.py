@@ -1,0 +1,314 @@
+#!/usr/bin/env python3
+"""Post-route gate-level simulation of the placed-and-routed park_core netlists.
+
+For every run the layout figures show (each configuration at the common
+period, results/pnr/placement/), this simulates IC Compiler's post-route
+netlist with its SDF on the project's own harness (docs/DESIGN.md sections 5
+and 6: tb/tb_park_core.sv, sim/rtlsim.py, sim/scoreboard.py, the integer
+oracle in model/parkfx) and requires zero oracle mismatches, losses,
+duplicates and stale results:
+
+  protocol   the directed protocol scenario of tests/test_harness.py
+             (resets, axes, saturation, rounding ties, bursts, bubbles,
+             reset with a request, mid-flight reset), checked by
+             scoreboard.check_events
+  random     --random seeded transactions over the full code ranges, both
+             modes, gaps 0..2, checked by scoreboard.check_stream
+
+Kind of simulation: VCS with the SAED32 Verilog cell models and the
+post-route SDF of IC Compiler (cell and interconnect delays of the extracted
+layout at ss0p95v125c; $sdf_annotate, maximum delays), timing checks of the
+cell models enabled, at the run's clock period.  Two changes against the
+harness's defaults make that possible, both in build/ only:
+
+  * the testbench is copied with its fixed 10 ns clock replaced by the run's
+    period (CLK_HALF_PERIOD becomes a realtime of period/2) and the clock
+    starting high, so that the first rising edge comes a full period after
+    time 0 (edge numbering is unchanged);
+  * a wrapper module park_core delays every data input by the STA input
+    delay (0.2 x period, the value of the SDC) before the routed netlist,
+    which the wrapper instantiates as park_core_pnr.  The testbench drives
+    inputs right at the clock edge; without that delay the propagated clock
+    of the routed netlist (insertion delay) would let an input flop capture
+    the new value one edge early, a situation the STA excludes by its input
+    delay.  The wrapper also calls $sdf_annotate on the routed instance.
+
+The harness itself is used unchanged and read-only from --harness-root
+(default: this repository); its build and scratch directories are redirected
+to build/pnr/gls/ so nothing is written there.  Results go to
+results/pnr/gls.csv and results/pnr/gls_log.txt (scrubbed simulator lines
+about SDF annotation and timing checks).
+
+    python pnr/gls_pnr.py --harness-root <checkout> [--random 4000]
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import importlib.util
+import json
+import re
+import sys
+import time
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+BUILD_DIR = REPO_ROOT / "build" / "pnr" / "gls"
+RESULTS_DIR = REPO_ROOT / "results" / "pnr"
+sys.path.insert(0, str(REPO_ROOT / "pnr"))
+
+import layout  # noqa: E402
+import parse_pnr  # noqa: E402
+
+IO_DELAY_FRACTION = 0.20         # syn/dc_synth.tcl: input and output delay = 20 % of the period
+TB_CLOCK_LINE = "    localparam int CLK_HALF_PERIOD = 5;      // ns; 10 ns clock"
+TB_CLOCK_INIT = "    logic               clk      = 1'b0;"
+# VCS messages worth keeping: SDF annotation summary and timing-check violations.
+KEEP_LOG = re.compile(r"(SDF|sdf|Timing violation|\$setup|\$hold|\$width|\$recovery|\$removal)")
+TIMING_VIOLATION = re.compile(r"Timing violation", re.IGNORECASE)
+
+
+def import_harness(root: Path):
+    for sub in ("model", "sim"):
+        sys.path.insert(0, str(root / sub))
+    import rtlsim
+    import scoreboard
+    import parkfx
+    spec = importlib.util.spec_from_file_location("park_test_harness", root / "tests" / "test_harness.py")
+    harness = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(harness)
+    return rtlsim, scoreboard, parkfx, harness
+
+
+def top_ports(netlist: str) -> list[tuple[str, str, str]]:
+    """(direction, range, name) of the top module park_core's ports."""
+    body = netlist.split("\nmodule park_core (", 1)[1]
+    body = body.split(";", 1)[1].split("\nwire", 1)[0]
+    ports = []
+    for direction, rng, name in re.findall(r"^(input|output)\s+(\[\d+:\d+\])?\s*(\w+)\s*;", body, re.M):
+        ports.append((direction, rng, name))
+    return ports
+
+
+def write_wrapper(netlist_path: Path, sdf_path: Path, out_dir: Path, period_ns: float) -> Path:
+    """Routed netlist renamed park_core_pnr, plus a park_core wrapper with input delays and SDF."""
+    text = netlist_path.read_text()
+    if text.count("\nmodule park_core (") != 1:
+        raise ValueError(f"{netlist_path}: expected one top module park_core")
+    ports = top_ports(text)
+    names = {n for _, _, n in ports}
+    if not {"clk", "rst", "in_valid", "in_ready", "mode", "theta", "x", "y", "out_valid", "u", "v"} <= names:
+        raise ValueError(f"{netlist_path}: unexpected top-level ports {sorted(names)}")
+    sdf_text = sdf_path.read_text()
+    if sdf_text.count('(CELLTYPE "park_core")') != 1:
+        raise ValueError(f"{sdf_path}: expected one top-level CELLTYPE entry")
+    sdf_copy = out_dir / "park_core_pnr.sdf"
+    sdf_copy.write_text(sdf_text.replace('(CELLTYPE "park_core")', '(CELLTYPE "park_core_pnr")'))
+    delay = IO_DELAY_FRACTION * period_ns
+    lines = ["`timescale 1ns/1ps",
+             text.replace("\nmodule park_core (", "\nmodule park_core_pnr ("),
+             "",
+             "`timescale 1ns/1ps",
+             "// Wrapper written by pnr/gls_pnr.py: data inputs arrive "
+             f"{delay:.3f} ns ({IO_DELAY_FRACTION:.2f} x {period_ns:.3f} ns) after the clock edge,",
+             "// as the STA input delay assumes; the routed netlist is annotated with its SDF.",
+             f"module park_core ({', '.join(n for _, _, n in ports)});"]
+    for direction, rng, name in ports:
+        lines.append(f"    {direction} {rng + ' ' if rng else ''}{name};")
+    conns = []
+    for direction, rng, name in ports:
+        if direction == "input" and name != "clk":
+            lines.append(f"    wire {rng + ' ' if rng else ''}{name}_d;")
+            lines.append(f"    assign #({delay:.4f}) {name}_d = {name};")
+            conns.append(f".{name}({name}_d)")
+        else:
+            conns.append(f".{name}({name})")
+    lines.append(f"    park_core_pnr u_pnr ({', '.join(conns)});")
+    lines.append(f'    initial $sdf_annotate("{sdf_copy}", u_pnr, , "{out_dir / "sdf_annotate.log"}", "MAXIMUM");')
+    lines.append("endmodule")
+    out = out_dir / "park_core_gls.v"
+    out.write_text("\n".join(lines) + "\n")
+    return out
+
+
+def write_testbench(tb_src: Path, out_dir: Path, period_ns: float) -> Path:
+    text = tb_src.read_text()
+    if text.count(TB_CLOCK_LINE) != 1:
+        raise ValueError(f"{tb_src}: clock line not found; the testbench changed, update gls_pnr.py")
+    half = period_ns / 2
+    text = text.replace(TB_CLOCK_LINE, f"    localparam realtime CLK_HALF_PERIOD = {half:.4f};  "
+                                       f"// ns; {period_ns:.3f} ns clock (gls_pnr.py copy)")
+    # Start the clock high, so the first rising edge comes one full period after
+    # time 0 (with clk = 0 it comes after half a period, and the inputs set at
+    # time 0 would have half a cycle to reach the first flip-flops).
+    if text.count(TB_CLOCK_INIT) != 1:
+        raise ValueError(f"{tb_src}: clock declaration not found; update gls_pnr.py")
+    text = text.replace(TB_CLOCK_INIT, "    logic               clk      = 1'b1;   // gls_pnr.py copy: first rising edge at one period")
+    out = out_dir / "tb_park_core.sv"
+    out.write_text(text)
+    return out
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--harness-root", type=Path, default=REPO_ROOT,
+                    help="checkout holding model/, sim/, tb/, tests/ (default: this repository)")
+    ap.add_argument("--random", type=int, default=4000, help="random transactions per netlist")
+    ap.add_argument("--seed", type=int, default=None, help="random seed (default: manifest random_regression)")
+    ap.add_argument("--run", action="append", default=[],
+                    help="CAMPAIGN/CONFIG_PERIODps under build/pnr/ instead of the figure runs (repeatable); "
+                         "results then go to build/pnr/gls/ only")
+    args = ap.parse_args()
+    root = args.harness_root.resolve()
+    rtlsim, scoreboard, parkfx, harness = import_harness(root)
+    # Keep every build product of the harness under build/pnr/gls/.
+    rtlsim.BUILD_ROOT = BUILD_DIR / "harness_build"
+    rtlsim.RUN_ROOT = BUILD_DIR / "harness_run"
+    tb_original = rtlsim.TESTBENCH
+    manifest = json.loads((REPO_ROOT / "params" / "manifest.json").read_text())
+    seed = args.seed if args.seed is not None else manifest["seeds"]["random_regression"]
+
+    # Capture the simulator log of each run before the harness removes it.
+    captured: list[str] = []
+    original_log_failure = rtlsim._log_failure
+
+    def log_failure(path):
+        try:
+            captured.append(Path(path).read_text(errors="replace"))
+        except OSError:
+            pass
+        return original_log_failure(path)
+
+    rtlsim._log_failure = log_failure
+
+    if args.run:
+        targets = []
+        for spec in args.run:
+            campaign, run_name = spec.split("/")
+            config, period_ps = run_name.rsplit("_", 1)
+            targets.append((campaign, run_name, config, f"{int(period_ps[:-2]) / 1000:.3f}"))
+        out_dir = BUILD_DIR
+    else:
+        extracts = sorted((RESULTS_DIR / "placement").glob("*.json.gz"))
+        if not extracts:
+            sys.exit("no placement extracts: run pnr/parse_pnr.py first")
+        targets = []
+        for ext_path in extracts:
+            ext = layout.read_json_gz(ext_path)
+            campaign, run_name = ext["run"].split("/")
+            targets.append((campaign, run_name, ext["config"], ext["period_ns"]))
+        out_dir = RESULTS_DIR
+    scrub = parse_pnr.make_scrubber()
+    out_rows, log_lines = [], []
+    import numpy as np
+    for campaign, run_name, config, period_text in targets:
+        run_dir = parse_pnr.BUILD_DIR / campaign / run_name
+        row = {"campaign": campaign, "config": config, "period_constraint_ns": period_text}
+        period = float(period_text)
+        runner = json.loads((run_dir / "runner.json").read_text())["config"]
+        try:
+            cfg = parkfx.Config(runner["arch"], lut_bits=int(runner["lut_bits"]), n_iter=int(runner["n_iter"]))
+        except (ValueError, TypeError) as exc:
+            print(f"{run_name}: no integer oracle for this configuration ({exc}); skipped")
+            continue
+        work = BUILD_DIR / run_name
+        work.mkdir(parents=True, exist_ok=True)
+        netlist = write_wrapper(run_dir / "icc" / "park_core_pnr.v", run_dir / "icc" / "park_core_pnr.sdf",
+                                work, period)
+        rtlsim.TESTBENCH = write_testbench(tb_original, work, period)
+        kind = (f"SDF-annotated gate level (VCS, SAED32 cell models, IC Compiler post-route SDF, "
+                f"max delays, ss0p95v125c), cell timing checks on, clock {period:.3f} ns, "
+                f"inputs {IO_DELAY_FRACTION * period:.3f} ns after the edge")
+        t0 = time.time()
+        captured.clear()
+        commands = [cmd for seg in harness.PROTOCOL.values() for cmd in [*seg, ("D",)]]
+        events = rtlsim.run_batch(cfg, commands, gls_netlist=netlist, allow_errors=True)
+        rep = scoreboard.check_events(cfg, events)
+        logs = list(captured)
+        out_rows.append({**result_row(row, "protocol (tests/test_harness.py)", kind, rep, logs, time.time() - t0),
+                         **sdf_stats(work / "sdf_annotate.log")})
+        print(f"{run_name}: protocol {'ok' if rep.ok else 'FAILED'}\n{rep.summary()}")
+
+        rng = np.random.default_rng(seed)
+        n = args.random
+        mode = rng.integers(0, 2, n)
+        theta = rng.integers(0, 1 << 16, n)
+        x, y = rng.integers(-(1 << 15), 1 << 15, (2, n))
+        gap = rng.integers(0, 3, n)
+        t0 = time.time()
+        captured.clear()
+        try:
+            stream = rtlsim.run_stream(cfg, mode, theta, x, y, gap, gls_netlist=netlist)
+            rep = scoreboard.check_stream(cfg, mode, theta, x, y, stream)
+            out_rows.append({**result_row(row, f"random ({n} transactions, seed {seed}, gaps 0..2)", kind, rep,
+                                          list(captured), time.time() - t0),
+                             **sdf_stats(work / "sdf_annotate.log")})
+            print(f"{run_name}: random {'ok' if rep.ok else 'FAILED'}\n{rep.summary()}")
+        except rtlsim.RtlSimError as exc:
+            out_rows.append({**base_cols(row), "scenario": f"random ({n} transactions, seed {seed})",
+                             "simulation": kind, "ok": "no", "error": scrub(str(exc).splitlines()[0])})
+            print(f"{run_name}: random FAILED: {exc}")
+        for text in captured or logs:
+            for line in text.splitlines():
+                if KEEP_LOG.search(line):
+                    log_lines.append(f"{run_name}: {scrub(line.strip())}")
+    columns: list[str] = []
+    for r in out_rows:
+        columns += [k for k in r if k not in columns]
+    for r in out_rows:     # an unannotated or partly annotated netlist does not count
+        if r.get("sdf_annotated") != "yes" or r.get("sdf_other_errors") != 0:
+            r["ok"] = "no"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with open(out_dir / "gls.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=columns, lineterminator="\n")
+        w.writeheader()
+        w.writerows(out_rows)
+    (out_dir / "gls_log.txt").write_text(
+        "Simulator lines about SDF annotation and timing checks (pnr/gls_pnr.py, scrubbed)\n"
+        + "\n".join(dict.fromkeys(log_lines)) + "\n")
+    parse_pnr.assert_clean([out_dir / "gls.csv", out_dir / "gls_log.txt"])
+    bad = [r for r in out_rows if r["ok"] != "yes"]
+    if bad:
+        sys.exit(f"{len(bad)} gate-level check(s) failed; see results/pnr/gls.csv")
+
+
+def sdf_stats(log: Path) -> dict:
+    """Counts from the $sdf_annotate log: negative hold limits clamped to 0 (VCS
+    without +neg_tchk; this makes the hold checks stricter, not looser) and any
+    other annotation error or warning (e.g. an instance the SDF names but the
+    netlist lacks)."""
+    text = log.read_text(errors="replace") if log.exists() else ""
+    clamped = len(re.findall(r"Negative HOLD value replaced by 0", text))
+    total = re.search(r"Total errors:\s+(\d+)", text)
+    warnings = re.search(r"Total warnings:\s+(\d+)", text)
+    errors = int(total.group(1)) if total else -1
+    return {"sdf_annotated": "yes" if "SDF annotation completed" in text else "no",
+            "sdf_negative_hold_clamped": clamped,
+            "sdf_other_errors": errors - clamped if errors >= 0 else "",
+            "sdf_warnings": int(warnings.group(1)) if warnings else ""}
+
+
+def base_cols(row: dict) -> dict:
+    return {"campaign": row["campaign"], "config": row["config"],
+            "period_constraint_ns": row["period_constraint_ns"]}
+
+
+def result_row(row: dict, scenario: str, kind: str, rep, logs: list[str], wall: float) -> dict:
+    timing_violations = sum(len(TIMING_VIOLATION.findall(t)) for t in logs)
+    return {
+        **base_cols(row), "scenario": scenario, "simulation": kind,
+        "accepted": rep.accepted, "delivered": rep.delivered, "flushed_by_reset": rep.flushed,
+        "mismatches": len(rep.mismatches), "latency_errors": len(rep.latency_errors),
+        "lost": len(rep.lost), "stale": len(rep.stale), "unexpected": len(rep.unexpected),
+        "tb_errors": len(rep.tb_errors), "protocol_errors": len(rep.protocol_errors),
+        "latency_cycles": (f"{int(rep.latencies.min())}" if rep.latencies.size and rep.latencies.min() == rep.latencies.max()
+                           else (f"{int(rep.latencies.min())}..{int(rep.latencies.max())}" if rep.latencies.size else "")),
+        "timing_check_violations": timing_violations,
+        "ok": "yes" if rep.ok and timing_violations == 0 and rep.accepted > 0 else "no",
+        "error": "",
+    }
+
+
+if __name__ == "__main__":
+    main()
