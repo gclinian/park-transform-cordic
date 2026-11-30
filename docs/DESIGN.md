@@ -338,6 +338,13 @@ Build products go to `build/<sim>/<config>/` (git-ignored).
 Accuracy target: peak absolute component error <= 0.01 p.u. against float64 on
 vectors of norm <= 1.
 
+`park_core` accepts every `LUT_BITS` in 6..10 and `N_ITER` in 1..24
+(`parkfx.config.supported_configs()`); the model-only tests run on all of
+them, so a configuration added to the manifest meets no false failure. A
+CORDIC with `N_ITER` < 5 cannot place an axis within 1/16 p.u., so for it the
+sign check at +90 degrees has no margin and its signs rest on the bit-exact
+comparison with the integer oracle alone.
+
 ## 8. Repository layout and results
 
 ```
