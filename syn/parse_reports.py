@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
 """Turn the Design Compiler reports of park_core runs into CSV files.
 
-Reads every finished run under build/syn/{sweep,common}/ (written by
-syn/run_synth.py and syn/dc_synth.tcl) and writes, under results/synth/:
+Reads every finished run under build/syn/<campaign>/ (written by
+syn/run_synth.py and syn/dc_synth.tcl; campaigns sweep, common, extension,
+hold, inputs, netlists) and writes, under results/synth/:
 
-  synth_summary.csv     one row per run (both campaigns)
-  achieved_clock.csv    per required configuration: smallest passing period of the sweep
+  synth_summary.csv     one row per run (every campaign)
+  achieved_clock.csv    per configuration of the brief (17 rows): smallest passing period of the sweep
+  achieved_clock_extension.csv   the same for the 26 arch-extension rows (extension campaign)
+  achieved_clock_ablation.csv    the same for the HOLD_COEF = 0 and CONSTRAIN_INPUTS = 0 variants
   cell_types.csv        cell count and area per library cell, every configuration, common clock
   messages.csv          elaboration / check_design / compile message counts, common clock
   rtl_sources.csv       SHA-256 of every RTL file each campaign synthesised
+  flow_sources.csv      SHA-256 of the syn/dc_synth.tcl each campaign ran
   wire_load_models.csv  the library's wire-load models and its area-based selection table
   campaigns.csv         run counts, concurrency and wall time per campaign
   flow_record.txt       tool, library, settings and the exact commands
-  raw/<config>_<period>ps/   scrubbed raw reports of the default configurations at the common clock
+  raw/<config>_<period>ps/   scrubbed raw reports of the regression's UNROLL = 1
+                        configurations and the HOLD_COEF = 0 variants at the common clock
 
+syn/analyse_synth.py turns these into the tables of the architecture questions.
 Every value is read from a DC report; nothing is estimated here.  Columns whose
 name starts with est_ are DC's own vectorless power estimates.
 """
@@ -22,6 +28,7 @@ from __future__ import annotations
 
 import csv
 import getpass
+import hashlib
 import json
 import os
 import platform
@@ -36,7 +43,18 @@ BUILD_DIR = REPO_ROOT / "build" / "syn"
 RESULTS_DIR = REPO_ROOT / "results" / "synth"
 MANIFEST = REPO_ROOT / "params" / "manifest.json"
 
-CAMPAIGNS = ("sweep", "common", "extension")
+CAMPAIGNS = ("sweep", "common", "extension", "hold", "inputs", "netlists")
+# Path classes of the timing split (dc_synth.tcl timing_<class>.rpt); their
+# worst slacks together give the worst slack of the design.
+PATH_CLASSES = ("reg2reg", "in2reg", "reg2out", "in2out")
+# Cones of dc_synth.tcl's cones.rpt and the summary column of each.
+CONES = {"dp_products": "area_dp_products_um2", "dp_sums": "area_dp_sums_um2",
+         "in_xy": "area_in_xy_um2", "in_theta": "area_in_theta_um2",
+         "rotation": "area_rotation_um2", "post": "area_post_um2"}
+# The register after the rotation of the folded cores, which HOLD_COEF holds
+# (docs/DESIGN.md 3.5, 9.2), by base name.
+POST_REGISTERS = {"fold": ("out_cos_reg", "out_sin_reg", "out_mode_reg", "out_x_reg", "out_y_reg"),
+                  "rfold": ("u_reg", "v_reg")}
 ROM_WORD_BITS = 17  # quarter-wave ROM word: unsigned 0 .. 2^16 (docs/DESIGN.md 3.3)
 # Design-rule constraints whose violating nets are counted.  report_constraint
 # also lists max_leakage_power: that is the goal of DC's default leakage
@@ -212,6 +230,134 @@ def parse_timing_blocks(path: Path) -> dict[str, dict | None]:
             for name, body in zip(parts[1::2], parts[2::2])}
 
 
+def parse_timing_optional(path: Path) -> dict | None:
+    """Worst path of a report that may hold none ("No paths." or no file)."""
+    if not path.exists():
+        return None
+    text = read(path)
+    return parse_timing_text(text) if "  Startpoint: " in text else None
+
+
+def canonical_register(name: str) -> str:
+    """One register bit's name as elaboration, messages and the mapped netlist
+    write it, made equal: 'g_pipe.u_trig/rot_z_reg[5][0]' (elaboration and
+    messages) and 'g_pipe_u_trig/rot_z_reg_5__0_' (after change_names) both
+    become the second form."""
+    return re.sub(r"\[([^\]]*)\]", r"_\1_", name).replace(".", "_")
+
+
+def register_group(name: str) -> str:
+    """'g_pipe_u_trig/rot_z_reg_5__0_' -> 'g_pipe_u_trig/rot_z_reg': the
+    register a bit belongs to, by instance and base name."""
+    inst, _, leaf = canonical_register(name).rpartition("/")
+    base = re.sub(r"_reg(_.*)?$", "_reg", leaf)
+    return f"{inst}/{base}" if inst else base
+
+
+def parse_registers(path: Path) -> list[dict]:
+    """registers.rpt: every mapped flip-flop, its cell, whether its output
+    reaches its own data input (feedback) and the driver of each input pin."""
+    rows = []
+    for line in read(path).splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        name, cell, feedback, *pins = line.split()
+        rows.append({"name": canonical_register(name), "cell": cell,
+                     "feedback": feedback == "feedback=1",
+                     "pins": dict(p.split("=", 1) for p in pins)})
+    return rows
+
+
+def parse_elaborated_registers(path: Path) -> list[str]:
+    """registers_elab.rpt: every register bit inferred at elaboration."""
+    return [canonical_register(line.split()[0]) for line in read(path).splitlines()
+            if line.strip() and not line.startswith("#")]
+
+
+def parse_cones(path: Path) -> dict[str, tuple[int, float]]:
+    """cones.rpt: label -> (combinational cells, area um^2)."""
+    out = {}
+    for line in read(path).splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        label, cells, area = line.split()
+        out[label] = (int(cells), float(area))
+    return out
+
+
+def parse_resources(path: Path) -> dict:
+    """report_resources: the DesignWare parts per design, and the operations
+    datapath extraction put into DP_OP blocks.
+
+    Returns {"parts": {design: {module: count}}, "dp_mults": {design: [op, ...]},
+    "mult_impl": [implementation of the DW_mult parts]}."""
+    parts: dict[str, dict[str, int]] = {}
+    dp_mults: dict[str, list[str]] = {}
+    impl: set[str] = set()
+    design, section = None, None
+    for line in read(path).splitlines():
+        m = re.match(r"Design : (\S+)", line)
+        if m:
+            design, section = m.group(1), None
+            parts.setdefault(design, {})
+            continue
+        if line.startswith("Resource Report"):
+            section = "resource"
+        elif line.startswith("Datapath Report for "):
+            section = "datapath"
+        elif line.startswith("Implementation Report"):
+            section = "implementation"
+        if design is None or section is None:
+            continue
+        m = re.match(r"\| (\S+)\s+\| (DW\w+)\s+\|", line)
+        if section == "resource" and m:
+            parts[design][m.group(2)] = parts[design].get(m.group(2), 0) + 1
+        elif section == "implementation" and m and m.group(2).startswith("DW_mult"):
+            impl.add(line.split("|")[3].strip().split()[0])
+        elif section == "datapath":
+            dp_mults.setdefault(design, []).extend(re.findall(r"\| (mult_\S+) \(", line))
+    return {"parts": parts, "dp_mults": dp_mults, "mult_impl": sorted(impl)}
+
+
+def register_chain(elaborated: list[str], mapped: list[str], removed: dict[str, list[str]]) -> dict:
+    """Follow every elaborated register bit to the mapped netlist or to the
+    DC message that removed it.
+
+    ``removed`` maps a reason (constant, unloaded, merged) to the bit names
+    DC's messages give; a name without instance path (DC names a register
+    relative to the design it is compiling) is matched to the one elaborated
+    bit it ends, preferring bits that are not mapped and not yet matched.
+    Returns the bits removed per reason, the bits removed without any
+    message ("silent"), message names that match no elaborated bit, and
+    mapped bits that were not elaborated."""
+    elab = set(elaborated)
+    mapped_set = set(mapped)
+    by_leaf: dict[str, list[str]] = {}
+    for name in sorted(elab):
+        by_leaf.setdefault(name.rsplit("/", 1)[-1], []).append(name)
+    taken: set[str] = set()
+    out: dict[str, list[str]] = {reason: [] for reason in removed}
+    unmatched = []
+    for reason, names in removed.items():
+        for raw in names:
+            name = canonical_register(raw)
+            if name in elab:
+                hit = name
+            else:
+                options = [e for e in by_leaf.get(name.rsplit("/", 1)[-1], [])
+                           if e.endswith("/" + name) or e == name]
+                fresh = [e for e in options if e not in mapped_set and e not in taken]
+                hit = fresh[0] if fresh else None
+            if hit is None:
+                unmatched.append(name)
+                continue
+            taken.add(hit)
+            out[reason].append(hit)
+    silent = sorted(elab - mapped_set - taken)
+    return {"removed": out, "silent": silent, "unmatched": unmatched,
+            "not_elaborated": sorted(mapped_set - elab), "removed_but_mapped": sorted(taken & mapped_set)}
+
+
 def um2(value: float) -> str:
     """Area with two decimals; rounding noise around zero prints as 0.00, not -0.00."""
     return f"{value + 0.0:.2f}" if abs(value) >= 0.005 else "0.00"
@@ -227,6 +373,22 @@ def slack_text(path_info: dict) -> str:
     if not path_info["met"] and not text.startswith("-"):
         text = "-" + text
     return text
+
+
+FAMILY = {"lut": "lut", "fold": "cordic", "pipe": "cordic", "rfold": "rotator", "rpipe": "rotator"}
+
+
+def limiting_class(split: dict) -> str:
+    """The path class with the smallest worst slack ('' without the split)."""
+    present = {k: v for k, v in split.items() if v}
+    return min(present, key=lambda k: present[k]["slack_ns"]) if present else ""
+
+
+def _count(items) -> dict:
+    out: dict = {}
+    for item in items:
+        out[item] = out.get(item, 0) + 1
+    return out
 
 
 def parse_instances(path: Path) -> list[dict]:
@@ -321,6 +483,11 @@ def parse_dc_log(path: Path) -> dict:
     return {
         "elab_ff_bits": ff_bits,
         "elab_latch_bits": latch_bits,
+        "removed_names": {
+            "constant": re.findall(r"register '([^']+)' is a constant and will be removed\. \(OPT-1206\)", t),
+            "unloaded": re.findall(r"register '([^']+)' will be removed\. \(OPT-1207\)", t),
+            "merged": re.findall(r"register '([^']+)' is removed because it is merged to '[^']+'\. \(OPT-1215\)", t),
+        },
         "const_regs_removed": len(re.findall(r"is a constant and will be removed\. \(OPT-1206\)", t)),
         "unloaded_regs_removed": len(re.findall(r"\(OPT-1207\)", t)),
         "regs_merged": len(re.findall(r"\(OPT-1215\)", t)),
@@ -344,9 +511,10 @@ def load_manifest() -> dict:
 
 
 def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
+    import run_synth  # noqa: E402  (the runner owns configuration names and variants)
     info = parse_kv(run_dir / "run_info.txt")
     rpt = run_dir / "reports"
-    cfg = next(c for c in manifest["configs"] if c["name"] == info["config"])
+    cfg = run_synth.config_row(info["config"], manifest)
     area = parse_area(rpt / "area.rpt")
     flat = parse_area(rpt / "area_flat.rpt")
     qor = parse_qor(rpt / "qor.rpt")
@@ -354,8 +522,7 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
     blocks = parse_timing_blocks(rpt / "timing_blocks.rpt")
     # The engine of ARCH 0..2, or the rotator of ARCH 3, 4 (no engine, no datapath).
     trig_path = blocks.get("trig_engine") or blocks.get("rotator")
-    split = {kind: parse_timing(rpt / f"timing_{kind}.rpt")
-             for kind in ("reg2reg", "in2reg") if (rpt / f"timing_{kind}.rpt").exists()}
+    split = {kind: parse_timing_optional(rpt / f"timing_{kind}.rpt") for kind in PATH_CLASSES}
     power = parse_power(rpt / "power.rpt")
     insts = parse_instances(rpt / "instances.rpt")
     hier = parse_area_hier(rpt / "area_hier.rpt")
@@ -364,6 +531,15 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
     viol = parse_constraints(rpt / "constraints.rpt")
     design = parse_design(rpt / "design.rpt")
     runner = json.loads(read(run_dir / "runner.json")) if (run_dir / "runner.json").exists() else {}
+    # Reports added with the extensions; a run of an earlier script lacks them.
+    regs = parse_registers(rpt / "registers.rpt") if (rpt / "registers.rpt").exists() else None
+    elab_regs = (parse_elaborated_registers(rpt / "registers_elab.rpt")
+                 if (rpt / "registers_elab.rpt").exists() else None)
+    cones = parse_cones(rpt / "cones.rpt") if (rpt / "cones.rpt").exists() else {}
+    res = parse_resources(rpt / "resources.rpt") if (rpt / "resources.rpt").exists() else None
+    post_names = POST_REGISTERS.get(cfg["arch"], ())
+    post = ([r for r in regs if register_group(r["name"]).rsplit("/", 1)[-1] in post_names]
+            if regs is not None and post_names else None)
 
     # Cross-checks between independent reports of the same netlist.
     total = area["cell_area"]
@@ -378,6 +554,13 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
         if row["instance"] != ".":
             assert abs(hier[row["instance"]] - row["area"]) < 0.01, f"area of {row['instance']}"
     assert timing["met"] == (qor["worst_slack_ns"] >= 0) or abs(timing["slack_ns"]) < 0.01
+    if all(kind in split for kind in PATH_CLASSES) and any(split.values()):
+        # The four path classes cover every constrained path: the smallest
+        # class slack is the design's worst slack.
+        worst = min(s["slack_ns"] for s in split.values() if s)
+        assert abs(worst - timing["slack_ns"]) < 1e-9, "path-class split misses the worst path"
+    if regs is not None:
+        assert len(regs) == flat["seq_cells"], "registers.rpt and report_area count different flip-flops"
     assert (design["wire_load_model"], design["wire_load_mode"]) == (info["wire_load_model"], info["wire_load_mode"]), \
         "report_design shows a different wire-load model than the script set"
     drc_nets = {k: v["objects"] for k, v in viol.items() if k in DRC_TYPES}
@@ -421,8 +604,8 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
         "trig_worst_slack_ns": slack_text(trig_path),
         "trig_worst_start": trig_path["start"],
         "trig_worst_end": trig_path["end"],
-        "reg2reg_worst_slack_ns": slack_text(split["reg2reg"]) if "reg2reg" in split else "",
-        "in2reg_worst_slack_ns": slack_text(split["in2reg"]) if "in2reg" in split else "",
+        "reg2reg_worst_slack_ns": slack_text(split["reg2reg"]) if split["reg2reg"] else "",
+        "in2reg_worst_slack_ns": slack_text(split["in2reg"]) if split["in2reg"] else "",
         "area_comb_excl_bufinv_um2": f"{area['comb_area'] - area['bufinv_area']:.2f}",
         "area_bufinv_um2": f"{area['bufinv_area']:.2f}",
         "area_seq_um2": f"{area['seq_area']:.2f}",
@@ -462,6 +645,32 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
         "compile_wall_s": f"{qor['compile_wall_s']:.0f}",
         "dc_session_s": info["dc_seconds"],
         "run_wall_s": runner.get("wall_s", ""),
+        # Columns added with the extensions (docs/DESIGN.md section 9).
+        "family": FAMILY[cfg["arch"]],
+        "variant": "-".join(cfg["name"].split("-")[1:]),
+        "constrain_inputs": info.get("constrain_inputs", "1"),
+        "timing_stage": timing_stage(info, design["interconnect"]),
+        "limiting_class": limiting_class(split),
+        **{f"{kind}_{field}": value for kind in PATH_CLASSES[2:]
+           for field, value in (("worst_slack_ns", slack_text(split[kind]) if split[kind] else ""),)},
+        **{f"{kind}_{field}": value for kind in PATH_CLASSES[:2] for field, value in (
+            ("arrival_ns", f"{split[kind]['arrival_ns']:.3f}" if split[kind] else ""),
+            ("start", split[kind]["start"] if split[kind] else ""),
+            ("end", split[kind]["end"] if split[kind] else ""))},
+        **{col: f"{cones[label][1]:.2f}" if label in cones else "" for label, col in CONES.items()},
+        "ff_with_feedback": sum(r["feedback"] for r in regs) if regs is not None else "",
+        "post_ffs": len(post) if post is not None else "",
+        "post_ffs_feedback": sum(r["feedback"] for r in post) if post is not None else "",
+        "post_ff_cells": " ".join(f"{c}:{n}" for c, n in sorted(_count(r["cell"] for r in post).items()))
+                         if post else "",
+        "dw_mult_parts": sum(n for d in res["parts"].values() for m, n in d.items() if m.startswith("DW_mult"))
+                         if res else "",
+        "dw_mult_impl": " ".join(res["mult_impl"]) if res else "",
+        "dw_shifter_parts": sum(n for d in res["parts"].values() for m, n in d.items()
+                                if m in ("DW_rightsh", "DW_sra", "DW_rash", "DW_shifter", "DW_sla", "DW_leftsh"))
+                            if res else "",
+        "dp_const_mult_ops": sum(len(v) for v in res["dp_mults"].values()) if res else "",
+        "netlist_sha256": netlist_sha256(run_dir / "park_core.v") if (run_dir / "park_core.v").exists() else "",
         # Not written to the CSV; used by the checks and the messages table.
         "_stage": timing_stage(info, design["interconnect"]),
         "_compile_phases": log["compile_phases"],
@@ -475,6 +684,12 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
         "_refs": refs,
         "_info": info,
         "_run_dir": run_dir,
+        "_cfg": cfg,
+        "_split": split,
+        "_registers": regs,
+        "_elaborated": elab_regs,
+        "_removed_names": log["removed_names"],
+        "_resources": res,
     }
 
 
@@ -540,7 +755,8 @@ def collect_runs(manifest: dict) -> dict[str, list[dict]]:
     """Finished runs per campaign.  Common-campaign runs at a candidate period
     that was rejected (some configuration failed there) are labelled
     'common-attempt' so they are not mistaken for the common-clock comparison."""
-    runs: dict[str, list[dict]] = {"sweep": [], "common": [], "common-attempt": [], "extension": []}
+    runs: dict[str, list[dict]] = {c: [] for c in CAMPAIGNS}
+    runs["common-attempt"] = []
     chosen = common_period_ps()
     for campaign in CAMPAIGNS:
         for run_dir in sorted((BUILD_DIR / campaign).glob("*_*ps")):
@@ -554,7 +770,21 @@ def collect_runs(manifest: dict) -> dict[str, list[dict]]:
 
 
 def config_order(manifest: dict) -> dict[str, int]:
-    return {c["name"]: i for i, c in enumerate(manifest["configs"])}
+    """Manifest order; a variant (fold14-hold0) sorts right after its base."""
+    order = {c["name"]: i for i, c in enumerate(manifest["configs"])}
+
+    class Order(dict):
+        def __missing__(self, name):
+            base, _, suffix = name.partition("-")
+            return order.get(base, len(order)) + (0.5 if suffix else 0)
+    return Order(order)
+
+
+def netlist_sha256(path: Path) -> str:
+    """SHA-256 of a netlist without Design Compiler's "// Date" header line
+    (tests/test_gls.py hashes netlists the same way)."""
+    lines = [ln for ln in path.read_bytes().splitlines(keepends=True) if not ln.startswith(b"// Date")]
+    return hashlib.sha256(b"".join(lines)).hexdigest()
 
 
 def constraint_ns(row: dict) -> float:
@@ -563,9 +793,12 @@ def constraint_ns(row: dict) -> float:
 
 
 def achieved_clock(sweep_rows: list[dict], manifest: dict,
-                   roles: tuple[str, ...] = ("default", "sweep")) -> list[dict]:
+                   roles: tuple[str, ...] = ("default", "sweep"), configs: list[dict] | None = None) -> list[dict]:
+    """Per configuration: the smallest period of its ladder with non-negative
+    worst slack, the bracket below it, and the run there.  ``configs``
+    (default: the manifest rows of ``roles``) may hold variant rows."""
     out = []
-    required = [c for c in manifest["configs"] if c["role"] in roles]
+    required = configs if configs is not None else [c for c in manifest["configs"] if c["role"] in roles]
     for cfg in required:
         rows = sorted((r for r in sweep_rows if r["config"] == cfg["name"]), key=constraint_ns)
         if not rows:
@@ -600,6 +833,21 @@ def achieved_clock(sweep_rows: list[dict], manifest: dict,
             "crit_start": best["crit_start"] if best else "",
             "crit_end": best["crit_end"] if best else "",
             "crit_block": best["crit_block"] if best else "",
+            # Columns added with the extensions.
+            "unroll": cfg.get("unroll", 1) if cfg["arch"] != "lut" else "",
+            "variant": "-".join(cfg["name"].split("-")[1:]),
+            "campaign": rows[0]["campaign"],
+            "ff_at_achieved": best["ff_count"] if best else "",
+            "cells_at_achieved": best["total_cells"] if best else "",
+            "limiting_class": best["limiting_class"] if best else "",
+            "reg2reg_slack_at_achieved_ns": best["reg2reg_worst_slack_ns"] if best else "",
+            "in2reg_slack_at_achieved_ns": best["in2reg_worst_slack_ns"] if best else "",
+            "reg2reg_arrival_at_achieved_ns": best["reg2reg_arrival_ns"] if best else "",
+            "in2reg_arrival_at_achieved_ns": best["in2reg_arrival_ns"] if best else "",
+            "crit_arrival_at_achieved_ns": best["crit_path_arrival_ns"] if best else "",
+            "crit_arrival_at_first_fail_ns": fail["crit_path_arrival_ns"] if fail else "",
+            "reg2reg_arrival_at_first_fail_ns": fail["reg2reg_arrival_ns"] if fail else "",
+            "limiting_class_at_first_fail": fail["limiting_class"] if fail else "",
         })
     return out
 
@@ -639,6 +887,7 @@ def campaign_rows() -> list[dict]:
             continue
         rec = json.loads(read(path))
         inv = rec["invocations"]
+        pools = sorted({" ".join(i.get("pool", [campaign])) for i in inv})
         out.append({
             "campaign": campaign,
             "invocations": len(inv),
@@ -652,6 +901,16 @@ def campaign_rows() -> list[dict]:
             "common_period_ns": f"{rec['period_ps'] / 1000:.3f}" if rec.get("period_ps") else "",
             "period_attempts": ";".join(f"{a['period_ps']}ps:{'ok' if not a['failing'] else 'fail ' + ' '.join(a['failing'])}"
                                         for a in rec.get("attempts", [])),
+            # Columns added with the extensions.  wall_s is the span from the
+            # campaign's first run start to its last run end; run_wall_s the
+            # sum of its runs' wall times; pool the campaigns that shared the
+            # dc_shell processes in an invocation.
+            "run_wall_s": round(sum(i.get("run_wall_s", 0) for i in inv), 1),
+            "runs_finished": len([d for d in (BUILD_DIR / campaign).glob("*_*ps") if (d / "run_info.txt").exists()
+                                  and "status=done" in read(d / "run_info.txt")]),
+            "pool": "; ".join(pools),
+            "period_rule": rec.get("period_rule", ""),
+            "ladder_walk": {True: "downwards", False: "full ladder"}.get(rec.get("ladder_walk"), ""),
         })
     return out
 
@@ -666,13 +925,47 @@ def rtl_source_rows() -> list[dict]:
     return out
 
 
+def netlist_rows(runs: dict[str, list[dict]]) -> list[dict]:
+    """The regression's gate-level netlists (netlists campaign): the period
+    each was written at, where that period came from, and the timing there."""
+    path = BUILD_DIR / "netlists" / "campaign.json"
+    rec = json.loads(read(path)) if path.exists() else {}
+    sources = rec.get("period_sources", {})
+    out = []
+    for r in runs["netlists"]:
+        out.append({"config": r["config"], "period_constraint_ns": r["period_constraint_ns"],
+                    "period_source": sources.get(r["config"], ""), "met": r["met"],
+                    "worst_slack_ns": r["worst_slack_ns"], "area_total_cell_um2": r["area_total_cell_um2"],
+                    "ff_count": r["ff_count"], "netlist_sha256": r["netlist_sha256"],
+                    "gls_directory": f"build/syn/gls/{r['config']}/"})
+    return out
+
+
+def flow_source_rows() -> list[dict]:
+    """SHA-256 of the syn/dc_synth.tcl each campaign ran, against the current file."""
+    current = hashlib.sha256((REPO_ROOT / "syn" / "dc_synth.tcl").read_bytes()).hexdigest()
+    out = []
+    for campaign in CAMPAIGNS:
+        path = BUILD_DIR / campaign / "rtl_snapshot" / "flow_hashes.json"
+        if path.exists():
+            for rel, digest in sorted(json.loads(read(path)).items()):
+                out.append({"campaign": campaign, "file": rel, "sha256": digest,
+                            "equals_current_file": "yes" if digest == current else "no"})
+    return out
+
+
+# Raw reports committed: the regression's UNROLL = 1 rows and the HOLD_COEF = 0
+# variants, at the common clock.
+RAW_CONFIGS = ("lut256", "fold14", "pipe14", "rfold14", "rpipe14", "fold14-hold0", "rfold14-hold0")
+
+
 def copy_raw_reports(common_rows: list[dict], manifest: dict, scrub) -> list[Path]:
     raw_root = RESULTS_DIR / "raw"
     if raw_root.exists():
         shutil.rmtree(raw_root)
     written = []
     for r in common_rows:
-        if r["config"] not in manifest["defaults"]:
+        if r["config"] not in RAW_CONFIGS:
             continue
         run_dir: Path = r["_run_dir"]
         snapshot = run_dir.parent / "rtl_snapshot"
@@ -724,12 +1017,16 @@ def flow_record(rows: list[dict], scrub) -> str:
     cmd = json.loads(read(rows[0]["_run_dir"] / "command.json"))["argv"]
     # Settings that are DC defaults rather than script variables are read back
     # from every run, so the record states them only if they really were equal.
-    for key, what in (("_compile_phases", "compile phases"), ("interconnect_tree", "interconnect model"),
-                      ("_stage", "timing stage")):
+    for key, what in (("interconnect_tree", "interconnect model"), ("_stage", "timing stage")):
         values = {r[key] for r in rows}
         if len(values) != 1:
             sys.exit(f"runs differ in their {what}: {sorted(values)}")
-    phases = rows[0]["_compile_phases"]
+    # The phases are DC's choice per design (design-rule fixing runs only for
+    # the rules a design breaks); listed with the number of runs of each.
+    phase_sets: dict[tuple, int] = {}
+    for r in rows:
+        phase_sets[r["_compile_phases"]] = phase_sets.get(r["_compile_phases"], 0) + 1
+    phases = max(phase_sets, key=phase_sets.get)
     import numpy, matplotlib  # versions only
     lines = [
         "Synthesis flow record (generated by syn/parse_reports.py from the run directories)",
@@ -740,8 +1037,12 @@ def flow_record(rows: list[dict], scrub) -> str:
         f"Wire-load model        {info['wire_load_model']}, mode {info['wire_load_mode']}, auto_wire_load_selection false",
         f"Interconnect model     {rows[0]['interconnect_tree']} (tree_type of the library's operating conditions)",
         f"Timing stage           {rows[0]['_stage']}",
-        f"Compile phases         identical in all {len(rows)} runs (dc.log, 'Beginning ...'):",
+        f"Compile phases         dc.log, 'Beginning ...'; {len(phase_sets)} distinct sequence(s) in {len(rows)} runs;",
+        f"                       the most common one ({phase_sets[phases]} runs):",
         *(f"                       {i}. {phase}" for i, phase in enumerate(phases, 1)),
+        *(f"                       other: {' / '.join(p for p in seq if p not in phases) or '(fewer phases)'}"
+          f" instead of {' / '.join(p for p in phases if p not in seq) or '-'}: {n} runs"
+          for seq, n in sorted(phase_sets.items(), key=lambda kv: -kv[1]) if seq != phases),
         *(["                       The leakage phase is DC's default leakage optimisation towards",
            "                       max_leakage_power 0 (PWR-850); this flow does not switch it off."]
           if any(p.startswith("Leakage Power Optimization") for p in phases) else []),
@@ -752,18 +1053,19 @@ def flow_record(rows: list[dict], scrub) -> str:
         f"Gate-equivalent unit   {info['unit_nand2']} = {info['unit_nand2_area_um2']} um2",
         f"Python                 {platform.python_version()}, numpy {numpy.__version__}, matplotlib {matplotlib.__version__}",
         "",
-        "dc_shell command of one run (the runner fills CONFIG, ARCH, LUT_BITS, N_ITER, PERIOD_NS per run;",
-        "RTL_ROOT is the campaign's RTL snapshot, the working directory is the run directory):",
+        "dc_shell command of one run (the runner fills CONFIG, ARCH, LUT_BITS, N_ITER, UNROLL, PERIOD_NS",
+        "per run, and HOLD_COEF or CONSTRAIN_INPUTS for a -hold0 or -inputs0 variant; RTL_ROOT is the",
+        "campaign's snapshot of the RTL and of syn/dc_synth.tcl, the working directory the run directory):",
         "  " + scrub(" ".join(f"'{a}'" if " " in a or ";" in a else a for a in cmd)),
         "",
-        "Campaign commands (from the repository root, after `source env.sh`; the job limits are",
-        "the ones recorded for the campaigns in campaigns.csv; --rtl-root, default this repository,",
-        "pointed at the checkout that held the RTL when these results were produced):",
-        f"  python syn/run_synth.py sweep  --jobs {jobs.get('sweep', 8)}",
-        f"  python syn/run_synth.py common --jobs {jobs.get('common', 8)} --period-ns auto",
+        "Campaign commands (from the repository root, after `source env.sh`; the job limit is the one",
+        "recorded in campaigns.csv; `make synth` runs exactly these):",
+        f"  python syn/run_synth.py sweep common hold inputs extension netlists --jobs {max(jobs.values() or [8])}",
         "  python syn/parse_reports.py",
         "  python syn/check_synth.py",
+        "  python syn/analyse_synth.py",
         "  python syn/plot_synth.py",
+        "  python syn/write_readme.py",
     ]
     return "\n".join(lines) + "\n"
 
@@ -780,12 +1082,30 @@ def assert_clean(paths: list[Path]) -> None:
             sys.exit(f"{p} still contains '{m.group(0)}' after scrubbing")
 
 
+def reference_rows(runs: dict[str, list[dict]], manifest: dict) -> list[dict]:
+    """One run per configuration for the per-configuration tables and checks:
+    every UNROLL = 1 row at the common clock (campaign common), the HOLD_COEF = 0
+    variants at the common clock (campaign hold), and every UNROLL > 1 row at
+    its achieved period (campaign extension), in manifest order."""
+    order = config_order(manifest)
+    common = runs["common"]
+    period = common[0]["period_constraint_ns"] if common else None
+    out = list(common)
+    out += [r for r in runs["hold"] if r["period_constraint_ns"] == period]
+    for a in achieved_clock(runs["extension"], manifest, roles=("arch-extension",)):
+        if a["achieved_period_ns"] and a["unroll"] != 1:
+            out += [r for r in runs["extension"]
+                    if r["config"] == a["config"] and r["period_constraint_ns"] == a["achieved_period_ns"]]
+    return sorted(out, key=lambda r: order[r["config"]])
+
+
 def main() -> None:
+    import run_synth  # noqa: E402
     manifest = load_manifest()
     order = config_order(manifest)
     runs = collect_runs(manifest)
     all_rows = []
-    for campaign in ("common", "common-attempt", "sweep", "extension"):
+    for campaign in ("common", "common-attempt", "sweep", "extension", "hold", "inputs", "netlists"):
         all_rows += sorted(runs[campaign], key=lambda r: (order[r["config"]], constraint_ns(r)))
     if not all_rows:
         sys.exit("no finished runs under build/syn/ (run syn/run_synth.py first)")
@@ -793,28 +1113,33 @@ def main() -> None:
     scrub = scrubber()
     outputs = []
 
-    write_csv(RESULTS_DIR / "synth_summary.csv", all_rows)
-    outputs.append(RESULTS_DIR / "synth_summary.csv")
-    if runs["sweep"]:
-        write_csv(RESULTS_DIR / "achieved_clock.csv", achieved_clock(runs["sweep"], manifest))
-        outputs.append(RESULTS_DIR / "achieved_clock.csv")
-    if runs["extension"]:
-        write_csv(RESULTS_DIR / "achieved_clock_extension.csv",
-                  achieved_clock(runs["extension"], manifest, roles=("arch-extension",)))
-        outputs.append(RESULTS_DIR / "achieved_clock_extension.csv")
+    def csv_out(name: str, rows: list[dict]) -> None:
+        if rows:
+            write_csv(RESULTS_DIR / name, rows)
+            outputs.append(RESULTS_DIR / name)
+
+    csv_out("synth_summary.csv", all_rows)
+    csv_out("achieved_clock.csv", achieved_clock(runs["sweep"], manifest,
+                                                 configs=run_synth.baseline_configs(manifest)))
+    csv_out("achieved_clock_extension.csv", achieved_clock(runs["extension"], manifest, roles=("arch-extension",)))
+    variants = [run_synth.config_row(n, manifest) for n in run_synth.HOLD_VARIANTS + run_synth.INPUTS_VARIANTS]
+    csv_out("achieved_clock_ablation.csv", achieved_clock(runs["hold"] + runs["inputs"], manifest, configs=variants))
+    reference = reference_rows(runs, manifest)
     if runs["common"]:
         common = sorted(runs["common"], key=lambda r: order[r["config"]])
-        write_csv(RESULTS_DIR / "cell_types.csv", cell_type_rows(common))
-        write_csv(RESULTS_DIR / "messages.csv", message_rows(common, scrub))
-        outputs += [RESULTS_DIR / "cell_types.csv", RESULTS_DIR / "messages.csv"]
-        outputs += copy_raw_reports(common, manifest, scrub)
+        csv_out("cell_types.csv", cell_type_rows(reference))
+        csv_out("messages.csv", message_rows(reference, scrub))
+        period = common[0]["period_constraint_ns"]
+        outputs += copy_raw_reports(common + [r for r in runs["hold"] if r["period_constraint_ns"] == period],
+                                    manifest, scrub)
     info = all_rows[0]["_info"]
-    write_csv(RESULTS_DIR / "wire_load_models.csv", wire_load_rows(info["library"], info["wire_load_model"]))
-    outputs.append(RESULTS_DIR / "wire_load_models.csv")
-    write_csv(RESULTS_DIR / "rtl_sources.csv", rtl_source_rows())
-    write_csv(RESULTS_DIR / "campaigns.csv", campaign_rows())
+    csv_out("wire_load_models.csv", wire_load_rows(info["library"], info["wire_load_model"]))
+    csv_out("rtl_sources.csv", rtl_source_rows())
+    csv_out("flow_sources.csv", flow_source_rows())
+    csv_out("netlists.csv", netlist_rows(runs))
+    csv_out("campaigns.csv", campaign_rows())
     (RESULTS_DIR / "flow_record.txt").write_text(flow_record(all_rows, scrub))
-    outputs += [RESULTS_DIR / "rtl_sources.csv", RESULTS_DIR / "campaigns.csv", RESULTS_DIR / "flow_record.txt"]
+    outputs.append(RESULTS_DIR / "flow_record.txt")
     assert_clean(outputs)
     print(f"parsed {len(all_rows)} runs into {RESULTS_DIR.relative_to(REPO_ROOT)}/")
 
