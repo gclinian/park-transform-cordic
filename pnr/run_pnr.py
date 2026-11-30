@@ -4,22 +4,22 @@
 Synthesis and layout are separate stages in build/pnr/<campaign>/:
 
   syn/<config>_<syn period>ps/   Design Compiler with syn/dc_synth.tcl exactly as
-        the synthesis track runs it (same script, same settings), at the
-        declared synthesis clock --syn-period-ns (default 1.900 ns, the
-        synthesis track's common clock).  One netlist per configuration,
-        shared by every layout run of the campaign.
+        the synthesis track runs it (same script, same settings).  By default
+        (--syn-period-ns match) every layout run gets the netlist synthesised
+        at its own clock period, as the synthesis track's ladder does, so a
+        post-route result at period P compares with the post-synthesis result
+        at P.  With --syn-period-ns S every run of the campaign places the one
+        netlist synthesised at S instead.
   <config>_<period>ps/           one layout run at one clock period:
         constraints.sdc  DC's SDC with the clock period and the I/O delays
-                         (20 % of the period) rescaled to this period
+                         (20 % of the period) rescaled to this period (an
+                         unchanged copy when the netlist was synthesised at P)
         icc/  IC Compiler with pnr/icc_flow.tcl: floorplan, power plan,
               placement, clock tree, routing, post-route optimisation,
               fillers, extraction (Cmax and Cmin)
         pt/   PrimeTime with pnr/pt_signoff.tcl: post-route setup, hold and
               design rules on the slow corner, hold on the fast corner, of the
               routed netlist with the extracted parasitics, propagated clock
-
-With --syn-period-ns match every layout run gets its own synthesis at its
-own period instead (syn/<config>_<period>ps/).
 
 Commands (from the repository root, after `source env.sh`):
 
@@ -35,6 +35,13 @@ Commands (from the repository root, after `source env.sh`):
         One run.  NAME is a configuration of params/manifest.json; --arch,
         --lut-bits and --n-iter override its parameters (or define a
         configuration the manifest does not list).
+
+  python pnr/run_pnr.py retire --campaign NAME --as NEW --reason TEXT
+        Keep a campaign whose flow scripts have since changed: its directory
+        is renamed (build/pnr/NEW/) and the reason recorded in its
+        campaign.json; parse_pnr.py reports its runs under NEW, judged by the
+        current outcome rule, and check_pnr.py matches its scripts to their
+        committed versions.
 
 A run "closes" when PrimeTime reports no negative setup or hold slack on
 either corner and no design-rule violation, the router reports zero DRC
@@ -78,8 +85,7 @@ BUILD_DIR = REPO_ROOT / "build" / "pnr"
 
 # Declared clock ladder (ps).  The walk starts at START_PS.
 LADDER_PS = [1700, 1800, 1900, 2000, 2100, 2200, 2400, 2600, 2800, 3000]
-START_PS = 1900
-SYN_PERIOD_PS = 1900     # declared synthesis clock: the synthesis track's common clock
+START_PS = 1900          # the synthesis track's common clock
 MARGIN_OVERRIDE: str | None = None   # --impl-margin-ns; None keeps pnr/icc_flow.tcl's MARGIN_NS
 LICENSE_RETRY_PAUSE_S = 60
 MAX_LICENSE_RETRIES = 5
@@ -419,6 +425,21 @@ def campaign_ladder(args, manifest) -> None:
     record_path.write_text(json.dumps(old, indent=1, sort_keys=True) + "\n")
 
 
+def campaign_retire(args) -> None:
+    """Rename a finished campaign and record why it is no longer the current flow."""
+    src, dst = BUILD_DIR / args.campaign, BUILD_DIR / args.as_name
+    if not (src / "campaign.json").exists():
+        sys.exit(f"{src} is not a campaign (no campaign.json)")
+    if dst.exists():
+        sys.exit(f"{dst} exists already")
+    record = json.loads((src / "campaign.json").read_text())
+    record["retired"] = {"original_campaign": args.campaign, "reason": args.reason,
+                         "date": time.strftime("%Y-%m-%d")}
+    (src / "campaign.json").write_text(json.dumps(record, indent=1, sort_keys=True) + "\n")
+    src.rename(dst)
+    print(f"{args.campaign} -> {args.as_name}: {args.reason}")
+
+
 def campaign_single(args, manifest) -> None:
     camp_dir = prepare_campaign(args.campaign, args.rtl_root, args.fresh)
     cfg = resolve_config(args.config, manifest, args.arch, args.lut_bits, args.n_iter)
@@ -439,6 +460,10 @@ def campaign_single(args, manifest) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="command", required=True)
+    ret = sub.add_parser("retire")
+    ret.add_argument("--campaign", required=True)
+    ret.add_argument("--as", dest="as_name", required=True)
+    ret.add_argument("--reason", required=True)
     for name in ("ladder", "run"):
         p = sub.add_parser(name)
         p.add_argument("--rtl-root", type=Path, default=REPO_ROOT,
@@ -448,8 +473,9 @@ def main() -> None:
         p.add_argument("--fresh", action="store_true", help="discard earlier runs of this campaign")
         p.add_argument("--impl-margin-ns", default=None,
                        help="IC Compiler's implementation margin in ns (default: MARGIN_NS of pnr/icc_flow.tcl)")
-        p.add_argument("--syn-period-ns", default=f"{SYN_PERIOD_PS / 1000:.3f}",
-                       help="synthesis clock in ns, or 'match' to synthesise every run at its own period")
+        p.add_argument("--syn-period-ns", default="match",
+                       help="'match' (default): synthesise every run at its own period; or one synthesis "
+                            "clock in ns for every run of the campaign")
     lad = sub.choices["ladder"]
     lad.add_argument("--configs", nargs="+", default=None,
                      help="configuration names (default: the manifest's defaults)")
@@ -463,6 +489,9 @@ def main() -> None:
     one.add_argument("--lut-bits", type=int)
     one.add_argument("--n-iter", type=int)
     args = ap.parse_args()
+    if args.command == "retire":
+        campaign_retire(args)
+        return
     args.rtl_root = args.rtl_root.resolve()
     for tool in ("dc_shell", "icc_shell", "pt_shell"):
         if shutil.which(tool) is None:
