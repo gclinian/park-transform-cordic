@@ -42,6 +42,11 @@ module park_rot_folded
     output logic signed [W-1:0] v
 );
 
+    // rst is a synchronous reset: Design Compiler keeps it next to each
+    // flip-flop instead of folding it into the logic in front (which can
+    // leave a gate-level simulation at X under reset, as q & ~q).
+    // synopsys sync_set_reset "rst"
+
     localparam int               C     = (N_ITER + UNROLL - 1) / UNROLL;  // rotation cycles
     localparam int               CNT_W = (C > 1) ? $clog2(C) : 1;
     localparam logic [CNT_W-1:0] LAST  = CNT_W'(C - 1);

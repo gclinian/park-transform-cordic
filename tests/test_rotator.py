@@ -21,7 +21,8 @@ seeded random requests:
 The scoreboard checks every result bit for bit against the integer oracle.
 The two default-precision rotators (rfold14, rpipe14) also dump a waveform,
 which must show the rotator at its section 9.2 instance path and the
-datapath instance ``u_dp`` idle.
+datapath instance ``u_dp`` idle.  Both rotator modules must mark their reset
+for Design Compiler (section 9.2).
 """
 from __future__ import annotations
 
@@ -160,6 +161,15 @@ def vcd_run(sim_jobs, cfg, sim):
 # ---------------------------------------------------------------------------
 # The stimulus (no simulator)
 # ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("module", ["park_rot_folded", "park_rot_pipe"])
+def test_rotator_marks_its_reset_for_design_compiler(module):
+    """Without the directive Design Compiler built the reset of rfold14's
+    cycle counter as a multiplexer selected by the counter bit itself, which a
+    gate-level simulation cannot bring out of X."""
+    text = (ROOT / "rtl" / f"{module}.sv").read_text()
+    assert '\n    // synopsys sync_set_reset "rst"\n' in text
+
 
 @pytest.mark.parametrize("n_iter", sorted({cfg.n_iter for cfg in CONFIGS}))
 def test_gain_tie_codes_are_exact_ties_of_both_signs(n_iter):

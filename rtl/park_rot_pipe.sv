@@ -38,6 +38,11 @@ module park_rot_pipe
     output logic signed [W-1:0] v
 );
 
+    // rst is a synchronous reset: Design Compiler keeps it next to each
+    // flip-flop instead of folding it into the logic in front (which can
+    // leave a gate-level simulation at X under reset, as q & ~q).
+    // synopsys sync_set_reset "rst"
+
     localparam int C = (N_ITER + UNROLL - 1) / UNROLL;  // rotation stages
 
     // Stage registers, indexed by stage number k of Rk.

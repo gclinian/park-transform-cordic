@@ -455,6 +455,13 @@ other at equal `N_ITER`, for every `UNROLL`.
 `R(C+1)` registers `post`. Every stage carries `valid`; no other alignment
 registers exist, because `x` and `y` are the data being rotated.
 
+Both rotators mark `rst` for Design Compiler
+(`// synopsys sync_set_reset "rst"`), which keeps the reset next to each
+flip-flop. Without it, Design Compiler built the reset of the cycle counter of
+`rfold14` as a multiplexer selected by the counter bit itself, both data
+inputs 0 under reset: the silicon resets, but the SAED32 multiplexer model
+keeps an X select at X, so a gate-level simulation from X never left X.
+
 Hierarchy: `g_rfold.u_rot : park_rot_folded`, `g_rpipe.u_rot : park_rot_pipe`
 (shared combinational functions in `rtl/rot_common.sv`). The rotator drives
 `in_ready`, `out_valid`, `u`, `v` directly. `park_core` still instantiates
