@@ -12,7 +12,7 @@ Figures (designed behaviour from docs/DESIGN.md sections 3-4 and the RTL):
     rot_folded_core      folded rotator (ARCH 3): pre with the gain constant, one shared step
     rot_pipe_core        pipelined rotator (ARCH 4): R0 .. R(N+1), II 1
     cordic_unroll        UNROLL = 2 against 1: chained step copies, a register every U steps
-    timing_comparison    designed accept/output edges of lut256, fold14, pipe14
+    timing_comparison    designed accept/output edges of the five defaults and fold14u2
 
 Word widths come from parkfx.fixed and latencies / initiation intervals from
 parkfx.config, the same definitions the integer oracles and experiments use.

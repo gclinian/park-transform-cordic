@@ -1,21 +1,39 @@
 """Designed cycle behaviour of the default cores on one edge axis, with a
-request offered on every cycle (docs/DESIGN.md sections 3.6, 4.1, 9.3)."""
+request offered on every cycle (docs/DESIGN.md sections 3.6, 4.1, 9.3).
+
+The five default designs (lut256, fold14, pipe14 and their rotator
+counterparts rfold14, rpipe14) and fold14u2, drawn below fold14 to show
+UNROLL = 2.  Accept and output edges, latency and II come from
+parkfx.config; each configuration's stage plan is checked against them.
+"""
 from __future__ import annotations
 
 import matplotlib.pyplot as plt
 
 import schematic as sc
-from fig_cores import FOLD_CFG, LUT_CFG, PIPE_CFG
-from fig_stages import checked_plan
+from fig_stages import c_symbol, checked_plan
+from parkfx.config import Config
 from schematic import text, wire
 
+TIMING_CONFIGS = tuple(Config.from_name(name) for name in
+                       ("lut256", "fold14", "fold14u2", "pipe14", "rfold14", "rpipe14"))
+FAMILY_TITLE = {"lut": "LUT core", "fold": "Folded CORDIC core", "pipe": "Pipelined CORDIC core",
+                "rfold": "Folded rotator core", "rpipe": "Pipelined rotator core"}
 
-# ==========================================================================
-# Figure 5: designed timing of the three default cores
-# ==========================================================================
+
+def cycle_formulas(cfg: Config) -> tuple[str, str]:
+    """Latency and II as the figures write them: 'N+4 = 18', 'C+1 = 8', '4', '1'."""
+    k = c_symbol(cfg)
+    if cfg.family == "lut":
+        latency = str(cfg.latency)
+    else:
+        latency = f"{k}+{cfg.latency - cfg.rotation_cycles} = {cfg.latency}"
+    ii = f"{k}+1 = {cfg.ii}" if cfg.folded else str(cfg.ii)
+    return latency, ii
+
 
 def draw_timing():
-    cores = (LUT_CFG, FOLD_CFG, PIPE_CFG)
+    cores = TIMING_CONFIGS
     for cfg in cores:
         checked_plan(cfg)
 
@@ -27,10 +45,14 @@ def draw_timing():
     def xe(t):
         return x0 + dx * (t - t0)
 
-    fig, ax = sc.sheet(76.0)
-    sc.title(ax, 75.2,
+    group_h = {True: 12.6, False: 10.4}           # folded groups also draw in_ready
+    header_h, footer_h = 21.0, 5.6
+    height = header_h + sum(group_h[c.folded] for c in cores) + footer_h
+    fig, ax = sc.sheet(height)
+    top_y = height - 0.8
+    sc.title(ax, top_y,
              "Designed cycle behaviour, request offered on every cycle (not a measurement)",
-             "Cycle numbers from the design contract (docs/DESIGN.md sections 3.6 and 4.1)\n"
+             "Cycle numbers from the design contract (docs/DESIGN.md sections 3.6, 9.3 and 4.1)\n"
              "as encoded in parkfx.config; the sink is always ready.")
     label_x = x0 - 0.8
 
@@ -71,7 +93,8 @@ def draw_timing():
                 text(ax, xe(e), y - 1.3 if up else y + 1.3, str(k), color=sc.NOTE_INK)
 
     # Edge grid and the shared signals.
-    grid_top, grid_bottom = 66.0, 6.6
+    grid_top = height - 9.0
+    grid_bottom = footer_h + 0.8
     for e in range(first, last + 1):
         major = e % 5 == 0 or e == first
         ax.plot([xe(e), xe(e)], [grid_bottom, grid_top],
@@ -81,58 +104,55 @@ def draw_timing():
             text(ax, xe(e), grid_top + 1.0, str(e).replace("-", "−"), color=sc.NOTE_INK)
     text(ax, label_x, grid_top + 1.0, "edge", ha="right", weight="bold")
     clock_changes = [e + d for e in range(first - 1, last + 1) for d in (0.0, 0.5)]
-    digital(63.6, clock_changes, 1, label="clk", h=1.4)
-    digital(60.6, [first + rise], 1, label="rst")
-    digital(57.6, [first + rise], 0, label="in_valid")
+    digital(grid_top - 2.4, clock_changes, 1, label="clk", h=1.4)
+    digital(grid_top - 5.0, [first + rise], 1, label="rst")
+    digital(grid_top - 7.6, [first + rise], 0, label="in_valid")
 
-    family = {"lut": "LUT core", "fold": "Folded CORDIC core", "pipe": "Pipelined CORDIC core"}
-    group_top, group_h = 53.8, 16.4
-    for g, cfg in enumerate(cores):
-        top = group_top - g * group_h
+    top = grid_top - 10.8
+    for cfg in cores:
         accepts = list(range(0, last + 1, cfg.ii))
         outputs = [a + cfg.latency for a in accepts]
-        ready_name = "¬busy" if cfg.arch == "fold" else "constant 1"
+        ready_name = "¬busy" if cfg.folded else "constant 1"
+        unroll = f", UNROLL = {cfg.unroll}" if cfg.unroll > 1 else ""
         sc.label_background(text(
-            ax, 0.8, top, f"{family[cfg.arch]} ({cfg.name}):  latency {cfg.latency}, "
-            f"II {cfg.ii}, in_ready {ready_name}", size=sc.FS, ha="left", weight="bold"))
-        y_ready, y_ii, y_in = top - 2.5, top - 4.6, top - 6.0
-        y_out_valid, y_out = top - 9.6, top - 12.8
+            ax, 0.8, top, f"{FAMILY_TITLE[cfg.arch]}{unroll} ({cfg.name}):  latency "
+            f"{cfg.latency}, II {cfg.ii}, in_ready {ready_name}", size=sc.FS, ha="left",
+            weight="bold"))
         reset_done = first + rise
-        if cfg.arch == "fold":
-            # busy rises after each accept and falls after the last micro-rotation.
+        if cfg.folded:
+            # busy rises after each accept and falls after the last rotation cycle.
             changes = []
             for a in accepts:
-                changes += [a + rise, a + cfg.n_iter + rise]
-            digital(y_ready, changes, 1, label="in_ready", x_until=reset_done)
+                changes += [a + rise, a + cfg.rotation_cycles + rise]
+            digital(top - 2.4, changes, 1, label="in_ready", x_until=reset_done)
+            y_ii = top - 4.3
         else:
-            digital(y_ready, [], 1, label="in_ready")
-        numbered = len(accepts) if cfg.arch == "fold" else 3
+            y_ii = top - 2.2
+        y_in = y_ii - 1.3
+        y_out = y_in - 3.8
+        numbered = len(accepts) if cfg.folded else 3
         markers(y_in, accepts, True, numbered, "input transfer")
-        valid_changes = []
-        for o in outputs:
-            valid_changes += [o - 1 + rise, o + rise]
-        # Back-to-back results keep out_valid high: drop the coinciding fall/rise pairs.
-        valid_changes = [t for t in valid_changes if valid_changes.count(t) == 1]
-        digital(y_out_valid, valid_changes, 0, label="out_valid", x_until=reset_done)
         markers(y_out, outputs, False, numbered, "output transfer")
+        latency_text, ii_text = cycle_formulas(cfg)
 
         # Initiation interval: bracket from accept 0 to accept 1, label to its right.
         ax.plot([xe(0), xe(0), xe(cfg.ii), xe(cfg.ii)], [y_ii - 0.4, y_ii, y_ii, y_ii - 0.4],
                 color=sc.INK, linewidth=0.9)
-        ii_text = f"II {cfg.ii}" if cfg.arch != "fold" else f"II N+1 = {cfg.ii}"
-        sc.label_background(text(ax, xe(cfg.ii) + 0.5, y_ii, ii_text, ha="left", weight="bold"))
+        sc.label_background(text(ax, xe(cfg.ii) + 0.5, y_ii, f"II {ii_text}", ha="left",
+                                 weight="bold"))
         # Latency of transaction 0: from below its input marker to its output marker.
         ax.plot([xe(0), xe(0)], [y_in - 2.0, y_out], color=sc.INK, linewidth=0.7,
                 linestyle=(0, (1.5, 1.5)))
         wire(ax, [(xe(0), y_out), (xe(cfg.latency) - 0.6, y_out)], lw=0.9)
-        lat_text = (f"latency {cfg.latency}" if cfg.arch == "lut"
-                    else f"latency N+4 = {cfg.latency}")
-        sc.label_background(text(ax, (xe(0) + xe(cfg.latency)) / 2, y_out - 1.3, lat_text,
-                                 weight="bold"))
+        sc.label_background(text(ax, (xe(0) + xe(cfg.latency)) / 2, y_out - 1.3,
+                                 f"latency {latency_text}", weight="bold"))
+        top -= group_h[cfg.folded]
 
-    sc.notes(ax, 0.8, 4.6, [
+    sc.notes(ax, 0.8, footer_h - 0.4, [
         "A value at edge k is the value just before rising edge k.  Input transfer at edge k: "
-        "in_valid ∧ in_ready ∧ ¬rst;",
-        "output transfer: out_valid ∧ ¬rst.  Grey: unknown until the reset edge "
-        "(busy and the valid flags have no initial value)."])
+        "in_valid ∧ in_ready ∧ ¬rst; output transfer:",
+        "out_valid ∧ ¬rst, here out_valid itself after the reset edge, as the sink is always "
+        "ready.  Grey: in_ready = ¬busy is unknown",
+        "until the reset edge (busy has no initial value).  fold14u2 (UNROLL = 2) is drawn below "
+        "fold14."])
     return fig
