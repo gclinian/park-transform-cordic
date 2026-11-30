@@ -38,10 +38,10 @@ MANIFEST = REPO_ROOT / "params" / "manifest.json"
 
 CAMPAIGNS = ("sweep", "common")
 ROM_WORD_BITS = 17  # quarter-wave ROM word: unsigned 0 .. 2^16 (docs/DESIGN.md 3.3)
-TIMING_STAGE = ("post-synthesis (DC compile_ultra), pre-layout STA, NLDM slow corner "
-                "ss0p95v125c, ideal clock, wire-load model {wlm} ({mode} mode)")
-# Design-rule constraints counted as violations; max_leakage_power is DC's
-# default leakage-optimisation target of 0 pW, not a constraint of this flow.
+# Design-rule constraints whose violating nets are counted.  report_constraint
+# also lists max_leakage_power: that is the goal of DC's default leakage
+# optimisation (0 pW, a compile phase of every run, see flow_record.txt), a
+# design-level cost and not a net violation, so it is not counted here.
 DRC_TYPES = ("max_capacitance", "max_transition", "max_fanout")
 # Library cells whose function is a buffer or an inverter (DC's Buf/Inv class).
 BUF_INV_CELL = re.compile(r"^(INVX|NBUFFX|IBUFFX|AOBUFX|AOINVX|DELLN)")
@@ -94,7 +94,35 @@ def parse_qor(path: Path) -> dict:
         "worst_slack_ns": min(slacks),
         "seq_cells": int(_number(t, "Sequential Cell Count:")),
         "compile_wall_s": _number(t, "Overall Compile Wall Clock Time:"),
+        "drc_nets": int(_number(t, "Nets With Violations:")),
+        "drc_max_transition_nets": int(_number(t, "Max Trans Violations:")),
+        "drc_max_capacitance_nets": int(_number(t, "Max Cap Violations:")),
     }
+
+
+def parse_design(path: Path) -> dict:
+    """Operating conditions and wire model as DC applied them (report_design)."""
+    t = read(path)
+    return {
+        "interconnect": re.search(r"Interconnect Model : (\S+)", t).group(1),
+        "wire_load_model": re.search(r"Wire Loading Model:.*?\nName\s+:\s+(\S+)", t, re.S).group(1),
+        "wire_load_mode": re.search(r"Wire Loading Model Mode: (\w+)\.", t).group(1),
+    }
+
+
+def timing_stage(info: dict, interconnect: str) -> str:
+    """The analysis stage every timing number of a run belongs to.
+
+    A best_case_tree interconnect models every load as adjacent to its driver:
+    the wire-load model adds net capacitance to the driver's load but no wire
+    resistance, so nets add no RC delay of their own (crit_path_wire_delay_ns).
+    """
+    wire = (f"wire-load model {info['wire_load_model']} ({info['wire_load_mode']} mode)"
+            f", {interconnect} interconnect")
+    wire += (": net capacitance only, no wire RC delay" if interconnect == "best_case_tree"
+             else ": wire capacitance and resistance")
+    return (f"post-synthesis (DC compile_ultra), pre-layout STA, NLDM slow corner "
+            f"{info['operating_conditions']}, ideal clock, {wire}")
 
 
 def block_of_cell(cell: str) -> str:
@@ -112,32 +140,65 @@ def parse_timing(path: Path) -> dict:
     return parse_timing_text(read(path))
 
 
+# Points of a report_timing path: "<instance path>/<pin> (<cell or design>)"
+# for a cell or hierarchical pin, "<port> (in|out|inout)" for a top-level port.
+TIMING_PIN = re.compile(r"\s+(\S+)/\S+ \(\w+\)")
+TIMING_PORT = re.compile(r"\s+\S+ \((in|out|inout)\)")
+# Path contributions that belong to no block of the design.
+NOT_A_BLOCK = ("clock", "input delay", "input port", "output port")
+
+
 def parse_timing_text(t: str) -> dict:
-    """First path of a report_timing text: end points, slack, delay per block."""
+    """First path of a report_timing text: end points, slack, delay per block.
+
+    A point's delay is the step of the cumulative arrival time (Path column)
+    from the previous point.  Adding these steps per block keeps the block
+    delays summing exactly to the arrival time; adding the rounded Incr column
+    instead lets the 3-decimal rounding errors of 40 to 60 points accumulate.
+    """
     first = t.split("  Startpoint: ")[1]
-    path_text = first.split("data arrival time")[0]
     start = re.match(r"(\S+)", first).group(1)
     end = re.search(r"Endpoint: (\S+)", first).group(1)
     arrival = float(re.search(r"data arrival time\s+(-?[\d.]+)", first).group(1))
     m = re.search(r"slack \((MET|VIOLATED)[^)]*\)\s+(-?[\d.]+)", first)
-    per_block: dict[str, float] = {}
-    for line in path_text.splitlines():
-        # "  <cell path>/<pin> (<lib cell>)  [cap trans]  incr  path  r|f"
-        cell = re.match(r"\s+(\S+)/\S+ \(\w+\)\s+(.*)$", line)
-        if line.strip().startswith("input external delay"):
-            nums = re.findall(r"-?\d+\.\d+", line)
-            per_block["input delay"] = per_block.get("input delay", 0.0) + float(nums[-2])
-        elif cell:
-            nums = re.findall(r"-?\d+\.\d+", cell.group(2))
-            if len(nums) >= 2:
-                blk = block_of_cell(cell.group(1))
-                per_block[blk] = per_block.get(blk, 0.0) + float(nums[-2])
-    logic = {k: v for k, v in per_block.items() if k != "input delay"}
+    table = first.split("\n  Point", 1)[1].split("data arrival time")[0]
+    columns, points = re.split(r"\n\s*-{20,}\n", table, maxsplit=1)
+    # With -input_pins -transition_time -capacitance, a cell input pin carries
+    # Trans, Incr and Path but no Cap; its step is the delay of the net feeding it.
+    input_pin_columns = 3 if "Trans" in columns and "Cap" in columns else None
+    per_part: dict[str, float] = {}
+    wire_delay = 0.0
+    previous = 0.0
+    for line in points.splitlines():
+        nums = re.findall(r"-?\d+\.\d+", line)
+        if not nums:
+            continue
+        step = float(nums[-1]) - previous
+        previous = float(nums[-1])
+        pin, port = TIMING_PIN.match(line), TIMING_PORT.match(line)
+        if line.strip().startswith("clock "):
+            part = "clock"
+        elif line.strip().startswith("input external delay"):
+            part = "input delay"
+        elif port:
+            # At an input port the step is the delay of the driving cell that
+            # set_driving_cell places outside the core; at an output port it is 0.
+            part = "output port" if port.group(1) == "out" else "input port"
+        elif pin:
+            part = block_of_cell(pin.group(1))
+            if len(nums) == input_pin_columns and pin.group(1) != start:
+                wire_delay += step
+        else:
+            raise ValueError(f"unrecognised timing point: {line.strip()}")
+        per_part[part] = per_part.get(part, 0.0) + step
+    assert abs(previous - arrival) < 1e-9, "path steps do not end at the data arrival time"
+    logic = {k: v for k, v in per_part.items() if k not in NOT_A_BLOCK}
     crit_block = max(logic, key=logic.get) if logic else "port"
     return {
         "start": start, "end": end, "arrival_ns": arrival,
         "met": m.group(1) == "MET", "slack_ns": float(m.group(2)),
         "crit_block": crit_block, "crit_block_delay_ns": logic.get(crit_block, 0.0),
+        "wire_delay_ns": wire_delay if input_pin_columns else None,
     }
 
 
@@ -201,8 +262,9 @@ def parse_power(path: Path) -> dict:
 
 
 def parse_constraints(path: Path) -> dict[str, dict]:
-    """Per constraint type of report_constraint -all_violators: violating nets
-    (or paths) and the largest violation, in the report's unit (ns, fF)."""
+    """Per constraint type of report_constraint -all_violators: the violating
+    objects (nets for the design rules) and the largest violation, in the
+    report's unit (ns, fF).  One net can appear under several constraint types."""
     out: dict[str, dict] = {}
     section = None
     for line in read(path).splitlines():
@@ -210,11 +272,12 @@ def parse_constraints(path: Path) -> dict[str, dict]:
         if head:
             section = head.group(1)
             continue
-        # A violating net is followed by its violating pins ("PIN : ..."); count nets only.
+        # A violating net is followed by its violating pins ("PIN : ..."); take nets only.
         if section and "(VIOLATED" in line and not line.strip().startswith("PIN"):
+            name = line.split()[0]
             slack = float(re.findall(r"-?\d+\.\d+", line.split("(VIOLATED")[0])[-1])
-            entry = out.setdefault(section, {"count": 0, "worst": 0.0})
-            entry["count"] += 1
+            entry = out.setdefault(section, {"objects": set(), "worst": 0.0})
+            entry["objects"].add(name)
             entry["worst"] = max(entry["worst"], -slack)
     return out
 
@@ -258,6 +321,9 @@ def parse_dc_log(path: Path) -> dict:
         "const_regs_removed": len(re.findall(r"is a constant and will be removed\. \(OPT-1206\)", t)),
         "unloaded_regs_removed": len(re.findall(r"\(OPT-1207\)", t)),
         "regs_merged": len(re.findall(r"\(OPT-1215\)", t)),
+        # Optimisation phases compile_ultra ran, in order (e.g. design-rule
+        # fixing and the default leakage optimisation).
+        "compile_phases": tuple(" ".join(p.split()) for p in re.findall(r"^  Beginning (.+)$", t, re.M)),
         "messages": codes,
     }
 
@@ -289,6 +355,7 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
     refs = parse_reference(rpt / "reference_flat.rpt")
     log = parse_dc_log(run_dir / "dc.log")
     viol = parse_constraints(rpt / "constraints.rpt")
+    design = parse_design(rpt / "design.rpt")
     runner = json.loads(read(run_dir / "runner.json")) if (run_dir / "runner.json").exists() else {}
 
     # Cross-checks between independent reports of the same netlist.
@@ -304,6 +371,13 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
         if row["instance"] != ".":
             assert abs(hier[row["instance"]] - row["area"]) < 0.01, f"area of {row['instance']}"
     assert timing["met"] == (qor["worst_slack_ns"] >= 0) or abs(timing["slack_ns"]) < 0.01
+    assert (design["wire_load_model"], design["wire_load_mode"]) == (info["wire_load_model"], info["wire_load_mode"]), \
+        "report_design shows a different wire-load model than the script set"
+    drc_nets = {k: v["objects"] for k, v in viol.items() if k in DRC_TYPES}
+    drc_union = set().union(*drc_nets.values())
+    assert len(drc_union) == qor["drc_nets"], "violating nets differ from report_qor"
+    for kind in ("max_transition", "max_capacitance"):
+        assert len(drc_nets.get(kind, ())) == qor[f"drc_{kind}_nets"], f"{kind} nets differ from report_qor"
 
     top = next(r for r in insts if r["instance"] == ".")
     dp = next(r for r in insts if r["design"].startswith("park_datapath"))
@@ -323,8 +397,8 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
         "n_iter": "" if is_lut else info["n_iter"],
         "role": cfg["role"],
         "campaign": campaign,
-        "period_ns": f"{period:.3f}",
-        "freq_mhz": f"{1000 / period:.1f}",
+        "period_constraint_ns": f"{period:.3f}",
+        "freq_constraint_mhz": f"{1000 / period:.1f}",
         "worst_slack_ns": slack_text(timing),
         "met": "yes" if timing["met"] else "no",
         "crit_path_arrival_ns": f"{timing['arrival_ns']:.3f}",
@@ -332,6 +406,7 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
         "crit_end": timing["end"],
         "crit_block": timing["crit_block"],
         "crit_block_delay_ns": f"{timing['crit_block_delay_ns']:.3f}",
+        "crit_path_wire_delay_ns": f"{timing['wire_delay_ns']:.3f}",
         "trig_worst_slack_ns": slack_text(trig_path),
         "trig_worst_start": trig_path["start"],
         "trig_worst_end": trig_path["end"],
@@ -357,7 +432,9 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
         "rom_logical_bits": entries * ROM_WORD_BITS if is_lut else "",
         "rom_copies": len(roms) if is_lut else "",
         "rom_bits_incl_copies": entries * ROM_WORD_BITS * len(roms) if is_lut else "",
-        "drc_violations": sum(v["count"] for k, v in viol.items() if k in DRC_TYPES),
+        "drc_violating_nets": len(drc_union),
+        "drc_max_transition_nets": len(drc_nets.get("max_transition", ())),
+        "drc_max_capacitance_nets": len(drc_nets.get("max_capacitance", ())),
         "drc_worst_transition_excess_ns": f"{viol.get('max_transition', {}).get('worst', 0.0):.3f}",
         "drc_worst_capacitance_excess_ff": f"{viol.get('max_capacitance', {}).get('worst', 0.0):.3f}",
         "est_power_dynamic_uw": f"{power['dynamic_uw']:.1f}",
@@ -366,11 +443,14 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
         "dc_version": info["dc_version"],
         "library": info["library"],
         "wire_load_model": f"{info['wire_load_model']} ({info['wire_load_mode']})",
+        "interconnect_tree": design["interconnect"],
         "unit_nand2": f"{info['unit_nand2']} ({unit_nand2} um2)",
         "compile_wall_s": f"{qor['compile_wall_s']:.0f}",
         "dc_session_s": info["dc_seconds"],
         "run_wall_s": runner.get("wall_s", ""),
         # Not written to the CSV; used by the checks and the messages table.
+        "_stage": timing_stage(info, design["interconnect"]),
+        "_compile_phases": log["compile_phases"],
         "_elab_ff_bits": log["elab_ff_bits"],
         "_elab_latch_bits": log["elab_latch_bits"],
         "_const_regs_removed": log["const_regs_removed"],
@@ -463,35 +543,42 @@ def config_order(manifest: dict) -> dict[str, int]:
     return {c["name"]: i for i, c in enumerate(manifest["configs"])}
 
 
+def constraint_ns(row: dict) -> float:
+    """Clock period constraint of a run."""
+    return float(row["period_constraint_ns"])
+
+
 def achieved_clock(sweep_rows: list[dict], manifest: dict) -> list[dict]:
     out = []
     required = [c for c in manifest["configs"] if c["role"] in ("default", "sweep")]
     for cfg in required:
-        rows = sorted((r for r in sweep_rows if r["config"] == cfg["name"]), key=lambda r: float(r["period_ns"]))
+        rows = sorted((r for r in sweep_rows if r["config"] == cfg["name"]), key=constraint_ns)
         if not rows:
             continue
         passing = [r for r in rows if r["met"] == "yes"]
         best = passing[0] if passing else None
-        below = [r for r in rows if r["met"] == "no" and best and float(r["period_ns"]) < float(best["period_ns"])]
+        failing = [r for r in rows if r["met"] == "no"]
+        below = [r for r in failing if best and constraint_ns(r) < constraint_ns(best)]
         fail = below[-1] if below else None
-        above_fail = [r for r in rows if r["met"] == "no" and best and float(r["period_ns"]) > float(best["period_ns"])]
+        above_fail = [r for r in failing if best and constraint_ns(r) > constraint_ns(best)]
         relaxed = rows[-1]
-        info = rows[0]["_info"]
-        p = float(best["period_ns"]) if best else None
+        stages = {r["_stage"] for r in rows}
+        assert len(stages) == 1, f"{cfg['name']}: sweep runs differ in timing stage"
+        p = constraint_ns(best) if best else None
         out.append({
             "config": cfg["name"], "arch": cfg["arch"],
             "lut_bits": cfg.get("lut_bits", ""), "n_iter": cfg.get("n_iter", ""), "role": cfg["role"],
-            "stage": TIMING_STAGE.format(wlm=info["wire_load_model"], mode=info["wire_load_mode"]),
+            "stage": stages.pop(),
             "achieved_period_ns": f"{p:.3f}" if best else "",
             "achieved_freq_mhz": f"{1000 / p:.1f}" if best else "",
             "slack_at_achieved_ns": best["worst_slack_ns"] if best else "",
             "area_at_achieved_um2": best["area_total_cell_um2"] if best else "",
-            "first_fail_below_ns": fail["period_ns"] if fail else "",
+            "first_fail_below_ns": fail["period_constraint_ns"] if fail else "",
             "slack_at_first_fail_ns": fail["worst_slack_ns"] if fail else "",
-            "bracket_pct": f"{100 * (p - float(fail['period_ns'])) / p:.1f}" if best and fail else "",
+            "bracket_pct": f"{100 * (p - constraint_ns(fail)) / p:.1f}" if best and fail else "",
             "fails_above_achieved": len(above_fail),
             "ladder_points": len(rows),
-            "relaxed_period_ns": relaxed["period_ns"],
+            "relaxed_period_ns": relaxed["period_constraint_ns"],
             "area_at_relaxed_um2": relaxed["area_total_cell_um2"],
             "area_growth_pct": (f"{100 * (float(best['area_total_cell_um2']) / float(relaxed['area_total_cell_um2']) - 1):.1f}"
                                 if best else ""),
@@ -508,8 +595,8 @@ def cell_type_rows(common_rows: list[dict]) -> list[dict]:
         for ref in r["_refs"]:
             cls = ("sequential" if "n" in ref["attrs"].replace(",", " ").split()
                    else "buf_inv" if BUF_INV_CELL.match(ref["cell"]) else "combinational")
-            out.append({"config": r["config"], "period_ns": r["period_ns"], "cell": ref["cell"],
-                        "class": cls, "unit_area_um2": f"{ref['unit_area']:.6f}",
+            out.append({"config": r["config"], "period_constraint_ns": r["period_constraint_ns"],
+                        "cell": ref["cell"], "class": cls, "unit_area_um2": f"{ref['unit_area']:.6f}",
                         "count": ref["count"], "total_area_um2": f"{ref['area']:.4f}"})
     return out
 
@@ -620,6 +707,14 @@ def flow_record(rows: list[dict], scrub) -> str:
     info = rows[0]["_info"]
     jobs = {r["campaign"]: r["jobs_limit"] for r in campaign_rows()}
     cmd = json.loads(read(rows[0]["_run_dir"] / "command.json"))["argv"]
+    # Settings that are DC defaults rather than script variables are read back
+    # from every run, so the record states them only if they really were equal.
+    for key, what in (("_compile_phases", "compile phases"), ("interconnect_tree", "interconnect model"),
+                      ("_stage", "timing stage")):
+        values = {r[key] for r in rows}
+        if len(values) != 1:
+            sys.exit(f"runs differ in their {what}: {sorted(values)}")
+    phases = rows[0]["_compile_phases"]
     import numpy, matplotlib  # versions only
     lines = [
         "Synthesis flow record (generated by syn/parse_reports.py from the run directories)",
@@ -628,6 +723,13 @@ def flow_record(rows: list[dict], scrub) -> str:
         f"Target/link library    $SAED32_ROOT/lib/stdcell_rvt/db_nldm/{info['library']}.db (SAED 32/28 nm EDK, RVT, NLDM)",
         f"Operating conditions   {info['operating_conditions']} (slow-slow process, 0.95 V, 125 C)",
         f"Wire-load model        {info['wire_load_model']}, mode {info['wire_load_mode']}, auto_wire_load_selection false",
+        f"Interconnect model     {rows[0]['interconnect_tree']} (tree_type of the library's operating conditions)",
+        f"Timing stage           {rows[0]['_stage']}",
+        f"Compile phases         identical in all {len(rows)} runs (dc.log, 'Beginning ...'):",
+        *(f"                       {i}. {phase}" for i, phase in enumerate(phases, 1)),
+        *(["                       The leakage phase is DC's default leakage optimisation towards",
+           "                       max_leakage_power 0 (PWR-850); this flow does not switch it off."]
+          if any(p.startswith("Leakage Power Optimization") for p in phases) else []),
         f"Clock                  one clock 'clk', setup uncertainty {info['clock_uncertainty_ns']} ns, "
         f"transition {info['clock_transition_ns']} ns, ideal network",
         f"I/O constraints        input and output delay {info['io_delay_fraction']} x period, "
@@ -669,7 +771,7 @@ def main() -> None:
     runs = collect_runs(manifest)
     all_rows = []
     for campaign in ("common", "common-attempt", "sweep"):
-        all_rows += sorted(runs[campaign], key=lambda r: (order[r["config"]], float(r["period_ns"])))
+        all_rows += sorted(runs[campaign], key=lambda r: (order[r["config"]], constraint_ns(r)))
     if not all_rows:
         sys.exit("no finished runs under build/syn/ (run syn/run_synth.py first)")
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)

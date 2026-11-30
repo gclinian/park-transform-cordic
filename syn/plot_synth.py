@@ -51,7 +51,7 @@ def style_axes(ax) -> None:
 def common_rows(summary: list[dict]) -> tuple[list[dict], str]:
     campaigns = {r["campaign"]: r for r in load("campaigns.csv")}
     period = campaigns["common"]["common_period_ns"]
-    rows = [r for r in summary if r["campaign"] == "common" and r["period_ns"] == period]
+    rows = [r for r in summary if r["campaign"] == "common" and r["period_constraint_ns"] == period]
     return rows, period
 
 
@@ -107,8 +107,8 @@ def plot_area_common(summary: list[dict]) -> None:
 
 def sweep_series(summary: list[dict], config: str) -> tuple[list[float], list[float], list[bool]]:
     rows = sorted((r for r in summary if r["campaign"] == "sweep" and r["config"] == config),
-                  key=lambda r: float(r["period_ns"]))
-    return ([float(r["period_ns"]) for r in rows], [float(r["area_total_cell_um2"]) for r in rows],
+                  key=lambda r: float(r["period_constraint_ns"]))
+    return ([float(r["period_constraint_ns"]) for r in rows], [float(r["area_total_cell_um2"]) for r in rows],
             [r["met"] == "yes" for r in rows])
 
 

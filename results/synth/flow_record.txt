@@ -4,6 +4,20 @@ Design Compiler        dc_shell V-2023.12 (compile_ultra, DesignWare Foundation 
 Target/link library    $SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db (SAED 32/28 nm EDK, RVT, NLDM)
 Operating conditions   ss0p95v125c (slow-slow process, 0.95 V, 125 C)
 Wire-load model        ForQA, mode top, auto_wire_load_selection false
+Interconnect model     best_case_tree (tree_type of the library's operating conditions)
+Timing stage           post-synthesis (DC compile_ultra), pre-layout STA, NLDM slow corner ss0p95v125c, ideal clock, wire-load model ForQA (top mode), best_case_tree interconnect: net capacitance only, no wire RC delay
+Compile phases         identical in all 169 runs (dc.log, 'Beginning ...'):
+                       1. Pass 1 Mapping
+                       2. Mapping Optimizations (Ultra High effort)
+                       3. Constant Register Removal
+                       4. Global Optimizations
+                       5. Isolate Ports
+                       6. Delay Optimization
+                       7. WLM Backend Optimization
+                       8. Design Rule Fixing (max_transition) (max_capacitance)
+                       9. Leakage Power Optimization (max_leakage_power 0)
+                       The leakage phase is DC's default leakage optimisation towards
+                       max_leakage_power 0 (PWR-850); this flow does not switch it off.
 Clock                  one clock 'clk', setup uncertainty 0.05 ns, transition 0.05 ns, ideal network
 I/O constraints        input and output delay 0.20 x period, driving cell NBUFFX2_RVT, output load 1.982 fF (4 x DFFX1_RVT/D)
 Gate-equivalent unit   NAND2X0_RVT = 1.524864 um2

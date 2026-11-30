@@ -3,11 +3,13 @@
 
 1. Flip-flop count of every configuration at the common clock against a hand
    count of the registers listed in docs/DESIGN.md sections 3.2-3.5.  The chain
-   hand count -> register bits inferred at elaboration -> mapped flip-flops
-   must close: the elaboration may drop only the register bits that nothing
-   reads (predicted below), and the mapped count must equal the elaborated
-   bits minus the registers DC reports as constant (OPT-1206), unloaded
-   (OPT-1207) or merged into an identical register (OPT-1215).
+   DESIGN.md count -> register bits the RTL declares -> register bits inferred
+   at elaboration -> mapped flip-flops must close: the RTL may leave out only
+   the DESIGN.md registers whose content is constant or unused (predicted
+   below, as its comments state), the elaboration may drop only register bits
+   that nothing reads (predicted below), and the mapped count must equal the
+   elaborated bits minus the registers DC reports as constant (OPT-1206),
+   unloaded (OPT-1207) or merged into an identical register (OPT-1215).
 2. Area scaling at the common clock: the pipelined CORDIC should grow about
    linearly with N_ITER (one micro-rotation stage per iteration), the folded
    CORDIC should stay nearly flat (one stage reused).
@@ -53,16 +55,20 @@ def folded_ffs(n: int) -> int:
 
 
 def pipe_ffs(n: int) -> int:
-    """Section 3.5 pipelined: P0 .. P(N+1), each with valid and the tag.
+    """Section 3.5 pipelined, read literally: P0 registers pre (z0, x0, y0),
+    P1 .. PN register the micro-rotations (x, y, z), each stage with valid and
+    the tag; P(N+1) is the coefficient stage."""
+    return (n + 1) * (1 + 2 * XW + ZW + TAG) + COEF_STAGE
 
-    P0 holds z0 only (the start vector X0, 0 is a constant), P1 .. P(N-1) hold
-    x, y, z, PN holds x, y (post-rotation does not use z), P(N+1) is the
-    coefficient stage; the RTL comments of trig_cordic_pipe state both choices.
+
+def rtl_omitted_bits(cfg: dict) -> int:
+    """DESIGN.md register bits the RTL does not declare, because their content
+    is constant or unused (stated in the header comment of trig_cordic_pipe).
+
+    P0 does not store the start vector (x0, y0) = (X0[N], 0), a constant, and
+    PN does not store z, which post-rotation does not read.
     """
-    p0 = 1 + ZW + TAG
-    middle = (n - 1) * (1 + 2 * XW + ZW + TAG)
-    pn = 1 + 2 * XW + TAG
-    return p0 + middle + pn + COEF_STAGE
+    return 2 * XW + ZW if cfg["arch"] == "pipe" else 0
 
 
 def unread_bits(cfg: dict) -> int:
@@ -75,7 +81,8 @@ def unread_bits(cfg: dict) -> int:
     return ZW - 1 if cfg["arch"] == "pipe" else 0
 
 
-def hand_count(cfg: dict) -> int:
+def design_md_count(cfg: dict) -> int:
+    """Register bits of one configuration as docs/DESIGN.md lists them: engine plus datapath."""
     engine = {"lut": lambda: lut_ffs(),
               "fold": lambda: folded_ffs(cfg["n_iter"]),
               "pipe": lambda: pipe_ffs(cfg["n_iter"])}[cfg["arch"]]()
@@ -86,16 +93,19 @@ def ff_check(common: list[dict], manifest: dict) -> tuple[list[dict], bool]:
     rows, ok = [], True
     for r in common:
         cfg = next(c for c in manifest["configs"] if c["name"] == r["config"])
-        hand = hand_count(cfg)
+        design_md = design_md_count(cfg)
+        rtl = design_md - rtl_omitted_bits(cfg)
         elab = r["_elab_ff_bits"]
         removed = r["_const_regs_removed"] + r["_unloaded_regs_removed"] + r["_regs_merged"]
         mapped = int(r["ff_count"])
-        elab_ok = hand - elab == unread_bits(cfg)
+        elab_ok = rtl - elab == unread_bits(cfg)
         compile_ok = elab - removed == mapped
         ok &= elab_ok and compile_ok and r["_elab_latch_bits"] == 0
         rows.append({
-            "config": r["config"], "role": r["role"], "period_ns": r["period_ns"],
-            "hand_count_ff": hand,
+            "config": r["config"], "role": r["role"], "period_constraint_ns": r["period_constraint_ns"],
+            "design_md_count_ff": design_md,
+            "rtl_omitted_bits": rtl_omitted_bits(cfg),
+            "rtl_register_bits": rtl,
             "predicted_unread_bits": unread_bits(cfg),
             "elaborated_ff_bits": elab,
             "elaborated_latch_bits": r["_elab_latch_bits"],
@@ -103,7 +113,7 @@ def ff_check(common: list[dict], manifest: dict) -> tuple[list[dict], bool]:
             "removed_unloaded": r["_unloaded_regs_removed"],
             "merged": r["_regs_merged"],
             "mapped_ff": mapped,
-            "hand_minus_mapped": hand - mapped,
+            "design_md_minus_mapped": design_md - mapped,
             "elaboration_explained": "yes" if elab_ok else "no",
             "compile_explained": "yes" if compile_ok else "no",
         })

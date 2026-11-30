@@ -20,7 +20,10 @@
 #
 # Stage of every timing number produced here: post-synthesis, pre-layout,
 # static timing on the NLDM slow corner ss0p95v125c, ideal clock network,
-# one fixed wire-load model (WIRE_LOAD_MODEL in "top" mode).
+# one fixed wire-load model (WIRE_LOAD_MODEL in "top" mode).  The library's
+# operating conditions select the best_case_tree interconnect: the wire-load
+# model adds net capacitance to each driver's load but no wire resistance,
+# so nets have no RC delay of their own.
 
 set run_start [clock seconds]
 
@@ -140,7 +143,9 @@ redirect [file join $rpt_dir check_timing.rpt] { check_timing }
 # -no_autoungroup keeps park_core / u_trig / u_rom_a / u_rom_b / u_dp as
 # separate instances so area can be reported per block.  Boundary
 # optimisation stays on, so constants (e.g. the always-zero MSB of the first
-# ROM address) propagate into sub-blocks.
+# ROM address) propagate into sub-blocks.  DC's default leakage optimisation
+# (goal max_leakage_power 0, message PWR-850) also stays on: the last compile
+# phase resizes cells towards lower leakage without giving up met timing.
 # ---------------------------------------------------------------------------
 set compile_start [clock seconds]
 must compile_ultra -no_autoungroup
