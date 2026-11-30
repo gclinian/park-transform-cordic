@@ -9,14 +9,14 @@ Report : timing
         -capacitance
 Design : park_core
 Version: V-2023.12
-Date   : Tue Dec  1 01:57:20 2026
+Date   : Tue Dec  1 07:12:53 2026
 ****************************************
 
 Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
 Wire Load Model Mode: top
 
   Startpoint: theta[7] (input port clocked by clk)
-  Endpoint: g_lut_u_trig/b_l1_reg_12_
+  Endpoint: g_lut_u_trig/b_l1_reg_1_
             (rising edge-triggered flip-flop clocked by clk)
   Path Group: clk
   Path Type: max
@@ -25,68 +25,66 @@ Wire Load Model Mode: top
   ------------------------------------------------
   park_core          ForQA                 saed32rvt_ss0p95v125c
 
-  Point                                           Cap     Trans      Incr       Path
-  -------------------------------------------------------------------------------------
-  clock clk (rise edge)                                             0.000      0.000
-  clock network delay (ideal)                                       0.000      0.000
-  input external delay                                              0.420      0.420 r
-  theta[7] (in)                                 0.981     0.021     0.004      0.424 r
-  U3/A (NBUFFX4_RVT)                                      0.021     0.000      0.424 r
-  U3/Y (NBUFFX4_RVT)                           19.444     0.057     0.072      0.496 r
-  g_lut_u_trig/theta[7] (trig_lut_LUT_BITS8)                        0.000      0.496 r
-  g_lut_u_trig/U76/A2 (OR2X1_RVT)                         0.057     0.000      0.496 r
-  g_lut_u_trig/U76/Y (OR2X1_RVT)                1.725     0.036     0.067      0.564 r
-  g_lut_u_trig/U73/A2 (OR3X1_RVT)                         0.036     0.000      0.564 r
-  g_lut_u_trig/U73/Y (OR3X1_RVT)                3.355     0.052     0.091      0.655 r
-  g_lut_u_trig/U13/A2 (OR2X1_RVT)                         0.052     0.000      0.655 r
-  g_lut_u_trig/U13/Y (OR2X1_RVT)                2.234     0.038     0.069      0.724 r
-  g_lut_u_trig/U77/A2 (OR2X1_RVT)                         0.038     0.000      0.724 r
-  g_lut_u_trig/U77/Y (OR2X1_RVT)                1.739     0.033     0.061      0.785 r
-  g_lut_u_trig/U5/A2 (NOR2X2_RVT)                         0.033     0.000      0.785 r
-  g_lut_u_trig/U5/Y (NOR2X2_RVT)                6.525     0.043     0.097      0.881 f
-  g_lut_u_trig/u_rom_b/addr[8] (sin_rom_LUT_BITS8_0)                0.000      0.881 f
-  g_lut_u_trig/u_rom_b/U16/A (INVX4_RVT)                  0.043     0.000      0.881 f
-  g_lut_u_trig/u_rom_b/U16/Y (INVX4_RVT)       14.665     0.044     0.045      0.926 r
-  g_lut_u_trig/u_rom_b/U61/A1 (AND2X1_RVT)                0.044     0.000      0.926 r
-  g_lut_u_trig/u_rom_b/U61/Y (AND2X1_RVT)       3.231     0.045     0.070      0.995 r
-  g_lut_u_trig/u_rom_b/U19/A2 (NAND2X0_RVT)               0.045     0.000      0.995 r
-  g_lut_u_trig/u_rom_b/U19/Y (NAND2X0_RVT)      6.234     0.169     0.129      1.125 f
-  g_lut_u_trig/u_rom_b/U12/A (INVX2_RVT)                  0.169     0.000      1.125 f
-  g_lut_u_trig/u_rom_b/U12/Y (INVX2_RVT)        5.941     0.090     0.076      1.201 r
-  g_lut_u_trig/u_rom_b/U9/A1 (NAND2X0_RVT)                0.090     0.000      1.201 r
-  g_lut_u_trig/u_rom_b/U9/Y (NAND2X0_RVT)       5.205     0.151     0.123      1.324 f
-  g_lut_u_trig/u_rom_b/U446/A3 (AND3X1_RVT)               0.151     0.000      1.324 f
-  g_lut_u_trig/u_rom_b/U446/Y (AND3X1_RVT)      6.539     0.080     0.169      1.493 f
-  g_lut_u_trig/u_rom_b/U496/A1 (NAND3X0_RVT)              0.080     0.000      1.493 f
-  g_lut_u_trig/u_rom_b/U496/Y (NAND3X0_RVT)     1.702     0.069     0.068      1.561 r
-  g_lut_u_trig/u_rom_b/U38/A (INVX0_RVT)                  0.069     0.000      1.561 r
-  g_lut_u_trig/u_rom_b/U38/Y (INVX0_RVT)        0.793     0.039     0.030      1.591 f
-  g_lut_u_trig/u_rom_b/U497/A1 (NAND2X0_RVT)              0.039     0.000      1.591 f
-  g_lut_u_trig/u_rom_b/U497/Y (NAND2X0_RVT)     1.708     0.086     0.059      1.650 r
-  g_lut_u_trig/u_rom_b/U31/A (INVX0_RVT)                  0.086     0.000      1.650 r
-  g_lut_u_trig/u_rom_b/U31/Y (INVX0_RVT)        0.793     0.044     0.031      1.680 f
-  g_lut_u_trig/u_rom_b/U498/A1 (NAND2X0_RVT)              0.044     0.000      1.680 f
-  g_lut_u_trig/u_rom_b/U498/Y (NAND2X0_RVT)     2.476     0.086     0.073      1.753 r
-  g_lut_u_trig/u_rom_b/U499/A3 (NAND3X0_RVT)              0.086     0.000      1.753 r
-  g_lut_u_trig/u_rom_b/U499/Y (NAND3X0_RVT)     1.730     0.087     0.085      1.838 f
-  g_lut_u_trig/u_rom_b/U500/A (INVX0_RVT)                 0.087     0.000      1.838 f
-  g_lut_u_trig/u_rom_b/U500/Y (INVX0_RVT)       1.613     0.055     0.055      1.893 r
-  g_lut_u_trig/u_rom_b/U509/A1 (AO221X1_RVT)              0.055     0.000      1.893 r
-  g_lut_u_trig/u_rom_b/U509/Y (AO221X1_RVT)     0.791     0.040     0.104      1.997 r
-  g_lut_u_trig/u_rom_b/data[12] (sin_rom_LUT_BITS8_0)               0.000      1.997 r
-  g_lut_u_trig/b_l1_reg_12_/D (DFFX1_RVT)                 0.040     0.000      1.997 r
-  data arrival time                                                            1.997
+  Point                                          Cap     Trans      Incr       Path
+  ------------------------------------------------------------------------------------
+  clock clk (rise edge)                                            0.000      0.000
+  clock network delay (ideal)                                      0.000      0.000
+  input external delay                                             0.420      0.420 r
+  theta[7] (in)                                0.981     0.021     0.004      0.424 r
+  U3/A (NBUFFX4_RVT)                                     0.021     0.000      0.424 r
+  U3/Y (NBUFFX4_RVT)                          20.072     0.058     0.073      0.497 r
+  g_lut_u_trig/theta[7] (trig_lut_LUT_BITS8)                       0.000      0.497 r
+  g_lut_u_trig/U110/A4 (NOR4X1_RVT)                      0.058     0.000      0.497 r
+  g_lut_u_trig/U110/Y (NOR4X1_RVT)             2.531     0.038     0.113      0.611 f
+  g_lut_u_trig/U34/A1 (NAND2X2_RVT)                      0.038     0.000      0.611 f
+  g_lut_u_trig/U34/Y (NAND2X2_RVT)             3.355     0.030     0.088      0.698 r
+  g_lut_u_trig/U29/A2 (OR2X1_RVT)                        0.030     0.000      0.698 r
+  g_lut_u_trig/U29/Y (OR2X1_RVT)               2.234     0.038     0.061      0.759 r
+  g_lut_u_trig/U26/A2 (OR2X1_RVT)                        0.038     0.000      0.759 r
+  g_lut_u_trig/U26/Y (OR2X1_RVT)               1.743     0.033     0.061      0.820 r
+  g_lut_u_trig/U85/A2 (NOR2X2_RVT)                       0.033     0.000      0.820 r
+  g_lut_u_trig/U85/Y (NOR2X2_RVT)              8.151     0.049     0.102      0.922 f
+  g_lut_u_trig/u_rom_b/addr[8] (sin_rom_LUT_BITS8_0)               0.000      0.922 f
+  g_lut_u_trig/u_rom_b/U13/A (INVX8_RVT)                 0.049     0.000      0.922 f
+  g_lut_u_trig/u_rom_b/U13/Y (INVX8_RVT)      15.939     0.035     0.035      0.957 r
+  g_lut_u_trig/u_rom_b/U108/A2 (NAND3X0_RVT)             0.035     0.000      0.957 r
+  g_lut_u_trig/u_rom_b/U108/Y (NAND3X0_RVT)    3.510     0.138     0.108      1.065 f
+  g_lut_u_trig/u_rom_b/U109/A (INVX2_RVT)                0.138     0.000      1.065 f
+  g_lut_u_trig/u_rom_b/U109/Y (INVX2_RVT)      7.768     0.086     0.081      1.146 r
+  g_lut_u_trig/u_rom_b/U180/A3 (NAND3X0_RVT)             0.086     0.000      1.146 r
+  g_lut_u_trig/u_rom_b/U180/Y (NAND3X0_RVT)    5.988     0.209     0.170      1.316 f
+  g_lut_u_trig/u_rom_b/U181/A2 (AND2X1_RVT)              0.209     0.000      1.316 f
+  g_lut_u_trig/u_rom_b/U181/Y (AND2X1_RVT)     0.846     0.046     0.113      1.429 f
+  g_lut_u_trig/u_rom_b/U32/A1 (AND2X1_RVT)               0.046     0.000      1.429 f
+  g_lut_u_trig/u_rom_b/U32/Y (AND2X1_RVT)      5.248     0.059     0.087      1.516 f
+  g_lut_u_trig/u_rom_b/U386/A1 (AND4X1_RVT)              0.059     0.000      1.516 f
+  g_lut_u_trig/u_rom_b/U386/Y (AND4X1_RVT)     2.690     0.058     0.109      1.625 f
+  g_lut_u_trig/u_rom_b/U555/A2 (NAND3X0_RVT)             0.058     0.000      1.625 f
+  g_lut_u_trig/u_rom_b/U555/Y (NAND3X0_RVT)    1.688     0.070     0.061      1.686 r
+  g_lut_u_trig/u_rom_b/U556/A (INVX0_RVT)                0.070     0.000      1.686 r
+  g_lut_u_trig/u_rom_b/U556/Y (INVX0_RVT)      0.860     0.040     0.031      1.717 f
+  g_lut_u_trig/u_rom_b/U558/A1 (NAND3X0_RVT)             0.040     0.000      1.717 f
+  g_lut_u_trig/u_rom_b/U558/Y (NAND3X0_RVT)    0.756     0.119     0.040      1.757 r
+  g_lut_u_trig/u_rom_b/U560/A1 (AO22X1_RVT)              0.119     0.000      1.757 r
+  g_lut_u_trig/u_rom_b/U560/Y (AO22X1_RVT)     0.904     0.039     0.105      1.862 r
+  g_lut_u_trig/u_rom_b/U561/A4 (NOR4X1_RVT)              0.039     0.000      1.862 r
+  g_lut_u_trig/u_rom_b/U561/Y (NOR4X1_RVT)     0.917     0.027     0.095      1.956 f
+  g_lut_u_trig/u_rom_b/U564/A1 (NAND4X0_RVT)             0.027     0.000      1.956 f
+  g_lut_u_trig/u_rom_b/U564/Y (NAND4X0_RVT)    0.791     0.052     0.038      1.994 r
+  g_lut_u_trig/u_rom_b/data[1] (sin_rom_LUT_BITS8_0)               0.000      1.994 r
+  g_lut_u_trig/b_l1_reg_1_/D (DFFX1_RVT)                 0.052     0.000      1.994 r
+  data arrival time                                                           1.994
 
-  clock clk (rise edge)                                             2.100      2.100
-  clock network delay (ideal)                                       0.000      2.100
-  clock uncertainty                                                -0.050      2.050
-  g_lut_u_trig/b_l1_reg_12_/CLK (DFFX1_RVT)                         0.000      2.050 r
-  library setup time                                               -0.052      1.998
-  data required time                                                           1.998
-  -------------------------------------------------------------------------------------
-  data required time                                                           1.998
-  data arrival time                                                           -1.997
-  -------------------------------------------------------------------------------------
-  slack (MET)                                                                  0.001
+  clock clk (rise edge)                                            2.100      2.100
+  clock network delay (ideal)                                      0.000      2.100
+  clock uncertainty                                               -0.050      2.050
+  g_lut_u_trig/b_l1_reg_1_/CLK (DFFX1_RVT)                         0.000      2.050 r
+  library setup time                                              -0.056      1.994
+  data required time                                                          1.994
+  ------------------------------------------------------------------------------------
+  data required time                                                          1.994
+  data arrival time                                                          -1.994
+  ------------------------------------------------------------------------------------
+  slack (MET)                                                                 0.000
 
 [the other paths of the tool report are left out; the worst path above is the one every CSV column is read from]

@@ -1,0 +1,53 @@
+****************************************
+Report : timing
+	-path_type full_clock_expanded
+	-delay_type min
+	-input_pins
+	-nets
+	-slack_lesser_than 100.000
+	-max_paths 1
+	-transition_time
+	-capacitance
+	-sort_by slack
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 07:01:22 2026
+****************************************
+
+
+  Startpoint: g_rfold_u_rot/done_reg
+               (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: g_rfold_u_rot/out_valid_reg
+               (rising edge-triggered flip-flop clocked by clk)
+  Last common pin: clk
+  Path Group: clk
+  Path Type: min
+
+  Point                                         Fanout    Cap      Trans       Incr       Path
+  -----------------------------------------------------------------------------------------------
+  clock clk (rise edge)                                                       0.000      0.000
+  clock source latency                                                        0.000      0.000
+  clk (in)                                                         0.000      0.000 &    0.000 r
+  clk (net)                                      113  124.468 
+  g_rfold_u_rot/done_reg/CLK (DFFSSRX1_RVT)                        0.042      0.017 &    0.017 r
+  g_rfold_u_rot/done_reg/Q (DFFSSRX1_RVT)                          0.012      0.056 &    0.073 f
+  g_rfold_u_rot/done (net)                         1    0.596 
+  g_rfold_u_rot/out_valid_reg/D (DFFSSRX1_RVT)                     0.012      0.000 &    0.073 f
+  data arrival time                                                                      0.073
+
+  clock clk (rise edge)                                                       0.000      0.000
+  clock source latency                                                        0.000      0.000
+  clk (in)                                                         0.000      0.000 &    0.000 r
+  clk (net)                                      113  138.715 
+  g_rfold_u_rot/out_valid_reg/CLK (DFFSSRX1_RVT)                   0.047      0.020 &    0.020 r
+  clock reconvergence pessimism                                               0.000      0.020
+  library hold time                                                          -0.007      0.013
+  data required time                                                                     0.013
+  -----------------------------------------------------------------------------------------------
+  data required time                                                                     0.013
+  data arrival time                                                                     -0.073
+  -----------------------------------------------------------------------------------------------
+  slack (MET)                                                                            0.061
+
+
+1

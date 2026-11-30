@@ -5,6 +5,9 @@ Constraints per run     DC's SDC (constraints.sdc of each run; clock period and 
                        rescaled when a netlist synthesised at another period is placed); nothing else changed
 Place and route        icc_shell V-2023.12 (IC Compiler, Milkyway flow, Zroute)
 Post-route STA         pt_shell T-2022.03 (PrimeTime), pnr/pt_signoff.tcl
+Post-route power       pt_shell with power_enable_analysis (PrimePower, averaged mode), pnr/pt_power.tcl,
+                       run by pnr/power_pnr.py on the SAIF of an SDF-annotated simulation of the routed
+                       netlist (VCS, slow-corner delays), slow-corner library, Cmax SPEF
 Library                $SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db (timing, power), Milkyway reference library $SAED32_ROOT/lib/stdcell_rvt/milkyway/saed32nm_rvt_1p9m (layout views)
 Technology file        $SAED32_ROOT/tech/milkyway/saed32nm_1p9m_mw.tf
 Extraction             IC Compiler extract_rc, min/max: $SAED32_ROOT/tech/star_rcxt/saed32nm_1p9m_Cmax.tluplus and saed32nm_1p9m_Cmin.tluplus with saed32nm_tf_itf_tluplus.map; both SPEF files to PrimeTime
@@ -61,31 +64,26 @@ Settings that differ from tool defaults:
 Exact tool commands of one run (run_pnr.py fills CONFIG, ARCH, LUT_BITS, N_ITER, PERIOD_NS; synthesis
 runs in build/pnr/<campaign>/syn/<config>_<syn period>ps/, the other stages in
 build/pnr/<campaign>/<config>_<period>ps/<stage>/):
-  syn: dc_shell -no_home_init -no_local_init -x 'set CONFIG {lut256}; set ARCH {0}; set LUT_BITS {8}; set N_ITER {14}; set PERIOD_NS {1.800}; set RTL_ROOT {<rtl_snapshot>}; set OUT_DIR {.}; set WRITE_NETLIST {1}; source {<repo>/syn/dc_synth.tcl}'
-  icc: icc_shell -64bit -no_home_init -no_local_init -x 'set CONFIG {lut256}; set PERIOD_NS {1.800}; set NETLIST {build/pnr/ladder/syn/lut256_1800ps/park_core.v}; set SDC {../constraints.sdc}; set OUT_DIR {.}; source {<repo>/pnr/icc_flow.tcl}'
+  syn: dc_shell -no_home_init -no_local_init -x 'set CONFIG {lut256}; set ARCH {0}; set LUT_BITS {8}; set N_ITER {14}; set UNROLL {1}; set PERIOD_NS {1.700}; set RTL_ROOT {<rtl_snapshot>}; set OUT_DIR {.}; set WRITE_NETLIST {1}; source {<repo>/syn/dc_synth.tcl}'
+  icc: icc_shell -64bit -no_home_init -no_local_init -x 'set CONFIG {lut256}; set PERIOD_NS {1.700}; set NETLIST {build/pnr/ladder/syn/lut256_1700ps/park_core.v}; set SDC {../constraints.sdc}; set OUT_DIR {.}; source {<repo>/pnr/icc_flow.tcl}'
   pt: pt_shell -no_init -x 'set NETLIST {park_core_pnr.v}; set SPEF_MAX {park_core_pnr.spef.max}; set SPEF_MIN {park_core_pnr.spef.min}; set SDC {../constraints.sdc}; set OUT_DIR {.}; source {<repo>/pnr/pt_signoff.tcl}'
+  power: pt_shell -no_init -x 'set NETLIST {park_core_pnr.v}; set SPEF {park_core_pnr.spef.max}; set SDC {../constraints.sdc}; set SAIF {build/pnr/power/lut256_2000ps/saif/stream.saif}; set SAIF_SCOPE {tb_park_core/dut/u_pnr}; set OUT_DIR {.}; source {<repo>/pnr/pt_power.tcl}'
 
 Runner invocations (wall-clock time of the whole campaign, see run_times.csv for every run;
 there syn_wall_s is the configuration's synthesis, shared by all runs of a campaign):
-  ladder: wall 898.3 s, job limit 4, peak 3 tool processes, 0 license retries
-  ladder_nomargin: wall 2524.1 s, job limit 4, peak 3 tool processes, 0 license retries
-  repeat: wall 420.8 s, job limit 3, peak 3 tool processes, 0 license retries
-  v1_ladder: retired campaign ladder (2026-12-01): first flow version: one timing corner (no fast-corner hold), design rules checked in IC Compiler only, every period placed from the netlist synthesised at 1.9 ns
-  v1_ladder: wall 646.8 s, job limit 4, peak 3 tool processes, 0 license retries
-  v1_ladder_nomargin: retired campaign ladder_nomargin (2026-12-01): first flow version: one timing corner (no fast-corner hold), design rules checked in IC Compiler only, every period placed from the netlist synthesised at 1.9 ns
-  v1_ladder_nomargin: wall 1040.9 s, job limit 4, peak 3 tool processes, 0 license retries
-  v1_repeat: retired campaign repeat (2026-12-01): first flow version: one timing corner (no fast-corner hold), design rules checked in IC Compiler only, every period placed from the netlist synthesised at 1.9 ns
-  v1_repeat: wall 394.7 s, job limit 3, peak 3 tool processes, 0 license retries
+  ladder: wall 1519.8 s, job limit 4, peak 4 tool processes, 0 license retries
+  ladder_nomargin: wall 2042.9 s, job limit 4, peak 4 tool processes, 0 license retries
+  repeat: wall 593.4 s, job limit 3, peak 3 tool processes, 0 license retries
 
-Commands (from the repository root, after `source env.sh`; --rtl-root and --harness-root pointed
-at the checkout that held the RTL and the simulation harness when these results were produced):
-  python pnr/run_pnr.py retire --campaign <first-flow campaign> --as v1_<campaign> --reason '...'
-  python pnr/run_pnr.py ladder --configs lut256 fold14 pipe14 --rtl-root <checkout>
-  python pnr/run_pnr.py ladder --campaign ladder_nomargin --impl-margin-ns 0 --configs lut256 fold14 pipe14 --rtl-root <checkout>
-  python pnr/run_pnr.py ladder --campaign repeat --ladder-ns 1.9 --start-ns 1.9 --configs lut256 fold14 pipe14 --rtl-root <checkout>
-  python pnr/probe_flow.py --syn-dir build/pnr/ladder/syn/lut256_1900ps
+Commands (from the repository root, after `source env.sh`; `make pnr` runs them in this order,
+with --jobs 4 for the campaigns and the probes):
+  python pnr/run_pnr.py ladder --fresh
+  python pnr/run_pnr.py ladder --campaign ladder_nomargin --impl-margin-ns 0 --fresh
+  python pnr/run_pnr.py ladder --campaign repeat --at-common-of ladder --fresh
+  python pnr/probe_flow.py
+  python pnr/gls_pnr.py --random 4000
+  python pnr/power_pnr.py
   python pnr/parse_pnr.py
   python pnr/render_layout.py
-  python pnr/gls_pnr.py --harness-root <checkout>
   python pnr/write_readme.py
   python pnr/check_pnr.py

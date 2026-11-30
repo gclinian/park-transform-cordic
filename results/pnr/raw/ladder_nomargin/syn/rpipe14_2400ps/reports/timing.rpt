@@ -1,0 +1,94 @@
+ 
+****************************************
+Report : timing
+        -path full
+        -delay max
+        -input_pins
+        -max_paths 10
+        -transition_time
+        -capacitance
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 07:30:48 2026
+****************************************
+
+ # A fanout number of 1000 was used for high fanout net computations.
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+  Startpoint: g_rpipe_u_rot/rot_z_reg_7__23_
+              (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: g_rpipe_u_rot/rot_z_reg_8__22_
+            (rising edge-triggered flip-flop clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Des/Clust/Port     Wire Load Model       Library
+  ------------------------------------------------
+  park_core          ForQA                 saed32rvt_ss0p95v125c
+
+  Point                                      Cap     Trans      Incr       Path
+  --------------------------------------------------------------------------------
+  clock clk (rise edge)                                        0.000      0.000
+  clock network delay (ideal)                                  0.000      0.000
+  g_rpipe_u_rot/rot_z_reg_7__23_/CLK (DFFX1_RVT)     0.050     0.000 #    0.000 r
+  g_rpipe_u_rot/rot_z_reg_7__23_/QN (DFFX1_RVT)    7.293    0.092    0.175    0.175 f
+  g_rpipe_u_rot/U1480/A (INVX4_RVT)                  0.092     0.000      0.175 f
+  g_rpipe_u_rot/U1480/Y (INVX4_RVT)       27.544     0.084     0.084      0.259 r
+  g_rpipe_u_rot/intadd_1_U21/CI (FADDX1_RVT)         0.084     0.000      0.259 r
+  g_rpipe_u_rot/intadd_1_U21/CO (FADDX1_RVT)    1.692    0.051    0.109    0.369 r
+  g_rpipe_u_rot/intadd_1_U20/CI (FADDX1_RVT)         0.051     0.000      0.369 r
+  g_rpipe_u_rot/intadd_1_U20/CO (FADDX1_RVT)    1.692    0.049    0.100    0.468 r
+  g_rpipe_u_rot/intadd_1_U19/CI (FADDX1_RVT)         0.049     0.000      0.468 r
+  g_rpipe_u_rot/intadd_1_U19/CO (FADDX1_RVT)    1.692    0.049    0.099    0.568 r
+  g_rpipe_u_rot/intadd_1_U18/CI (FADDX1_RVT)         0.049     0.000      0.568 r
+  g_rpipe_u_rot/intadd_1_U18/CO (FADDX1_RVT)    1.692    0.049    0.099    0.667 r
+  g_rpipe_u_rot/intadd_1_U17/CI (FADDX1_RVT)         0.049     0.000      0.667 r
+  g_rpipe_u_rot/intadd_1_U17/CO (FADDX1_RVT)    1.692    0.048    0.099    0.766 r
+  g_rpipe_u_rot/intadd_1_U16/CI (FADDX1_RVT)         0.048     0.000      0.766 r
+  g_rpipe_u_rot/intadd_1_U16/CO (FADDX1_RVT)    1.692    0.049    0.099    0.865 r
+  g_rpipe_u_rot/intadd_1_U15/CI (FADDX1_RVT)         0.049     0.000      0.865 r
+  g_rpipe_u_rot/intadd_1_U15/CO (FADDX1_RVT)    1.692    0.048    0.099    0.964 r
+  g_rpipe_u_rot/intadd_1_U14/CI (FADDX1_RVT)         0.048     0.000      0.964 r
+  g_rpipe_u_rot/intadd_1_U14/CO (FADDX1_RVT)    1.692    0.048    0.099    1.063 r
+  g_rpipe_u_rot/intadd_1_U13/CI (FADDX1_RVT)         0.048     0.000      1.063 r
+  g_rpipe_u_rot/intadd_1_U13/CO (FADDX1_RVT)    1.692    0.048    0.099    1.162 r
+  g_rpipe_u_rot/intadd_1_U12/CI (FADDX1_RVT)         0.048     0.000      1.162 r
+  g_rpipe_u_rot/intadd_1_U12/CO (FADDX1_RVT)    1.692    0.049    0.099    1.261 r
+  g_rpipe_u_rot/intadd_1_U11/CI (FADDX1_RVT)         0.049     0.000      1.261 r
+  g_rpipe_u_rot/intadd_1_U11/CO (FADDX1_RVT)    1.692    0.049    0.099    1.360 r
+  g_rpipe_u_rot/intadd_1_U10/CI (FADDX1_RVT)         0.049     0.000      1.360 r
+  g_rpipe_u_rot/intadd_1_U10/CO (FADDX1_RVT)    1.692    0.049    0.099    1.460 r
+  g_rpipe_u_rot/intadd_1_U9/CI (FADDX1_RVT)          0.049     0.000      1.460 r
+  g_rpipe_u_rot/intadd_1_U9/CO (FADDX1_RVT)    1.692    0.048    0.099    1.559 r
+  g_rpipe_u_rot/intadd_1_U8/CI (FADDX1_RVT)          0.048     0.000      1.559 r
+  g_rpipe_u_rot/intadd_1_U8/CO (FADDX1_RVT)    1.692    0.048    0.099    1.658 r
+  g_rpipe_u_rot/intadd_1_U7/CI (FADDX1_RVT)          0.048     0.000      1.658 r
+  g_rpipe_u_rot/intadd_1_U7/CO (FADDX1_RVT)    1.692    0.048    0.099    1.757 r
+  g_rpipe_u_rot/intadd_1_U6/CI (FADDX1_RVT)          0.048     0.000      1.757 r
+  g_rpipe_u_rot/intadd_1_U6/CO (FADDX1_RVT)    1.692    0.048    0.099    1.856 r
+  g_rpipe_u_rot/intadd_1_U5/CI (FADDX1_RVT)          0.048     0.000      1.856 r
+  g_rpipe_u_rot/intadd_1_U5/CO (FADDX1_RVT)    1.692    0.048    0.099    1.955 r
+  g_rpipe_u_rot/intadd_1_U4/CI (FADDX1_RVT)          0.048     0.000      1.955 r
+  g_rpipe_u_rot/intadd_1_U4/CO (FADDX1_RVT)    1.692    0.048    0.099    2.054 r
+  g_rpipe_u_rot/intadd_1_U3/CI (FADDX1_RVT)          0.048     0.000      2.054 r
+  g_rpipe_u_rot/intadd_1_U3/CO (FADDX1_RVT)    1.692    0.048    0.099    2.153 r
+  g_rpipe_u_rot/intadd_1_U2/CI (FADDX1_RVT)          0.048     0.000      2.153 r
+  g_rpipe_u_rot/intadd_1_U2/S (FADDX1_RVT)    0.788    0.038    0.142     2.295 f
+  g_rpipe_u_rot/rot_z_reg_8__22_/D (DFFX1_RVT)       0.038     0.000      2.295 f
+  data arrival time                                                       2.295
+
+  clock clk (rise edge)                                        2.400      2.400
+  clock network delay (ideal)                                  0.000      2.400
+  clock uncertainty                                           -0.050      2.350
+  g_rpipe_u_rot/rot_z_reg_8__22_/CLK (DFFX1_RVT)               0.000      2.350 r
+  library setup time                                          -0.038      2.312
+  data required time                                                      2.312
+  --------------------------------------------------------------------------------
+  data required time                                                      2.312
+  data arrival time                                                      -2.295
+  --------------------------------------------------------------------------------
+  slack (MET)                                                             0.017
+
+[the other paths of the tool report are left out; the worst path above is the one every CSV column is read from]

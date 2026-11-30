@@ -1,0 +1,38 @@
+****************************************
+Report : clock timing
+	-type summary
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 07:13:36 2026
+****************************************
+
+  Clock: clk                                                   
+----------------------------------------------------------------------------
+  Maximum setup launch latency:
+      g_lut_u_trig/a_l1_reg_1_/CLK                             0.077   rp-+
+
+  Minimum setup capture latency:
+      u_dp/p_xs_reg_5_/CLK                                     0.060   rp-+
+
+  Minimum hold launch latency:
+      u_dp/p_xs_reg_5_/CLK                                     0.060   rp-+
+
+  Maximum hold capture latency:
+      g_lut_u_trig/a_l1_reg_1_/CLK                             0.077   rp-+
+
+  Maximum active transition:
+      u_dp/p_xs_reg_12_/CLK                                    0.064   rp-+
+
+  Minimum active transition:
+      g_lut_u_trig/a_l1_reg_0_/CLK                             0.045   rp-+
+
+  Maximum setup skew:
+      g_lut_u_trig/out_sin_reg_5_/CLK                                  rp-+
+      u_dp/p_xs_reg_5_/CLK                                     0.017   rp-+
+
+  Maximum hold skew:
+      g_lut_u_trig/out_y_reg_0_/CLK                                    rp-+
+      u_dp/p_yc_reg_16_/CLK                                    0.017   rp-+
+----------------------------------------------------------------------------
+
+1

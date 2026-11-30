@@ -3,7 +3,7 @@
 Report : area
 Design : park_core
 Version: V-2023.12
-Date   : Tue Dec  1 02:06:19 2026
+Date   : Tue Dec  1 07:20:39 2026
 ****************************************
 
 Library(s) Used:
@@ -11,22 +11,22 @@ Library(s) Used:
     saed32rvt_ss0p95v125c (File: $SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db)
 
 Number of ports:                          314
-Number of nets:                         14963
-Number of cells:                        13178
-Number of combinational cells:          11563
-Number of sequential cells:              1612
+Number of nets:                         10979
+Number of cells:                         9816
+Number of combinational cells:           8190
+Number of sequential cells:              1621
 Number of macros/black boxes:               0
-Number of buf/inv:                       1918
+Number of buf/inv:                       1354
 Number of references:                       2
 
-Combinational area:              31080.286004
-Buf/Inv area:                     2644.622480
-Noncombinational area:           10660.324572
+Combinational area:              23343.888457
+Buf/Inv area:                     1904.046861
+Noncombinational area:           10721.827422
 Macro/Black Box area:                0.000000
-Net Interconnect area:            3413.667989
+Net Interconnect area:            2611.403704
 
-Total cell area:                 41740.610576
-Total area:                      45154.278565
+Total cell area:                 34065.715878
+Total area:                      36677.119582
 
 Hierarchical area distribution
 ------------------------------
@@ -35,11 +35,11 @@ Hierarchical area distribution
                                   -------------------  ------------------------------ 
 Hierarchical cell                 Absolute    Percent  Combi-      Noncombi-   Black-
                                   Total       Total    national    national    boxes   Design
---------------------------------  ----------  -------  ----------  ----------  ------  -------------------------
-park_core                         41740.6106    100.0      0.0000      0.0000  0.0000  park_core
-g_pipe_u_trig                     27963.2104     67.0  18433.3183   9529.8920  0.0000  trig_cordic_pipe_N_ITER14
-u_dp                              13777.4002     33.0  12646.9677   1130.4325  0.0000  park_datapath
---------------------------------  ----------  -------  ----------  ----------  ------  -------------------------
-Total                                                  31080.2860  10660.3246  0.0000
+--------------------------------  ----------  -------  ----------  ----------  ------  ---------------------------------
+park_core                         34065.7159    100.0      0.0000      0.0000  0.0000  park_core
+g_pipe_u_trig                     21295.9966     62.5  11705.1100   9590.8866  0.0000  trig_cordic_pipe_N_ITER14_UNROLL1
+u_dp                              12769.7193     37.5  11638.7784   1130.9408  0.0000  park_datapath
+--------------------------------  ----------  -------  ----------  ----------  ------  ---------------------------------
+Total                                                  23343.8885  10721.8274  0.0000
 
 1

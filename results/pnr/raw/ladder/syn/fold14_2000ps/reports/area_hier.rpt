@@ -1,0 +1,45 @@
+ 
+****************************************
+Report : area
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 07:15:47 2026
+****************************************
+
+Library(s) Used:
+
+    saed32rvt_ss0p95v125c (File: $SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db)
+
+Number of ports:                          314
+Number of nets:                          6999
+Number of cells:                         6128
+Number of combinational cells:           5764
+Number of sequential cells:               354
+Number of macros/black boxes:               0
+Number of buf/inv:                        825
+Number of references:                       2
+
+Combinational area:              16390.000508
+Buf/Inv area:                     1219.128776
+Noncombinational area:            2350.323787
+Macro/Black Box area:                0.000000
+Net Interconnect area:            1770.171328
+
+Total cell area:                 18740.324295
+Total area:                      20510.495623
+
+Hierarchical area distribution
+------------------------------
+
+                                  Global cell area            Local cell area
+                                  -------------------  ----------------------------- 
+Hierarchical cell                 Absolute    Percent  Combi-      Noncombi-  Black-
+                                  Total       Total    national    national   boxes   Design
+--------------------------------  ----------  -------  ----------  ---------  ------  -------------------------
+park_core                         18740.3243    100.0      0.0000     0.0000  0.0000  park_core
+g_fold_u_trig                      5456.9800     29.1   4240.1385  1216.8415  0.0000  trig_cordic_folded_14_1_1
+u_dp                              13283.3443     70.9  12149.8620  1133.4823  0.0000  park_datapath
+--------------------------------  ----------  -------  ----------  ---------  ------  -------------------------
+Total                                                  16390.0005  2350.3238  0.0000
+
+1

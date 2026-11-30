@@ -1,0 +1,71 @@
+ 
+****************************************
+Report : timing
+        -path full
+        -delay max
+        -max_paths 1
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 07:20:39 2026
+****************************************
+
+ # A fanout number of 1000 was used for high fanout net computations.
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+  Startpoint: g_pipe_u_trig/out_x_reg_1_
+              (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: u_dp/p_xs_reg_29_
+            (rising edge-triggered flip-flop clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Des/Clust/Port     Wire Load Model       Library
+  ------------------------------------------------
+  park_core          ForQA                 saed32rvt_ss0p95v125c
+
+  Point                                                           Incr       Path
+  ----------------------------------------------------------------------------------
+  clock clk (rise edge)                                          0.000      0.000
+  clock network delay (ideal)                                    0.000      0.000
+  g_pipe_u_trig/out_x_reg_1_/CLK (DFFX1_RVT)                     0.000 #    0.000 r
+  g_pipe_u_trig/out_x_reg_1_/Q (DFFX1_RVT)                       0.175      0.175 f
+  g_pipe_u_trig/out_x[1] (trig_cordic_pipe_N_ITER14_UNROLL1)     0.000      0.175 f
+  u_dp/in_x[1] (park_datapath)                                   0.000      0.175 f
+  u_dp/U1204/Y (INVX4_RVT)                                       0.073      0.248 r
+  u_dp/U78/Y (XNOR2X1_RVT)                                       0.171      0.419 r
+  u_dp/U151/Y (INVX8_RVT)                                        0.071      0.490 f
+  u_dp/U899/Y (AND2X1_RVT)                                       0.104      0.594 f
+  u_dp/U150/Y (INVX8_RVT)                                        0.067      0.661 r
+  u_dp/U2234/Y (OAI22X1_RVT)                                     0.090      0.751 f
+  u_dp/U2278/S (FADDX1_RVT)                                      0.151      0.902 r
+  u_dp/U2290/CO (FADDX1_RVT)                                     0.102      1.004 r
+  u_dp/U2325/S (FADDX1_RVT)                                      0.151      1.155 f
+  u_dp/U2327/S (FADDX1_RVT)                                      0.153      1.308 r
+  u_dp/U2492/Y (NAND2X0_RVT)                                     0.069      1.377 f
+  u_dp/U1112/Y (OAI21X1_RVT)                                     0.142      1.518 r
+  u_dp/U1102/Y (AO21X1_RVT)                                      0.055      1.573 r
+  u_dp/U1076/Y (AO21X1_RVT)                                      0.077      1.650 r
+  u_dp/U1075/Y (AO21X1_RVT)                                      0.087      1.737 r
+  u_dp/U233/Y (INVX1_RVT)                                        0.034      1.771 f
+  u_dp/U74/Y (OAI21X1_RVT)                                       0.128      1.899 r
+  u_dp/U2514/Y (AOI21X1_RVT)                                     0.097      1.996 f
+  u_dp/U71/Y (XOR2X1_RVT)                                        0.102      2.098 r
+  u_dp/p_xs_reg_29_/D (DFFX1_RVT)                                0.000      2.098 r
+  data arrival time                                                         2.098
+
+  clock clk (rise edge)                                          2.200      2.200
+  clock network delay (ideal)                                    0.000      2.200
+  clock uncertainty                                             -0.050      2.150
+  u_dp/p_xs_reg_29_/CLK (DFFX1_RVT)                              0.000      2.150 r
+  library setup time                                            -0.051      2.099
+  data required time                                                        2.099
+  ----------------------------------------------------------------------------------
+  data required time                                                        2.099
+  data arrival time                                                        -2.098
+  ----------------------------------------------------------------------------------
+  slack (MET)                                                               0.001
+
+
+1

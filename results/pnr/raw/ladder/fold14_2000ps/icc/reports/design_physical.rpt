@@ -1,0 +1,475 @@
+ 
+****************************************
+Report : design
+        -physical
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 07:17:48 2026
+****************************************
+
+	Parasitic source    : LPE
+	Parasitic mode      : RealRC
+	Extraction mode     : MIN_MAX
+	Extraction derating : -40/25/125
+****************************** P&R Summary ********************************
+Date : Tue Dec  1 07:17:48 2026
+Machine Host Name: <host>
+Working Directory: .
+Library Name:      park_core.mw
+Cell Name:         park_core.CEL;1
+Design Statistics:
+    Number of Module Cells:        6536
+    Number of Pins:                59530
+    Number of IO Pins:             86
+    Number of Nets:                7149
+    Average Pins Per Net (Signal): 3.03935
+
+Chip Utilization:
+    Total Std Cell Area:           20112.45
+    Core Size:     width 176.62, height 175.56; area 31008.11
+    Chip Size:     width 188.62, height 187.56; area 35378.32
+    Std cells utilization:         64.86% 
+    Cell/Core Ratio:               64.86%
+    Cell/Chip Ratio:               56.85%
+    Number of Cell Rows:            105
+
+Master Instantiation:
+	MasterName	Type	InstCount
+	=================================
+	SHFILL3_RVT	STD	9085
+	SHFILL1_RVT	STD	1593
+	SHFILL2_RVT	STD	1316
+	NAND2X0_RVT	STD	835
+	XNOR2X1_RVT	STD	776
+	NOR2X0_RVT	STD	667
+	INVX0_RVT	STD	647
+	OAI22X1_RVT	STD	628
+	FADDX1_RVT	STD	384
+	DFFX1_RVT	STD	302
+	OR2X1_RVT	STD	271
+	AOI21X1_RVT	STD	198
+	OAI21X1_RVT	STD	195
+	AO21X1_RVT	STD	182
+	XOR2X1_RVT	STD	164
+	AO22X1_RVT	STD	123
+	AND2X1_RVT	STD	110
+	INVX1_RVT	STD	92
+	XNOR2X2_RVT	STD	77
+	SHFILL64_RVT	STD	72
+	NBUFFX2_RVT	STD	64
+	INVX8_RVT	STD	61
+	XOR2X2_RVT	STD	55
+	HADDX1_RVT	STD	54
+	SHFILL128_RVT	STD	53
+	INVX4_RVT	STD	47
+	OR2X2_RVT	STD	42
+	OAI21X2_RVT	STD	40
+	DFFX2_RVT	STD	37
+	INVX2_RVT	STD	36
+	OA21X1_RVT	STD	33
+	OAI22X2_RVT	STD	29
+	XOR3X2_RVT	STD	28
+	NBUFFX4_RVT	STD	26
+	NOR3X0_RVT	STD	22
+	NAND3X0_RVT	STD	21
+	XOR3X1_RVT	STD	21
+	INVX16_RVT	STD	18
+	NBUFFX16_RVT	STD	18
+	NAND2X4_RVT	STD	17
+	OR3X1_RVT	STD	17
+	AND2X2_RVT	STD	14
+	AOI22X1_RVT	STD	14
+	AO222X1_RVT	STD	14
+	AOI21X2_RVT	STD	14
+	NBUFFX8_RVT	STD	14
+	NBUFFX32_RVT	STD	13
+	NOR2X2_RVT	STD	13
+	NAND2X2_RVT	STD	12
+	DFFSSRX1_RVT	STD	11
+	IBUFFX32_RVT	STD	10
+	AO21X2_RVT	STD	9
+	OR2X4_RVT	STD	8
+	NAND3X2_RVT	STD	8
+	DFFSSRX2_RVT	STD	4
+	INVX32_RVT	STD	4
+	OR3X2_RVT	STD	4
+	OA22X1_RVT	STD	3
+	FADDX2_RVT	STD	3
+	NAND2X1_RVT	STD	3
+	AND3X1_RVT	STD	2
+	NOR2X4_RVT	STD	2
+	NOR4X1_RVT	STD	2
+	IBUFFX16_RVT	STD	2
+	TIEH_RVT	STD	2
+	NAND3X1_RVT	STD	2
+	OR4X2_RVT	STD	1
+	IBUFFX2_RVT	STD	1
+	XNOR3X1_RVT	STD	1
+	NAND4X0_RVT	STD	1
+	MUX21X1_RVT	STD	1
+	IBUFFX8_RVT	STD	1
+	DELLN3X2_RVT	STD	1
+	TIEL_RVT	STD	1
+	HADDX2_RVT	STD	1
+	OA21X2_RVT	STD	1
+	NOR3X2_RVT	STD	1
+	OA22X2_RVT	STD	1
+	=================================
+
+Timing/Optimization Information:
+
+Global Routing Information:
+    layer M1, dir Hor, min width = 0.05, min space = 0.05 pitch = 0.15
+    layer M2, dir Ver, min width = 0.06, min space = 0.06 pitch = 0.15
+    layer M3, dir Hor, min width = 0.06, min space = 0.06 pitch = 0.30
+    layer M4, dir Ver, min width = 0.06, min space = 0.06 pitch = 0.30
+    layer M5, dir Hor, min width = 0.06, min space = 0.06 pitch = 0.61
+    layer M6, dir Ver, min width = 0.06, min space = 0.06 pitch = 0.61
+    layer M7, dir Hor, min width = 0.06, min space = 0.06 pitch = 1.22
+    layer M8, dir Ver, min width = 0.06, min space = 0.06 pitch = 1.22
+    layer M9, dir Hor, min width = 0.16, min space = 0.16 pitch = 2.43
+    layer MRDL, dir Ver, min width = 2.00, min space = 2.00 pitch = 4.86
+     
+    Average gCell capacity  3.56	 on layer (1)	 M1
+    Average gCell capacity  10.69	 on layer (2)	 M2
+    Average gCell capacity  5.36	 on layer (3)	 M3
+    Average gCell capacity  5.49	 on layer (4)	 M4
+    Average gCell capacity  2.75	 on layer (5)	 M5
+    Average gCell capacity  2.73	 on layer (6)	 M6
+    Average gCell capacity  1.37	 on layer (7)	 M7
+    Average gCell capacity  1.36	 on layer (8)	 M8
+    Average gCell capacity  0.68	 on layer (9)	 M9
+    Average gCell capacity  0.33	 on layer (10)	 MRDL
+     
+    Initial. Both Dirs: Overflow =   153 Max = 6 GRCs =   111 (0.44%)
+    Initial. H routing: Overflow =    76 Max = 2 (GRCs =  4) GRCs =    78 (0.62%)
+    Initial. V routing: Overflow =    76 Max = 6 (GRCs =  1) GRCs =    33 (0.26%)
+     
+    phase1. Both Dirs: Overflow =   152 Max = 6 GRCs =   110 (0.43%)
+    phase1. H routing: Overflow =    75 Max = 2 (GRCs =  4) GRCs =    77 (0.61%)
+    phase1. V routing: Overflow =    76 Max = 6 (GRCs =  1) GRCs =    33 (0.26%)
+     
+    phase2. Both Dirs: Overflow =   152 Max = 6 GRCs =   110 (0.43%)
+    phase2. H routing: Overflow =    75 Max = 2 (GRCs =  4) GRCs =    77 (0.61%)
+    phase2. V routing: Overflow =    76 Max = 6 (GRCs =  1) GRCs =    33 (0.26%)
+     
+    Total Wire Length = 16.03
+    Layer M1 wire length = 2.05
+    Layer M2 wire length = 11.69
+    Layer M3 wire length = 2.29
+    Layer M4 wire length = 0.00
+    Layer M5 wire length = 0.00
+    Layer M6 wire length = 0.00
+    Layer M7 wire length = 0.00
+    Layer M8 wire length = 0.00
+    Layer M9 wire length = 0.00
+    Layer MRDL wire length = 0.00
+    Total Number of Contacts = 16
+    Via VIA12SQ_C count = 12
+    Via VIA23SQ_C count = 4
+    Via VIA34SQ_C count = 0
+    Via VIA45SQ_C count = 0
+    Via VIA56SQ_C count = 0
+    Via VIA67SQ_C count = 0
+    Via VIA78SQ_C count = 0
+    Via VIA89_C count = 0
+    Via VIA9RDL count = 0
+     
+    Elapsed real time: 0:00:00
+    Elapsed cpu time: sys = 0:00:00 usr = 0:00:00 total = 0:00:00
+    Total Proc Memory(MB): 2490
+
+Track Assignment Information:
+    Number of wires with overlap after iteration 0 = 22 of 57
+
+    Number of wires with overlap after iteration 1 = 16 of 41
+
+    Total M1 wire length: 1.9
+    Total M2 wire length: 13.1
+    Total M3 wire length: 5.8
+    Total M4 wire length: 0.6
+    Total M5 wire length: 0.0
+    Total M6 wire length: 0.0
+    Total M7 wire length: 0.0
+    Total M8 wire length: 0.0
+    Total M9 wire length: 0.0
+    Total MRDL wire length: 0.0
+    Total wire length: 21.3
+
+    Elapsed real time: 0:00:00
+    Elapsed cpu time: sys = 0:00:00 usr = 0:00:00 total = 0:00:00
+    Total Proc Memory(MB): 2490
+
+Detailed Routing Information:
+    
+
+    ---------- Detail route ----------
+
+     
+    Iteration 0: DRC-SUMMARY:
+    	@@@@@@@ TOTAL VIOLATIONS =	23
+     
+    Iteration 1: DRC-SUMMARY:
+    	@@@@@@@ TOTAL VIOLATIONS =	0
+     
+    Elapsed real time: 0:00:13
+    Elapsed cpu time: sys = 0:00:00 usr = 0:00:13 total = 0:00:13
+    Total Proc Memory(MB): 2490
+     
+    Cumulative run time upto current stage: Elapsed = 0:00:13 CPU = 0:00:13
+     
+    DR finished with 0 open nets, of which 0 are frozen
+    DR finished with 0 violations
+     
+    DRC-SUMMARY:
+    	@@@@@@@ TOTAL VIOLATIONS =	0
+    Total number of nets = 7149
+    0 open nets, of which 0 are frozen
+    Total number of excluded ports = 0 ports of 0 unplaced cells connected to 0 nets
+                                     0 ports without pins of 0 cells connected to 0 nets
+                                     0 ports of 0 cover cells connected to 0 non-pg nets
+    Total number of DRCs = 0
+    Total number of antenna violations = antenna checking not active
+    Total number of voltage-area violations = no voltage-areas defined
+    
+
+     
+    Elapsed real time: 0:00:00
+    Elapsed cpu time: sys = 0:00:00 usr = 0:00:00 total = 0:00:00
+    Total Proc Memory(MB): 2490
+     
+    Cumulative run time upto current stage: Elapsed = 0:00:13 CPU = 0:00:13
+    
+
+    ---------- Eco detail route ----------
+
+     
+    Iteration 0: DRC-SUMMARY:
+    	@@@@@@@ TOTAL VIOLATIONS =	0
+    DR finished with 0 violations
+     
+    DRC-SUMMARY:
+    	@@@@@@@ TOTAL VIOLATIONS =	0
+     
+    Begin timing optimization in DR ...
+
+     
+    Finished timing optimization in DR ...
+
+     
+    Elapsed real time: 0:00:03
+    Elapsed cpu time: sys = 0:00:00 usr = 0:00:03 total = 0:00:03
+    Total Proc Memory(MB): 2490
+     
+    Cumulative run time upto current stage: Elapsed = 0:00:16 CPU = 0:00:16
+     
+    ECO Route finished with 0 open nets, of which 0 are frozen
+    ECO Route finished with 0 violations
+     
+    DRC-SUMMARY:
+    	@@@@@@@ TOTAL VIOLATIONS =	0
+    Total number of nets = 7149
+    0 open nets, of which 0 are frozen
+    Total number of excluded ports = 0 ports of 0 unplaced cells connected to 0 nets
+                                     0 ports without pins of 0 cells connected to 0 nets
+                                     0 ports of 0 cover cells connected to 0 non-pg nets
+    Total number of DRCs = 0
+    Total number of antenna violations = antenna checking not active
+    Total number of voltage-area violations = no voltage-areas defined
+    
+
+     
+    Elapsed real time: 0:00:00
+    Elapsed cpu time: sys = 0:00:00 usr = 0:00:00 total = 0:00:00
+    Total Proc Memory(MB): 2490
+     
+    Cumulative run time upto current stage: Elapsed = 0:00:16 CPU = 0:00:16
+    
+
+    ---------- Eco detail route ----------
+
+     
+    Elapsed real time: 0:00:03
+    Elapsed cpu time: sys = 0:00:00 usr = 0:00:03 total = 0:00:03
+    Total Proc Memory(MB): 2490
+     
+    Cumulative run time upto current stage: Elapsed = 0:00:19 CPU = 0:00:19
+     
+    ECO Route finished with 0 open nets, of which 0 are frozen
+    ECO Route finished with 0 violations
+     
+    DRC-SUMMARY:
+    	@@@@@@@ TOTAL VIOLATIONS =	0
+    Total number of nets = 7149
+    0 open nets, of which 0 are frozen
+    Total number of excluded ports = 0 ports of 0 unplaced cells connected to 0 nets
+                                     0 ports without pins of 0 cells connected to 0 nets
+                                     0 ports of 0 cover cells connected to 0 non-pg nets
+    Total number of DRCs = 0
+    Total number of antenna violations = antenna checking not active
+    Total number of voltage-area violations = no voltage-areas defined
+    
+
+     
+    Elapsed real time: 0:00:00
+    Elapsed cpu time: sys = 0:00:00 usr = 0:00:00 total = 0:00:00
+    Total Proc Memory(MB): 2490
+     
+    Cumulative run time upto current stage: Elapsed = 0:00:19 CPU = 0:00:19
+     
+    Total Wire Length =                    92551 micron
+    Total Number of Contacts =             47256
+    Total Number of Wires =                43311
+    Total Number of PtConns =              7332
+    Total Number of Routed Wires =       43311
+    Total Routed Wire Length =           91650 micron
+    Total Number of Routed Contacts =       47256
+    	Layer              M1 :       2170 micron
+    	Layer              M2 :      33891 micron
+    	Layer              M3 :      33284 micron
+    	Layer              M4 :      10625 micron
+    	Layer              M5 :       7157 micron
+    	Layer              M6 :       3283 micron
+    	Layer              M7 :       1278 micron
+    	Layer              M8 :        864 micron
+    	Layer              M9 :          0 micron
+    	Layer            MRDL :          0 micron
+    	Via         VIA78SQ_C :         32
+    	Via    VIA67SQ_C(rot) :         64
+    	Via         VIA56SQ_C :        244
+    	Via    VIA45SQ_C(rot) :       1023
+    	Via         VIA34SQ_C :       3723
+    	Via    VIA34SQ_C(rot) :          6
+    	Via         VIA23SQ_C :         66
+    	Via    VIA23SQ_C(rot) :      19825
+    	Via         VIA12SQ_C :      19019
+    	Via    VIA12SQ_C(rot) :       1708
+    	Via        VIA12BAR_C :       1000
+    	Via   VIA12BAR_C(rot) :          5
+    	Via          VIA12BAR :          1
+    	Via     VIA12BAR(rot) :         44
+    	Via     VIA12SQ_C_2x1 :        326
+    	Via       VIA12SQ_2x1 :        170
+     
+    Redundant via conversion report:
+    --------------------------------
+
+      Total optimized via conversion rate =  1.05% (496 / 47256 vias)
+     
+        Layer VIA1       =  2.23% (496    / 22273   vias)
+            Weight 1     =  2.23% (496     vias)
+            Un-optimized = 97.77% (21777   vias)
+        Layer VIA2       =  0.00% (0      / 19891   vias)
+            Un-optimized = 100.00% (19891   vias)
+        Layer VIA3       =  0.00% (0      / 3729    vias)
+            Un-optimized = 100.00% (3729    vias)
+        Layer VIA4       =  0.00% (0      / 1023    vias)
+            Un-optimized = 100.00% (1023    vias)
+        Layer VIA5       =  0.00% (0      / 244     vias)
+            Un-optimized = 100.00% (244     vias)
+        Layer VIA6       =  0.00% (0      / 64      vias)
+            Un-optimized = 100.00% (64      vias)
+        Layer VIA7       =  0.00% (0      / 32      vias)
+            Un-optimized = 100.00% (32      vias)
+     
+      Total double via conversion rate    =  1.05% (496 / 47256 vias)
+     
+        Layer VIA1       =  2.23% (496    / 22273   vias)
+        Layer VIA2       =  0.00% (0      / 19891   vias)
+        Layer VIA3       =  0.00% (0      / 3729    vias)
+        Layer VIA4       =  0.00% (0      / 1023    vias)
+        Layer VIA5       =  0.00% (0      / 244     vias)
+        Layer VIA6       =  0.00% (0      / 64      vias)
+        Layer VIA7       =  0.00% (0      / 32      vias)
+     
+      The optimized via conversion rate based on total routed via count =  1.05% (496 / 47256 vias)
+     
+        Layer VIA1       =  2.23% (496    / 22273   vias)
+            Weight 1     =  2.23% (496     vias)
+            Un-optimized = 97.77% (21777   vias)
+        Layer VIA2       =  0.00% (0      / 19891   vias)
+            Un-optimized = 100.00% (19891   vias)
+        Layer VIA3       =  0.00% (0      / 3729    vias)
+            Un-optimized = 100.00% (3729    vias)
+        Layer VIA4       =  0.00% (0      / 1023    vias)
+            Un-optimized = 100.00% (1023    vias)
+        Layer VIA5       =  0.00% (0      / 244     vias)
+            Un-optimized = 100.00% (244     vias)
+        Layer VIA6       =  0.00% (0      / 64      vias)
+            Un-optimized = 100.00% (64      vias)
+        Layer VIA7       =  0.00% (0      / 32      vias)
+            Un-optimized = 100.00% (32      vias)
+     
+
+DRC information: 
+      Total error number: 0
+
+Ring Wiring Statistics:
+    metal2 Wire Length(count):                718.72(4)
+    metal3 Wire Length(count):                722.98(4)
+  ==============================================
+    Total Wire Length(count):                1441.70(8)
+    Number of via2 Contacts:              8
+  ==============================================
+    Total Number of Contacts:        8
+
+Stripe Wiring Statistics:
+
+User Wiring Statistics:
+
+PG follow-pin Wiring Statistics:
+    metal1 Wire Length(count):              19258.50(106)
+  ==============================================
+    Total Wire Length(count):               19258.50(106)
+    Number of via1 Contacts:            212
+  ==============================================
+    Total Number of Contacts:      212
+
+Signal Wiring Statistics:
+    metal1 Wire Length(count):               2171.53(3893)
+    metal2 Wire Length(count):              33886.99(28314)
+    metal3 Wire Length(count):              33280.73(14765)
+    metal4 Wire Length(count):              10624.56(2788)
+    metal5 Wire Length(count):               7157.30(677)
+    metal6 Wire Length(count):               3283.13(157)
+    metal7 Wire Length(count):               1278.10(49)
+    metal8 Wire Length(count):                863.57(16)
+  ==============================================
+    Total Wire Length(count):               92545.91(50659)
+
+      Mask Name      Contact Code    Number Of Contacts    Percentage
+        via1       VIA12SQ_C(1)             20727	       93.1
+        via1      VIA12BAR_C(3)              1005	       4.51
+        via1        VIA12BAR(7)                45	      0.202
+        via1_2x1   VIA12SQ_C(1)               326	       1.46
+        via1_2x1     VIA12SQ(5)               170	      0.763
+ Default via for layer via1:                   97.8%
+ Yield-optmized via for layer via1:            2.23%
+
+        via2       VIA23SQ_C(9)             19891	        100
+        via3       VIA34SQ_C(17)              3729	        100
+        via4       VIA45SQ_C(25)              1023	        100
+        via5       VIA56SQ_C(33)               244	        100
+        via6       VIA67SQ_C(41)                64	        100
+        via7       VIA78SQ_C(49)                32	        100
+
+ Double Via rate for all layers:           1.05%
+  ==============================================
+    Total Number of Contacts:    47256
+
+  Horizontal/Vertical Wire Distribution:
+    Layer      Hor. Wire (% of Hor.)     Ver. Wire (% of Ver.)
+    metal1          2115.82 ( 4.77%)            55.71 ( 0.12%)
+    metal2           725.35 ( 1.64%)         33161.64 (68.78%)
+    metal3         33021.27 (74.48%)           259.46 ( 0.54%)
+    metal4            46.51 ( 0.10%)         10578.05 (21.94%)
+    metal5          7148.18 (16.12%)             9.12 ( 0.02%)
+    metal6             0.91 ( 0.00%)          3282.22 ( 6.81%)
+    metal7          1277.19 ( 2.88%)             0.91 ( 0.00%)
+    metal8             0.00 ( 0.00%)           863.57 ( 1.79%)
+  ==============================================================
+    Total          44335.23                  48210.68
+
+LVS Run Time:
+    Elapsed =    0:00:01, CPU =    0:00:00
+1

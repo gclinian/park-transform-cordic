@@ -1,0 +1,43 @@
+{
+ "config": {
+  "name": "pipe14",
+  "arch": "pipe",
+  "arch_code": 2,
+  "lut_bits": 8,
+  "n_iter": 14,
+  "unroll": 1,
+  "role": "default"
+ },
+ "period_ps": 2000,
+ "syn_run": "syn/pipe14_2000ps",
+ "syn_period_ps": 2000,
+ "impl_margin_override": null,
+ "sdc": {
+  "syn_period_ns": 2.0,
+  "period_ns": 2.0,
+  "io_delay_ns": 0.4,
+  "io_constraints": 85
+ },
+ "stages": [
+  {
+   "stage": "icc",
+   "wall_s": 175.3,
+   "exit": 0,
+   "license_retries": 0,
+   "status": "done"
+  },
+  {
+   "stage": "pt",
+   "wall_s": 14.3,
+   "exit": 0,
+   "license_retries": 0,
+   "status": "done"
+  }
+ ],
+ "wall_s": 189.6,
+ "scripts_sha256": {
+  "pnr/icc_flow.tcl": "c54530bc6e29d282289251735e0e6b60b0b3995b5ca41349c15fbfc1e852efcf",
+  "pnr/pt_signoff.tcl": "c2909ac3dac32d775a96f6020c32a6fe2d230d75342a4c0efb91de39c3e24c24",
+  "syn/dc_synth.tcl": "54f66bc335d6ba0559a0370acd68b4fa0340027e73d19910180f469ede8a7b76"
+ }
+}

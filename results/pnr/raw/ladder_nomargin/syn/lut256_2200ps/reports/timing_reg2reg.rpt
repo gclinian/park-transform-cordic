@@ -1,0 +1,68 @@
+ 
+****************************************
+Report : timing
+        -path full
+        -delay max
+        -max_paths 1
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 07:16:54 2026
+****************************************
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+  Startpoint: g_lut_u_trig/out_y_reg_3_
+              (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: u_dp/p_ys_reg_29_
+            (rising edge-triggered flip-flop clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Des/Clust/Port     Wire Load Model       Library
+  ------------------------------------------------
+  park_core          ForQA                 saed32rvt_ss0p95v125c
+
+  Point                                           Incr       Path
+  ------------------------------------------------------------------
+  clock clk (rise edge)                          0.000      0.000
+  clock network delay (ideal)                    0.000      0.000
+  g_lut_u_trig/out_y_reg_3_/CLK (DFFX1_RVT)      0.000      0.000 r
+  g_lut_u_trig/out_y_reg_3_/Q (DFFX1_RVT)        0.175      0.175 f
+  g_lut_u_trig/out_y[3] (trig_lut_LUT_BITS8)     0.000      0.175 f
+  u_dp/in_y[3] (park_datapath)                   0.000      0.175 f
+  u_dp/U1170/Y (INVX4_RVT)                       0.061      0.237 r
+  u_dp/U166/Y (XNOR2X1_RVT)                      0.167      0.404 r
+  u_dp/U254/Y (INVX8_RVT)                        0.070      0.474 f
+  u_dp/U968/Y (AND2X1_RVT)                       0.109      0.582 f
+  u_dp/U242/Y (INVX8_RVT)                        0.067      0.649 r
+  u_dp/U1911/Y (OAI22X1_RVT)                     0.087      0.736 f
+  u_dp/U1945/SO (HADDX1_RVT)                     0.104      0.840 r
+  u_dp/U1964/CO (FADDX1_RVT)                     0.095      0.935 r
+  u_dp/U1947/S (FADDX1_RVT)                      0.151      1.085 f
+  u_dp/U1968/S (FADDX1_RVT)                      0.153      1.238 r
+  u_dp/U557/Y (NOR2X0_RVT)                       0.088      1.326 f
+  u_dp/U514/Y (OAI21X1_RVT)                      0.119      1.445 r
+  u_dp/U2040/Y (AOI21X1_RVT)                     0.092      1.537 f
+  u_dp/U148/Y (OAI21X1_RVT)                      0.104      1.641 r
+  u_dp/U1007/Y (AO21X1_RVT)                      0.130      1.771 r
+  u_dp/U1008/Y (AO21X1_RVT)                      0.106      1.877 r
+  u_dp/U2062/Y (AOI21X1_RVT)                     0.098      1.975 f
+  u_dp/U156/Y (XOR2X1_RVT)                       0.102      2.077 r
+  u_dp/p_ys_reg_29_/D (DFFX1_RVT)                0.000      2.077 r
+  data arrival time                                         2.077
+
+  clock clk (rise edge)                          2.200      2.200
+  clock network delay (ideal)                    0.000      2.200
+  clock uncertainty                             -0.050      2.150
+  u_dp/p_ys_reg_29_/CLK (DFFX1_RVT)              0.000      2.150 r
+  library setup time                            -0.051      2.099
+  data required time                                        2.099
+  ------------------------------------------------------------------
+  data required time                                        2.099
+  data arrival time                                        -2.077
+  ------------------------------------------------------------------
+  slack (MET)                                               0.022
+
+
+1
