@@ -366,7 +366,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--backend", choices=BACKEND_KINDS, default="model",
                         help="transform backend for the non-float runs (default: model)")
     parser.add_argument("--out", type=Path, default=REPO_ROOT / "results" / "robot",
-                        help="output directory (default: results/robot)")
+                        help="output directory (default: results/robot); trace_*.csv, arm_*.mp4, "
+                             "arm_*.gif and summary.png files in it that this run does not write "
+                             "are deleted")
     parser.add_argument("--render", action=argparse.BooleanOptionalAction, default=True,
                         help="render the summary figure and the animation (default: on)")
     parser.add_argument("--animate", metavar="NAME",
