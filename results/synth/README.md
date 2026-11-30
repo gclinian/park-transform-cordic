@@ -9,10 +9,13 @@ the file is named with each table. All areas are DC cell areas in um^2.
 **What is measured and what is not.** Cell areas, cell counts, flip-flop counts,
 slacks and critical paths are measured: DC reports them for the synthesised
 netlist. Power columns (`est_*`) are DC's vectorless *estimates* with default
-switching activity, not measurements. No number here is a target. All timing
-belongs to one stage: **post-synthesis, pre-layout static timing on the NLDM
-slow corner ss0p95v125c, ideal clock network, wire-load model ForQA in top
-mode.** No place-and-route was run.
+switching activity, not measurements. The only targets are the clock
+constraints given to DC (`period_constraint_ns` and `freq_constraint_mhz` in
+`synth_summary.csv`, also for runs that fail them); achieved periods are in
+`achieved_clock.csv`. All timing belongs to one stage: **post-synthesis,
+pre-layout static timing on the NLDM slow corner ss0p95v125c, ideal clock
+network, wire-load model ForQA in top mode, best_case_tree interconnect (net
+capacitance only, no wire RC delay).** No place-and-route was run.
 
 ## Flow
 
@@ -36,6 +39,9 @@ figures. Tool, library, settings and the exact commands are in `flow_record.txt`
 | Inputs | input delay 0.20 x period, driving cell `NBUFFX2_RVT` (every input except `clk`) |
 | Outputs | output delay 0.20 x period, load 1.982 fF = 4 x `DFFX1_RVT/D` |
 | Wire load | `ForQA`, mode `top`, `auto_wire_load_selection false` (below) |
+| Interconnect | `best_case_tree`, from the library's operating conditions: nets add wire-load capacitance to their driver's load but no resistance, so no RC delay of their own (`interconnect_tree`, `crit_path_wire_delay_ns` = 0.000 in every run) |
+| Compile phases | the same nine in every run (`flow_record.txt`), ending with design-rule fixing (max transition, max capacitance) and leakage optimisation |
+| Leakage optimisation | DC default, left on: goal `max_leakage_power` 0 (PWR-850); it resizes cells towards lower leakage without giving up met timing |
 | Gate equivalent | `NAND2X0_RVT`, 1.524864 um^2 (the library's smallest two-input NAND) |
 
 Boundary optimisation lets constants cross block boundaries, for example the
@@ -112,7 +118,7 @@ there, and in `area_common.png`):
 | Sine ROMs `u_rom_a` + `u_rom_b` | 2605.48 | | |
 | Top level (buffers) | 2.54 | 1.27 | 0.00 |
 | Estimated power, dynamic + leakage (uW), *estimate* | 5663.6 | 4280.5 | 15514.4 |
-| Design-rule violations (nets) | 1 | 13 | 5 |
+| Nets violating a design rule | 1 | 12 | 5 |
 
 The common datapath is 14,458 to 14,840 um^2 in all 17 configurations
 (`scaling_check.csv`, row `all`). Its RTL is identical everywhere, so this
@@ -121,21 +127,27 @@ smaller differences between configurations are not significant. For lut256 and
 fold14 the datapath is more than two thirds of the core, so the engines differ
 far less in total area than in engine area.
 
-Design-rule violations are nets left over-limit after DC's design-rule fixing
-(`drc_*` columns): transitions at most 0.023 ns above the limit, loads up to
-13.062 fF above it (lut1024, one datapath net). Delays are computed with the
-actual loads and transitions, so the slacks include them; a physical flow
-would buffer these nets.
+Design-rule violations are nets left over-limit after DC's design-rule fixing.
+`drc_violating_nets` counts each net once, even when it breaks both rules, and
+equals "Nets With Violations" of `qor.rpt` in every run (the parser checks
+it); `drc_max_transition_nets` and `drc_max_capacitance_nets` count per rule
+(fold14: 12 and 1, net `g_fold_u_trig/rot[37]` breaks both). Transitions are
+at most 0.023 ns above the limit, loads up to 13.062 fF above it (lut1024, one
+datapath net). Delays are computed with the actual loads and transitions, so
+the slacks include them; a physical flow would buffer these nets.
 
-The `max_leakage_power` line in every `constraints.rpt` is DC's default
-leakage-optimisation target of 0 pW, not a constraint of this flow; the parser
-does not count it.
+Every `constraints.rpt` also lists `max_leakage_power`, with a violation equal
+to the whole leakage. That line is the goal of DC's default leakage
+optimisation (0 pW), which is active in every compile (settings table); it is a
+cost DC minimises after timing and design rules, not a net violation, so the
+design-rule columns do not count it.
 
 ## Achieved post-synthesis clock (campaign B)
 
-Post-synthesis, pre-layout, NLDM ss0p95v125c, ideal clock, wire-load ForQA
-(`achieved_clock.csv`). "Achieved" is the smallest sweep period with
-non-negative worst slack; no configuration failed at any period above it.
+Post-synthesis, pre-layout, NLDM ss0p95v125c, ideal clock, wire-load ForQA,
+best_case_tree interconnect (`achieved_clock.csv`, column `stage`).
+"Achieved" is the smallest sweep period with non-negative worst slack; no
+configuration failed at any period above it.
 
 | Config | Achieved period (ns) | Frequency (MHz) | Area there (um^2) | First failing period below (ns) | Slack there (ns) | Area at 5.0 ns (um^2) |
 |---|---|---|---|---|---|---|
@@ -168,11 +180,11 @@ datapath stage is equally close (pipe14: `u_dp/p_yc_reg_0_` to `u_dp/v_reg_6_`,
 sum, rounding and saturation). The worst path that ends inside each engine has
 0.013 ns (lut256, input `theta` through `u_rom_b` to `b_l1`), 0.002 ns (fold14,
 iteration counter through the shift and arctangent selection and the adder to
-`rot.y`) and 0.107 ns (pipe14, one micro-rotation stage) of slack at 1.9 ns (`trig_worst_*` columns). DC
-only works on the most critical path of a group, so these engine slacks show
-headroom at the given constraint, not the engines' own minimum delay. Only
-pipe16 has its worst path inside the engine at its achieved period
-(`rot_z` of stage 4 to stage 5), at zero slack.
+`rot.y`) and 0.107 ns (pipe14, one micro-rotation stage) of slack at 1.9 ns
+(`trig_worst_*` columns). DC only works on the most critical path of a group,
+so these engine slacks show headroom at the given constraint, not the engines'
+own minimum delay. Only pipe16 has its worst path inside the engine at its
+achieved period (`rot_z` of stage 4 to stage 5), at zero slack.
 
 ## ROM lowering
 
@@ -199,18 +211,21 @@ decodes the never-used addresses above 2^M that the RTL defines as 0.
 
 **Flip-flop count against a hand count** (`ff_count_check.csv`, all 17 at
 1.9 ns). The hand count lists the registers of docs/DESIGN.md sections
-3.2 to 3.5: datapath 171 (four 34-bit products, mode, valid, two 16-bit
-outputs, out_valid); LUT engine 140 (L1: two 17-bit ROM words, quadrant, x, y,
-mode, valid; L2: 18-bit cos and sin, x, y, mode, valid); folded engine
-179 + ceil(log2 N) (x, y, z, counter, busy, done, held quadrant/mode/x/y,
-coefficient stage); pipelined engine 106 + 108 N (P0 z0 with tag, P1..PN-1
-x/y/z with tag, PN x/y with tag, coefficient stage).
+3.2 to 3.5, read literally: datapath 171 (four 34-bit products, mode, valid,
+two 16-bit outputs, out_valid); LUT engine 140 (L1: two 17-bit ROM words,
+quadrant, x, y, mode, valid; L2: 18-bit cos and sin, x, y, mode, valid);
+folded engine 179 + ceil(log2 N) (x, y, z, counter, busy, done, held
+quadrant/mode/x/y, coefficient stage); pipelined engine 178 + 108 N (P0
+registers `pre`, that is z0, x0 and y0, and P1..PN the micro-rotations x, y,
+z, each stage with valid and the 35-bit tag; coefficient stage of 70 bits).
+From there the chain runs DESIGN.md, RTL declarations, elaboration, mapped
+netlist:
 
-| Config | Hand count | Elaborated | Removed constant | Removed unloaded | Merged | Mapped |
-|---|---|---|---|---|---|---|
-| lut256 | 311 | 311 | 1 | 0 | 0 | 310 |
-| fold14 | 354 | 354 | 0 | 0 | 0 | 354 |
-| pipe14 | 1789 | 1766 | 106 | 6 | 43 | 1611 |
+| Config | DESIGN.md count | Not declared in the RTL | RTL register bits | Unread, dropped at elaboration | Elaborated | Removed constant | Removed unloaded | Merged | Mapped |
+|---|---|---|---|---|---|---|---|---|---|
+| lut256 | 311 | 0 | 311 | 0 | 311 | 1 | 0 | 0 | 310 |
+| fold14 | 354 | 0 | 354 | 0 | 354 | 0 | 0 | 0 | 354 |
+| pipe14 | 1861 | 72 | 1789 | 23 | 1766 | 106 | 6 | 43 | 1611 |
 
 The chain closes for every configuration:
 - **LUT:** `a_l1[16]` is constant 0, since `SIN_ROM[i]` reaches 2^16 only at
@@ -218,15 +233,21 @@ The chain closes for every configuration:
   through the larger ROMs of lut512/1024, which keep 311 flip-flops.
 - **Folded:** no register is removed (353 for N = 6, 8 because the counter is
   3 bits wide).
-- **Pipelined:** the elaborator already drops 23 bits: the residual phase of
+- **Pipelined:** the RTL declares 72 bits fewer than DESIGN.md read
+  literally, by two choices its header comment states: P0 does not store the
+  start vector (x0, y0) = (X0[N], 0), which is constant (48 bits), and PN does
+  not store z, which post-rotation never reads (24 bits). Neither changes the
+  function, and synthesis would remove both anyway (see "RTL observations"
+  for the contract). The elaborator then drops 23 bits: the residual phase of
   stage P(N-1) feeds only the sign of the last micro-rotation, so its lower 23
   bits have no reader. Compile then removes registers that are constant
   (OPT-1206): P1 holds the constant rotation of (X0, 0) by +45 degrees,
   because z0 >= 0 makes the first direction always +1, and z0 has constant
   low and high bits. It also removes unloaded bits (OPT-1207) and merges
-  bits of stages 1 to 4 that carry the same value as another bit (OPT-1215). In total that is
-  172 to 178 flip-flops per pipelined configuration. The elaborated count minus
-  the logged removals equals the mapped count in all 17 runs.
+  bits of stages 1 to 4 that carry the same value as another bit (OPT-1215).
+  Elaboration and compile together remove 172 to 178 of the declared register
+  bits per pipelined configuration. The elaborated count minus the logged
+  removals equals the mapped count in all 17 runs.
 
 **Scaling** (`scaling_check.csv`, common clock). The pipelined core grows
 linearly with N_ITER: 2517 um^2 per iteration, R^2 = 0.9998 over N = 6..16
@@ -254,8 +275,10 @@ cores are 13,880.84 / 13,890.75 / 13,896.34 um^2 for N = 16 / 10 / 14
 | area_remainder_um2 | 2.54 | `area_hier.rpt`: park_core local combinational 2.5414 |
 | nand2_eq_gates | 12297 | 18751.760813 / 1.524864 (`run_info.txt`) |
 | worst_slack_ns / crit_path_arrival_ns | 0.001 / 1.798 | `timing.rpt`: slack (MET) 0.001, data arrival time 1.798 |
+| crit_block / crit_block_delay_ns | u_dp / 1.606 | `timing.rpt`: path enters `u_dp/in_x[13]` at 0.192, arrives at 1.798 |
+| crit_path_wire_delay_ns | 0.000 | `timing.rpt`: Incr 0.000 on every cell input pin |
 | est_power_dynamic_uw / leakage | 4747.6 / 916.0 | `power.rpt`: 4.7476 mW, 916.0369 uW |
-| drc_violations | 1 | `constraints.rpt`: max_transition, net trig_x[0], -0.006 |
+| drc_violating_nets | 1 | `qor.rpt`: Nets With Violations 1; `constraints.rpt`: max_transition, net trig_x[0], -0.006 |
 
 All match. `area_flat.rpt` gives "Number of cells: 6459"; the 3 extra objects
 are DC's constant drivers, which have no library cell and no area and are not
@@ -266,8 +289,11 @@ buffer/inverter split agree.
 ## Limitations
 
 - **No place-and-route, no clock tree.** The clock is ideal with a fixed
-  50 ps uncertainty. Wire delay comes from a statistical wire-load model, not
-  extracted parasitics. Timing after layout will differ.
+  50 ps uncertainty. Nets get their capacitance from a statistical wire-load
+  model and, with the best_case_tree interconnect, no resistance: a wire
+  slows its driver through the extra load but has no RC delay of its own.
+  Extracted parasitics after layout add both, so timing after layout will
+  differ.
 - **One corner.** Only the slow corner ss0p95v125c is analysed. No hold or
   multi-corner analysis, no on-chip variation.
 - **Wire model.** `ForQA` is a choice: the area-indexed models of this library
@@ -298,6 +324,12 @@ RTL could drop them (P1 x/y of the pipeline, `a_l1[16]`, the low bits of the
 last residual) without any change in function; the areas above already exclude
 them.
 
+One gap in the contract: docs/DESIGN.md section 3.5 says "stage P0 registers
+pre" and does not say that P0 may leave out the constant start vector or that
+PN may leave out z. The pipelined RTL makes both choices (stated in its header
+comment), 72 register bits fewer than a literal reading; the flip-flop check
+above accounts for them. DESIGN.md could state both choices.
+
 ## Gate-level netlists
 
 Every run of campaign A writes `park_core.v` (top module named exactly
@@ -312,7 +344,7 @@ warnings. The netlist carries no `` `timescale ``, so compile it with
 
 | File | Contents |
 |---|---|
-| `synth_summary.csv` | one row per run, campaigns `common`, `common-attempt` (rejected 1.8 ns candidate), `sweep` |
+| `synth_summary.csv` | one row per run, campaigns `common`, `common-attempt` (rejected 1.8 ns candidate), `sweep`; `period_constraint_ns` / `freq_constraint_mhz` are the constraint of the run, met or not |
 | `achieved_clock.csv` | achieved post-synthesis period per required configuration, bracket, area growth, critical path |
 | `cell_types.csv` | cell count and area per library cell, all 17 configurations at 1.9 ns |
 | `ff_count_check.csv`, `scaling_check.csv` | the checks above |
