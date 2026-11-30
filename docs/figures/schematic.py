@@ -23,19 +23,33 @@ Visual vocabulary (kept identical in every figure and explained by `legend`):
 Only Matplotlib artists with explicit coordinates are used, so the output
 depends on nothing but the arguments (no automatic layout).  Wires, bus-width
 slashes, arrowheads and grid lines carry the artist labels below so that
-layout_check can tell them apart.
+layout_check can tell them apart.  Importing this module selects the Agg
+backend and the fixed SVG settings (hash salt, text as paths), so a figure
+drawn anywhere (the generator or a test) renders identically.
 """
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
 
-import matplotlib.pyplot as plt
-from matplotlib.font_manager import FontProperties
-from matplotlib.patches import FancyBboxPatch, Polygon, Rectangle
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402  (backend must be chosen first)
+from matplotlib.font_manager import FontProperties  # noqa: E402
+from matplotlib.patches import FancyBboxPatch, Polygon, Rectangle  # noqa: E402
+
+matplotlib.rcParams.update({
+    "svg.hashsalt": "park-core-figures",
+    "svg.fonttype": "path",
+    "font.family": "DejaVu Sans",
+    "hatch.linewidth": 0.6,
+    "path.simplify": False,
+})
 
 UNIT_IN = 0.1                 # one data unit in inches
 SHEET_W = 70.0                # sheet width in units
+PIN_X = 6.4                   # input wires start just right of the port names
 
 INK = "#000000"
 REG_FILL = "#cfcfcf"          # registers
@@ -143,6 +157,11 @@ def input_pin(ax, y, name, *, label_x=6.0, bits=None, tick_x=7.2):
     text(ax, label_x, y, name, size=FS, ha="right", weight="bold")
     if bits:
         bus_width(ax, tick_x, y, bits)
+
+
+def net_label(ax, x, y, name, *, ha="left", va="center"):
+    """Named connection: the signal is driven elsewhere in the figure."""
+    return text(ax, x, y, name, ha=ha, va=va, style="italic")
 
 
 def output_pin(ax, x0, x1, y, name, *, bits=None):
@@ -314,6 +333,33 @@ def datapath_block(ax, x, y0, y1, inputs, outputs, *, stage_top, d1, d2, out_end
     for name, (yy, bits) in outputs.items():
         output_pin(ax, bars[1] + DP_BAR_W, out_end, yy, name, bits=bits)
     return Box(x, y0, DP_W, y1 - y0)
+
+
+def schedule_strip(ax, x, y, col_w, label_w, header, rows, *, row_h=2.2, shade_cols=()):
+    """Small table: one header row of edges and labelled rows of per-edge entries."""
+    n = len(header)
+    width = label_w + n * col_w
+    height = row_h * (len(rows) + 1)
+    for k in shade_cols:
+        ax.add_patch(Rectangle((x + label_w + k * col_w, y), col_w, height,
+                               facecolor=SHARED_FILL, edgecolor="none", zorder=0))
+    ax.add_patch(Rectangle((x, y), width, height, facecolor="none", edgecolor=INK,
+                           linewidth=0.8, zorder=1))
+    for r in range(1, len(rows) + 1):
+        yy = y + height - r * row_h
+        ax.plot([x, x + width], [yy, yy], color=INK, linewidth=0.5, zorder=1)
+    for c in range(n + 1):
+        xx = x + label_w + c * col_w
+        ax.plot([xx, xx], [y, y + height], color=INK, linewidth=0.5, zorder=1)
+    top = y + height - row_h / 2
+    text(ax, x + 0.5, top, "edge", ha="left", weight="bold")
+    for c, h in enumerate(header):
+        text(ax, x + label_w + (c + 0.5) * col_w, top, h, weight="bold")
+    for r, (name, cells) in enumerate(rows, start=1):
+        yy = top - r * row_h
+        text(ax, x + 0.5, yy, name, ha="left")
+        for c, cell in enumerate(cells):
+            text(ax, x + label_w + (c + 0.5) * col_w, yy, cell)
 
 
 # --------------------------------------------------------------------------
