@@ -84,6 +84,25 @@ def manifest() -> dict:
     return json.loads(MANIFEST_PATH.read_text())
 
 
+def rotator_counterpart(cfg: Config) -> Config | None:
+    """The rotator core (ARCH 3, 4) with the schedule, precision and UNROLL of a
+    CORDIC configuration: rfold14 for fold14, rpipe14 for pipe14 (docs/DESIGN.md
+    9.4); ``None`` for a configuration of another family."""
+    if cfg.family != "cordic":
+        return None
+    return Config("r" + cfg.arch, n_iter=cfg.n_iter, unroll=cfg.unroll)
+
+
+def designs() -> list[str]:
+    """The five designs: the manifest defaults and the rotator counterparts of
+    the CORDIC ones that the manifest lists, in ARCH order."""
+    listed = {e.config.name for e in load_manifest()}
+    defaults = [Config.from_name(n) for n in manifest()["defaults"]]
+    counterparts = [c for c in map(rotator_counterpart, defaults)
+                    if c is not None and c.name in listed]
+    return [c.name for c in sorted(defaults + counterparts, key=lambda c: c.arch_code)]
+
+
 def _request(rng: np.random.Generator) -> tuple[int, int, int, int]:
     """One request: a random mode and phase code, then a vector drawn uniformly
     from the integer codes of the unit disk (rejection sampling)."""
