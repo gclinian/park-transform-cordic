@@ -69,10 +69,10 @@ test: ## run the regression on SIM and record it in results/tests/*_<SIM>.*
 	fi; \
 	exit $$status
 
-figures: ## redraw the architecture and timing diagrams in docs/figures
+figures: ## redraw docs/figures: diagrams, their CSV records and README (reads results/synth, results/pnr)
 	$(ENV) python docs/figures/make_figures.py
 
-figures-check: ## fail if a committed diagram is stale or breaks the layout rules
+figures-check: ## fail if a diagram, CSV or README in docs/figures is stale or breaks the layout rules
 	$(ENV) python docs/figures/make_figures.py --check
 
 sweep: accuracy ## the brief's name for the accuracy and precision sweep
