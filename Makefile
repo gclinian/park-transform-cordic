@@ -89,6 +89,7 @@ cycle: ## cycle behaviour (continuous, gaps, resets), waveforms, workload; write
 	$(ENV) python -m experiments.cycle_gaps
 	$(ENV) python -m experiments.waveform
 	$(ENV) python -m experiments.workload
+	$(ENV) python -m experiments.cycle_unroll
 	$(ENV) python -m experiments.cycle_readme
 
 cycle-report: ## rebuild results/cycle from the committed logs (no simulator)
@@ -96,6 +97,7 @@ cycle-report: ## rebuild results/cycle from the committed logs (no simulator)
 	$(ENV) python -m experiments.cycle_gaps --from-logs
 	$(ENV) python -m experiments.waveform --from-extract
 	$(ENV) python -m experiments.workload
+	$(ENV) python -m experiments.cycle_unroll
 	$(ENV) python -m experiments.cycle_readme
 
 synth: ## run both Design Compiler campaigns (about an hour), then synth-report

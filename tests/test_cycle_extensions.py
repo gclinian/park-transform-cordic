@@ -18,6 +18,7 @@ import pytest
 from experiments import cycle, waveform, workload
 from experiments import cycle_metrics as cm
 from experiments import cycle_record as rec
+from experiments import cycle_unroll as unroll
 from experiments import waveform_plot as wp
 from experiments import waveform_vcd as wv
 from experiments.waveform_vcd import SignalSpec
@@ -252,3 +253,64 @@ def test_committed_workload_uses_no_clock_of_other_rtl():
         elif r["clock_mhz"]:
             assert r["clock_rtl"] == workload.CURRENT_RTL, r
     assert set(revisions) == {"sweep", "extension", "common"}
+
+
+# --------------------------------------------------------------------------
+# Unrolling study
+# --------------------------------------------------------------------------
+
+def test_the_study_is_the_unrolling_rows_of_the_manifest():
+    names = [c.name for c in unroll.study()]
+    assert len(names) == 20
+    for arch in ("fold", "pipe", "rfold", "rpipe"):
+        assert [n for n in names if Config.from_name(n).arch == arch] == [
+            f"{arch}14" + ("" if u == 1 else f"u{u}") for u in (1, 2, 4, 7, 14)]
+
+
+def measured_row(cfg: Config, latency: int, ii: int) -> dict[str, str]:
+    return {"measured_latency_min": str(latency), "measured_latency_max": str(latency),
+            "measured_ii_steady_min": str(ii), "measured_ii_steady_max": str(ii),
+            "measured_burst_duration": str(1023 * ii + latency)}
+
+
+def test_unroll_rows_compare_with_unroll_1_and_convert_with_a_clock():
+    configs = [Config("fold", n_iter=14, unroll=u) for u in (1, 2, 14)]
+    measured = {c.name: measured_row(c, c.latency, c.ii) for c in configs}
+    clock = workload.Clock("achieved", "achieved", Fraction(10**9, 2), "src", "stage")
+    rows = unroll.build_rows(configs, measured, {"fold14u2": clock})
+    assert list(rows[0]) == list(unroll.COLUMNS)
+    assert [r["check_vs_design"] for r in rows] == [cm.PASS] * 3
+    assert [r["measured_latency_saved"] for r in rows] == ["0", "7", "13"]
+    assert [r["measured_ii_speedup"] for r in rows] == ["1.00", "1.88", "7.50"]
+    assert (rows[1]["achieved_period_ns"], rows[1]["latency_ns"], rows[1]["ii_ns"],
+            rows[1]["stream_throughput_mtps"]) == ("2.000", "22.00", "16.00", "62.5")
+    assert rows[0]["latency_ns"] == "" and rows[2]["clock_source"] == ""
+    measured["fold14u2"] = measured_row(configs[1], 12, 8)
+    assert unroll.build_rows(configs, measured, {})[1]["check_vs_design"] == cm.FAIL
+
+
+def test_unroll_figure_and_tables_render():
+    rows = rec.read_csv(unroll.CSV_PATH)
+    fig = unroll.figure(rows)
+    fig.canvas.draw()
+    assert len(fig.axes) == 2
+    assert unroll.unroll_table(rows).count("\n") == len(rows) + 2
+    assert "No time" in unroll.clock_note([{**rows[0], "achieved_period_ns": "",
+                                            "clock_source": "why"}])
+
+
+def test_committed_unroll_uses_no_clock_of_other_rtl():
+    achieved = {r["config"]: r for r in rec.read_csv(workload.CSV_PATH)
+                if r["clock_kind"] == "achieved"}
+    for r in rec.read_csv(unroll.CSV_PATH):
+        if r["achieved_period_ns"]:
+            assert achieved[r["config"]]["clock_rtl"] == workload.CURRENT_RTL, r["config"]
+        else:
+            assert r["clock_source"], r["config"]
+
+
+def test_unroll_csv_is_regenerated_from_its_inputs():
+    configs = unroll.study()
+    rows = unroll.build_rows(configs, unroll._cycle_rows(), unroll.achieved_clocks(configs))
+    assert rows == rec.read_csv(unroll.CSV_PATH), "stale: run python -m experiments.cycle_unroll"
+    assert all(r["check_vs_design"] == cm.PASS for r in rows)
