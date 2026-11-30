@@ -1,0 +1,159 @@
+****************************************
+Report : timing
+	-path_type full_clock_expanded
+	-delay_type max
+	-input_pins
+	-nets
+	-slack_lesser_than 100.000
+	-max_paths 1
+	-transition_time
+	-capacitance
+	-sort_by slack
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 02:23:08 2026
+****************************************
+
+
+  Startpoint: g_pipe_u_trig/rot_x_reg_14__2_
+               (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: g_pipe_u_trig/out_sin_reg_16_
+               (rising edge-triggered flip-flop clocked by clk)
+  Last common pin: clk
+  Path Group: clk
+  Path Type: max
+
+  Point                                         Fanout    Cap      Trans       Incr       Path
+  -----------------------------------------------------------------------------------------------
+  clock clk (rise edge)                                                       0.000      0.000
+  clock source latency                                                        0.000      0.000
+  clk (in)                                                         0.000      0.000 &    0.000 r
+  clk (net)                                       19  143.076 
+  NBUFFX32_RVT_G1B1I11_1/A (NBUFFX32_RVT)                          0.052      0.030 &    0.030 r
+  NBUFFX32_RVT_G1B1I11_1/Y (NBUFFX32_RVT)                          0.051      0.076 &    0.106 r
+  clk_G1B1I11 (net)                               79   91.260 
+  g_pipe_u_trig/rot_x_reg_14__2_/CLK (DFFX1_RVT)                   0.052      0.004 &    0.110 r
+  g_pipe_u_trig/rot_x_reg_14__2_/Q (DFFX1_RVT)                     0.030      0.163 &    0.274 f
+  g_pipe_u_trig/rot_x[2] (net)                     1    1.089 
+  g_pipe_u_trig/U1106/A1 (OR2X1_RVT)                               0.030      0.000 &    0.274 f
+  g_pipe_u_trig/U1106/Y (OR2X1_RVT)                                0.025      0.060 &    0.334 f
+  g_pipe_u_trig/n246 (net)                         1    1.123 
+  g_pipe_u_trig/U1108/A2 (NOR3X0_RVT)                              0.025      0.000 &    0.334 f
+  g_pipe_u_trig/U1108/Y (NOR3X0_RVT)                               0.038      0.105 &    0.439 r
+  g_pipe_u_trig/n248 (net)                         3    2.778 
+  g_pipe_u_trig/U171/A2 (OR2X1_RVT)                                0.038      0.000 &    0.439 r
+  g_pipe_u_trig/U171/Y (OR2X1_RVT)                                 0.029      0.056 &    0.495 r
+  g_pipe_u_trig/n6172 (net)                        1    1.046 
+  g_pipe_u_trig/U528/A2 (OR2X1_RVT)                                0.029      0.000 &    0.495 r
+  g_pipe_u_trig/U528/Y (OR2X1_RVT)                                 0.040      0.063 &    0.559 r
+  g_pipe_u_trig/n4269 (net)                        3    2.614 
+  g_pipe_u_trig/U518/A2 (OR2X1_RVT)                                0.040      0.000 &    0.559 r
+  g_pipe_u_trig/U518/Y (OR2X1_RVT)                                 0.026      0.056 &    0.614 r
+  g_pipe_u_trig/n4298 (net)                        1    0.885 
+  g_pipe_u_trig/U732/A2 (OR2X1_RVT)                                0.026      0.000 &    0.614 r
+  g_pipe_u_trig/U732/Y (OR2X1_RVT)                                 0.034      0.055 &    0.669 r
+  g_pipe_u_trig/n250 (net)                         1    1.475 
+  g_pipe_u_trig/U1112/A1 (XNOR2X1_RVT)                             0.034      0.000 &    0.669 r
+  g_pipe_u_trig/U1112/Y (XNOR2X1_RVT)                              0.044      0.114 &    0.783 r
+  g_pipe_u_trig/n4304 (net)                        2    1.468 
+  g_pipe_u_trig/U476/A1 (OR2X1_RVT)                                0.044      0.000 &    0.783 r
+  g_pipe_u_trig/U476/Y (OR2X1_RVT)                                 0.031      0.068 &    0.851 r
+  g_pipe_u_trig/n4312 (net)                        2    1.529 
+  g_pipe_u_trig/U1115/A2 (OR2X1_RVT)                               0.031      0.000 &    0.851 r
+  g_pipe_u_trig/U1115/Y (OR2X1_RVT)                                0.051      0.073 &    0.924 r
+  g_pipe_u_trig/n4322 (net)                        5    4.082 
+  g_pipe_u_trig/U452/A2 (OR2X1_RVT)                                0.051      0.000 &    0.924 r
+  g_pipe_u_trig/U452/Y (OR2X1_RVT)                                 0.034      0.064 &    0.987 r
+  g_pipe_u_trig/n254 (net)                         1    1.490 
+  g_pipe_u_trig/U1116/A1 (XNOR2X1_RVT)                             0.034      0.000 &    0.987 r
+  g_pipe_u_trig/U1116/Y (XNOR2X1_RVT)                              0.045      0.115 &    1.102 r
+  g_pipe_u_trig/n4323 (net)                        2    1.555 
+  g_pipe_u_trig/U415/A2 (OR2X1_RVT)                                0.045      0.000 &    1.102 r
+  g_pipe_u_trig/U415/Y (OR2X1_RVT)                                 0.027      0.058 &    1.160 r
+  g_pipe_u_trig/n256 (net)                         1    0.963 
+  g_pipe_u_trig/U1118/A1 (OR2X1_RVT)                               0.027      0.000 &    1.160 r
+  g_pipe_u_trig/U1118/Y (OR2X1_RVT)                                0.038      0.068 &    1.227 r
+  g_pipe_u_trig/n4339 (net)                        3    2.445 
+  g_pipe_u_trig/U386/A2 (OR2X1_RVT)                                0.038      0.000 &    1.227 r
+  g_pipe_u_trig/U386/Y (OR2X1_RVT)                                 0.038      0.065 &    1.292 r
+  g_pipe_u_trig/n265 (net)                         3    2.379 
+  g_pipe_u_trig/U1119/A2 (OR2X1_RVT)                               0.038      0.000 &    1.292 r
+  g_pipe_u_trig/U1119/Y (OR2X1_RVT)                                0.040      0.066 &    1.358 r
+  g_pipe_u_trig/n259 (net)                         3    2.488 
+  g_pipe_u_trig/U364/A2 (OR2X1_RVT)                                0.040      0.000 &    1.358 r
+  g_pipe_u_trig/U364/Y (OR2X1_RVT)                                 0.041      0.068 &    1.426 r
+  g_pipe_u_trig/n261 (net)                         3    2.707 
+  g_pipe_u_trig/U352/A (INVX1_RVT)                                 0.041      0.000 &    1.426 r
+  g_pipe_u_trig/U352/Y (INVX1_RVT)                                 0.026      0.021 &    1.447 f
+  g_pipe_u_trig/n258 (net)                         1    0.692 
+  g_pipe_u_trig/U676/A3 (AOI21X1_RVT)                              0.026      0.000 &    1.447 f
+  g_pipe_u_trig/U676/Y (AOI21X1_RVT)                               0.035      0.080 &    1.527 r
+  g_pipe_u_trig/n456 (net)                         3    2.501 
+  g_pipe_u_trig/U297/A1 (OR2X1_RVT)                                0.035      0.000 &    1.527 r
+  g_pipe_u_trig/U297/Y (OR2X1_RVT)                                 0.032      0.066 &    1.593 r
+  g_pipe_u_trig/n455 (net)                         2    1.737 
+  g_pipe_u_trig/U681/A1 (OR2X1_RVT)                                0.032      0.000 &    1.593 r
+  g_pipe_u_trig/U681/Y (OR2X1_RVT)                                 0.031      0.064 &    1.657 r
+  g_pipe_u_trig/n4356 (net)                        2    1.616 
+  g_pipe_u_trig/U73/A2 (OR2X1_RVT)                                 0.031      0.000 &    1.657 r
+  g_pipe_u_trig/U73/Y (OR2X1_RVT)                                  0.037      0.063 &    1.719 r
+  g_pipe_u_trig/n4366 (net)                        2    2.396 
+  g_pipe_u_trig/U234/A2 (OR2X1_RVT)                                0.037      0.000 &    1.720 r
+  g_pipe_u_trig/U234/Y (OR2X1_RVT)                                 0.041      0.068 &    1.787 r
+  g_pipe_u_trig/n4379 (net)                        4    2.863 
+  g_pipe_u_trig/U6268/A3 (AO22X1_RVT)                              0.041      0.000 &    1.787 r
+  g_pipe_u_trig/U6268/Y (AO22X1_RVT)                               0.035      0.067 &    1.854 r
+  g_pipe_u_trig/n6173 (net)                        1    0.904 
+  g_pipe_u_trig/U734/A2 (OR2X1_RVT)                                0.035      0.000 &    1.854 r
+  g_pipe_u_trig/U734/Y (OR2X1_RVT)                                 0.031      0.059 &    1.913 r
+  g_pipe_u_trig/n266 (net)                         1    1.585 
+  g_pipe_u_trig/U1122/A1 (XNOR2X1_RVT)                             0.031      0.000 &    1.913 r
+  g_pipe_u_trig/U1122/Y (XNOR2X1_RVT)                              0.042      0.105 &    2.018 f
+  g_pipe_u_trig/n4396 (net)                        2    1.707 
+  g_pipe_u_trig/U1123/A2 (OR2X1_RVT)                               0.042      0.000 &    2.018 f
+  g_pipe_u_trig/U1123/Y (OR2X1_RVT)                                0.032      0.062 &    2.080 f
+  g_pipe_u_trig/n4389 (net)                        2    1.939 
+  g_pipe_u_trig/U121/A2 (NOR2X2_RVT)                               0.032      0.000 &    2.080 f
+  g_pipe_u_trig/U121/Y (NOR2X2_RVT)                                0.041      0.093 &    2.173 r
+  g_pipe_u_trig/n275 (net)                         6    5.822 
+  g_pipe_u_trig/U6206/A (INVX1_RVT)                                0.041      0.000 &    2.174 r
+  g_pipe_u_trig/U6206/Y (INVX1_RVT)                                0.037      0.034 &    2.208 f
+  g_pipe_u_trig/n6146 (net)                        3    2.388 
+  g_pipe_u_trig/U6205/A1 (NAND2X0_RVT)                             0.037      0.000 &    2.208 f
+  g_pipe_u_trig/U6205/Y (NAND2X0_RVT)                              0.048      0.045 &    2.253 r
+  g_pipe_u_trig/n6111 (net)                        1    0.835 
+  g_pipe_u_trig/U6223/A2 (NAND3X0_RVT)                             0.048      0.000 &    2.253 r
+  g_pipe_u_trig/U6223/Y (NAND3X0_RVT)                              0.070      0.060 &    2.313 f
+  g_pipe_u_trig/n6128 (net)                        1    0.909 
+  g_pipe_u_trig/U1134/A3 (AOI22X1_RVT)                             0.070      0.000 &    2.313 f
+  g_pipe_u_trig/U1134/Y (AOI22X1_RVT)                              0.029      0.095 &    2.407 r
+  g_pipe_u_trig/n276 (net)                         1    1.663 
+  g_pipe_u_trig/U1135/A1 (XNOR2X1_RVT)                             0.029      0.000 &    2.407 r
+  g_pipe_u_trig/U1135/Y (XNOR2X1_RVT)                              0.046      0.114 &    2.522 r
+  g_pipe_u_trig/n279 (net)                         2    1.767 
+  g_pipe_u_trig/U1136/A6 (OA222X1_RVT)                             0.046      0.000 &    2.522 r
+  g_pipe_u_trig/U1136/Y (OA222X1_RVT)                              0.042      0.081 &    2.603 r
+  g_pipe_u_trig/n67 (net)                          1    1.187 
+  g_pipe_u_trig/out_sin_reg_16_/D (DFFX2_RVT)                      0.042      0.000 &    2.603 r
+  data arrival time                                                                      2.603
+
+  clock clk (rise edge)                                                       2.600      2.600
+  clock source latency                                                        0.000      2.600
+  clk (in)                                                         0.000      0.000 &    2.600 r
+  clk (net)                                       19  122.795 
+  NBUFFX32_RVT_G1B1I18/A (NBUFFX32_RVT)                            0.045      0.027 &    2.627 r
+  NBUFFX32_RVT_G1B1I18/Y (NBUFFX32_RVT)                            0.049      0.072 &    2.699 r
+  clk_G1B1I18 (net)                               85   83.680 
+  g_pipe_u_trig/out_sin_reg_16_/CLK (DFFX2_RVT)                    0.049      0.007 &    2.706 r
+  clock reconvergence pessimism                                               0.000      2.706
+  clock uncertainty                                                          -0.050      2.656
+  library setup time                                                         -0.056      2.600
+  data required time                                                                     2.600
+  -----------------------------------------------------------------------------------------------
+  data required time                                                                     2.600
+  data arrival time                                                                     -2.603
+  -----------------------------------------------------------------------------------------------
+  slack (VIOLATED)                                                                      -0.003
+
+
+1

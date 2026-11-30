@@ -24,26 +24,39 @@ the design contract everything is written against is
 
 | Part | State | Where |
 |---|---|---|
-| RTL, integer and float64 models, testbench, scoreboard | done | `rtl/`, `model/`, `tb/`, `sim/` |
-| Arithmetic and protocol regression (VCS and Xcelium) | done, 0 mismatches in 654,220 transactions | `tests/`, `results/tests/` |
-| Synthesis: 17 configurations, area and timing | done | `syn/`, `results/synth/` |
-| Robot arm with RTL in the loop | done | `robot/`, `results/robot/` |
-| Architecture and timing diagrams | done | `docs/figures/` |
-| Comparison with published architectures | done | `docs/related_work.md`, `docs/references.md` |
-| Accuracy sweep, cycle-behaviour experiment, waveforms | in progress | |
-| Final report | in progress | |
+| RTL, integer and float64 models, testbench, scoreboard | done, independently reviewed | `rtl/`, `model/`, `tb/`, `sim/` |
+| Arithmetic and protocol regression (VCS and Xcelium) | done, 0 mismatches in 1,496,874 transactions on VCS | `tests/`, [`results/tests/`](results/tests/README.md) |
+| Accuracy and precision sweep, predicted against measured | done | [`results/accuracy/`](results/accuracy/README.md) |
+| Cycle behaviour, labelled waveforms, workload interpretation | done | [`results/cycle/`](results/cycle/README.md) |
+| Synthesis: 17 configurations, area and timing | done for the previous RTL revision, rerun pending | [`results/synth/`](results/synth/README.md) |
+| Place and route, two-corner sign-off timing, layouts | done for the previous RTL revision, rerun pending | [`results/pnr/`](results/pnr/README.md) |
+| Robot arm with RTL in the loop | done | [`results/robot/`](results/robot/metrics.md) |
+| Architecture and timing diagrams | done | [`docs/figures/`](docs/figures/README.md) |
+| Comparison with published architectures | done | [`docs/related_work.md`](docs/related_work.md), [`docs/references.md`](docs/references.md) |
+| Gate-level power, architecture extensions, final report | in progress | |
+
+The review of the RTL replaced each add-or-subtract pair by a single adder,
+which changes no output and no cycle count but makes every design smaller.
+The synthesis and place-and-route numbers in `results/` still describe the RTL
+before that change (their recorded source hashes say which) and are being
+regenerated.
+
+![Placed and routed cores at one scale](results/pnr/layout_all.png)
 
 ## Running it
 
 The flow uses Synopsys VCS (simulation), Cadence Xcelium (cross-check),
-Synopsys Design Compiler with the SAED 32/28 nm educational library
-(synthesis) and Python 3.12. `env.sh` finds the tools; see its header for the
+Synopsys Design Compiler, IC Compiler and PrimeTime with the SAED 32/28 nm
+educational library (synthesis, place and route, timing) and Python 3.12. `env.sh` finds the tools; see its header for the
 variables to set on another machine.
 
 ```
 make setup          # Python environment
 make test           # regression on VCS;  make test SIM=xrun  for Xcelium
+make sweep          # accuracy and precision sweep
+make cycle          # latency, initiation interval, waveforms, workload
 make synth          # both synthesis campaigns (about an hour)
+make pnr            # place and route, sign-off timing, layout figures
 make demo           # robot arm with the RTL in the loop
 make figures        # architecture diagrams
 make                # list every target

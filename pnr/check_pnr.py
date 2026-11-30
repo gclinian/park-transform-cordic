@@ -1,0 +1,362 @@
+#!/usr/bin/env python3
+"""Checks of the committed place-and-route results (results/pnr/); fails loudly.
+
+Works from the committed files alone (no build/ directory needed):
+
+  1. numbers   every column of pnr_summary.csv is recomputed from the scrubbed
+               raw reports under raw/ with the same parsers and must match
+               exactly; achieved_clock.csv is recomputed from the summary and
+               the committed campaign record
+  2. settings  every run of the current flow used the committed flow scripts
+               (SHA-256 in runner.json), the same tool versions, libraries,
+               technology file, extraction corners, design-rule margin,
+               floorplan targets and power plan, and no probe setting; runs
+               with other scripts belong to retired campaigns, and their
+               scripts are committed versions (git history), equal within
+               the campaign; each run's netlist was synthesised at the
+               period its campaign declares
+  3. met rows  a row marked met has non-negative setup and hold slack (hold
+               on both corners), no PrimeTime design-rule violation, zero
+               routing DRCs and open nets, no floating power shape or pin and
+               a clean verify_lvs; a row marked not met says why
+  3b. rtl      every campaign records the SHA-256 of the RTL it implemented,
+               equal to the RTL of the synthesis track (results/synth/
+               rtl_sources.csv, campaign common)
+  4. figures   the layout PNGs are re-rendered from the committed placement
+               extracts into a temporary directory and must be byte-identical;
+               each extract belongs to a met run of the summary at the common
+               period and holds exactly that run's cell count
+  5. gls       when gls.csv exists: every post-route simulation passed and
+               every figure run was simulated with both scenarios on both SDF
+               corners
+  6. scrub     no committed text under results/pnr/ names a site path, host,
+               user or license server
+
+    python pnr/check_pnr.py
+"""
+
+from __future__ import annotations
+
+import filecmp
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+RESULTS_DIR = REPO_ROOT / "results" / "pnr"
+sys.path.insert(0, str(REPO_ROOT / "pnr"))
+
+import layout  # noqa: E402
+import parse_pnr  # noqa: E402
+
+failures: list[str] = []
+
+
+def fail(msg: str) -> None:
+    failures.append(msg)
+    print(f"FAIL: {msg}")
+
+
+def check_numbers(rows: list[dict], manifest: dict) -> None:
+    raw = RESULTS_DIR / "raw"
+    for r in rows:
+        run_dir = raw / r["campaign"] / f"{r['config']}_{round(float(r['period_constraint_ns']) * 1000)}ps"
+        if not run_dir.is_dir():
+            fail(f"{r['campaign']}/{r['config']} {r['period_constraint_ns']} ns: no raw reports committed")
+            continue
+        try:
+            again = parse_pnr.summarize(run_dir, r["campaign"], manifest)
+        except Exception as exc:  # noqa: BLE001 - any parser failure is a check failure
+            fail(f"{run_dir.relative_to(RESULTS_DIR)}: raw reports do not parse ({exc})")
+            continue
+        for key, value in r.items():
+            mine = again.get(key, "")
+            if str(mine) != value:
+                fail(f"{run_dir.relative_to(RESULTS_DIR)}: {key} = {value!r} in the CSV, "
+                     f"{mine!r} from the raw reports")
+    print(f"numbers: {len(rows)} summary rows recomputed from raw/")
+
+
+def check_achieved(rows: list[dict], manifest: dict) -> None:
+    path = RESULTS_DIR / "achieved_clock.csv"
+    if not path.exists():
+        return
+    committed_all = parse_pnr.read_csv(path)
+    for camp in dict.fromkeys(r["campaign"] for r in committed_all):
+        committed = [r for r in committed_all if r["campaign"] == camp]
+        record = RESULTS_DIR / "raw" / camp / "campaign.json"
+        if not record.exists():
+            fail(f"raw/{camp}/campaign.json missing; cannot recheck achieved_clock.csv")
+            return
+        saved = parse_pnr.ladder_record
+        parse_pnr.ladder_record = lambda campaign="ladder", _r=record: json.loads(_r.read_text())
+        try:
+            again = parse_pnr.achieved_rows([dict(r) for r in rows], manifest, camp)
+        finally:
+            parse_pnr.ladder_record = saved
+        if [{k: str(v) for k, v in r.items()} for r in again] != committed:
+            fail("achieved_clock.csv differs from what the summary and the campaign record give")
+        record_data = json.loads(record.read_text())
+        for r in committed:
+            ach = r["achieved_period_ns"]
+            if ach:
+                runs = [x for x in rows if x["campaign"] == camp and x["config"] == r["config"]]
+                p = float(ach)
+                if not any(float(x["period_constraint_ns"]) == p and x["met"] == "yes" for x in runs):
+                    fail(f"{r['config']}: achieved {ach} ns has no met run")
+                if any(float(x["period_constraint_ns"]) < p and x["met"] == "yes" for x in runs):
+                    fail(f"{r['config']}: a faster period than the achieved {ach} ns also met")
+        common = record_data.get("common_ps")
+        if common:
+            for name in record_data["configs"]:
+                if not any(x["config"] == name and round(float(x["period_constraint_ns"]) * 1000) == common
+                           and x["met"] == "yes" for x in rows if x["campaign"] == camp):
+                    fail(f"{name}: no met run at the common period {common} ps")
+    print("achieved: achieved_clock.csv matches the summary and the campaign record")
+
+
+def committed_versions(rel: str) -> dict[str, str]:
+    """SHA-256 -> commit of every committed version of a file (empty without git)."""
+    import hashlib
+    import subprocess
+    try:
+        revs = subprocess.run(["git", "-C", str(REPO_ROOT), "rev-list", "HEAD", "--", rel], check=True,
+                              capture_output=True, text=True).stdout.split()
+    except (OSError, subprocess.CalledProcessError):
+        return {}
+    out = {}
+    for rev in revs:
+        blob = subprocess.run(["git", "-C", str(REPO_ROOT), "show", f"{rev}:{rel}"], capture_output=True)
+        if blob.returncode == 0:
+            out.setdefault(hashlib.sha256(blob.stdout).hexdigest(), rev[:12])
+    return out
+
+
+def campaign_record(camp: str) -> dict:
+    path = RESULTS_DIR / "raw" / camp / "campaign.json"
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def check_settings(rows: list[dict]) -> None:
+    import hashlib
+    raw = RESULTS_DIR / "raw"
+    keys_icc = ("icc_version", "library", "min_library", "tech_file", "mw_reference_library", "tluplus_max",
+                "tluplus_min", "drv_cap_scale", "drv_tran_scale", "impl_hold_margin_ns", "power_plan", "util_target",
+                "aspect_target",
+                "sdc_setup_uncertainty_ns")
+    current = {}
+    for rel in ("pnr/icc_flow.tcl", "pnr/pt_signoff.tcl", "syn/dc_synth.tcl"):
+        current[rel] = hashlib.sha256((REPO_ROOT / rel).read_bytes()).hexdigest()
+    # runs grouped by flow version (the set of script hashes in runner.json)
+    groups: dict[str, dict[str, set]] = {}
+    per_campaign: dict[tuple, set] = {}
+    for r in rows:
+        run_dir = raw / r["campaign"] / f"{r['config']}_{round(float(r['period_constraint_ns']) * 1000)}ps"
+        runner = json.loads((run_dir / "runner.json").read_text())
+        scripts = runner.get("scripts_sha256") or {}
+        version = json.dumps(scripts, sort_keys=True)
+        seen = groups.setdefault(version, {})
+        per_campaign.setdefault((r["campaign"], "flow scripts"), set()).add(version)
+        if scripts != current and not campaign_record(r["campaign"]).get("retired"):
+            fail(f"{r['campaign']}/{run_dir.name}: flow scripts differ from the committed ones, and the campaign "
+                 "is not retired")
+        info = run_dir / "icc" / "run_info.txt"
+        if info.exists():
+            kv = parse_pnr.synparse.parse_kv(info)
+            if any(k.startswith("probe_") for k in kv):
+                fail(f"{run_dir.name}: a probe setting in a flow run")
+            for k in keys_icc:
+                seen.setdefault(f"icc {k}", set()).add(kv.get(k))
+            # the implementation margin is a campaign setting: equal within a campaign
+            per_campaign.setdefault((r["campaign"], "impl_margin_ns"), set()).add(kv.get("impl_margin_ns"))
+        pt = run_dir / "pt" / "run_info.txt"
+        if pt.exists():
+            seen.setdefault("pt version", set()).add(parse_pnr.synparse.parse_kv(pt)["pt_version"])
+        syn = parse_pnr.syn_dir_for(run_dir) / "run_info.txt"
+        if not syn.exists():
+            fail(f"{run_dir.name}: synthesis record {syn.parent.name} not committed")
+        else:
+            kv = parse_pnr.synparse.parse_kv(syn)
+            for k in ("dc_version", "library", "wire_load_model", "clock_uncertainty_ns", "io_delay_fraction",
+                      "driving_cell", "output_load_ff"):
+                seen.setdefault(f"dc {k}", set()).add(kv.get(k))
+            declared = campaign_record(r["campaign"]).get("syn_period_ps")   # ladder campaigns declare it
+            expect = r["period_constraint_ns"] if declared == "match" else \
+                f"{int(declared) / 1000:.3f}" if declared else None
+            if expect and f"{float(kv.get('period_ns', 'nan')):.3f}" != expect:
+                fail(f"{r['campaign']}/{run_dir.name}: netlist synthesised at {kv.get('period_ns')} ns, "
+                     f"campaign declares {declared}")
+        sdc = run_dir / "constraints.sdc"
+        if sdc.exists():
+            con = parse_pnr.parse_sdc(sdc)
+            if abs(con["period_ns"] - float(r["period_constraint_ns"])) > 1e-9:
+                fail(f"{run_dir.name}: constraints.sdc clock {con['period_ns']} ns")
+            if abs(con["io_delay_ns"] - 0.2 * con["period_ns"]) > 1e-9:
+                fail(f"{run_dir.name}: I/O delay {con['io_delay_ns']} ns is not 0.2 x period")
+        else:
+            fail(f"{run_dir.name}: constraints.sdc not committed")
+    versions = {}
+    for version, seen in groups.items():
+        for key, values in sorted(seen.items()):
+            if len(values) != 1:
+                fail(f"runs of one flow version differ in {key}: {sorted(map(str, values))}")
+        scripts = json.loads(version)
+        if scripts == current:
+            versions[version] = "current"
+            continue
+        # an earlier flow: each script must be a committed version of the file
+        found = []
+        for rel, digest in scripts.items():
+            commit = committed_versions(rel).get(digest)
+            if commit is None:
+                fail(f"{rel} with SHA-256 {digest[:12]}... (runs of a retired campaign) is no committed version")
+            found.append(commit or "?")
+        versions[version] = "commits " + ", ".join(sorted(set(found)))
+    for (camp, key), values in sorted(per_campaign.items()):
+        if len(values) != 1:
+            fail(f"runs of campaign {camp} differ in {key}")
+    n_current = sum(1 for r in rows if not campaign_record(r["campaign"]).get("retired"))
+    print(f"settings: {len(groups)} flow version(s) ({'; '.join(versions.values())}); "
+          f"{max(len(s) for s in groups.values())} settings identical within each; {n_current} runs of the "
+          f"current flow, {len(rows) - n_current} of retired campaigns")
+
+
+def check_met(rows: list[dict]) -> None:
+    for r in rows:
+        name = f"{r['campaign']}/{r['config']} {r['period_constraint_ns']} ns"
+        if r["met"] == "yes":
+            problems = []
+            for col in ("setup_wns_ns", "hold_wns_ns", "hold_fast_wns_ns"):
+                if not r.get(col) or r[col].startswith("-"):
+                    problems.append(f"{col} {r.get(col)!r}")
+            for col in ("pt_max_cap_violations", "pt_max_tran_violations", "pt_other_violations",
+                        "route_drc_violations", "route_open_nets", "pg_floating_shapes", "pg_floating_pins",
+                        "lvs_open_nets", "lvs_short_nets"):
+                if r.get(col) != "0":
+                    problems.append(f"{col} {r.get(col)!r}")
+            if r["outcome"] != "met":
+                problems.append(f"outcome {r['outcome']!r}")
+            if problems:
+                fail(f"{name} is marked met but has " + ", ".join(problems))
+        else:
+            if not r.get("outcome_reason"):
+                fail(f"{name} failed without a reason")
+            if all(r.get(c) and not r[c].startswith("-") for c in ("setup_wns_ns", "hold_wns_ns", "hold_fast_wns_ns")) \
+                    and all(r.get(c) == "0" for c in ("pt_max_cap_violations", "pt_max_tran_violations",
+                                                      "pt_other_violations", "route_drc_violations",
+                                                      "route_open_nets", "pg_floating_shapes", "pg_floating_pins",
+                                                      "lvs_open_nets", "lvs_short_nets")):
+                fail(f"{name} is marked not met although every criterion in the CSV passes")
+    print(f"met rows: {sum(r['met'] == 'yes' for r in rows)} met, {sum(r['met'] != 'yes' for r in rows)} not met")
+
+
+def check_rtl(rows: list[dict]) -> None:
+    """Every campaign's RTL hashes equal the synthesis track's (campaign common)."""
+    synth = RESULTS_DIR.parent / "synth" / "rtl_sources.csv"
+    if not synth.exists():
+        fail("results/synth/rtl_sources.csv missing; cannot check the RTL")
+        return
+    ref = {r["file"]: r["sha256"] for r in parse_pnr.read_csv(synth) if r["campaign"] == "common"}
+    for camp in dict.fromkeys(r["campaign"] for r in rows):
+        path = RESULTS_DIR / "raw" / camp / "rtl_hashes.json"
+        if not path.exists():
+            fail(f"raw/{camp}/rtl_hashes.json missing: the campaign's RTL is not recorded")
+            continue
+        if json.loads(path.read_text()) != ref:
+            fail(f"campaign {camp} implemented other RTL than results/synth (campaign common)")
+    print(f"rtl: {len(dict.fromkeys(r['campaign'] for r in rows))} campaigns, RTL equal to results/synth/rtl_sources.csv")
+
+
+def check_figures(rows: list[dict]) -> None:
+    extracts = sorted((RESULTS_DIR / "placement").glob("*.json.gz"))
+    if not extracts:
+        fail("no placement extracts")
+        return
+    for p in extracts:
+        ext = layout.read_json_gz(p)
+        camp = ext["run"].split("/")[0]
+        row = next((r for r in rows if r["campaign"] == camp and r["config"] == ext["config"]
+                    and r["period_constraint_ns"] == ext["period_ns"]), None)
+        if row is None or row["met"] != "yes":
+            fail(f"{p.name}: not a met run of the summary")
+            continue
+        if len(ext["cells"]["x"]) != int(row["total_cells"]):
+            fail(f"{p.name}: {len(ext['cells']['x'])} cells, summary {row['total_cells']}")
+        if ext["fillers"] != int(row["filler_cells"]):
+            fail(f"{p.name}: {ext['fillers']} fillers, summary {row['filler_cells']}")
+    pngs = sorted(RESULTS_DIR.glob("layout_*.png"))
+    if not pngs:
+        fail("no layout figures")
+        return
+    import subprocess
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run([sys.executable, str(REPO_ROOT / "pnr" / "render_layout.py"), "--out-dir", tmp],
+                       check=True, stdout=subprocess.DEVNULL)
+        fresh = sorted(Path(tmp).glob("layout_*.png"))
+        if [f.name for f in fresh] != [f.name for f in pngs]:
+            fail(f"figures differ: committed {[f.name for f in pngs]}, rendered {[f.name for f in fresh]}")
+        for f in fresh:
+            if (RESULTS_DIR / f.name).exists() and not filecmp.cmp(f, RESULTS_DIR / f.name, shallow=False):
+                fail(f"{f.name} is stale: re-rendering the committed placement data gives a different image")
+    print(f"figures: {len(pngs)} PNGs re-rendered from {len(extracts)} extracts")
+
+
+def check_gls() -> None:
+    path = RESULTS_DIR / "gls.csv"
+    if not path.exists():
+        print("gls: no gls.csv (post-route simulation not run)")
+        return
+    rows = parse_pnr.read_csv(path)
+    for r in rows:
+        if r["ok"] != "yes":
+            fail(f"gls {r['config']} {r['scenario']}: not ok")
+        if r.get("sdf_annotated") != "yes":
+            fail(f"gls {r['config']} {r['scenario']}: SDF not annotated")
+        for col in ("mismatches", "lost", "stale", "unexpected", "latency_errors", "tb_errors",
+                    "protocol_errors", "timing_check_violations", "sdf_other_errors"):
+            if r.get(col, "0") not in ("0", ""):
+                fail(f"gls {r['config']} {r['scenario']}: {col} = {r[col]}")
+    figs = {(layout.read_json_gz(p)["config"]) for p in (RESULTS_DIR / "placement").glob("*.json.gz")}
+    # every figure run, both SDF corners (slow: max delays, fast: min delays), both scenarios
+    simulated = {}
+    for r in rows:
+        if r["ok"] == "yes":
+            simulated.setdefault(r["config"], set()).add((r.get("sdf_corner", "max"), r["scenario"].split(" ")[0]))
+    want = {(c, s) for c in ("max", "min") for s in ("protocol", "random")}
+    missing = {f for f in figs if not want <= simulated.get(f, set())}
+    if missing:
+        fail(f"gls: no passing post-route simulation for {sorted(missing)}")
+    print(f"gls: {len(rows)} simulations, all passing" if not missing else "gls: incomplete")
+
+
+def check_scrub() -> None:
+    texts = [p for p in RESULTS_DIR.rglob("*") if p.is_file() and p.suffix in (".csv", ".txt", ".rpt", ".md", ".json", ".gz")]
+    try:
+        parse_pnr.assert_clean(texts)
+    except SystemExit as exc:
+        fail(str(exc))
+    print(f"scrub: {len(texts)} committed text files checked")
+
+
+def main() -> None:
+    summary = RESULTS_DIR / "pnr_summary.csv"
+    if not summary.exists():
+        sys.exit("results/pnr/pnr_summary.csv missing (run pnr/parse_pnr.py)")
+    rows = parse_pnr.read_csv(summary)
+    manifest = parse_pnr.load_manifest()
+    check_numbers(rows, manifest)
+    check_achieved(rows, manifest)
+    check_settings(rows)
+    check_met(rows)
+    check_rtl(rows)
+    check_figures(rows)
+    check_gls()
+    check_scrub()
+    if failures:
+        sys.exit(f"{len(failures)} check(s) failed")
+    print("all place-and-route checks passed")
+
+
+if __name__ == "__main__":
+    main()

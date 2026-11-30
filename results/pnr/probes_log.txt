@@ -1,0 +1,40 @@
+Key lines of the probe logs (pnr/probe_flow.py, scrubbed)
+
+[tool: IC Compiler II reference library]
+  667 errors of 5 kind(s): Direction 'inout' for port VDD on <cell>; Direction 'inout' for port VDDG on <cell>; Direction 'inout' for port VDDH on <cell>
+  Workspace check succeeded!
+  ... wrote saed32rvt.ndm
+
+[tool: Cadence Innovus]
+  **ERROR: (IMPDB-2059): lef/def name 'TNBUFFX2_RVT' cannot be converted to a legal verilog name because there is non-digit character inside bus bits. Fix the error in the lef/def name before converting to verilog name.
+  **ERROR: (IMPLF-53): The layer 'M1' referenced in pin 'EN' in macro 'TNBUFFX2_RVT' is not found in the database. A layer must be defined in the LEF technology LAYER section before it can be referenced from a macro. Review the LEF files specified in the init_lef_files variable to see if the layer does not exist or is specified after the one that defines the macro.
+  **ERROR: (IMPLF-3): Error found when processing LEF file '$SAED32_ROOT/lib/stdcell_rvt/lef/saed32nm_rvt_1p9m.lef'. The subsequent file content is ignored. Refer to error messages above for details. Fix the errors, and restart 'Innovus'.
+  **ERROR: (IMPLF-26): No technology information is defined in the first LEF file.
+
+[power plan: flow]
+
+[power plan: straps_m6]
+  Warning: wire dropped because obstruction, ((2.947 12.638) (3.813 12.738)) (Net: VSS) (Layer: VIA5 [20]) is blocked by ((2.935 12.663) (3.825 12.713)) (Net: VSS) (Layer: VIA4 [18]). (PGRT-030)
+  Warning: wire dropped because obstruction, ((2.935 12.663) (3.825 12.713)) (Net: VSS) (Layer: VIA4 [18]) is blocked by ((2.947 12.638) (3.813 12.738)) (Net: VSS) (Layer: VIA5 [20]). (PGRT-030)
+  Warning: wire dropped because obstruction, ((2.935 12.663) (3.825 12.713)) (Net: VSS) (Layer: VIA4 [18]) is blocked by ((2.947 12.638) (3.813 12.738)) (Net: VSS) (Layer: VIA5 [20]). (PGRT-030)
+
+[power plan: straps_m4]
+  Warning: wire dropped because obstruction, ((2.947 12.638) (3.813 12.738)) (Net: VSS) (Layer: VIA3 [16]) is blocked by ((2.935 12.663) (3.825 12.713)) (Net: VSS) (Layer: VIA2 [14]). (PGRT-030)
+  Warning: wire dropped because obstruction, ((2.935 12.663) (3.825 12.713)) (Net: VSS) (Layer: VIA2 [14]) is blocked by ((2.947 12.638) (3.813 12.738)) (Net: VSS) (Layer: VIA3 [16]). (PGRT-030)
+  Warning: wire dropped because obstruction, ((2.935 12.663) (3.825 12.713)) (Net: VSS) (Layer: VIA2 [14]) is blocked by ((2.947 12.638) (3.813 12.738)) (Net: VSS) (Layer: VIA3 [16]). (PGRT-030)
+
+[power plan: straps_m2]
+
+[power plan: v9tf_straps_m6]
+
+[power plan: v9tf_ring_m6]
+
+[timing closure: margin0]
+
+[timing closure: margin0_incremental2]
+
+[timing closure: margin0_effort_high]
+
+[margin: hold_margin0]
+
+[margin: drv_scale1]

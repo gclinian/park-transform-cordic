@@ -68,10 +68,16 @@ package cordic_common;
     // range, so the wrap-around arithmetic is exact.  The fields are copied to
     // signed locals so the shifts are arithmetic regardless of how a tool
     // types packed-struct members.
+    //
+    // d = +1 when z >= 0.  Each word gets one adder whose second operand is
+    // inverted, with a carry-in of 1, where d asks for a subtraction
+    // (a - b = a + ~b + 1); an if/else on d would build an adder, a
+    // subtractor and a multiplexer per word.
     function automatic cordic_state_t cordic_step(input cordic_state_t     s,
                                                   input logic [ITER_W-1:0] i);
         logic signed [XW-1:0] x, y, x_shr, y_shr;
         logic signed [ZW-1:0] z, angle;
+        logic                 d_pos;   // d = +1
         cordic_state_t        n;
         x     = s.x;
         y     = s.y;
@@ -79,15 +85,10 @@ package cordic_common;
         x_shr = x >>> i;
         y_shr = y >>> i;
         angle = park_const_pkg::cordic_atan(i);
-        if (!z[ZW-1]) begin  // z >= 0: d = +1
-            n.x = x - y_shr;
-            n.y = y + x_shr;
-            n.z = z - angle;
-        end else begin       // z < 0: d = -1
-            n.x = x + y_shr;
-            n.y = y - x_shr;
-            n.z = z + angle;
-        end
+        d_pos = !z[ZW-1];
+        n.x   = x + (y_shr ^ {XW{d_pos}}) + XW'(d_pos);      // x - d (y >>> i)
+        n.y   = y + (x_shr ^ {XW{!d_pos}}) + XW'(!d_pos);    // y + d (x >>> i)
+        n.z   = z + (angle ^ {ZW{d_pos}}) + ZW'(d_pos);      // z - d ATAN[i]
         return n;
     endfunction
 

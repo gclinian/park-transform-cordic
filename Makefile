@@ -10,7 +10,8 @@ SHELL         := /bin/bash
 .DEFAULT_GOAL := help
 
 # Simulator of `make test`: vcs runs the full regression, xrun the
-# cross-simulator subset (tests marked cross_sim, default configurations).
+# cross-simulator subset (tests marked cross_sim: the default configurations,
+# rfold14, rpipe14 and the four 14u4 rows).
 SIM ?= vcs
 # Extra pytest arguments, e.g. PYTEST_ARGS="-k lut256 -x".
 PYTEST_ARGS ?=
@@ -18,21 +19,29 @@ PYTEST_ARGS ?=
 PYTHON ?= python3.12
 # Concurrent Design Compiler runs of `make synth`.
 JOBS ?= 8
+# Concurrent place-and-route runs of `make pnr`.
+PNR_JOBS ?= 4
 
 ENV          := source env.sh &&
-# Logs name the repository as "." instead of its absolute location.
-PORTABLE     := sed -e "s|$$PARK_ROOT|.|g"
+# Logs name the repository ".", the interpreter "python" and the Python
+# installation "<venv>" / "<python>" instead of their absolute locations.
+PORTABLE     := python scripts/portable_log.py
 TEST_RESULTS := results/tests
+# `make test` records here first and copies to TEST_RESULTS only if pytest
+# recorded (it does not without the simulator), so the committed log survives.
+TEST_STAGE   := build/test_record
 
-.PHONY: help setup gen gen-check test figures figures-check synth synth-report demo demo-model clean
+.PHONY: help setup gen gen-check test figures figures-check sweep accuracy accuracy-report \
+        cycle cycle-report synth synth-report gls pnr pnr-report demo demo-model clean
 
 help: ## list the targets and variables
 	@echo "targets:"
-	@awk 'BEGIN { FS = ":.*## " } /^[a-z][a-z-]*:.*## / { printf "  %-14s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+	@awk 'BEGIN { FS = ":.*## " } /^[a-z][a-z-]*:.*## / { printf "  %-16s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 	@echo "variables:"
 	@echo "  SIM=vcs|xrun  simulator of 'make test' (now: $(SIM))"
 	@echo "  PYTEST_ARGS   extra pytest arguments for 'make test'"
 	@echo "  JOBS=N        concurrent Design Compiler runs of 'make synth' (now: $(JOBS))"
+	@echo "  PNR_JOBS=N    concurrent place-and-route runs of 'make pnr' (now: $(PNR_JOBS))"
 
 setup: ## create .venv and install requirements.txt from binary wheels only
 	if command -v uv >/dev/null; then \
@@ -50,15 +59,42 @@ gen-check: ## fail if the committed generated constants are stale
 	$(ENV) python scripts/gen_constants.py --check
 
 test: ## run the regression on SIM and record it in results/tests/*_<SIM>.*
-	mkdir -p $(TEST_RESULTS)
-	$(ENV) python -m pytest -v --sim=$(SIM) --record=$(TEST_RESULTS) $(PYTEST_ARGS) 2>&1 \
-	    | $(PORTABLE) | tee $(TEST_RESULTS)/pytest_$(SIM).log
+	rm -rf $(TEST_STAGE)/$(SIM) && mkdir -p $(TEST_STAGE)/$(SIM) $(TEST_RESULTS)
+	if $(ENV) python -m pytest -v --sim=$(SIM) --record=$(TEST_STAGE)/$(SIM) $(PYTEST_ARGS) 2>&1 \
+	        | $(PORTABLE) | tee $(TEST_STAGE)/$(SIM)/pytest_$(SIM).log; then status=0; else status=$$?; fi; \
+	if [ -f $(TEST_STAGE)/$(SIM)/summary_$(SIM).json ]; then \
+	    cp $(TEST_STAGE)/$(SIM)/*_$(SIM).* $(TEST_RESULTS)/; \
+	else \
+	    echo "make test: nothing recorded, $(TEST_RESULTS) left as it was" >&2; \
+	fi; \
+	exit $$status
 
 figures: ## redraw the architecture and timing diagrams in docs/figures
 	$(ENV) python docs/figures/make_figures.py
 
 figures-check: ## fail if a committed diagram is stale or breaks the layout rules
 	$(ENV) python docs/figures/make_figures.py --check
+
+sweep: accuracy ## the brief's name for the accuracy and precision sweep
+
+accuracy: ## accuracy and precision sweep on the RTL (VCS); writes results/accuracy
+	$(ENV) python -m experiments.accuracy run
+	$(MAKE) accuracy-report
+
+accuracy-report: ## rebuild results/accuracy tables, figures and README (no simulator)
+	$(ENV) python -m experiments.accuracy report
+
+cycle: ## cycle behaviour, labelled waveforms and workload; writes results/cycle
+	$(ENV) python -m experiments.cycle
+	$(ENV) python -m experiments.waveform
+	$(ENV) python -m experiments.workload
+	$(ENV) python -m experiments.cycle_readme
+
+cycle-report: ## rebuild results/cycle from the committed logs (no simulator)
+	$(ENV) python -m experiments.cycle --from-logs
+	$(ENV) python -m experiments.waveform --from-extract
+	$(ENV) python -m experiments.workload
+	$(ENV) python -m experiments.cycle_readme
 
 synth: ## run both Design Compiler campaigns (about an hour), then synth-report
 	$(ENV) python syn/run_synth.py sweep --jobs $(JOBS)
@@ -69,6 +105,28 @@ synth-report: ## rebuild results/synth (tables, checks, figures) from the report
 	$(ENV) python syn/parse_reports.py
 	$(ENV) python syn/check_synth.py
 	$(ENV) python syn/plot_synth.py
+
+gls: ## gate-level simulation and activity-based power of the default netlists; writes results/gls
+	$(ENV) python syn/gls/netlists.py
+	$(ENV) python syn/gls/functional.py
+	$(ENV) python syn/gls/timing.py
+	$(ENV) python syn/gls/sdf_check.py
+	$(ENV) python syn/gls/power.py
+	$(ENV) python syn/gls/plot.py
+	$(ENV) python syn/gls/report.py
+
+pnr: ## place and route the default cores (IC Compiler, PrimeTime), then pnr-report
+	$(ENV) python pnr/run_pnr.py ladder --jobs $(PNR_JOBS) --fresh
+	$(ENV) python pnr/run_pnr.py ladder --campaign ladder_nomargin --impl-margin-ns 0 --jobs $(PNR_JOBS) --fresh
+	$(ENV) python pnr/run_pnr.py ladder --campaign repeat --ladder-ns 1.9 --start-ns 1.9 --jobs $(PNR_JOBS) --fresh
+	$(ENV) python pnr/gls_pnr.py --random 4000
+	$(MAKE) pnr-report
+
+pnr-report: ## rebuild results/pnr (tables, layout figures, README, checks) from build/pnr
+	$(ENV) python pnr/parse_pnr.py
+	$(ENV) python pnr/render_layout.py
+	$(ENV) python pnr/write_readme.py
+	$(ENV) python pnr/check_pnr.py
 
 demo: ## closed-loop robot joint with the RTL simulator in the loop; writes results/robot
 	$(ENV) python -m robot.run_demo --backend rtl

@@ -55,10 +55,15 @@ MAX_REFINE_ROUNDS = 8
 LICENSE_RETRY_PAUSE_S = 60
 MAX_LICENSE_RETRIES = 5
 
-# Phrases with which Synopsys tools report a failed license checkout.
+# Phrases with which Synopsys tools report a failed license checkout.  Seen on
+# this server besides the generic ones: dc_shell exiting at start with
+# "Design Compiler is not enabled. (DCSH-1)", and IC Compiler with "Internal
+# licensing error number 0 (SEC-17)" followed by "Must have an expert license
+# to use 'compile -in_place' (OPT-190)".
 LICENSE_FAILURE = re.compile(
     r"(unable to check ?out|license.{0,60}(not available|denied|failed|cannot be obtained)|"
-    r"no such feature exists|licensed number of users already reached|SEC-50)",
+    r"no such feature exists|licensed number of users already reached|SEC-50|"
+    r"\(DCSH-1\)|\(SEC-17\)|Must have an? [\w-]+ license|\(OPT-190\))",
     re.IGNORECASE,
 )
 

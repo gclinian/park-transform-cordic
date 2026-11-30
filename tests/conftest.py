@@ -14,18 +14,23 @@
   threads.  Each test module lists its simulations in a ``SIM_JOBS`` dict; on
   first use the session submits the jobs of every selected test of every
   module at once, so the waits overlap instead of adding up.
-* ``--record DIR`` writes the regression evidence when the session ends:
-  per-configuration scoreboard totals (``summary_<sim>.json``/``.csv``) and
-  the tool, command and parameter record (``versions_<sim>.json``).  Tests
-  hand their scoreboard reports to the ``evidence`` fixture.  Configurations
-  outside the manifest (the parameter corners of tests/test_schedules.py)
-  follow the manifest rows with the role ``corner``.
+* ``--record DIR`` writes the regression evidence when the session ends
+  (``regression_record.py``): per-configuration totals and test outcomes
+  (``summary_<sim>.json``/``.csv``), one row per simulator run
+  (``runs_<sim>.csv``), the measured values of the SPEC section 3 checks
+  (``checks_<sim>.csv``) and the tool, command and parameter record
+  (``versions_<sim>.json``).  Tests hand their scoreboard reports to the
+  ``evidence`` fixture and their measurements to the ``measure`` fixture;
+  the outcome of every test is noted here.  Configurations outside the
+  manifest (the parameter corners of tests/test_schedules.py) follow the
+  manifest rows with the role ``corner``.  Nothing is recorded when the
+  simulator is not on PATH.
 * The report header records the simulator versions.
 """
 from __future__ import annotations
 
-import csv
 import datetime
+import functools
 import hashlib
 import importlib.metadata
 import json
@@ -35,16 +40,14 @@ import re
 import shutil
 import subprocess
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-import numpy as np
 import pytest
 
 import rtlsim
-from parkfx import DEFAULTS, Config, load_manifest
-from scoreboard import Report
+from parkfx import DEFAULTS, Config
+from regression_record import Evidence, write
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = json.loads((ROOT / "params" / "manifest.json").read_text())
@@ -187,103 +190,6 @@ def sim_jobs(request, simulation_pool) -> ModuleJobs:
 # Regression evidence (--record)
 # --------------------------------------------------------------------------
 
-@dataclass(frozen=True)
-class RunRecord:
-    """The scoreboard result of one simulator run of the regression."""
-    run: str
-    cfg: Config
-    sim: str
-    report: Report
-    seeds: dict[str, int]
-    full_rate_intervals: np.ndarray    # accept intervals with a request on every cycle
-
-
-SUMMARY_FIELDS = {
-    "transactions": "input transfers (accepted requests)",
-    "delivered": "outputs matched to an accepted request",
-    "flushed_by_reset": "accepted requests discarded by a reset before their output edge",
-    "mismatches": "delivered (u, v) different from the integer oracle",
-    "losses": "accepted requests neither delivered nor flushed",
-    "duplicates": "outputs with no outstanding request (duplicate or spurious out_valid)",
-    "stale": "outputs within the core latency after a reset edge (pre-reset work)",
-    "latency_errors": "delivered transactions whose latency differs from the contract",
-    "testbench_errors": "E events: timeouts, unknown values, malformed commands",
-    "protocol_errors": "event-order errors (sequence numbers, edge order)",
-    "latency_observed": "distinct output edge - input edge values",
-    "ii_observed": "distinct accept intervals while a request was offered on every cycle",
-}
-# Failure counts of the summary -> the scoreboard Report list they count.
-_COUNTS = {"mismatches": "mismatches", "losses": "lost", "duplicates": "unexpected",
-           "stale": "stale", "latency_errors": "latency_errors",
-           "testbench_errors": "tb_errors", "protocol_errors": "protocol_errors"}
-
-
-def _distinct(arrays) -> list[int]:
-    """Sorted distinct values of several integer arrays."""
-    values = [np.asarray(a, dtype=np.int64).ravel() for a in arrays]
-    return np.unique(np.concatenate(values)).tolist() if values else []
-
-
-class Evidence:
-    """Scoreboard reports of the regression runs, one per (run, config, sim).
-
-    Several tests check the same simulator run; the first report handed in
-    for a run is kept, so no transaction is counted twice.
-    """
-
-    def __init__(self):
-        self._runs: dict[tuple[str, str, str], RunRecord] = {}
-
-    def add(self, run: str, cfg: Config, sim: str, report: Report, *,
-            seeds: dict[str, int], full_rate_intervals=()) -> None:
-        key = (run, cfg.name, sim)
-        if key not in self._runs:
-            self._runs[key] = RunRecord(run, cfg, sim, report, dict(seeds),
-                                        np.asarray(full_rate_intervals, dtype=np.int64))
-
-    def records(self, sim: str) -> list[RunRecord]:
-        return [r for r in self._runs.values() if r.sim == sim]
-
-    @staticmethod
-    def _totals(records: list[RunRecord]) -> dict:
-        """Transaction counts, failure counts and observed cycle numbers."""
-        reports = [r.report for r in records]
-        totals = {"transactions": sum(r.accepted for r in reports),
-                  "delivered": sum(r.delivered for r in reports),
-                  "flushed_by_reset": sum(r.flushed for r in reports)}
-        totals.update({name: sum(len(getattr(r, attr)) for r in reports)
-                       for name, attr in _COUNTS.items()})
-        totals["latency_observed"] = _distinct(r.latencies for r in reports)
-        totals["ii_observed"] = _distinct(r.full_rate_intervals for r in records)
-        totals["ok"] = all(r.ok for r in reports)
-        return totals
-
-    def summary(self, sim: str) -> list[dict]:
-        """One row per configuration, in manifest order, with per-run detail.
-        Configurations outside the manifest follow, in the order they were
-        first recorded, with the role ``corner``."""
-        roles = {entry.config: entry.role for entry in load_manifest()}
-        for record in self.records(sim):
-            roles.setdefault(record.cfg, "corner")
-        rows = []
-        for cfg, role in roles.items():
-            records = [r for r in self.records(sim) if r.cfg == cfg]
-            if not records:
-                continue
-            totals = self._totals(records)
-            rows.append({
-                "config": cfg.name, "role": role, **cfg.defines,
-                **{k: v for k, v in totals.items() if k in ("transactions", "delivered",
-                                                            "flushed_by_reset", *_COUNTS)},
-                "latency_expected": cfg.latency, "latency_observed": totals["latency_observed"],
-                "ii_expected": cfg.ii, "ii_observed": totals["ii_observed"],
-                "ok": totals["ok"],
-                "seeds": dict(sorted({k: v for r in records for k, v in r.seeds.items()}.items())),
-                "runs": {r.run: self._totals([r]) for r in records},
-            })
-        return rows
-
-
 _EVIDENCE = pytest.StashKey[Evidence]()
 
 
@@ -295,6 +201,38 @@ def pytest_configure(config):
 def evidence(pytestconfig) -> Evidence:
     """Collects scoreboard reports for ``--record`` (always available)."""
     return pytestconfig.stash[_EVIDENCE]
+
+
+@pytest.fixture
+def measure(request, evidence) -> Callable:
+    """``measure(check, cfg, sim, **values)``: measured values of a SPEC
+    section 3 check (``regression_record.CHECKS``), filed under this test."""
+    return functools.partial(evidence.measure, request.node.nodeid)
+
+
+def _configs(item: pytest.Item) -> set[str]:
+    """Names of the configurations a test is about: its Config parameters,
+    alone or in a tuple."""
+    callspec = getattr(item, "callspec", None)
+    names = set()
+    for value in (callspec.params.values() if callspec else ()):
+        values = value if isinstance(value, tuple) else (value,)
+        names |= {v.name for v in values if isinstance(v, Config)}
+    return names
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    report = yield
+    if report.passed:
+        outcome = "passed" if report.when == "call" else None
+    elif report.skipped:
+        outcome = "skipped"
+    else:
+        outcome = "failed" if report.when == "call" else "error"
+    if outcome is not None:
+        item.config.stash[_EVIDENCE].note(item.nodeid, _simulator(item), _configs(item), outcome)
+    return report
 
 
 def _portable(text: str) -> str:
@@ -317,6 +255,18 @@ def _c_compiler() -> str:
     compiler = os.environ.get("VCS_CC", "gcc")
     result = subprocess.run([compiler, "--version"], capture_output=True, text=True)
     return result.stdout.splitlines()[0] if result.returncode == 0 else f"{compiler}: unavailable"
+
+
+def _gate_level_compile_command(sim: str) -> str | None:
+    """The harness's gate-level compile line, with placeholders for its paths
+    (the cell models under $SAED32_ROOT, the netlist that make synth leaves)."""
+    root = os.environ.get("SAED32_ROOT")
+    if not root:
+        return None
+    out = Path("build", sim, "<config>-gls-<netlist hash>")
+    argv, _ = rtlsim._compile_command(DEFAULTS[0], sim, out,
+                                      Path("build/syn/gls/<config>/park_core.v"))
+    return _portable(" ".join(argv)).replace(root, "$SAED32_ROOT")
 
 
 def _tool_record(pytest_config, sim: str, configs: list[Config]) -> dict:
@@ -344,6 +294,7 @@ def _tool_record(pytest_config, sim: str, configs: list[Config]) -> dict:
                                               *pytest_config.invocation_params.args])),
         "compile_commands": compile_commands,
         "compile_directory": f"build/{sim}/<config> (the paths above are absolute when run)",
+        "gate_level_compile_command": _gate_level_compile_command(sim),
         "run_command": " ".join(map(str, run_command)),
         "run_directory": "<run> = a fresh directory under build/run/",
         "parameter_sets": {cfg.name: cfg.defines for cfg in configs},
@@ -368,37 +319,16 @@ def pytest_sessionfinish(session, exitstatus):
     if directory is None:
         return
     sim = session.config.getoption("sim")
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    if shutil.which(sim) is None:
+        if reporter is not None:
+            reporter.write_line(f"--record: {sim} is not on PATH, nothing recorded "
+                                f"(source env.sh)", red=True)
+        return
     evidence = session.config.stash[_EVIDENCE]
-    rows = evidence.summary(sim)
     directory = Path(directory)
-    directory.mkdir(parents=True, exist_ok=True)
-
-    totals = {key: sum(row[key] for row in rows)
-              for key in ("transactions", "delivered", "flushed_by_reset", *_COUNTS)}
-    summary = {
-        "simulator": rtlsim.simulator_version(sim),
-        "pytest_exit_status": int(exitstatus),
-        "pytest_outcomes": _outcomes(session),
-        "regression_ok": bool(rows) and all(row["ok"] for row in rows) and exitstatus == 0,
-        "totals": totals,
-        "fields": SUMMARY_FIELDS,
-        "configs": rows,
-    }
-    (directory / f"summary_{sim}.json").write_text(json.dumps(summary, indent=1) + "\n")
-
-    columns = ["config", "role", "ARCH", "LUT_BITS", "N_ITER", "UNROLL", "transactions",
-               "delivered", "flushed_by_reset", *_COUNTS, "latency_expected", "latency_observed",
-               "ii_expected", "ii_observed", "seeds", "ok"]
-    with open(directory / f"summary_{sim}.csv", "w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=columns, extrasaction="ignore")
-        writer.writeheader()
-        for row in rows:
-            flat = dict(row)
-            for key in ("latency_observed", "ii_observed"):
-                flat[key] = " ".join(map(str, row[key]))
-            flat["seeds"] = " ".join(f"{k}={v}" for k, v in row["seeds"].items())
-            writer.writerow(flat)
-
-    configs = [Config.from_name(row["config"]) for row in rows]
+    write(directory, sim, evidence, simulator=rtlsim.simulator_version(sim),
+          exit_status=int(exitstatus), outcomes=_outcomes(session))
+    configs = [Config.from_name(row["config"]) for row in evidence.summary(sim)]
     record = _tool_record(session.config, sim, configs)
     (directory / f"versions_{sim}.json").write_text(json.dumps(record, indent=1) + "\n")

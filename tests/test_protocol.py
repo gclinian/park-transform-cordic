@@ -25,10 +25,20 @@ so the events split back into segments:
   nothing may be accepted, and nothing may come out.
 * ``request_held_through_reset``: a request offered during reset and still
   offered on the next edge, where it must be accepted.
+* ``reset_with_request_in_flight``: a burst, then ``rst`` and ``in_valid``
+  together while it is in flight (the folded engine busy), then traffic.
+* ``request_pending_into_reset``: an accepted request, then a request
+  offered without regard to ``in_ready`` (``V``; on the folded engine it
+  waits), still offered through a reset and accepted on the edge after it.
+* ``quiet_tail``: latency + 4 idle edges after the last drain; nothing may
+  come out.
 
 The scoreboard requires zero oracle mismatches, losses, duplicates and stale
-post-reset results, and a constant latency equal to the contract value.
-Under ``--sim=xrun`` the cross-simulator subset of ``conftest.py`` runs
+post-reset results, and a constant latency equal to the contract value
+(``Config.latency`` and ``Config.ii``; tests/test_models.py holds Config to
+the contract table).  The whole run is checked once, and each segment test
+checks its own segment, so a fault fails the tests of the segments it
+touches.  Under ``--sim=xrun`` the cross-simulator subset of ``conftest.py`` runs
 (``cross_sim``).
 """
 from __future__ import annotations
@@ -54,23 +64,13 @@ CONFIGS = list(dict.fromkeys([entry.config for entry in load_manifest()] + SCHED
 ONE = 1 << 14
 LONG_IDLE = 500
 BURST = 64
+QUIET_TAIL = 4          # idle edges beyond the latency after the last result
 
 # Every test here simulates every configuration, and all of them belong to
-# the cross-simulator subset.
+# the cross-simulator subset.  Each records the run, whichever is selected.
 pytestmark = [pytest.mark.rtl, pytest.mark.cross_sim,
-              pytest.mark.parametrize("cfg", CONFIGS, ids=str)]
-
-
-def contract_cycles(cfg: Config) -> tuple[int, int]:
-    """(latency, II) of docs/DESIGN.md sections 3.6 and 9.3, written out here
-    rather than taken from ``Config`` so the RTL is held to the contract
-    table.  C = ceil(N_ITER / UNROLL) rotation cycles; C = N_ITER at UNROLL = 1,
-    which is the table of section 3.6."""
-    if cfg.arch == "lut":
-        return 4, 1
-    c = -(-cfg.n_iter // cfg.unroll)
-    latency = c + 4 if cfg.arch in ("fold", "pipe") else c + 2
-    return latency, (c + 1 if cfg.arch in ("fold", "rfold") else 1)
+              pytest.mark.parametrize("cfg", CONFIGS, ids=str),
+              pytest.mark.usefixtures("protocol_report")]
 
 
 # ---------------------------------------------------------------------------
@@ -89,7 +89,7 @@ def requests(rng: np.random.Generator, n: int, max_gap: int = 0, mode=None) -> l
 def protocol_segments(cfg: Config) -> dict[str, list[tuple]]:
     """The scenario of the module docstring as named command lists."""
     rng = np.random.default_rng(SEEDS["protocol"])
-    latency, ii = contract_cycles(cfg)
+    latency, ii = cfg.latency, cfg.ii
     segments = {
         "reset": [("R", 2)],
         "isolated": [("I", 4), ("T", 0, 0x1000, ONE, 0, 0)],
@@ -111,12 +111,22 @@ def protocol_segments(cfg: Config) -> dict[str, list[tuple]]:
     fields = requests(rng, 1)[0][1:5]
     segments["request_during_reset"] = [("X", *fields, 3), ("I", latency + 8)]
     segments["request_held_through_reset"] = [("X", *fields, 2), ("T", *fields, 0)]
+    segments["reset_with_request_in_flight"] = [*requests(rng, latency // 2 + 1), ("X", *fields, 1),
+                                                *requests(rng, 3)]
+    pending = requests(rng, 2)
+    # V offers the second request for two edges, on a folded core only for
+    # edges on which it is still busy with the first (II - 1 of them; a
+    # one-cycle rotation, section 9.3, has II = 2).
+    offered = 2 if ii == 1 else min(2, ii - 1)
+    segments["request_pending_into_reset"] = [pending[0], ("V", *pending[1][1:5], offered),
+                                              ("X", *pending[1][1:5], 2), ("T", *pending[1][1:5], 0)]
+    segments["quiet_tail"] = [("I", latency + QUIET_TAIL)]
     return segments
 
 
-def run_protocol(cfg: Config, sim: str) -> list[rtlsim.Event]:
+def run_protocol(cfg: Config, sim: str, gls_netlist: Path | None = None) -> list[rtlsim.Event]:
     commands = [cmd for segment in protocol_segments(cfg).values() for cmd in [*segment, ("D",)]]
-    return rtlsim.run_batch(cfg, commands, sim=sim)
+    return rtlsim.run_batch(cfg, commands, sim=sim, gls_netlist=gls_netlist)
 
 
 SIM_JOBS = {"protocol_events": run_protocol}
@@ -136,6 +146,13 @@ def split_segments(cfg: Config, events: list[rtlsim.Event]) -> dict[str, list[rt
 
 def of_type(events, kind) -> list:
     return [e for e in events if isinstance(e, kind)]
+
+
+def segment_report(cfg: Config, events: list[rtlsim.Event]) -> scoreboard.Report:
+    """The scoreboard on one segment alone; it starts after a drain, with
+    nothing outstanding."""
+    accepts = of_type(events, Accept)
+    return scoreboard.check_events(cfg, events, first_seq=accepts[0].seq if accepts else 0)
 
 
 FULL_RATE_SEGMENTS = ("alternating_modes", "burst", "long_idle_then_burst")
@@ -173,76 +190,88 @@ def protocol_report(protocol_events, segments, cfg, sim, evidence):
 # Whole run
 # ---------------------------------------------------------------------------
 
-def test_protocol_run_passes_the_scoreboard(protocol_report, cfg, sim):
+def test_protocol_run_passes_the_scoreboard(protocol_report, segments, cfg, sim, measure):
     """Zero mismatches, losses, duplicates and stale results; every delivered
     transaction has the contract latency."""
+    measure("protocol", cfg, sim, segments=len(segments), accepted=protocol_report.accepted,
+            delivered=protocol_report.delivered, flushed_by_reset=protocol_report.flushed,
+            failures=sum(map(len, (protocol_report.mismatches, protocol_report.lost,
+                                   protocol_report.unexpected, protocol_report.stale))))
     protocol_report.assert_ok()
     commands = [cmd for seg in protocol_segments(cfg).values() for cmd in seg]
-    assert protocol_report.accepted == sum(cmd[0] == "T" for cmd in commands)
-    assert set(protocol_report.latencies.tolist()) == {contract_cycles(cfg)[0]}
+    offered = sum(cmd[0] == "T" for cmd in commands)
+    raw = sum(cmd[-1] for cmd in commands if cmd[0] == "V")
+    assert offered <= protocol_report.accepted <= offered + raw
+    assert set(protocol_report.latencies.tolist()) == {cfg.latency}
     assert protocol_report.flushed > 0
 
 
-def test_isolated_request_latency(segments, protocol_report, cfg, sim):
+def test_isolated_request_latency(segments, cfg, sim):
     [accept] = of_type(segments["isolated"], Accept)
     [output] = of_type(segments["isolated"], Output)
-    assert output.cycle - accept.cycle == contract_cycles(cfg)[0]
+    assert output.cycle - accept.cycle == cfg.latency
+    segment_report(cfg, segments["isolated"]).assert_ok()
 
 
 # ---------------------------------------------------------------------------
 # Traffic shapes
 # ---------------------------------------------------------------------------
 
-def test_alternating_modes_back_to_back(segments, protocol_report, cfg, sim):
+def test_alternating_modes_back_to_back(segments, cfg, sim):
     accepts = of_type(segments["alternating_modes"], Accept)
     assert [a.mode for a in accepts] == [i % 2 for i in range(len(accepts))]
-    assert set(np.diff([a.cycle for a in accepts]).tolist()) == {contract_cycles(cfg)[1]}
-    protocol_report.assert_ok()
+    assert set(np.diff([a.cycle for a in accepts]).tolist()) == {cfg.ii}
+    segment_report(cfg, segments["alternating_modes"]).assert_ok()
 
 
-def test_bubbles_reach_the_core(segments, protocol_report, cfg, sim):
+def test_bubbles_reach_the_core(segments, cfg, sim):
     """Gaps longer than the II leave idle cycles at the core input."""
     accepts = of_type(segments["bubbles"], Accept)
     assert len(accepts) == len(protocol_segments(cfg)["bubbles"])
-    assert max(np.diff([a.cycle for a in accepts])) > contract_cycles(cfg)[1]
-    protocol_report.assert_ok()
+    assert max(np.diff([a.cycle for a in accepts])) > cfg.ii
+    segment_report(cfg, segments["bubbles"]).assert_ok()
 
 
-def test_full_rate_burst_throughput(segments, protocol_report, cfg, sim):
-    """With a request offered on every cycle the LUT and pipelined cores accept
-    on every cycle (II = 1) and the folded cores every C + 1 cycles, C =
-    ceil(N_ITER / UNROLL); the results leave at the same spacing."""
-    rotation_cycles = -(-cfg.n_iter // cfg.unroll)
-    expected_ii = 1 if cfg.arch in ("lut", "pipe", "rpipe") else rotation_cycles + 1
-    assert expected_ii == contract_cycles(cfg)[1]
+def test_full_rate_burst_throughput(segments, cfg, sim, measure):
+    """With a request offered on every cycle each core accepts every II
+    cycles (1 for the LUT and pipelined cores, C + 1 for the folded ones, C =
+    ceil(N_ITER / UNROLL)); the results leave at the same spacing."""
     accepts = [a.cycle for a in of_type(segments["burst"], Accept)]
     outputs = [o.cycle for o in of_type(segments["burst"], Output)]
+    [isolated_in] = of_type(segments["isolated"], Accept)
+    [isolated_out] = of_type(segments["isolated"], Output)
+    measure("cycle_contract", cfg, sim, latency=isolated_out.cycle - isolated_in.cycle,
+            latency_expected=cfg.latency, burst=len(accepts),
+            ii=sorted(set(np.diff(accepts).tolist())), ii_expected=cfg.ii,
+            first_to_last_accept=accepts[-1] - accepts[0],
+            first_accept_to_last_output=outputs[-1] - accepts[0])
     assert len(accepts) == len(outputs) == BURST
-    assert set(np.diff(accepts).tolist()) == {expected_ii}
-    assert set(np.diff(outputs).tolist()) == {expected_ii}
-    assert accepts[-1] - accepts[0] == (BURST - 1) * expected_ii
+    assert set(np.diff(accepts).tolist()) == {cfg.ii}
+    assert set(np.diff(outputs).tolist()) == {cfg.ii}
+    assert accepts[-1] - accepts[0] == (BURST - 1) * cfg.ii
+    segment_report(cfg, segments["burst"]).assert_ok()
 
 
-def test_long_idle_then_burst(segments, protocol_report, cfg, sim):
-    latency, ii = contract_cycles(cfg)
+def test_long_idle_then_burst(segments, cfg, sim):
     events = segments["long_idle_then_burst"]
     accepts, outputs = of_type(events, Accept), of_type(events, Output)
     previous_drain = segments["burst"][-1].cycle
     assert accepts[0].cycle == previous_drain + LONG_IDLE + 1
-    assert set(np.diff([a.cycle for a in accepts]).tolist()) == {ii}
-    assert [o.cycle - a.cycle for a, o in zip(accepts, outputs)] == [latency] * len(accepts)
+    assert set(np.diff([a.cycle for a in accepts]).tolist()) == {cfg.ii}
+    assert [o.cycle - a.cycle for a, o in zip(accepts, outputs)] == [cfg.latency] * len(accepts)
+    segment_report(cfg, events).assert_ok()
 
 
 # ---------------------------------------------------------------------------
 # Resets
 # ---------------------------------------------------------------------------
 
-def test_reset_at_every_offset_after_an_acceptance(segments, protocol_report, cfg, sim):
+def test_reset_at_every_offset_after_an_acceptance(segments, cfg, sim):
     """A reset k edges after the acceptance discards the request when k <= L
     (in flight, or due at the reset edge itself, where no output transfers),
     and delivers it when k = L + 1.  Traffic offered right after the reset is
     accepted on the next edge and delivered with the normal latency."""
-    latency, _ = contract_cycles(cfg)
+    latency = cfg.latency
     for k in range(1, latency + 2):
         events = segments[f"reset_{k}"]
         first, *after = of_type(events, Accept)
@@ -252,11 +281,11 @@ def test_reset_at_every_offset_after_an_acceptance(segments, protocol_report, cf
         assert (first.cycle + latency in delivered) == (k > latency), f"reset_{k}"
         assert after[0].cycle == reset.cycle + 1, f"reset_{k}: first request after reset"
         assert delivered[-len(after):] == [a.cycle + latency for a in after], f"reset_{k}"
-    protocol_report.assert_ok()
+        segment_report(cfg, events).assert_ok()
 
 
-def test_reset_flushes_every_request_in_flight(segments, protocol_report, cfg, sim):
-    latency, ii = contract_cycles(cfg)
+def test_reset_flushes_every_request_in_flight(segments, cfg, sim):
+    latency, ii = cfg.latency, cfg.ii
     events = segments["reset_burst_in_flight"]
     [reset] = of_type(events, Reset)
     before = [a for a in of_type(events, Accept) if a.cycle < reset.cycle]
@@ -267,30 +296,65 @@ def test_reset_flushes_every_request_in_flight(segments, protocol_report, cfg, s
     assert len(in_flight) == min(len(before), (latency - 1) // ii + 1) > 1
     assert len(outputs) == len(of_type(events, Accept)) - len(in_flight)
     assert all(o.cycle < reset.cycle or o.cycle > reset.cycle + latency for o in outputs)
-    protocol_report.assert_ok()
+    segment_report(cfg, events).assert_ok()
 
 
-def test_multi_edge_reset(segments, protocol_report, cfg, sim):
+def test_multi_edge_reset(segments, cfg, sim):
     events = segments["long_reset"]
     resets = [z.cycle for z in of_type(events, Reset)]
     assert resets == list(range(resets[0], resets[0] + 4))
     accepts = of_type(events, Accept)
     assert not any(resets[0] <= a.cycle <= resets[-1] for a in accepts)
     assert min(a.cycle for a in accepts if a.cycle > resets[-1]) == resets[-1] + 1
-    protocol_report.assert_ok()
+    segment_report(cfg, events).assert_ok()
 
 
-def test_request_during_reset_is_not_accepted(segments, protocol_report, cfg, sim):
+def test_request_during_reset_is_not_accepted(segments, cfg, sim):
     events = segments["request_during_reset"]
     assert [type(e) for e in events] == [Reset] * 3 + [rtlsim.Drained]
-    assert events[-1].cycle - events[-2].cycle == contract_cycles(cfg)[0] + 8
+    assert events[-1].cycle - events[-2].cycle == cfg.latency + 8
 
 
-def test_request_held_through_reset_is_accepted_after_it(segments, protocol_report, cfg, sim):
+def test_request_held_through_reset_is_accepted_after_it(segments, cfg, sim):
     events = segments["request_held_through_reset"]
     resets = of_type(events, Reset)
     [accept] = of_type(events, Accept)
     [output] = of_type(events, Output)
     assert len(resets) == 2 and accept.cycle == resets[-1].cycle + 1
-    assert output.cycle - accept.cycle == contract_cycles(cfg)[0]
-    protocol_report.assert_ok()
+    assert output.cycle - accept.cycle == cfg.latency
+    segment_report(cfg, events).assert_ok()
+
+
+def test_reset_with_a_request_while_work_is_in_flight(segments, cfg, sim):
+    """rst and in_valid high together while a burst is in flight (on the
+    folded engine: while it is busy): the request is not accepted, the work
+    in flight is flushed, and traffic resumes on the next edge."""
+    events = segments["reset_with_request_in_flight"]
+    [reset] = of_type(events, Reset)
+    report = segment_report(cfg, events)
+    report.assert_ok()
+    before = [a for a in of_type(events, Accept) if a.cycle < reset.cycle]
+    after = [a for a in of_type(events, Accept) if a.cycle > reset.cycle]
+    assert report.flushed > 0 and before[-1].cycle + cfg.latency >= reset.cycle
+    assert after[0].cycle == reset.cycle + 1 and len(after) == 3
+
+
+def test_request_pending_into_reset_is_accepted_after_it(segments, cfg, sim):
+    """A request offered while the core may be busy (the folded engine does
+    not take it) stays offered through a two-edge reset; it is taken on the
+    first edge after the reset, exactly once, and delivered normally."""
+    events = segments["request_pending_into_reset"]
+    resets = [z.cycle for z in of_type(events, Reset)]
+    accepts = of_type(events, Accept)
+    assert len(resets) == 2 and not any(resets[0] <= a.cycle <= resets[-1] for a in accepts)
+    after = [a for a in accepts if a.cycle > resets[-1]]
+    assert [a.cycle for a in after] == [resets[-1] + 1]
+    if cfg.ii > 1:          # still busy with the first request: the pending one waited
+        assert [a.cycle for a in accepts if a.cycle < resets[0]] == [accepts[0].cycle]
+    segment_report(cfg, events).assert_ok()
+
+
+def test_nothing_comes_out_after_the_last_result(segments, cfg, sim):
+    """latency + 4 idle edges after the final drain stay quiet: no duplicate
+    or spurious out_valid."""
+    assert [type(e) for e in segments["quiet_tail"]] == [rtlsim.Drained]

@@ -1,0 +1,65 @@
+****************************************
+Report : timing
+	-path_type full_clock_expanded
+	-delay_type min
+	-input_pins
+	-nets
+	-slack_lesser_than 100.000
+	-max_paths 1
+	-transition_time
+	-capacitance
+	-sort_by slack
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 01:58:43 2026
+****************************************
+
+
+  Startpoint: g_pipe_u_trig/tag_reg_12__y__1_
+               (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: g_pipe_u_trig/tag_reg_13__y__1_
+               (rising edge-triggered flip-flop clocked by clk)
+  Last common pin: clk
+  Path Group: clk
+  Path Type: min
+
+  Point                                               Fanout    Cap      Trans       Incr       Path
+  -----------------------------------------------------------------------------------------------------
+  clock clk (rise edge)                                                             0.000      0.000
+  clock source latency                                                              0.000      0.000
+  clk (in)                                                               0.000      0.000 &    0.000 r
+  clk (net)                                             18  113.008 
+  g_pipe_u_trig/NBUFFX32_RVT_G1B1I131/A (NBUFFX32_RVT)                   0.001      0.000 &    0.000 r
+  g_pipe_u_trig/NBUFFX32_RVT_G1B1I131/Y (NBUFFX32_RVT)                   0.015      0.019 &    0.019 r
+  g_pipe_u_trig/clk_G1B1I13 (net)                       55   64.814 
+  g_pipe_u_trig/tag_reg_12__y__1_/CLK (DFFX1_RVT)                        0.015      0.014 &    0.033 r
+  g_pipe_u_trig/tag_reg_12__y__1_/Q (DFFX1_RVT)                          0.012      0.047 &    0.080 r
+  g_pipe_u_trig/tag[71] (net)                            1    1.297 
+  g_pipe_u_trig/U8348/A (NBUFFX2_RVT)                                    0.012      0.000 &    0.080 r
+  g_pipe_u_trig/U8348/Y (NBUFFX2_RVT)                                    0.010      0.016 &    0.096 r
+  g_pipe_u_trig/n8531 (net)                              1    1.565 
+  g_pipe_u_trig/U8349/A (NBUFFX2_RVT)                                    0.010      0.000 &    0.096 r
+  g_pipe_u_trig/U8349/Y (NBUFFX2_RVT)                                    0.009      0.016 &    0.111 r
+  g_pipe_u_trig/n8532 (net)                              1    1.498 
+  g_pipe_u_trig/tag_reg_13__y__1_/D (DFFX1_RVT)                          0.009      0.000 &    0.111 r
+  data arrival time                                                                            0.111
+
+  clock clk (rise edge)                                                             0.000      0.000
+  clock source latency                                                              0.000      0.000
+  clk (in)                                                               0.000      0.000 &    0.000 r
+  clk (net)                                             18  126.632 
+  NBUFFX32_RVT_G1B1I17/A (NBUFFX32_RVT)                                  0.087      0.057 &    0.057 r
+  NBUFFX32_RVT_G1B1I17/Y (NBUFFX32_RVT)                                  0.037      0.033 &    0.089 r
+  clk_G1B1I17 (net)                                    108  115.244 
+  g_pipe_u_trig/tag_reg_13__y__1_/CLK (DFFX1_RVT)                        0.038      0.005 &    0.095 r
+  clock reconvergence pessimism                                                     0.000      0.095
+  library hold time                                                                 0.001      0.096
+  data required time                                                                           0.096
+  -----------------------------------------------------------------------------------------------------
+  data required time                                                                           0.096
+  data arrival time                                                                           -0.111
+  -----------------------------------------------------------------------------------------------------
+  slack (MET)                                                                                  0.015
+
+
+1

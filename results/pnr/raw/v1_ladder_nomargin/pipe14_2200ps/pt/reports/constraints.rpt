@@ -1,0 +1,52 @@
+****************************************
+Report : constraint
+	-all_violators
+	-path slack_only
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 00:31:29 2026
+****************************************
+
+
+
+
+   max_capacitance
+
+                             Required        Actual
+   Pin                      Capacitance    Capacitance       Slack
+   -----------------------------------------------------------------
+   u_dp/U650/Y                64.000         73.170         -9.170  (VIOLATED)
+   u_dp/U260/Y                64.000         72.875         -8.875  (VIOLATED)
+   u_dp/U601/Y                64.000         71.114         -7.114  (VIOLATED)
+   u_dp/U568/Y                64.000         69.489         -5.489  (VIOLATED)
+   g_pipe_u_trig/U168/Y       32.000         35.822         -3.822  (VIOLATED)
+   g_pipe_u_trig/U171/Y       32.000         35.356         -3.356  (VIOLATED)
+   u_dp/U282/Y                64.000         66.984         -2.984  (VIOLATED)
+   g_pipe_u_trig/U7572/Y      32.000         33.467         -1.467  (VIOLATED)
+   g_pipe_u_trig/U172/Y       32.000         33.417         -1.417  (VIOLATED)
+   g_pipe_u_trig/U189/Y       32.000         33.100         -1.100  (VIOLATED)
+   u_dp/U3128/Y               16.000         16.914         -0.914  (VIOLATED)
+   U1/Y                       16.000         16.765         -0.765  (VIOLATED)
+   g_pipe_u_trig/U159/Y       32.000         32.757         -0.757  (VIOLATED)
+   u_dp/U2321/Y               16.000         16.720         -0.720  (VIOLATED)
+   g_pipe_u_trig/U179/Y       32.000         32.620         -0.620  (VIOLATED)
+   g_pipe_u_trig/U8371/Y      32.000         32.505         -0.505  (VIOLATED)
+   u_dp/U3527/Y                8.000          8.372         -0.372  (VIOLATED)
+   u_dp/U579/Y                64.000         64.321         -0.321  (VIOLATED)
+   u_dp/U3099/Y               16.000         16.313         -0.313  (VIOLATED)
+   g_pipe_u_trig/rot_x_reg_2__19_/QN    8.000    8.262      -0.262  (VIOLATED)
+   g_pipe_u_trig/U219/Y       32.000         32.195         -0.195  (VIOLATED)
+   g_pipe_u_trig/rot_x_reg_3__18_/Q   16.000   16.141       -0.141  (VIOLATED)
+   u_dp/U2050/Y               32.000         32.094         -0.094  (VIOLATED)
+   g_pipe_u_trig/rot_x_reg_11__18_/Q    8.000    8.082      -0.082  (VIOLATED)
+
+
+   max_transition
+
+                             Required        Actual
+   Pin                      Transition     Transition        Slack
+   -----------------------------------------------------------------
+   g_pipe_u_trig/rot_x_reg_3__18_/Q    0.086    0.086        0.000  (VIOLATED: increase significant digits)
+
+
+1

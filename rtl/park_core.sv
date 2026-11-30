@@ -19,8 +19,10 @@
 //
 // Only the selected engine is elaborated.  An unsupported parameter value
 // (ARCH outside 0..4, LUT_BITS outside 6..10, N_ITER outside 1..NMAX, UNROLL
-// outside 1..N_ITER) instantiates a module that does not exist, so
-// elaboration stops with the violated constraint in the error message.
+// outside 1..N_ITER) instantiates a module that does not exist, whose name
+// states the violated constraint: VCS and Xcelium stop at elaboration; Design
+// Compiler elaborates a black box and stops at link (syn/dc_synth.tcl requires
+// link to succeed).
 module park_core
     import park_pkg::*;
 #(
@@ -51,6 +53,7 @@ module park_core
         park_core_LUT_BITS_must_be_6_to_10 u_unsupported_parameter ();
     end
     if (N_ITER < 1 || N_ITER > NMAX) begin : g_bad_n_iter
+        // The name spells out NMAX = 24 (park_const_pkg); keep the two equal.
         park_core_N_ITER_must_be_1_to_24 u_unsupported_parameter ();
     end
     if (UNROLL < 1 || UNROLL > N_ITER) begin : g_bad_unroll

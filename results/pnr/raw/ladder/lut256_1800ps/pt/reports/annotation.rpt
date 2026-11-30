@@ -1,0 +1,26 @@
+****************************************
+Report : annotated_parasitics
+	-check
+	-internal_nets
+	-boundary_nets
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 01:57:05 2026
+****************************************
+
+                    |         |         |         |   RC    |   Not   |
+Net Type            |  Total  | Lumped  |  RC pi  | network |Annotated|
+--------------------+---------+---------+---------+---------+---------+
+Internal nets       |         |         |         |         |         |
+  - Pin to pin nets |    7398 |       0 |       0 |    7398 |       0 |
+  - Driverless nets |      43 |       0 |       0 |       0 |      43 |
+  - Loadless nets   |       7 |       0 |       0 |       0 |       7 |
+--------------------+---------+---------+---------+---------+---------+
+Boundary/port nets  |         |         |         |         |         |
+  - Pin to pin nets |      79 |       0 |       0 |      79 |       0 |
+  - Driverless nets |       0 |       0 |       0 |       0 |       0 |
+  - Loadless nets   |       6 |       0 |       0 |       0 |       6 |
+--------------------+---------+---------+---------+---------+---------+
+                    |    7533 |       0 |       0 |    7477 |      56 |
+
+1

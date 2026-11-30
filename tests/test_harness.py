@@ -12,7 +12,11 @@ from __future__ import annotations
 
 import itertools
 import json
+import re
 import shutil
+import socket
+import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -26,6 +30,7 @@ from parkfx import DEFAULTS, Config, park_int, park_int_vec, trig_int
 from rtlsim import Accept, Drained, Output, Reset, Stream, TbError
 
 ROOT = Path(__file__).resolve().parents[1]
+READY_FOLLOWS_VALID = ROOT / "tests" / "fixtures" / "park_core_ready_follows_valid.v"
 MANIFEST = json.loads((ROOT / "params" / "manifest.json").read_text())
 SEEDS = MANIFEST["seeds"]
 TOLERANCE = MANIFEST["accuracy_target_pu"] * (1 << 14)   # 0.01 p.u. in output codes
@@ -151,6 +156,14 @@ def run_with_edge_timeout(cfg: Config, sim: str) -> list[rtlsim.Event]:
     return rtlsim.run_batch(cfg, commands, sim=sim, edge_timeout=5, allow_errors=True)
 
 
+def run_ready_follows_valid(cfg: Config, sim: str) -> list[rtlsim.Event]:
+    """A stand-in netlist whose in_ready is in_valid, compiled like a gate-level
+    netlist: one request, a short idle and a drain that times out."""
+    commands = ["R 2", "T 0 0 100 200 0", "I 2", "D"]
+    return rtlsim.run_batch(cfg, commands, sim=sim, gls_netlist=READY_FOLLOWS_VALID,
+                            edge_timeout=5, allow_errors=True)
+
+
 def open_session_with_short_timeout(cfg: Config, sim: str) -> rtlsim.RtlSession:
     return rtlsim.RtlSession(cfg, sim, timeout=2.0)
 
@@ -165,6 +178,7 @@ SIM_JOBS = {
     "random_stream": run_random_stream,
     "timeout_events": run_with_edge_timeout,
     "vcd_run": run_with_vcd,
+    "ready_follows_valid_events": run_ready_follows_valid,
 }
 
 
@@ -206,6 +220,11 @@ def timeout_events(sim_jobs, cfg, sim):
 @pytest.fixture
 def vcd_run(sim_jobs, cfg, sim):
     return sim_jobs.get("vcd_run", cfg, sim)
+
+
+@pytest.fixture
+def ready_follows_valid_events(sim_jobs, cfg, sim):
+    return sim_jobs.get("ready_follows_valid_events", cfg, sim)
 
 
 # --------------------------------------------------------------------------
@@ -256,6 +275,34 @@ def test_scoreboard_reports_a_lost_transaction():
     report = scoreboard.check_events(LUT256, log)
     assert [t.seq for t in report.lost] == [1]
     assert (report.delivered, report.flushed) == (1, 0)
+    assert not report.ok
+
+
+def test_scoreboard_reports_a_result_missing_before_a_reset_as_lost():
+    """A reset after the output edge does not excuse a missing output: the
+    transaction is lost, not flushed.  One due at the reset edge itself is
+    flushed (a result sampled at a reset edge is not delivered)."""
+    accept = Accept(2, 0, *FWD_90)                  # due at edge 2 + 4 = 6
+    for reset_edge, lost, flushed in ((9, 1, 0), (7, 1, 0), (6, 0, 1), (3, 0, 1)):
+        report = scoreboard.check_events(LUT256, [Reset(0), Reset(1), accept, Reset(reset_edge),
+                                                  Drained(reset_edge)])
+        assert (len(report.lost), report.flushed) == (lost, flushed), reset_edge
+        assert report.ok == (lost == 0)
+
+
+def test_scoreboard_checks_a_stretch_cut_after_a_drain():
+    """A segment of a longer run starts at a later sequence number."""
+    stretch = [Accept(9, 5, *FWD_90), Output(13, 0, -ONE), Drained(13)]
+    scoreboard.check_events(LUT256, stretch, first_seq=5).assert_ok()
+    assert scoreboard.check_events(LUT256, stretch).protocol_errors
+
+
+def test_scoreboard_reports_a_mismatch_in_v_alone():
+    log = clean_log()
+    log[5] = Output(7, 0, ONE - 1)
+    report = scoreboard.check_events(LUT256, log)
+    [bad] = report.mismatches
+    assert (bad.txn.seq, bad.got) == (1, (0, ONE - 1))
     assert not report.ok
 
 
@@ -331,6 +378,19 @@ def test_check_stream_reports_values_and_latency():
     assert [d.txn.seq for d in report.latency_errors] == [1]
 
 
+def test_reports_keep_the_accepted_requests_and_count_their_coverage():
+    report = scoreboard.check_events(LUT256, clean_log())
+    assert report.requests.tolist() == [list(FWD_90), list(INV_90)]
+    # 45 degrees: cos = sin = 46341 is odd, so x = -2**15 puts the forward u
+    # sum (x cos) on a negative tie and the v sum (-x sin) on a positive one.
+    c45 = trig_int(LUT256, 0x2000)
+    assert c45 == (46341, 46341)
+    counts = scoreboard.coverage(LUT256, [[0, 0x2000, -(1 << 15), 0], [1, 0, (1 << 15) - 1, 0],
+                                          [0, 0x2000, -(1 << 15), -(1 << 15)]])
+    assert counts == {"mode0": 2, "mode1": 1, "clipped": 1, "ties_u_pos": 0, "ties_u_neg": 1,
+                      "ties_v_pos": 1, "ties_v_neg": 0}
+
+
 # --------------------------------------------------------------------------
 # Command and event handling (no simulator)
 # --------------------------------------------------------------------------
@@ -350,8 +410,10 @@ def test_commands_are_checked_before_sending():
     assert rtlsim.format_command(("T", 1, 0xFFFF, -0x8000, 0x7FFF, 0)) == "T 1 65535 -32768 32767 0"
     assert rtlsim.format_command("R 2") == "R 2"
     assert rtlsim.format_command(("D",)) == "D"
+    assert rtlsim.format_command("V 1 4 -5 6 2") == "V 1 4 -5 6 2"
     for bad in (("T", 2, 0, 0, 0, 0), ("T", 0, 1 << 16, 0, 0, 0), ("X", 0, 0, 1 << 15, 0, 1),
-                ("T", 0, 0, 0, 0, -1), ("R", 0), ("X", 0, 0, 0, 0, 0), ("I", 1, 2),
+                ("T", 0, 0, 0, 0, -1), ("R", 0), ("X", 0, 0, 0, 0, 0), ("V", 0, 0, 0, 0, 0),
+                ("V", 0, 0, 0, 1 << 15, 1), ("I", 1, 2),
                 ("T", 0, 0, 0.5, 0, 0), ("W", 1), ()):
         with pytest.raises(ValueError):
             rtlsim.format_command(bad)
@@ -366,9 +428,11 @@ def test_run_batch_raises_on_testbench_errors(monkeypatch):
     assert events[1] == TbError("drain timeout: 1 accepted transaction(s) outstanding")
 
 
-def test_only_a_refused_license_starts_a_retry(tmp_path):
+def test_only_a_refused_license_starts_a_retry(monkeypatch, tmp_path):
     """The lines with which VCS (run and compile) and Xcelium report a license
-    they could not check out are recognised; other failures are not retried."""
+    they could not check out are recognised, in the simulator log or on the
+    console; other failures are not retried."""
+    monkeypatch.setattr(rtlsim, "LICENSE_PAUSE", 0.0)
     refused = ["Cannot connect to the license server.\nRetrying request.....\n\n"
                " Failed to obtain license...\nNote: Use +vcs+lic+wait to queue for license\n",
                "***Error: Unable to checkout license for VCS\n",
@@ -376,9 +440,55 @@ def test_only_a_refused_license_starts_a_retry(tmp_path):
     other = ["Error-[SE] Syntax error\n", "Fatal: tb_park_core: +cmd=<path> is required\n",
              "xmelab: *E,CUVMUR: instance of module/UDP not found\n"]
     for k, text in enumerate(refused + other):
-        (tmp_path / f"{k}.log").write_text(text)
-        assert rtlsim._license_refused(tmp_path / "missing.log", tmp_path / f"{k}.log") \
-            == (k < len(refused)), text
+        for name in ("sim.log", rtlsim.CONSOLE_LOG):
+            run = tmp_path / f"{k}-{name}"
+            run.mkdir()
+            (run / name).write_text(text)
+            assert rtlsim._retry_license(run / "sim.log", 1) == (k < len(refused)), (name, text)
+    assert not rtlsim._retry_license(run / "sim.log", rtlsim.LICENSE_RETRIES + 1)
+
+
+def test_run_reports_the_console_when_the_simulator_never_starts(monkeypatch, tmp_path):
+    """A simulator that fails before opening its -l log (no license, say) only
+    says why on its console; the error must carry that text."""
+    fake = tmp_path / "simv"
+    fake.write_text("#!/bin/sh\necho 'Failed to obtain license'\nexit 255\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(rtlsim, "build", lambda *args: fake)
+    monkeypatch.setattr(rtlsim, "RUN_ROOT", tmp_path / "run")
+    monkeypatch.setattr(rtlsim, "LICENSE_PAUSE", 0.01)      # retried, then reported
+    with pytest.raises(rtlsim.RtlSimError,
+                       match=r"(?s)exit 255.*sim.log is missing.*Failed to obtain license"):
+        rtlsim.run_batch(LUT256, ["R 1", "D"])
+
+
+# The stand-in simulator: a shell script starting Python on FLAKY_LICENSE_SIMV
+# (a "#!<python>" line would break where the interpreter's path is longer than
+# the kernel's limit for that line, 127 bytes on older Linux).
+FLAKY_LICENSE_SIMV = """import sys
+from pathlib import Path
+marker = Path({marker!r})
+if not marker.exists():
+    marker.write_text("")
+    print("Error: Failed to obtain license")
+    sys.exit(255)
+args = sys.argv[1:]
+rsp = next(a[len("+rsp="):] for a in args if a.startswith("+rsp="))
+Path(rsp).write_text("Z 0\\nD 0\\n")
+Path(args[args.index("-l") + 1]).write_text("simulation ran\\n")
+"""
+
+
+def test_run_retries_a_failed_license_checkout(monkeypatch, tmp_path):
+    fake, script = tmp_path / "simv", tmp_path / "simv.py"
+    script.write_text(FLAKY_LICENSE_SIMV.format(marker=str(tmp_path / "tried")))
+    fake.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n')
+    fake.chmod(0o755)
+    monkeypatch.setattr(rtlsim, "build", lambda *args: fake)
+    monkeypatch.setattr(rtlsim, "RUN_ROOT", tmp_path / "run")
+    monkeypatch.setattr(rtlsim, "LICENSE_PAUSE", 0.01)
+    assert rtlsim.run_batch(LUT256, ["R 1", "D"]) == [Reset(0), Drained(0)]
+    assert list((tmp_path / "run").iterdir()) == []          # the failed try left nothing
 
 
 def test_run_stream_pairs_events_and_detects_losses(monkeypatch):
@@ -394,6 +504,48 @@ def test_run_stream_pairs_events_and_detects_losses(monkeypatch):
     monkeypatch.setattr(rtlsim, "_simulate", lambda *args: complete.replace(b"O 7 0 16384\n", b""))
     with pytest.raises(rtlsim.RtlSimError, match="2 accepted, 1 delivered"):
         rtlsim.run_stream(LUT256, *requests)
+
+    spurious = complete + b"O 10 0 16384\nD 15\n"          # in the quiet tail after the drain
+    monkeypatch.setattr(rtlsim, "_simulate", lambda *args: spurious)
+    with pytest.raises(rtlsim.RtlSimError, match="2 accepted, 3 delivered"):
+        rtlsim.run_stream(LUT256, *requests)
+
+
+# An absolute path (not preceded by a word character, as in "1/2" or
+# "build/vcs"), and a license server written port@host.
+SITE_PATH = re.compile(r"(?<![\w.<>~-])/(?!/)[\w.+-]+/[\w.+/-]*")
+LICENSE_SERVER = re.compile(r"\b\d{2,5}@[A-Za-z][\w.-]*")
+
+
+def test_recorded_results_name_no_site_paths_or_hosts():
+    """results/tests is published: no absolute path (which would carry the
+    site layout and user name), license server or name of this host."""
+    host = socket.gethostname().split(".")[0]
+    for path in sorted((ROOT / "results" / "tests").iterdir()):
+        text = path.read_text()
+        assert not SITE_PATH.findall(text), (path.name, SITE_PATH.findall(text)[:3])
+        assert not LICENSE_SERVER.findall(text), (path.name, LICENSE_SERVER.findall(text)[:3])
+        assert len(host) < 3 or host not in text, path.name
+
+
+def test_portable_log_replaces_this_machines_locations():
+    """scripts/portable_log.py, the filter of `make test`'s log."""
+    lines = [f"platform linux -- Python -- {sys.executable}",
+             f'  File "{sys.base_prefix}/lib/python3/concurrent/futures/thread.py", line 59',
+             f"{sys.prefix}/lib/site-packages/_pytest/runner.py:341: in from_call",
+             f"rootdir: {ROOT}", f"{ROOT}/tests/test_harness.py:1: kept {ROOT}/build/run/x"]
+    result = subprocess.run([sys.executable, str(ROOT / "scripts" / "portable_log.py")],
+                            input="\n".join(lines) + "\n", capture_output=True, text=True,
+                            check=True)
+    assert not SITE_PATH.findall(result.stdout), result.stdout
+    assert result.stdout.splitlines()[-2:] == ["rootdir: .",
+                                               "./tests/test_harness.py:1: kept ./build/run/x"]
+
+
+def test_site_path_pattern():
+    assert SITE_PATH.findall("-- /opt/x/.venv/bin/python") == ["/opt/x/.venv/bin/python"]
+    assert SITE_PATH.findall("kept ./build/run/vcs-lut256-1 and 1/2 code, build/vcs/<config>") == []
+    assert LICENSE_SERVER.findall("SNPSLMD 27000@lic-host.example") == ["27000@lic-host.example"]
 
 
 # --------------------------------------------------------------------------
@@ -547,6 +699,18 @@ def test_vcd_dump_covers_testbench_and_dut(vcd_run, sim, cfg):
         assert f"$scope module {scope} $end" in vcd
     for signal in ("in_valid", "out_valid", "p_xc", "valid_l1"):
         assert f" {signal} $end" in vcd or f" {signal} [" in vcd
+
+
+@pytest.mark.rtl
+@on_both_simulators
+@pytest.mark.parametrize("cfg", [LUT256], ids=str)
+def test_testbench_reports_in_ready_following_in_valid(ready_follows_valid_events, sim, cfg):
+    """docs/DESIGN.md 4.1: in_ready must not depend combinationally on in_valid.
+    The probe reports a violation once, before the first edge; every run of
+    the real RTL (all other tests) must not report it."""
+    errors = [e.text for e in ready_follows_valid_events if isinstance(e, TbError)]
+    probe = [text for text in errors if "in_ready follows in_valid" in text]
+    assert probe == ["in_ready follows in_valid combinationally before edge 1"]
 
 
 @pytest.mark.rtl

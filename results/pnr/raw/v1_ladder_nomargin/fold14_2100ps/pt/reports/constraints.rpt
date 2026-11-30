@@ -1,0 +1,35 @@
+****************************************
+Report : constraint
+	-all_violators
+	-path slack_only
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 00:24:26 2026
+****************************************
+
+
+   max_delay/setup ('clk' group)
+
+   Endpoint                                                  Slack
+   -----------------------------------------------------------------
+   u_dp/p_xs_reg_26_/D                                       0.000  (VIOLATED: increase significant digits)
+
+
+
+   max_capacitance
+
+                             Required        Actual
+   Pin                      Capacitance    Capacitance       Slack
+   -----------------------------------------------------------------
+   u_dp/U573/Y                64.000         73.413         -9.413  (VIOLATED)
+   u_dp/U253/Y                64.000         72.253         -8.253  (VIOLATED)
+   u_dp/U255/Y                64.000         70.237         -6.237  (VIOLATED)
+   u_dp/U85/Y                 64.000         70.206         -6.206  (VIOLATED)
+   u_dp/U96/Y                 64.000         67.220         -3.220  (VIOLATED)
+   u_dp/U246/Y                64.000         65.867         -1.867  (VIOLATED)
+   u_dp/U593/Y                82.000         83.324         -1.324  (VIOLATED)
+   g_fold_u_trig/U57/Y        32.000         32.517         -0.517  (VIOLATED)
+   u_dp/U2597/Y               16.000         16.283         -0.283  (VIOLATED)
+
+
+1

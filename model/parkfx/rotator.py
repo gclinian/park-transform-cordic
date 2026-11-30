@@ -174,10 +174,17 @@ def rot_post_vec(x: np.ndarray,
     return u, v, u != ru, v != rv
 
 
-def park_rot_vec(mode, theta, x, y,
-                 n_iter: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Array version of :func:`park_rot`; ``mode, theta, x, y`` broadcast."""
+def rot_final_vec(mode, theta, x, y, n_iter: int) -> tuple[np.ndarray, np.ndarray]:
+    """The words ``x_N, y_N`` (Q3.22) that the post stage rounds, after pre and
+    all ``n_iter`` steps: the rotator's counterpart of the datapath sums of
+    :func:`parkfx.datapath.park_sums_vec`."""
     x, y, z = rot_pre_vec(mode, theta, x, y, n_iter)
     for i in range(n_iter):
         x, y, z = rot_step_vec(x, y, z, i)
-    return rot_post_vec(x, y)
+    return x, y
+
+
+def park_rot_vec(mode, theta, x, y,
+                 n_iter: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Array version of :func:`park_rot`; ``mode, theta, x, y`` broadcast."""
+    return rot_post_vec(*rot_final_vec(mode, theta, x, y, n_iter))

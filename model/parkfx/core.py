@@ -23,7 +23,7 @@ def _require_engine(cfg: Config) -> None:
 def trig_int(cfg: Config, theta: int) -> tuple[int, int]:
     """Coefficients ``(cos, sin)`` in Q2.16 produced by the engine of ``cfg``."""
     _require_engine(cfg)
-    if cfg.arch == "lut":
+    if cfg.family == "lut":
         return trig_lut(theta, cfg.lut_bits)
     return trig_cordic(theta, cfg.n_iter)       # folded and pipelined: same recurrence
 
@@ -31,14 +31,14 @@ def trig_int(cfg: Config, theta: int) -> tuple[int, int]:
 def trig_int_vec(cfg: Config, theta) -> tuple[np.ndarray, np.ndarray]:
     """Array version of :func:`trig_int`."""
     _require_engine(cfg)
-    if cfg.arch == "lut":
+    if cfg.family == "lut":
         return trig_lut_vec(theta, cfg.lut_bits)
     return trig_cordic_vec(theta, cfg.n_iter)
 
 
 def park_int(cfg: Config, mode: int, theta: int, x: int, y: int) -> tuple[int, int, bool, bool]:
     """One transaction -> ``(u, v, sat_u, sat_v)``, all codes as plain ints."""
-    if not cfg.has_datapath:
+    if cfg.family == "rotator":
         return park_rot(mode, theta, x, y, cfg.n_iter)
     c, s = trig_int(cfg, theta)
     return park_dp(mode, x, y, c, s)
@@ -52,7 +52,7 @@ def park_int_vec(cfg: Config, mode, theta, x, y):
     evaluation per phase code.  A rotator core has no engine and rotates every
     broadcast vector.
     """
-    if not cfg.has_datapath:
+    if cfg.family == "rotator":
         return park_rot_vec(mode, theta, x, y, cfg.n_iter)
     c, s = trig_int_vec(cfg, theta)
     return park_dp_vec(mode, x, y, c, s)

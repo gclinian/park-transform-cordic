@@ -10,16 +10,21 @@
 * ``O`` closes the oldest open transaction accepted before that edge and
   compares the values; the latency of every transaction must equal
   ``cfg.latency``, since every core has a constant latency.
-* ``Z`` (reset edge) discards every open transaction: those are *flushed*,
-  not lost.  An output within ``cfg.latency`` edges after a reset edge is
-  *stale*: nothing accepted after the reset can complete that early, so it
-  can only be pre-reset work that escaped the flush.
+* ``Z`` (reset edge) discards every open transaction that was still in
+  flight, i.e. due at the reset edge or later: those are *flushed*, not lost.
+  An open transaction whose output edge came before the reset edge is *lost*:
+  the reset did not discard it, its output never came.  An output within
+  ``cfg.latency`` edges after a reset edge is *stale*: nothing accepted after
+  the reset can complete that early, so it can only be pre-reset work that
+  escaped the flush.
 * Any other output with no open transaction to close is *unexpected*
   (a duplicate or a spurious ``out_valid``).
 * Transactions still open at the end of the log are *lost*.
 
 :func:`check_stream` applies the same value, latency and interval checks to
-the arrays returned by ``rtlsim.run_stream``.  Both return a :class:`Report`.
+the arrays returned by ``rtlsim.run_stream``.  Both return a :class:`Report`,
+which also keeps the accepted requests; :func:`coverage` counts what they
+exercised (modes, clipped results, rounding ties).
 """
 from __future__ import annotations
 
@@ -29,7 +34,9 @@ from typing import Iterable
 
 import numpy as np
 
-from parkfx import Config, park_int_vec
+from parkfx import Config, park_int_vec, trig_int_vec
+from parkfx.datapath import OUT_SHIFT, park_sums_vec
+from parkfx.rotator import POST_SHIFT, rot_final_vec
 from rtlsim import Accept, Drained, Event, Output, Reset, Stream, TbError
 
 SHOW = 8   # failures listed per category in a summary
@@ -79,6 +86,8 @@ class Report:
     accepted: int = 0
     delivered: int = 0
     flushed: int = 0
+    # Accepted requests in order, one row (mode, theta, x, y) each.
+    requests: np.ndarray = field(default_factory=lambda: np.empty((0, 4), dtype=np.int64))
     latencies: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=np.int64))
     intervals: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=np.int64))
     mismatches: list[Delivery] = field(default_factory=list)
@@ -134,11 +143,16 @@ def _transactions(cfg: Config, accepts: list[Accept]) -> list[Transaction]:
             for a, eu, ev in zip(accepts, u.tolist(), v.tolist())]
 
 
-def check_events(cfg: Config, events: Iterable[Event]) -> Report:
-    """Replay ``events`` (in log order) against the integer oracle of ``cfg``."""
+def check_events(cfg: Config, events: Iterable[Event], first_seq: int = 0) -> Report:
+    """Replay ``events`` (in log order) against the integer oracle of ``cfg``.
+
+    ``first_seq`` is the sequence number of the first accepted transaction:
+    nonzero for a stretch cut from a longer run after a drain, when nothing
+    accepted earlier is outstanding."""
     events = list(events)
-    report = Report(cfg)
     accepts = [e for e in events if isinstance(e, Accept)]
+    report = Report(cfg, requests=np.array([[a.mode, a.theta, a.x, a.y] for a in accepts],
+                                           dtype=np.int64).reshape(-1, 4))
     transactions = iter(_transactions(cfg, accepts))
     open_txns: deque[Transaction] = deque()
     deliveries: list[Delivery] = []
@@ -154,8 +168,9 @@ def check_events(cfg: Config, events: Iterable[Event]) -> Report:
             last_cycle[kind] = event.cycle
 
         if kind is Accept:
-            if event.seq != report.accepted:
-                report.protocol_errors.append(f"{event}: seq should be {report.accepted}")
+            if event.seq != first_seq + report.accepted:
+                report.protocol_errors.append(f"{event}: seq should be "
+                                              f"{first_seq + report.accepted}")
             report.accepted += 1
             open_txns.append(next(transactions))
         elif kind is Output:
@@ -166,7 +181,9 @@ def check_events(cfg: Config, events: Iterable[Event]) -> Report:
             else:
                 report.unexpected.append(event)
         elif kind is Reset:
-            report.flushed += len(open_txns)
+            overdue = [txn for txn in open_txns if txn.accept_cycle + cfg.latency < event.cycle]
+            report.lost.extend(overdue)
+            report.flushed += len(open_txns) - len(overdue)
             open_txns.clear()
             last_reset = event.cycle
         elif kind is TbError:
@@ -174,7 +191,7 @@ def check_events(cfg: Config, events: Iterable[Event]) -> Report:
         elif kind is not Drained:
             raise TypeError(f"not a testbench event: {event!r}")
 
-    report.lost = list(open_txns)
+    report.lost.extend(open_txns)
     report.delivered = len(deliveries)
     report.latencies = np.array([d.latency for d in deliveries], dtype=np.int64)
     report.intervals = np.diff(np.array([a.cycle for a in accepts], dtype=np.int64))
@@ -197,7 +214,8 @@ def check_stream(cfg: Config, mode, theta, x, y, stream: Stream) -> Report:
     exp_u, exp_v = park_int_vec(cfg, mode, theta, x, y)[:2]
     latencies = stream.output_cycle - stream.accept_cycle
     report = Report(cfg, accepted=n, delivered=n, latencies=latencies,
-                    intervals=np.diff(stream.accept_cycle))
+                    intervals=np.diff(stream.accept_cycle),
+                    requests=np.stack([mode, theta, x, y], axis=1).astype(np.int64))
 
     def delivery(i: int) -> Delivery:
         txn = Transaction(i, int(stream.accept_cycle[i]), int(mode[i]), int(theta[i]),
@@ -209,3 +227,26 @@ def check_stream(cfg: Config, mode, theta, x, y, stream: Stream) -> Report:
     report.mismatches = [delivery(i) for i in wrong_value]
     report.latency_errors = [delivery(i) for i in wrong_latency]
     return report
+
+
+def coverage(cfg: Config, requests: np.ndarray) -> dict[str, int]:
+    """What accepted requests (rows of mode, theta, x, y) exercise in ``cfg``:
+    requests per mode, requests with a component the integer oracle clips,
+    and exact output rounding ties per output and sign: the word that the
+    output rounding drops bits of (the datapath's sum, or a rotator core's
+    final x_N or y_N) lies exactly half an output LSB between two codes."""
+    mode, theta, x, y = np.asarray(requests, dtype=np.int64).reshape(-1, 4).T
+    if cfg.family == "rotator":
+        words, shift = rot_final_vec(mode, theta, x, y, cfg.n_iter), POST_SHIFT
+    else:
+        cos, sin = trig_int_vec(cfg, theta)
+        words, shift = park_sums_vec(mode, x, y, cos, sin), OUT_SHIFT
+    clip_u, clip_v = park_int_vec(cfg, mode, theta, x, y)[2:]
+    counts = {"mode0": int(np.sum(mode == 0)), "mode1": int(np.sum(mode == 1)),
+              "clipped": int(np.sum(clip_u | clip_v))}
+    half, mask = 1 << (shift - 1), (1 << shift) - 1
+    for name, total in zip("uv", words):
+        tie = (total & mask) == half
+        counts[f"ties_{name}_pos"] = int(np.sum(tie & (total > 0)))
+        counts[f"ties_{name}_neg"] = int(np.sum(tie & (total < 0)))
+    return counts

@@ -2,17 +2,17 @@
  "simulator": "xrun 22.03-s003",
  "pytest_exit_status": 0,
  "pytest_outcomes": {
-  "passed": 171,
+  "passed": 75,
   "failed": 0,
   "error": 0,
   "skipped": 0,
-  "deselected": 1536
+  "deselected": 770
  },
  "regression_ok": true,
  "totals": {
-  "transactions": 229208,
-  "delivered": 229021,
-  "flushed_by_reset": 187,
+  "transactions": 361788,
+  "delivered": 361598,
+  "flushed_by_reset": 190,
   "mismatches": 0,
   "losses": 0,
   "duplicates": 0,
@@ -24,16 +24,29 @@
  "fields": {
   "transactions": "input transfers (accepted requests)",
   "delivered": "outputs matched to an accepted request",
-  "flushed_by_reset": "accepted requests discarded by a reset before their output edge",
+  "flushed_by_reset": "accepted requests still in flight at a reset edge (due at it or later)",
   "mismatches": "delivered (u, v) different from the integer oracle",
   "losses": "accepted requests neither delivered nor flushed",
   "duplicates": "outputs with no outstanding request (duplicate or spurious out_valid)",
   "stale": "outputs within the core latency after a reset edge (pre-reset work)",
   "latency_errors": "delivered transactions whose latency differs from the contract",
-  "testbench_errors": "E events: timeouts, unknown values, malformed commands",
+  "testbench_errors": "E events: timeouts, unknown values, in_ready following in_valid, malformed commands",
   "protocol_errors": "event-order errors (sequence numbers, edge order)",
+  "latency_expected": "contract latency (Config.latency, docs/DESIGN.md 3.6)",
   "latency_observed": "distinct output edge - input edge values",
-  "ii_observed": "distinct accept intervals while a request was offered on every cycle"
+  "ii_expected": "contract initiation interval (Config.ii)",
+  "ii_observed": "distinct accept intervals while a request was offered on every cycle",
+  "tests_passed": "tests of this configuration on this simulator that passed",
+  "tests_failed": "tests of this configuration that failed or errored (see failed_tests)",
+  "tests_skipped": "tests of this configuration that were skipped",
+  "ok": "no scoreboard failure, no failed test, observed latency and II equal the contract",
+  "mode0": "accepted forward-mode requests",
+  "mode1": "accepted inverse-mode requests",
+  "clipped": "accepted requests with a component the integer oracle saturates",
+  "ties_u_pos": "requests whose u sum lies exactly half an output LSB between codes, sum > 0",
+  "ties_u_neg": "as ties_u_pos, sum < 0",
+  "ties_v_pos": "as ties_u_pos for v",
+  "ties_v_neg": "as ties_u_pos for v, sum < 0"
  },
  "configs": [
   {
@@ -41,11 +54,9 @@
    "role": "default",
    "ARCH": 0,
    "LUT_BITS": 8,
-   "N_ITER": 14,
-   "UNROLL": 1,
-   "transactions": 41432,
-   "delivered": 41421,
-   "flushed_by_reset": 11,
+   "transactions": 120516,
+   "delivered": 120482,
+   "flushed_by_reset": 34,
    "mismatches": 0,
    "losses": 0,
    "duplicates": 0,
@@ -61,99 +72,37 @@
    "ii_observed": [
     1
    ],
+   "tests_passed": 25,
+   "tests_failed": 0,
+   "tests_skipped": 0,
    "ok": true,
    "seeds": {
     "protocol": 271828,
     "random_regression": 20261130,
+    "stream_label": 6,
     "unit_disk": 314159
    },
-   "runs": {
-    "directed": {
-     "transactions": 1196,
-     "delivered": 1196,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      4
-     ],
-     "ii_observed": [],
-     "ok": true
-    },
-    "protocol": {
-     "transactions": 236,
-     "delivered": 225,
-     "flushed_by_reset": 11,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      4
-     ],
-     "ii_observed": [
-      1
-     ],
-     "ok": true
-    },
-    "random_full_range": {
-     "transactions": 20000,
-     "delivered": 20000,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      4
-     ],
-     "ii_observed": [
-      1
-     ],
-     "ok": true
-    },
-    "random_unit_disk": {
-     "transactions": 20000,
-     "delivered": 20000,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      4
-     ],
-     "ii_observed": [
-      1
-     ],
-     "ok": true
-    }
-   }
+   "runs": [
+    "directed",
+    "gls_directed",
+    "gls_protocol",
+    "gls_random_full_range",
+    "gls_random_unit_disk",
+    "phase_sweep",
+    "protocol",
+    "random_full_range",
+    "random_unit_disk"
+   ],
+   "failed_tests": []
   },
   {
    "config": "fold14",
    "role": "default",
    "ARCH": 1,
-   "LUT_BITS": 8,
    "N_ITER": 14,
-   "UNROLL": 1,
-   "transactions": 41502,
-   "delivered": 41480,
-   "flushed_by_reset": 22,
+   "transactions": 120634,
+   "delivered": 120584,
+   "flushed_by_reset": 50,
    "mismatches": 0,
    "losses": 0,
    "duplicates": 0,
@@ -169,99 +118,37 @@
    "ii_observed": [
     15
    ],
+   "tests_passed": 25,
+   "tests_failed": 0,
+   "tests_skipped": 0,
    "ok": true,
    "seeds": {
     "protocol": 271828,
     "random_regression": 20261130,
+    "stream_label": 6,
     "unit_disk": 314159
    },
-   "runs": {
-    "directed": {
-     "transactions": 1196,
-     "delivered": 1196,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      18
-     ],
-     "ii_observed": [],
-     "ok": true
-    },
-    "protocol": {
-     "transactions": 306,
-     "delivered": 284,
-     "flushed_by_reset": 22,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      18
-     ],
-     "ii_observed": [
-      15
-     ],
-     "ok": true
-    },
-    "random_full_range": {
-     "transactions": 20000,
-     "delivered": 20000,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      18
-     ],
-     "ii_observed": [
-      15
-     ],
-     "ok": true
-    },
-    "random_unit_disk": {
-     "transactions": 20000,
-     "delivered": 20000,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      18
-     ],
-     "ii_observed": [
-      15
-     ],
-     "ok": true
-    }
-   }
+   "runs": [
+    "directed",
+    "gls_directed",
+    "gls_protocol",
+    "gls_random_full_range",
+    "gls_random_unit_disk",
+    "phase_sweep",
+    "protocol",
+    "random_full_range",
+    "random_unit_disk"
+   ],
+   "failed_tests": []
   },
   {
    "config": "pipe14",
    "role": "default",
    "ARCH": 2,
-   "LUT_BITS": 8,
    "N_ITER": 14,
-   "UNROLL": 1,
-   "transactions": 41502,
-   "delivered": 41462,
-   "flushed_by_reset": 40,
+   "transactions": 120638,
+   "delivered": 120532,
+   "flushed_by_reset": 106,
    "mismatches": 0,
    "losses": 0,
    "duplicates": 0,
@@ -277,99 +164,44 @@
    "ii_observed": [
     1
    ],
+   "tests_passed": 25,
+   "tests_failed": 0,
+   "tests_skipped": 0,
    "ok": true,
    "seeds": {
     "protocol": 271828,
     "random_regression": 20261130,
+    "stream_label": 6,
     "unit_disk": 314159
    },
-   "runs": {
-    "directed": {
-     "transactions": 1196,
-     "delivered": 1196,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      18
-     ],
-     "ii_observed": [],
-     "ok": true
-    },
-    "protocol": {
-     "transactions": 306,
-     "delivered": 266,
-     "flushed_by_reset": 40,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      18
-     ],
-     "ii_observed": [
-      1
-     ],
-     "ok": true
-    },
-    "random_full_range": {
-     "transactions": 20000,
-     "delivered": 20000,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      18
-     ],
-     "ii_observed": [
-      1
-     ],
-     "ok": true
-    },
-    "random_unit_disk": {
-     "transactions": 20000,
-     "delivered": 20000,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      18
-     ],
-     "ii_observed": [
-      1
-     ],
-     "ok": true
-    }
-   }
-  },
+   "runs": [
+    "directed",
+    "gls_directed",
+    "gls_protocol",
+    "gls_random_full_range",
+    "gls_random_unit_disk",
+    "phase_sweep",
+    "protocol",
+    "random_full_range",
+    "random_unit_disk"
+   ],
+   "failed_tests": []
+  }
+ ],
+ "runs": [
   {
-   "config": "fold14u4",
-   "role": "arch-extension",
-   "ARCH": 1,
-   "LUT_BITS": 8,
-   "N_ITER": 14,
-   "UNROLL": 4,
-   "transactions": 5452,
-   "delivered": 5440,
-   "flushed_by_reset": 12,
+   "config": "lut256",
+   "run": "directed",
+   "transactions": 1244,
+   "delivered": 1244,
+   "flushed_by_reset": 0,
+   "mode0": 622,
+   "mode1": 622,
+   "clipped": 202,
+   "ties_u_pos": 44,
+   "ties_u_neg": 44,
+   "ties_v_pos": 44,
+   "ties_v_neg": 44,
    "mismatches": 0,
    "losses": 0,
    "duplicates": 0,
@@ -377,107 +209,26 @@
    "latency_errors": 0,
    "testbench_errors": 0,
    "protocol_errors": 0,
-   "latency_expected": 8,
    "latency_observed": [
-    8
+    4
    ],
-   "ii_expected": 5,
-   "ii_observed": [
-    5
-   ],
-   "ok": true,
-   "seeds": {
-    "protocol": 271828,
-    "random_regression": 20261130,
-    "unit_disk": 314159
-   },
-   "runs": {
-    "directed": {
-     "transactions": 1196,
-     "delivered": 1196,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      8
-     ],
-     "ii_observed": [],
-     "ok": true
-    },
-    "protocol": {
-     "transactions": 256,
-     "delivered": 244,
-     "flushed_by_reset": 12,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      8
-     ],
-     "ii_observed": [
-      5
-     ],
-     "ok": true
-    },
-    "random_full_range": {
-     "transactions": 2000,
-     "delivered": 2000,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      8
-     ],
-     "ii_observed": [
-      5
-     ],
-     "ok": true
-    },
-    "random_unit_disk": {
-     "transactions": 2000,
-     "delivered": 2000,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      8
-     ],
-     "ii_observed": [
-      5
-     ],
-     "ok": true
-    }
-   }
+   "ii_observed": [],
+   "seeds": {},
+   "ok": true
   },
   {
-   "config": "pipe14u4",
-   "role": "arch-extension",
-   "ARCH": 2,
-   "LUT_BITS": 8,
-   "N_ITER": 14,
-   "UNROLL": 4,
-   "transactions": 5452,
-   "delivered": 5432,
-   "flushed_by_reset": 20,
+   "config": "lut256",
+   "run": "gls_directed",
+   "transactions": 1244,
+   "delivered": 1244,
+   "flushed_by_reset": 0,
+   "mode0": 622,
+   "mode1": 622,
+   "clipped": 202,
+   "ties_u_pos": 44,
+   "ties_u_neg": 44,
+   "ties_v_pos": 44,
+   "ties_v_neg": 44,
    "mismatches": 0,
    "losses": 0,
    "duplicates": 0,
@@ -485,107 +236,57 @@
    "latency_errors": 0,
    "testbench_errors": 0,
    "protocol_errors": 0,
-   "latency_expected": 8,
    "latency_observed": [
-    8
+    4
    ],
-   "ii_expected": 1,
+   "ii_observed": [],
+   "seeds": {},
+   "ok": true
+  },
+  {
+   "config": "lut256",
+   "run": "gls_protocol",
+   "transactions": 246,
+   "delivered": 229,
+   "flushed_by_reset": 17,
+   "mode0": 126,
+   "mode1": 120,
+   "clipped": 27,
+   "ties_u_pos": 0,
+   "ties_u_neg": 0,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    4
+   ],
    "ii_observed": [
     1
    ],
-   "ok": true,
    "seeds": {
-    "protocol": 271828,
-    "random_regression": 20261130,
-    "unit_disk": 314159
+    "protocol": 271828
    },
-   "runs": {
-    "directed": {
-     "transactions": 1196,
-     "delivered": 1196,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      8
-     ],
-     "ii_observed": [],
-     "ok": true
-    },
-    "protocol": {
-     "transactions": 256,
-     "delivered": 236,
-     "flushed_by_reset": 20,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      8
-     ],
-     "ii_observed": [
-      1
-     ],
-     "ok": true
-    },
-    "random_full_range": {
-     "transactions": 2000,
-     "delivered": 2000,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      8
-     ],
-     "ii_observed": [
-      1
-     ],
-     "ok": true
-    },
-    "random_unit_disk": {
-     "transactions": 2000,
-     "delivered": 2000,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      8
-     ],
-     "ii_observed": [
-      1
-     ],
-     "ok": true
-    }
-   }
+   "ok": true
   },
   {
-   "config": "rfold14u4",
-   "role": "arch-extension",
-   "ARCH": 3,
-   "LUT_BITS": 8,
-   "N_ITER": 14,
-   "UNROLL": 4,
-   "transactions": 5442,
-   "delivered": 5432,
-   "flushed_by_reset": 10,
+   "config": "lut256",
+   "run": "gls_random_full_range",
+   "transactions": 1000,
+   "delivered": 1000,
+   "flushed_by_reset": 0,
+   "mode0": 500,
+   "mode1": 500,
+   "clipped": 113,
+   "ties_u_pos": 0,
+   "ties_u_neg": 0,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
    "mismatches": 0,
    "losses": 0,
    "duplicates": 0,
@@ -593,215 +294,30 @@
    "latency_errors": 0,
    "testbench_errors": 0,
    "protocol_errors": 0,
-   "latency_expected": 6,
    "latency_observed": [
-    6
+    4
    ],
-   "ii_expected": 5,
-   "ii_observed": [
-    5
-   ],
-   "ok": true,
-   "seeds": {
-    "protocol": 271828,
-    "random_regression": 20261130,
-    "unit_disk": 314159
-   },
-   "runs": {
-    "directed": {
-     "transactions": 1196,
-     "delivered": 1196,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      6
-     ],
-     "ii_observed": [],
-     "ok": true
-    },
-    "protocol": {
-     "transactions": 246,
-     "delivered": 236,
-     "flushed_by_reset": 10,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      6
-     ],
-     "ii_observed": [
-      5
-     ],
-     "ok": true
-    },
-    "random_full_range": {
-     "transactions": 2000,
-     "delivered": 2000,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      6
-     ],
-     "ii_observed": [
-      5
-     ],
-     "ok": true
-    },
-    "random_unit_disk": {
-     "transactions": 2000,
-     "delivered": 2000,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      6
-     ],
-     "ii_observed": [
-      5
-     ],
-     "ok": true
-    }
-   }
-  },
-  {
-   "config": "rpipe14u4",
-   "role": "arch-extension",
-   "ARCH": 4,
-   "LUT_BITS": 8,
-   "N_ITER": 14,
-   "UNROLL": 4,
-   "transactions": 5442,
-   "delivered": 5426,
-   "flushed_by_reset": 16,
-   "mismatches": 0,
-   "losses": 0,
-   "duplicates": 0,
-   "stale": 0,
-   "latency_errors": 0,
-   "testbench_errors": 0,
-   "protocol_errors": 0,
-   "latency_expected": 6,
-   "latency_observed": [
-    6
-   ],
-   "ii_expected": 1,
    "ii_observed": [
     1
    ],
-   "ok": true,
    "seeds": {
-    "protocol": 271828,
-    "random_regression": 20261130,
-    "unit_disk": 314159
+    "random_regression": 20261130
    },
-   "runs": {
-    "directed": {
-     "transactions": 1196,
-     "delivered": 1196,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      6
-     ],
-     "ii_observed": [],
-     "ok": true
-    },
-    "protocol": {
-     "transactions": 246,
-     "delivered": 230,
-     "flushed_by_reset": 16,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      6
-     ],
-     "ii_observed": [
-      1
-     ],
-     "ok": true
-    },
-    "random_full_range": {
-     "transactions": 2000,
-     "delivered": 2000,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      6
-     ],
-     "ii_observed": [
-      1
-     ],
-     "ok": true
-    },
-    "random_unit_disk": {
-     "transactions": 2000,
-     "delivered": 2000,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      6
-     ],
-     "ii_observed": [
-      1
-     ],
-     "ok": true
-    }
-   }
+   "ok": true
   },
   {
-   "config": "rfold14",
-   "role": "arch-extension",
-   "ARCH": 3,
-   "LUT_BITS": 8,
-   "N_ITER": 14,
-   "UNROLL": 1,
-   "transactions": 41492,
-   "delivered": 41472,
-   "flushed_by_reset": 20,
+   "config": "lut256",
+   "run": "gls_random_unit_disk",
+   "transactions": 1000,
+   "delivered": 1000,
+   "flushed_by_reset": 0,
+   "mode0": 500,
+   "mode1": 500,
+   "clipped": 0,
+   "ties_u_pos": 0,
+   "ties_u_neg": 0,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
    "mismatches": 0,
    "losses": 0,
    "duplicates": 0,
@@ -809,107 +325,240 @@
    "latency_errors": 0,
    "testbench_errors": 0,
    "protocol_errors": 0,
-   "latency_expected": 16,
    "latency_observed": [
-    16
+    4
    ],
-   "ii_expected": 15,
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "unit_disk": 314159
+   },
+   "ok": true
+  },
+  {
+   "config": "lut256",
+   "run": "phase_sweep",
+   "transactions": 75536,
+   "delivered": 75536,
+   "flushed_by_reset": 0,
+   "mode0": 37708,
+   "mode1": 37828,
+   "clipped": 8922,
+   "ties_u_pos": 0,
+   "ties_u_neg": 1,
+   "ties_v_pos": 1,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "random_regression": 20261130,
+    "stream_label": 6
+   },
+   "ok": true
+  },
+  {
+   "config": "lut256",
+   "run": "protocol",
+   "transactions": 246,
+   "delivered": 229,
+   "flushed_by_reset": 17,
+   "mode0": 126,
+   "mode1": 120,
+   "clipped": 27,
+   "ties_u_pos": 0,
+   "ties_u_neg": 0,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "protocol": 271828
+   },
+   "ok": true
+  },
+  {
+   "config": "lut256",
+   "run": "random_full_range",
+   "transactions": 20000,
+   "delivered": 20000,
+   "flushed_by_reset": 0,
+   "mode0": 10000,
+   "mode1": 10000,
+   "clipped": 2357,
+   "ties_u_pos": 0,
+   "ties_u_neg": 0,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "random_regression": 20261130
+   },
+   "ok": true
+  },
+  {
+   "config": "lut256",
+   "run": "random_unit_disk",
+   "transactions": 20000,
+   "delivered": 20000,
+   "flushed_by_reset": 0,
+   "mode0": 10000,
+   "mode1": 10000,
+   "clipped": 0,
+   "ties_u_pos": 0,
+   "ties_u_neg": 0,
+   "ties_v_pos": 1,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    4
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "unit_disk": 314159
+   },
+   "ok": true
+  },
+  {
+   "config": "fold14",
+   "run": "directed",
+   "transactions": 1228,
+   "delivered": 1228,
+   "flushed_by_reset": 0,
+   "mode0": 614,
+   "mode1": 614,
+   "clipped": 304,
+   "ties_u_pos": 76,
+   "ties_u_neg": 76,
+   "ties_v_pos": 76,
+   "ties_v_neg": 76,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "ii_observed": [],
+   "seeds": {},
+   "ok": true
+  },
+  {
+   "config": "fold14",
+   "run": "gls_directed",
+   "transactions": 1228,
+   "delivered": 1228,
+   "flushed_by_reset": 0,
+   "mode0": 614,
+   "mode1": 614,
+   "clipped": 304,
+   "ties_u_pos": 76,
+   "ties_u_neg": 76,
+   "ties_v_pos": 76,
+   "ties_v_neg": 76,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "ii_observed": [],
+   "seeds": {},
+   "ok": true
+  },
+  {
+   "config": "fold14",
+   "run": "gls_protocol",
+   "transactions": 321,
+   "delivered": 296,
+   "flushed_by_reset": 25,
+   "mode0": 154,
+   "mode1": 167,
+   "clipped": 35,
+   "ties_u_pos": 1,
+   "ties_u_neg": 0,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    18
+   ],
    "ii_observed": [
     15
    ],
-   "ok": true,
    "seeds": {
-    "protocol": 271828,
-    "random_regression": 20261130,
-    "unit_disk": 314159
+    "protocol": 271828
    },
-   "runs": {
-    "directed": {
-     "transactions": 1196,
-     "delivered": 1196,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      16
-     ],
-     "ii_observed": [],
-     "ok": true
-    },
-    "protocol": {
-     "transactions": 296,
-     "delivered": 276,
-     "flushed_by_reset": 20,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      16
-     ],
-     "ii_observed": [
-      15
-     ],
-     "ok": true
-    },
-    "random_full_range": {
-     "transactions": 20000,
-     "delivered": 20000,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      16
-     ],
-     "ii_observed": [
-      15
-     ],
-     "ok": true
-    },
-    "random_unit_disk": {
-     "transactions": 20000,
-     "delivered": 20000,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      16
-     ],
-     "ii_observed": [
-      15
-     ],
-     "ok": true
-    }
-   }
+   "ok": true
   },
   {
-   "config": "rpipe14",
-   "role": "arch-extension",
-   "ARCH": 4,
-   "LUT_BITS": 8,
-   "N_ITER": 14,
-   "UNROLL": 1,
-   "transactions": 41492,
-   "delivered": 41456,
-   "flushed_by_reset": 36,
+   "config": "fold14",
+   "run": "gls_random_full_range",
+   "transactions": 1000,
+   "delivered": 1000,
+   "flushed_by_reset": 0,
+   "mode0": 500,
+   "mode1": 500,
+   "clipped": 112,
+   "ties_u_pos": 0,
+   "ties_u_neg": 0,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
    "mismatches": 0,
    "losses": 0,
    "duplicates": 0,
@@ -917,96 +566,902 @@
    "latency_errors": 0,
    "testbench_errors": 0,
    "protocol_errors": 0,
-   "latency_expected": 16,
    "latency_observed": [
-    16
+    18
    ],
-   "ii_expected": 1,
+   "ii_observed": [
+    15
+   ],
+   "seeds": {
+    "random_regression": 20261130
+   },
+   "ok": true
+  },
+  {
+   "config": "fold14",
+   "run": "gls_random_unit_disk",
+   "transactions": 1000,
+   "delivered": 1000,
+   "flushed_by_reset": 0,
+   "mode0": 500,
+   "mode1": 500,
+   "clipped": 0,
+   "ties_u_pos": 0,
+   "ties_u_neg": 0,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "ii_observed": [
+    15
+   ],
+   "seeds": {
+    "unit_disk": 314159
+   },
+   "ok": true
+  },
+  {
+   "config": "fold14",
+   "run": "phase_sweep",
+   "transactions": 75536,
+   "delivered": 75536,
+   "flushed_by_reset": 0,
+   "mode0": 37708,
+   "mode1": 37828,
+   "clipped": 8912,
+   "ties_u_pos": 1,
+   "ties_u_neg": 2,
+   "ties_v_pos": 0,
+   "ties_v_neg": 1,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "ii_observed": [
+    15
+   ],
+   "seeds": {
+    "random_regression": 20261130,
+    "stream_label": 6
+   },
+   "ok": true
+  },
+  {
+   "config": "fold14",
+   "run": "protocol",
+   "transactions": 321,
+   "delivered": 296,
+   "flushed_by_reset": 25,
+   "mode0": 154,
+   "mode1": 167,
+   "clipped": 35,
+   "ties_u_pos": 1,
+   "ties_u_neg": 0,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "ii_observed": [
+    15
+   ],
+   "seeds": {
+    "protocol": 271828
+   },
+   "ok": true
+  },
+  {
+   "config": "fold14",
+   "run": "random_full_range",
+   "transactions": 20000,
+   "delivered": 20000,
+   "flushed_by_reset": 0,
+   "mode0": 10000,
+   "mode1": 10000,
+   "clipped": 2368,
+   "ties_u_pos": 0,
+   "ties_u_neg": 1,
+   "ties_v_pos": 1,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "ii_observed": [
+    15
+   ],
+   "seeds": {
+    "random_regression": 20261130
+   },
+   "ok": true
+  },
+  {
+   "config": "fold14",
+   "run": "random_unit_disk",
+   "transactions": 20000,
+   "delivered": 20000,
+   "flushed_by_reset": 0,
+   "mode0": 10000,
+   "mode1": 10000,
+   "clipped": 0,
+   "ties_u_pos": 0,
+   "ties_u_neg": 0,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "ii_observed": [
+    15
+   ],
+   "seeds": {
+    "unit_disk": 314159
+   },
+   "ok": true
+  },
+  {
+   "config": "pipe14",
+   "run": "directed",
+   "transactions": 1228,
+   "delivered": 1228,
+   "flushed_by_reset": 0,
+   "mode0": 614,
+   "mode1": 614,
+   "clipped": 304,
+   "ties_u_pos": 76,
+   "ties_u_neg": 76,
+   "ties_v_pos": 76,
+   "ties_v_neg": 76,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "ii_observed": [],
+   "seeds": {},
+   "ok": true
+  },
+  {
+   "config": "pipe14",
+   "run": "gls_directed",
+   "transactions": 1228,
+   "delivered": 1228,
+   "flushed_by_reset": 0,
+   "mode0": 614,
+   "mode1": 614,
+   "clipped": 304,
+   "ties_u_pos": 76,
+   "ties_u_neg": 76,
+   "ties_v_pos": 76,
+   "ties_v_neg": 76,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "ii_observed": [],
+   "seeds": {},
+   "ok": true
+  },
+  {
+   "config": "pipe14",
+   "run": "gls_protocol",
+   "transactions": 323,
+   "delivered": 270,
+   "flushed_by_reset": 53,
+   "mode0": 154,
+   "mode1": 169,
+   "clipped": 37,
+   "ties_u_pos": 1,
+   "ties_u_neg": 0,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    18
+   ],
    "ii_observed": [
     1
    ],
-   "ok": true,
    "seeds": {
-    "protocol": 271828,
-    "random_regression": 20261130,
+    "protocol": 271828
+   },
+   "ok": true
+  },
+  {
+   "config": "pipe14",
+   "run": "gls_random_full_range",
+   "transactions": 1000,
+   "delivered": 1000,
+   "flushed_by_reset": 0,
+   "mode0": 500,
+   "mode1": 500,
+   "clipped": 112,
+   "ties_u_pos": 0,
+   "ties_u_neg": 0,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "random_regression": 20261130
+   },
+   "ok": true
+  },
+  {
+   "config": "pipe14",
+   "run": "gls_random_unit_disk",
+   "transactions": 1000,
+   "delivered": 1000,
+   "flushed_by_reset": 0,
+   "mode0": 500,
+   "mode1": 500,
+   "clipped": 0,
+   "ties_u_pos": 0,
+   "ties_u_neg": 0,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
     "unit_disk": 314159
    },
-   "runs": {
-    "directed": {
-     "transactions": 1196,
-     "delivered": 1196,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      16
-     ],
-     "ii_observed": [],
-     "ok": true
-    },
-    "protocol": {
-     "transactions": 296,
-     "delivered": 260,
-     "flushed_by_reset": 36,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      16
-     ],
-     "ii_observed": [
-      1
-     ],
-     "ok": true
-    },
-    "random_full_range": {
-     "transactions": 20000,
-     "delivered": 20000,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      16
-     ],
-     "ii_observed": [
-      1
-     ],
-     "ok": true
-    },
-    "random_unit_disk": {
-     "transactions": 20000,
-     "delivered": 20000,
-     "flushed_by_reset": 0,
-     "mismatches": 0,
-     "losses": 0,
-     "duplicates": 0,
-     "stale": 0,
-     "latency_errors": 0,
-     "testbench_errors": 0,
-     "protocol_errors": 0,
-     "latency_observed": [
-      16
-     ],
-     "ii_observed": [
-      1
-     ],
-     "ok": true
-    }
-   }
+   "ok": true
+  },
+  {
+   "config": "pipe14",
+   "run": "phase_sweep",
+   "transactions": 75536,
+   "delivered": 75536,
+   "flushed_by_reset": 0,
+   "mode0": 37708,
+   "mode1": 37828,
+   "clipped": 8912,
+   "ties_u_pos": 1,
+   "ties_u_neg": 2,
+   "ties_v_pos": 0,
+   "ties_v_neg": 1,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "random_regression": 20261130,
+    "stream_label": 6
+   },
+   "ok": true
+  },
+  {
+   "config": "pipe14",
+   "run": "protocol",
+   "transactions": 323,
+   "delivered": 270,
+   "flushed_by_reset": 53,
+   "mode0": 154,
+   "mode1": 169,
+   "clipped": 37,
+   "ties_u_pos": 1,
+   "ties_u_neg": 0,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "protocol": 271828
+   },
+   "ok": true
+  },
+  {
+   "config": "pipe14",
+   "run": "random_full_range",
+   "transactions": 20000,
+   "delivered": 20000,
+   "flushed_by_reset": 0,
+   "mode0": 10000,
+   "mode1": 10000,
+   "clipped": 2368,
+   "ties_u_pos": 0,
+   "ties_u_neg": 1,
+   "ties_v_pos": 1,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "random_regression": 20261130
+   },
+   "ok": true
+  },
+  {
+   "config": "pipe14",
+   "run": "random_unit_disk",
+   "transactions": 20000,
+   "delivered": 20000,
+   "flushed_by_reset": 0,
+   "mode0": 10000,
+   "mode1": 10000,
+   "clipped": 0,
+   "ties_u_pos": 0,
+   "ties_u_neg": 0,
+   "ties_v_pos": 0,
+   "ties_v_neg": 0,
+   "mismatches": 0,
+   "losses": 0,
+   "duplicates": 0,
+   "stale": 0,
+   "latency_errors": 0,
+   "testbench_errors": 0,
+   "protocol_errors": 0,
+   "latency_observed": [
+    18
+   ],
+   "ii_observed": [
+    1
+   ],
+   "seeds": {
+    "unit_disk": 314159
+   },
+   "ok": true
+  }
+ ],
+ "checks": [
+  {
+   "check": "directed_angles",
+   "config": "lut256",
+   "measured": {
+    "phases": 12,
+    "vectors": 24,
+    "requests": 576,
+    "mismatches": 0
+   },
+   "test": "tests/test_arith.py::test_directed_run_matches_integer_oracle[xrun-lut256]",
+   "outcome": "passed",
+   "spec": "both modes at 0/90/180/270 deg and +-1 code (with the 65535 -> 0 wrap) for zero, signed axes, extrema and mixed signs: zero oracle mismatches"
+  },
+  {
+   "check": "directed_angles",
+   "config": "fold14",
+   "measured": {
+    "phases": 12,
+    "vectors": 24,
+    "requests": 576,
+    "mismatches": 0
+   },
+   "test": "tests/test_arith.py::test_directed_run_matches_integer_oracle[xrun-fold14]",
+   "outcome": "passed",
+   "spec": "both modes at 0/90/180/270 deg and +-1 code (with the 65535 -> 0 wrap) for zero, signed axes, extrema and mixed signs: zero oracle mismatches"
+  },
+  {
+   "check": "directed_angles",
+   "config": "pipe14",
+   "measured": {
+    "phases": 12,
+    "vectors": 24,
+    "requests": 576,
+    "mismatches": 0
+   },
+   "test": "tests/test_arith.py::test_directed_run_matches_integer_oracle[xrun-pipe14]",
+   "outcome": "passed",
+   "spec": "both modes at 0/90/180/270 deg and +-1 code (with the 65535 -> 0 wrap) for zero, signed axes, extrema and mixed signs: zero oracle mismatches"
+  },
+  {
+   "check": "signs_at_plus_90",
+   "config": "lut256",
+   "measured": {
+    "forward_uv": [
+     0,
+     -16384
+    ],
+    "inverse_uv": [
+     0,
+     16384
+    ],
+    "one": 16384,
+    "tolerance_codes": 0
+   },
+   "test": "tests/test_arith.py::test_signs_at_plus_90_degrees[xrun-lut256]",
+   "outcome": "passed",
+   "spec": "at +90 deg forward maps (1, 0) to (0, -1) and inverse to (0, +1), within the axis tolerance in output codes"
+  },
+  {
+   "check": "signs_at_plus_90",
+   "config": "fold14",
+   "measured": {
+    "forward_uv": [
+     -1,
+     -16384
+    ],
+    "inverse_uv": [
+     -1,
+     16384
+    ],
+    "one": 16384,
+    "tolerance_codes": 3
+   },
+   "test": "tests/test_arith.py::test_signs_at_plus_90_degrees[xrun-fold14]",
+   "outcome": "passed",
+   "spec": "at +90 deg forward maps (1, 0) to (0, -1) and inverse to (0, +1), within the axis tolerance in output codes"
+  },
+  {
+   "check": "signs_at_plus_90",
+   "config": "pipe14",
+   "measured": {
+    "forward_uv": [
+     -1,
+     -16384
+    ],
+    "inverse_uv": [
+     -1,
+     16384
+    ],
+    "one": 16384,
+    "tolerance_codes": 3
+   },
+   "test": "tests/test_arith.py::test_signs_at_plus_90_degrees[xrun-pipe14]",
+   "outcome": "passed",
+   "spec": "at +90 deg forward maps (1, 0) to (0, -1) and inverse to (0, +1), within the axis tolerance in output codes"
+  },
+  {
+   "check": "saturation",
+   "config": "lut256",
+   "measured": {
+    "requests": 76,
+    "clipped_components": 64,
+    "mismatches": 0
+   },
+   "test": "tests/test_arith.py::test_saturation_matches_oracle_including_the_clipped_component[xrun-lut256]",
+   "outcome": "passed",
+   "spec": "directed saturation cases equal the integer oracle, each clipped component on its rail"
+  },
+  {
+   "check": "saturation",
+   "config": "fold14",
+   "measured": {
+    "requests": 76,
+    "clipped_components": 64,
+    "mismatches": 0
+   },
+   "test": "tests/test_arith.py::test_saturation_matches_oracle_including_the_clipped_component[xrun-fold14]",
+   "outcome": "passed",
+   "spec": "directed saturation cases equal the integer oracle, each clipped component on its rail"
+  },
+  {
+   "check": "saturation",
+   "config": "pipe14",
+   "measured": {
+    "requests": 76,
+    "clipped_components": 64,
+    "mismatches": 0
+   },
+   "test": "tests/test_arith.py::test_saturation_matches_oracle_including_the_clipped_component[xrun-pipe14]",
+   "outcome": "passed",
+   "spec": "directed saturation cases equal the integer oracle, each clipped component on its rail"
+  },
+  {
+   "check": "rounding_ties",
+   "config": "lut256",
+   "measured": {
+    "requests": 48,
+    "mismatches": 0,
+    "ties_u_pos_mode0": 8,
+    "ties_u_neg_mode0": 8,
+    "ties_v_pos_mode0": 8,
+    "ties_v_neg_mode0": 8,
+    "ties_u_pos_mode1": 8,
+    "ties_u_neg_mode1": 8,
+    "ties_v_pos_mode1": 8,
+    "ties_v_neg_mode1": 8
+   },
+   "test": "tests/test_arith.py::test_rounding_ties_of_both_signs_match_oracle_on_rtl[xrun-lut256]",
+   "outcome": "passed",
+   "spec": "exact output rounding ties of both signs on u and v equal the oracle"
+  },
+  {
+   "check": "rounding_ties",
+   "config": "fold14",
+   "measured": {
+    "requests": 32,
+    "mismatches": 0,
+    "ties_u_pos_mode0": 8,
+    "ties_u_neg_mode0": 8,
+    "ties_v_pos_mode0": 8,
+    "ties_v_neg_mode0": 8,
+    "ties_u_pos_mode1": 8,
+    "ties_u_neg_mode1": 8,
+    "ties_v_pos_mode1": 8,
+    "ties_v_neg_mode1": 8
+   },
+   "test": "tests/test_arith.py::test_rounding_ties_of_both_signs_match_oracle_on_rtl[xrun-fold14]",
+   "outcome": "passed",
+   "spec": "exact output rounding ties of both signs on u and v equal the oracle"
+  },
+  {
+   "check": "rounding_ties",
+   "config": "pipe14",
+   "measured": {
+    "requests": 32,
+    "mismatches": 0,
+    "ties_u_pos_mode0": 8,
+    "ties_u_neg_mode0": 8,
+    "ties_v_pos_mode0": 8,
+    "ties_v_neg_mode0": 8,
+    "ties_u_pos_mode1": 8,
+    "ties_u_neg_mode1": 8,
+    "ties_v_pos_mode1": 8,
+    "ties_v_neg_mode1": 8
+   },
+   "test": "tests/test_arith.py::test_rounding_ties_of_both_signs_match_oracle_on_rtl[xrun-pipe14]",
+   "outcome": "passed",
+   "spec": "exact output rounding ties of both signs on u and v equal the oracle"
+  },
+  {
+   "check": "protocol",
+   "config": "lut256",
+   "measured": {
+    "segments": 18,
+    "accepted": 246,
+    "delivered": 229,
+    "flushed_by_reset": 17,
+    "failures": 0
+   },
+   "test": "tests/test_protocol.py::test_protocol_run_passes_the_scoreboard[xrun-lut256]",
+   "outcome": "passed",
+   "spec": "alternating modes, bubbles, bursts, mid-flight and multi-edge resets, requests during reset: no mismatch, loss, duplicate or stale result"
+  },
+  {
+   "check": "protocol",
+   "config": "fold14",
+   "measured": {
+    "segments": 32,
+    "accepted": 321,
+    "delivered": 296,
+    "flushed_by_reset": 25,
+    "failures": 0
+   },
+   "test": "tests/test_protocol.py::test_protocol_run_passes_the_scoreboard[xrun-fold14]",
+   "outcome": "passed",
+   "spec": "alternating modes, bubbles, bursts, mid-flight and multi-edge resets, requests during reset: no mismatch, loss, duplicate or stale result"
+  },
+  {
+   "check": "protocol",
+   "config": "pipe14",
+   "measured": {
+    "segments": 32,
+    "accepted": 323,
+    "delivered": 270,
+    "flushed_by_reset": 53,
+    "failures": 0
+   },
+   "test": "tests/test_protocol.py::test_protocol_run_passes_the_scoreboard[xrun-pipe14]",
+   "outcome": "passed",
+   "spec": "alternating modes, bubbles, bursts, mid-flight and multi-edge resets, requests during reset: no mismatch, loss, duplicate or stale result"
+  },
+  {
+   "check": "random_per_mode",
+   "config": "lut256",
+   "measured": {
+    "part": "full_range",
+    "forward": 10000,
+    "inverse": 10000,
+    "mismatches": 0
+   },
+   "test": "tests/test_random.py::test_full_range_stream_matches_integer_oracle[xrun-lut256]",
+   "outcome": "passed",
+   "spec": "seeded random vectors per mode (at least 10,000 on each default architecture) equal the oracle"
+  },
+  {
+   "check": "random_per_mode",
+   "config": "lut256",
+   "measured": {
+    "part": "unit_disk",
+    "forward": 10000,
+    "inverse": 10000,
+    "mismatches": 0
+   },
+   "test": "tests/test_random.py::test_unit_disk_stream_matches_integer_oracle_and_never_clips[xrun-lut256]",
+   "outcome": "passed",
+   "spec": "seeded random vectors per mode (at least 10,000 on each default architecture) equal the oracle"
+  },
+  {
+   "check": "random_per_mode",
+   "config": "fold14",
+   "measured": {
+    "part": "full_range",
+    "forward": 10000,
+    "inverse": 10000,
+    "mismatches": 0
+   },
+   "test": "tests/test_random.py::test_full_range_stream_matches_integer_oracle[xrun-fold14]",
+   "outcome": "passed",
+   "spec": "seeded random vectors per mode (at least 10,000 on each default architecture) equal the oracle"
+  },
+  {
+   "check": "random_per_mode",
+   "config": "fold14",
+   "measured": {
+    "part": "unit_disk",
+    "forward": 10000,
+    "inverse": 10000,
+    "mismatches": 0
+   },
+   "test": "tests/test_random.py::test_unit_disk_stream_matches_integer_oracle_and_never_clips[xrun-fold14]",
+   "outcome": "passed",
+   "spec": "seeded random vectors per mode (at least 10,000 on each default architecture) equal the oracle"
+  },
+  {
+   "check": "random_per_mode",
+   "config": "pipe14",
+   "measured": {
+    "part": "full_range",
+    "forward": 10000,
+    "inverse": 10000,
+    "mismatches": 0
+   },
+   "test": "tests/test_random.py::test_full_range_stream_matches_integer_oracle[xrun-pipe14]",
+   "outcome": "passed",
+   "spec": "seeded random vectors per mode (at least 10,000 on each default architecture) equal the oracle"
+  },
+  {
+   "check": "random_per_mode",
+   "config": "pipe14",
+   "measured": {
+    "part": "unit_disk",
+    "forward": 10000,
+    "inverse": 10000,
+    "mismatches": 0
+   },
+   "test": "tests/test_random.py::test_unit_disk_stream_matches_integer_oracle_and_never_clips[xrun-pipe14]",
+   "outcome": "passed",
+   "spec": "seeded random vectors per mode (at least 10,000 on each default architecture) equal the oracle"
+  },
+  {
+   "check": "every_phase",
+   "config": "lut256",
+   "measured": {
+    "phases": 65536,
+    "transactions": 75536,
+    "mismatches": 0
+   },
+   "test": "tests/test_equivalence.py::test_every_phase_matches_integer_oracle[xrun-lut256]",
+   "outcome": "passed",
+   "spec": "all 65,536 phase codes plus a random tail equal the oracle"
+  },
+  {
+   "check": "every_phase",
+   "config": "fold14",
+   "measured": {
+    "phases": 65536,
+    "transactions": 75536,
+    "mismatches": 0
+   },
+   "test": "tests/test_equivalence.py::test_every_phase_matches_integer_oracle[xrun-fold14]",
+   "outcome": "passed",
+   "spec": "all 65,536 phase codes plus a random tail equal the oracle"
+  },
+  {
+   "check": "every_phase",
+   "config": "pipe14",
+   "measured": {
+    "phases": 65536,
+    "transactions": 75536,
+    "mismatches": 0
+   },
+   "test": "tests/test_equivalence.py::test_every_phase_matches_integer_oracle[xrun-pipe14]",
+   "outcome": "passed",
+   "spec": "all 65,536 phase codes plus a random tail equal the oracle"
+  },
+  {
+   "check": "cycle_contract",
+   "config": "lut256",
+   "measured": {
+    "latency": 4,
+    "latency_expected": 4,
+    "burst": 64,
+    "ii": [
+     1
+    ],
+    "ii_expected": 1,
+    "first_to_last_accept": 63,
+    "first_accept_to_last_output": 67
+   },
+   "test": "tests/test_protocol.py::test_full_rate_burst_throughput[xrun-lut256]",
+   "outcome": "passed",
+   "spec": "latency and II measured from the event logs equal the contract"
+  },
+  {
+   "check": "cycle_contract",
+   "config": "fold14",
+   "measured": {
+    "latency": 18,
+    "latency_expected": 18,
+    "burst": 64,
+    "ii": [
+     15
+    ],
+    "ii_expected": 15,
+    "first_to_last_accept": 945,
+    "first_accept_to_last_output": 963
+   },
+   "test": "tests/test_protocol.py::test_full_rate_burst_throughput[xrun-fold14]",
+   "outcome": "passed",
+   "spec": "latency and II measured from the event logs equal the contract"
+  },
+  {
+   "check": "cycle_contract",
+   "config": "pipe14",
+   "measured": {
+    "latency": 18,
+    "latency_expected": 18,
+    "burst": 64,
+    "ii": [
+     1
+    ],
+    "ii_expected": 1,
+    "first_to_last_accept": 63,
+    "first_accept_to_last_output": 81
+   },
+   "test": "tests/test_protocol.py::test_full_rate_burst_throughput[xrun-pipe14]",
+   "outcome": "passed",
+   "spec": "latency and II measured from the event logs equal the contract"
+  },
+  {
+   "check": "gate_level",
+   "config": "lut256",
+   "measured": {
+    "netlist_sha256": "61f6218ddea5578b7e33367ef5469d28a37ea87ff1f8f5d27afb7e449ef4bef7",
+    "synthesized_from_current_rtl": false,
+    "transactions": 3490,
+    "mismatches": 0,
+    "latency": [
+     4
+    ],
+    "ii": [
+     1
+    ]
+   },
+   "test": "tests/test_gls.py::test_netlist_matches_integer_oracle[xrun-lut256]",
+   "outcome": "passed",
+   "spec": "the synthesized netlist matches the integer oracle"
+  },
+  {
+   "check": "gate_level",
+   "config": "fold14",
+   "measured": {
+    "netlist_sha256": "82f31a6b982b9229b6e0aaacf6be31a4e81dd466697977f7efc652a8ccfe02a4",
+    "synthesized_from_current_rtl": false,
+    "transactions": 3549,
+    "mismatches": 0,
+    "latency": [
+     18
+    ],
+    "ii": [
+     15
+    ]
+   },
+   "test": "tests/test_gls.py::test_netlist_matches_integer_oracle[xrun-fold14]",
+   "outcome": "passed",
+   "spec": "the synthesized netlist matches the integer oracle"
+  },
+  {
+   "check": "gate_level",
+   "config": "pipe14",
+   "measured": {
+    "netlist_sha256": "2b005ec319dbc06a33316cc9bc238540d993edb596bf9be29bbb42eac5e9df6a",
+    "synthesized_from_current_rtl": false,
+    "transactions": 3551,
+    "mismatches": 0,
+    "latency": [
+     18
+    ],
+    "ii": [
+     1
+    ]
+   },
+   "test": "tests/test_gls.py::test_netlist_matches_integer_oracle[xrun-pipe14]",
+   "outcome": "passed",
+   "spec": "the synthesized netlist matches the integer oracle"
   }
  ]
 }

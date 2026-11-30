@@ -1,0 +1,18 @@
+Command: <repo>/build/gls/vcs/lut256-sdf/simv +cmd=<run>/cmd.txt +rsp=<run>/rsp.txt +period_ps=1900 +max_x_edges=100 +timeout=20 +vcs+lic+wait -l <run>/sim.log
+Chronologic VCS simulator copyright 1991-2020
+Contains Synopsys proprietary information.
+Compiler version Q-2020.03_Full64; Runtime version Q-2020.03_Full64;  <date>
+Doing SDF annotation ...... Done
+
+"$SAED32_ROOT/lib/stdcell_rvt/verilog/saed32nm.v", 6433: Timing violation in tb_park_core.dut.g_lut_u_trig.b_l1_reg_9_
+    $setuphold( posedge CLK &&& D_DEFCHK:950, negedge D:942, limits: (32,-5) );
+
+"$SAED32_ROOT/lib/stdcell_rvt/verilog/saed32nm.v", 6423: Timing violation in tb_park_core.dut.g_lut_u_trig.b_l1_reg_9_
+    $setuphold( posedge CLK:950, negedge D:942, limits: (32,-5) );
+
+$finish called from file "<repo>/tb/tb_park_core.sv", line 254.
+$finish at simulation time            171854050
+           V C S   S i m u l a t i o n   R e p o r t 
+Time: 171854050 ps
+CPU Time: <cpu> seconds;       Data structure size:   1.6Mb
+<date>

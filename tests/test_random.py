@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Callable
 
 import numpy as np
 import pytest
@@ -80,10 +81,16 @@ def stream_parts(cfg: Config) -> dict[str, dict[str, np.ndarray]]:
     return {part: stream_part(part, per_mode(cfg), cfg.ii + EXTRA_GAP) for part in PARTS}
 
 
+def run_parts(cfg: Config, sim: str, parts: dict[str, dict[str, np.ndarray]],
+              gls_netlist: Path | None = None) -> rtlsim.Stream:
+    """One simulator stream of every part, in order."""
+    fields = {key: np.concatenate([p[key] for p in parts.values()])
+              for key in next(iter(parts.values()))}
+    return rtlsim.run_stream(cfg, **fields, sim=sim, gls_netlist=gls_netlist)
+
+
 def run_random(cfg: Config, sim: str) -> rtlsim.Stream:
-    parts = stream_parts(cfg).values()
-    fields = {key: np.concatenate([p[key] for p in parts]) for key in next(iter(parts))}
-    return rtlsim.run_stream(cfg, **fields, sim=sim)
+    return run_parts(cfg, sim, stream_parts(cfg))
 
 
 SIM_JOBS = {"random_stream": run_random}
@@ -121,25 +128,29 @@ def random_parts(random_stream, cfg, sim, evidence):
     return parts
 
 
-def check_part(cfg: Config, req: dict, report: scoreboard.Report) -> None:
+def check_part(cfg: Config, sim: str, part: str, req: dict, report: scoreboard.Report,
+               measure: Callable) -> None:
+    counts = np.bincount(req["mode"], minlength=2).tolist()
+    measure("random_per_mode", cfg, sim, part=part, forward=counts[0], inverse=counts[1],
+            mismatches=len(report.mismatches))
     report.assert_ok()
-    assert np.bincount(req["mode"]).tolist() == [per_mode(cfg)] * 2
+    assert counts == [per_mode(cfg)] * 2
     assert set(report.latencies.tolist()) == {cfg.latency}
     full_rate = report.intervals[req["gap"][1:] == 0]
     assert set(full_rate.tolist()) == {cfg.ii}
     assert report.intervals.max() > cfg.ii            # the gaps reached the core
 
 
-def test_full_range_stream_matches_integer_oracle(random_parts, cfg, sim):
+def test_full_range_stream_matches_integer_oracle(random_parts, cfg, sim, measure):
     req, results, report = random_parts["full_range"]
-    check_part(cfg, req, report)
+    check_part(cfg, sim, "full_range", req, report, measure)
     clipped = np.logical_or(*park_int_vec(cfg, req["mode"], req["theta"], req["x"], req["y"])[2:])
     assert clipped.any() and not clipped.all()
 
 
-def test_unit_disk_stream_matches_integer_oracle_and_never_clips(random_parts, cfg, sim):
+def test_unit_disk_stream_matches_integer_oracle_and_never_clips(random_parts, cfg, sim, measure):
     req, results, report = random_parts["unit_disk"]
-    check_part(cfg, req, report)
+    check_part(cfg, sim, "unit_disk", req, report, measure)
     assert np.all(req["x"] ** 2 + req["y"] ** 2 <= ONE * ONE)
     sat_u, sat_v = park_int_vec(cfg, req["mode"], req["theta"], req["x"], req["y"])[2:]
     assert not (sat_u.any() or sat_v.any())
