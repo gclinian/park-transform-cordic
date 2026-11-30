@@ -275,7 +275,16 @@ Events:
 | `D cycle` | drain complete |
 | `E text` | testbench error (timeout, protocol violation) |
 
-Integers are decimal; `x y u v` are signed.
+Integers are decimal; `x y u v` are signed. `D cycle` is the last edge
+simulated, which is the edge of the final output when the drain had work to
+wait for. `+timeout=<edges>` (default 1000) bounds both the wait for an
+acceptance in `T` and the drain; when it runs out the testbench reports `E` and
+continues. A malformed command reports `E` and ends the run, as do `Q` and the
+end of the command stream.
+
+A client on named pipes must hold both pipes open before it starts the
+simulator: VCS opens `+cmd` first, Xcelium opens `+rsp` first, and either open
+blocks until the other side is there.
 
 ## 6. Python packages
 
@@ -295,8 +304,8 @@ Integers are decimal; `x y u v` are signed.
 
 | Module | Contents |
 |---|---|
-| `rtlsim.py` | `build(cfg, sim="vcs", gls_netlist=None)`, `run_batch(cfg, commands, ...) -> events`, `class RtlSession` (persistent process over named pipes: `transact(mode, theta, x, y) -> (u, v, accept_cycle, output_cycle)`, `reset(n)`, `close()`) |
-| `scoreboard.py` | replays an event log against the integer oracle in accepted order: mismatches, losses, duplicates, stale post-reset results, per-transaction latency, II statistics |
+| `rtlsim.py` | `build(cfg, sim="vcs", gls_netlist=None, force=False)`, `run_batch(cfg, commands, sim, vcd, ...) -> events`, `run_stream(cfg, mode, theta, x, y, gap=0, sim) -> Stream(accept_cycle, output_cycle, u, v)` (NumPy fast path), `class RtlSession` (persistent process over named pipes: `transact(mode, theta, x, y) -> TransactionResult(u, v, accept_cycle, output_cycle, seq)`, `reset(n)`, `idle(n)`, `close()`, `events`), `simulator_version(sim)` |
+| `scoreboard.py` | `check_events(cfg, events)` replays an event log against the integer oracle in accepted order: mismatches, losses, duplicates, stale post-reset results (an output within `cfg.latency` edges after a reset edge), per-transaction latency, accept intervals; `check_stream(cfg, mode, theta, x, y, stream)` checks a `run_stream` result. Both return a `Report` with `.ok` and `.assert_ok()` |
 
 Build products go to `build/<sim>/<config>/` (git-ignored).
 

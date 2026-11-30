@@ -1,0 +1,210 @@
+"""Scoreboard: checks testbench events against the integer oracle.
+
+:func:`check_events` replays an event list from :mod:`rtlsim` (a batch run or
+``RtlSession.events``) in order, keyed by accepted transaction order
+(docs/DESIGN.md sections 4.1 and 5):
+
+* ``A`` opens a transaction; its expected ``(u, v)`` comes from
+  ``parkfx.park_int_vec``, the array form of ``park_int``.
+* ``O`` closes the oldest open transaction accepted before that edge and
+  compares the values; the latency of every transaction must equal
+  ``cfg.latency``, since all three engines have constant latency.
+* ``Z`` (reset edge) discards every open transaction: those are *flushed*,
+  not lost.  An output within ``cfg.latency`` edges after a reset edge is
+  *stale*: nothing accepted after the reset can complete that early, so it
+  can only be pre-reset work that escaped the flush.
+* Any other output with no open transaction to close is *unexpected*
+  (a duplicate or a spurious ``out_valid``).
+* Transactions still open at the end of the log are *lost*.
+
+:func:`check_stream` applies the same value, latency and interval checks to
+the arrays returned by ``rtlsim.run_stream``.  Both return a :class:`Report`.
+"""
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass, field
+from typing import Iterable
+
+import numpy as np
+
+from parkfx import Config, park_int_vec
+from rtlsim import Accept, Drained, Event, Output, Reset, Stream, TbError
+
+SHOW = 8   # failures listed per category in a summary
+
+
+@dataclass(frozen=True)
+class Transaction:
+    """An accepted request and the result the integer oracle predicts for it."""
+    seq: int
+    accept_cycle: int
+    mode: int
+    theta: int
+    x: int
+    y: int
+    expected: tuple[int, int]
+
+    def __str__(self) -> str:
+        return (f"seq {self.seq} (mode {self.mode}, theta {self.theta}, x {self.x}, "
+                f"y {self.y}) accepted at edge {self.accept_cycle}, "
+                f"expected (u, v) = {self.expected}")
+
+
+@dataclass(frozen=True)
+class Delivery:
+    """A transaction and the output that closed it."""
+    txn: Transaction
+    output_cycle: int
+    got: tuple[int, int]
+
+    @property
+    def latency(self) -> int:
+        return self.output_cycle - self.txn.accept_cycle
+
+    @property
+    def matches(self) -> bool:
+        return self.got == self.txn.expected
+
+    def __str__(self) -> str:
+        return (f"{self.txn}, got {self.got} at edge {self.output_cycle} "
+                f"(latency {self.latency})")
+
+
+@dataclass
+class Report:
+    """Outcome of a scoreboard check.  ``ok`` is true when nothing is wrong."""
+    cfg: Config
+    accepted: int = 0
+    delivered: int = 0
+    flushed: int = 0
+    latencies: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=np.int64))
+    intervals: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=np.int64))
+    mismatches: list[Delivery] = field(default_factory=list)
+    latency_errors: list[Delivery] = field(default_factory=list)
+    lost: list[Transaction] = field(default_factory=list)
+    stale: list[Output] = field(default_factory=list)
+    unexpected: list[Output] = field(default_factory=list)
+    tb_errors: list[str] = field(default_factory=list)
+    protocol_errors: list[str] = field(default_factory=list)
+
+    _FAILURES = ("mismatches", "latency_errors", "lost", "stale", "unexpected",
+                 "tb_errors", "protocol_errors")
+
+    @property
+    def ok(self) -> bool:
+        return not any(getattr(self, name) for name in self._FAILURES)
+
+    def summary(self) -> str:
+        """Counts, latency and interval statistics, then every failure category
+        with up to ``SHOW`` entries in full context."""
+        lines = [f"{self.cfg.name}: {self.accepted} accepted, {self.delivered} delivered, "
+                 f"{self.flushed} flushed by reset"]
+        if self.latencies.size:
+            lines.append(f"  latency {_spread(self.latencies)} (expected {self.cfg.latency})")
+        if self.intervals.size:
+            lines.append(f"  accept intervals {_spread(self.intervals)}")
+        for name in self._FAILURES:
+            items = getattr(self, name)
+            if items:
+                lines.append(f"  {name.replace('_', ' ')}: {len(items)}")
+                lines.extend(f"    {item}" for item in items[:SHOW])
+                if len(items) > SHOW:
+                    lines.append(f"    ... {len(items) - SHOW} more")
+        return "\n".join(lines)
+
+    def assert_ok(self) -> None:
+        if not self.ok:
+            raise AssertionError("scoreboard found errors\n" + self.summary())
+
+
+def _spread(values: np.ndarray) -> str:
+    lo, hi = int(values.min()), int(values.max())
+    return f"{lo}" if lo == hi else f"{lo}..{hi}"
+
+
+def _transactions(cfg: Config, accepts: list[Accept]) -> list[Transaction]:
+    """Attach the oracle's prediction to every accepted request."""
+    if not accepts:
+        return []
+    _, _, mode, theta, x, y = np.array(accepts, dtype=np.int64).T
+    u, v = park_int_vec(cfg, mode, theta, x, y)[:2]
+    return [Transaction(a.seq, a.cycle, a.mode, a.theta, a.x, a.y, (int(eu), int(ev)))
+            for a, eu, ev in zip(accepts, u.tolist(), v.tolist())]
+
+
+def check_events(cfg: Config, events: Iterable[Event]) -> Report:
+    """Replay ``events`` (in log order) against the integer oracle of ``cfg``."""
+    events = list(events)
+    report = Report(cfg)
+    accepts = [e for e in events if isinstance(e, Accept)]
+    transactions = iter(_transactions(cfg, accepts))
+    open_txns: deque[Transaction] = deque()
+    deliveries: list[Delivery] = []
+    last_reset = None
+    last_cycle = {Accept: -1, Output: -1, Reset: -1}
+
+    for event in events:
+        kind = type(event)
+        if kind in last_cycle:
+            if event.cycle <= last_cycle[kind]:
+                report.protocol_errors.append(f"{event}: not after the previous "
+                                              f"{kind.__name__} event at edge {last_cycle[kind]}")
+            last_cycle[kind] = event.cycle
+
+        if kind is Accept:
+            if event.seq != report.accepted:
+                report.protocol_errors.append(f"{event}: seq should be {report.accepted}")
+            report.accepted += 1
+            open_txns.append(next(transactions))
+        elif kind is Output:
+            if last_reset is not None and event.cycle <= last_reset + cfg.latency:
+                report.stale.append(event)
+            elif open_txns and open_txns[0].accept_cycle < event.cycle:
+                deliveries.append(Delivery(open_txns.popleft(), event.cycle, (event.u, event.v)))
+            else:
+                report.unexpected.append(event)
+        elif kind is Reset:
+            report.flushed += len(open_txns)
+            open_txns.clear()
+            last_reset = event.cycle
+        elif kind is TbError:
+            report.tb_errors.append(event.text)
+        elif kind is not Drained:
+            raise TypeError(f"not a testbench event: {event!r}")
+
+    report.lost = list(open_txns)
+    report.delivered = len(deliveries)
+    report.latencies = np.array([d.latency for d in deliveries], dtype=np.int64)
+    report.intervals = np.diff(np.array([a.cycle for a in accepts], dtype=np.int64))
+    report.mismatches = [d for d in deliveries if not d.matches]
+    report.latency_errors = [d for d in deliveries if d.latency != cfg.latency]
+    return report
+
+
+def check_stream(cfg: Config, mode, theta, x, y, stream: Stream) -> Report:
+    """Check a ``rtlsim.run_stream`` result against the integer oracle.
+
+    ``mode, theta, x, y`` are the arrays given to ``run_stream``.  The stream
+    has already been checked for losses and extra outputs; this adds the
+    values, the per-transaction latency and the accept intervals.
+    """
+    mode, theta, x, y = (np.ravel(a) for a in np.broadcast_arrays(mode, theta, x, y))
+    n = len(stream.u)
+    if len(mode) != n:
+        raise ValueError(f"{len(mode)} requests but {n} stream results")
+    exp_u, exp_v = park_int_vec(cfg, mode, theta, x, y)[:2]
+    latencies = stream.output_cycle - stream.accept_cycle
+    report = Report(cfg, accepted=n, delivered=n, latencies=latencies,
+                    intervals=np.diff(stream.accept_cycle))
+
+    def delivery(i: int) -> Delivery:
+        txn = Transaction(i, int(stream.accept_cycle[i]), int(mode[i]), int(theta[i]),
+                          int(x[i]), int(y[i]), (int(exp_u[i]), int(exp_v[i])))
+        return Delivery(txn, int(stream.output_cycle[i]), (int(stream.u[i]), int(stream.v[i])))
+
+    wrong_value = np.flatnonzero((stream.u != exp_u) | (stream.v != exp_v))
+    wrong_latency = np.flatnonzero(latencies != cfg.latency)
+    report.mismatches = [delivery(i) for i in wrong_value]
+    report.latency_errors = [delivery(i) for i in wrong_latency]
+    return report
