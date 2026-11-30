@@ -364,6 +364,21 @@ def test_run_batch_raises_on_testbench_errors(monkeypatch):
     assert events[1] == TbError("drain timeout: 1 accepted transaction(s) outstanding")
 
 
+def test_only_a_refused_license_starts_a_retry(tmp_path):
+    """The lines with which VCS (run and compile) and Xcelium report a license
+    they could not check out are recognised; other failures are not retried."""
+    refused = ["Cannot connect to the license server.\nRetrying request.....\n\n"
+               " Failed to obtain license...\nNote: Use +vcs+lic+wait to queue for license\n",
+               "***Error: Unable to checkout license for VCS\n",
+               "xmsim: *F,NOLICN: Unable to checkout license for the simulation.\n"]
+    other = ["Error-[SE] Syntax error\n", "Fatal: tb_park_core: +cmd=<path> is required\n",
+             "xmelab: *E,CUVMUR: instance of module/UDP not found\n"]
+    for k, text in enumerate(refused + other):
+        (tmp_path / f"{k}.log").write_text(text)
+        assert rtlsim._license_refused(tmp_path / "missing.log", tmp_path / f"{k}.log") \
+            == (k < len(refused)), text
+
+
 def test_run_stream_pairs_events_and_detects_losses(monkeypatch):
     requests = (np.array([0, 1]), np.array([QUARTER, QUARTER]), np.array([ONE, ONE]),
                 np.array([0, 0]))

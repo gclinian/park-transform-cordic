@@ -9,7 +9,9 @@
 ``sim`` is ``"vcs"`` (Synopsys VCS, the primary simulator) or ``"xrun"``
 (Cadence Xcelium).  Build products go to ``build/<sim>/<config>/``; every run
 gets a fresh scratch directory under ``build/run/``, removed after a clean run
-and kept, with its simulator log, when the run fails.
+and kept, with its simulator log and console output, when the run fails.  A
+compile, run or session start that the license server turns away is tried
+again (see ``LICENSE_ATTEMPTS``).
 
 Events come back as the small named tuples :class:`Accept`, :class:`Output`,
 :class:`Reset`, :class:`Drained` and :class:`TbError`, one per line of the
@@ -23,6 +25,7 @@ import hashlib
 import json
 import operator
 import os
+import random
 import re
 import select
 import shutil
@@ -54,6 +57,17 @@ REPLY_TIMEOUT = 60.0    # s; persistent session: longest wait for one reply
 # A failed run is recognised from its log as well as its exit status, because
 # VCS simv exits with status 0 after $fatal.
 _LOG_FAILURE = re.compile(r"^(?:Fatal|Error)[:-]|\*[EF],", re.MULTILINE)
+
+# A tool that gets no license stops before it compiles or simulates anything.
+# The license server turns connections away when many tools start at once: a
+# full regression launches about 200 simulations, and about 40 VCS runs of
+# one were told "Cannot connect to the license server".  Such a launch is
+# repeated, up to LICENSE_ATTEMPTS times in all, after a random back-off of
+# growing length.  VCS reports the refusal only on its console, so a run keeps
+# the console output in CONSOLE_LOG next to the simulator log.
+_LICENSE_REFUSED = re.compile(r"Failed to obtain license|Unable to checkout license|\*[EF],NOLICN")
+LICENSE_ATTEMPTS = 8
+CONSOLE_LOG = "console.log"
 
 
 class RtlSimError(RuntimeError):
@@ -176,6 +190,26 @@ def format_command(command) -> str:
 
 
 # --------------------------------------------------------------------------
+# Licenses
+# --------------------------------------------------------------------------
+
+def _license_refused(*logs: Path) -> bool:
+    """True when one of a failed launch's logs says it got no license."""
+    for path in logs:
+        try:
+            if _LICENSE_REFUSED.search(path.read_text(errors="replace")):
+                return True
+        except OSError:
+            pass
+    return False
+
+
+def _license_backoff(attempt: int) -> None:
+    """Wait before launch ``attempt + 1``: about 1, 2, 4, 8, 16, 16, ... s."""
+    time.sleep(random.uniform(0.5, 1.5) * 2 ** min(attempt, 4))
+
+
+# --------------------------------------------------------------------------
 # Build
 # --------------------------------------------------------------------------
 
@@ -270,16 +304,20 @@ def build(cfg: Config, sim: str = "vcs", gls_netlist: Path | str | None = None,
         if not force and stamp.is_file() and json.loads(stamp.read_text()) == record:
             return built
 
-        shutil.rmtree(out, ignore_errors=True)
-        out.mkdir(parents=True)
         log = out / "compile.log"
-        with open(log, "wb") as handle:
-            result = subprocess.run(argv, cwd=out, stdout=handle, stderr=subprocess.STDOUT,
-                                    stdin=subprocess.DEVNULL, timeout=BUILD_TIMEOUT)
-        failure = _log_failure(log)
-        if result.returncode != 0 or failure:
-            raise RtlSimError(f"{sim} compile of {out.name} failed (exit {result.returncode})"
-                              f"; see {log}\n{failure or _tail(log)}")
+        for attempt in range(LICENSE_ATTEMPTS):
+            shutil.rmtree(out, ignore_errors=True)
+            out.mkdir(parents=True)
+            with open(log, "wb") as handle:
+                result = subprocess.run(argv, cwd=out, stdout=handle, stderr=subprocess.STDOUT,
+                                        stdin=subprocess.DEVNULL, timeout=BUILD_TIMEOUT)
+            failure = _log_failure(log)
+            if result.returncode == 0 and not failure:
+                break
+            if attempt + 1 == LICENSE_ATTEMPTS or not _license_refused(log):
+                raise RtlSimError(f"{sim} compile of {out.name} failed (exit "
+                                  f"{result.returncode}); see {log}\n{failure or _tail(log)}")
+            _license_backoff(attempt)
         stamp.write_text(json.dumps(record, indent=1) + "\n")
     return built
 
@@ -352,19 +390,26 @@ def _simulate(cfg: Config, sim: str, command_text: str, vcd, gls_netlist,
     built = build(cfg, sim, gls_netlist)
     run_dir = _new_run_dir(sim, cfg)
     cmd, rsp, log = run_dir / "cmd.txt", run_dir / "rsp.txt", run_dir / "sim.log"
+    console = run_dir / CONSOLE_LOG
     cmd.write_text(command_text)
     argv = _run_command(sim, built, _plusargs(cmd, rsp, vcd, edge_timeout), log)
-    try:
-        result = subprocess.run(argv, cwd=run_dir, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                timeout=timeout)
-    except subprocess.TimeoutExpired:
-        raise RtlSimError(f"{sim} run of {cfg.name} exceeded {timeout:.0f} s; "
-                          f"kept {run_dir}") from None
-    failure = _log_failure(log)
-    if result.returncode != 0 or failure or not rsp.is_file():
-        raise RtlSimError(f"{sim} run of {cfg.name} failed (exit {result.returncode}); "
-                          f"kept {run_dir}\n{failure or _tail(log)}")
+    for attempt in range(LICENSE_ATTEMPTS):
+        try:
+            with open(console, "wb") as handle:
+                result = subprocess.run(argv, cwd=run_dir, stdout=handle,
+                                        stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                        timeout=timeout)
+        except subprocess.TimeoutExpired:
+            raise RtlSimError(f"{sim} run of {cfg.name} exceeded {timeout:.0f} s; "
+                              f"kept {run_dir}") from None
+        failure = _log_failure(log)
+        if result.returncode == 0 and not failure and rsp.is_file():
+            break
+        if attempt + 1 == LICENSE_ATTEMPTS or not _license_refused(console, log):
+            reason = failure or _tail(log if log.is_file() else console)
+            raise RtlSimError(f"{sim} run of {cfg.name} failed (exit {result.returncode}); "
+                              f"kept {run_dir}\n{reason}")
+        _license_backoff(attempt)
     data = rsp.read_bytes()
     shutil.rmtree(run_dir, ignore_errors=True)
     return data
@@ -546,7 +591,8 @@ class RtlSession:
     No call waits forever: start-up is bounded by ``start_timeout`` seconds
     and each reply by ``timeout`` seconds, and a dead simulator is detected
     within half a second.  On any failure the simulator is stopped, the pipes
-    are removed and the run directory is kept for its log.
+    are removed and the run directory is kept for its log.  A start that the
+    license server refuses is repeated in a fresh run directory.
     """
 
     def __init__(self, cfg: Config, sim: str = "vcs", vcd: Path | str | None = None, *,
@@ -558,8 +604,23 @@ class RtlSession:
         self.events: list[Event] = []
         self._buffer = b""
         built = build(cfg, sim, gls_netlist)
+        for attempt in range(LICENSE_ATTEMPTS):
+            try:
+                self._start(built, vcd, reset_edges, start_timeout)
+                break
+            except RtlSimError:
+                if (attempt + 1 == LICENSE_ATTEMPTS
+                        or not _license_refused(self.run_dir / CONSOLE_LOG, self._log)):
+                    raise
+                shutil.rmtree(self.run_dir, ignore_errors=True)
+                self.events.clear()
+                self._buffer = b""
+                _license_backoff(attempt)
 
-        self.run_dir = _new_run_dir(sim, cfg)
+    def _start(self, built: Path, vcd: Path | str | None, reset_edges: int,
+               start_timeout: float) -> None:
+        """Start the simulator in a fresh run directory and reset the core."""
+        self.run_dir = _new_run_dir(self.sim, self.cfg)
         self._res = _SimProcess(self.run_dir)
         self._finalizer = weakref.finalize(self, self._res.release)
         self._log = self.run_dir / "sim.log"
@@ -569,10 +630,11 @@ class RtlSession:
         try:
             self._res.rsp_fd = os.open(rsp, os.O_RDONLY | os.O_NONBLOCK)
             self._res.cmd_fd = os.open(cmd, os.O_RDWR | os.O_NONBLOCK)
-            self._res.proc = subprocess.Popen(
-                _run_command(sim, built, _plusargs(cmd, rsp, vcd, None), self._log),
-                cwd=self.run_dir, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,
-                stdin=subprocess.DEVNULL)
+            with open(self.run_dir / CONSOLE_LOG, "wb") as console:
+                self._res.proc = subprocess.Popen(
+                    _run_command(self.sim, built, _plusargs(cmd, rsp, vcd, None), self._log),
+                    cwd=self.run_dir, stdout=console, stderr=subprocess.STDOUT,
+                    stdin=subprocess.DEVNULL)
             self._reset(reset_edges, start_timeout)
         except BaseException:
             self._fail()
@@ -637,10 +699,12 @@ class RtlSession:
 
     def _fail(self) -> None:
         """Kill the simulator and remove the pipes, keeping the run directory
-        when the simulator got as far as writing a log."""
+        when the simulator got as far as writing a log or console output."""
         if self._finalizer.alive:
             self._finalizer.detach()
-            self._res.release(keep_run_dir=self._log.exists(), grace=0)
+            console = self.run_dir / CONSOLE_LOG
+            wrote = self._log.exists() or (console.is_file() and console.stat().st_size > 0)
+            self._res.release(keep_run_dir=wrote, grace=0)
             for pipe in ("cmd.pipe", "rsp.pipe"):
                 (self.run_dir / pipe).unlink(missing_ok=True)
 
