@@ -11,6 +11,9 @@
 #   XCELIUM_HOME        Cadence Xcelium root          (optional cross-check simulator)
 #   SAED32_ROOT         SAED 32/28 nm EDK root        (standard-cell library)
 #   LM_LICENSE_FILE / SNPSLMD_LICENSE_FILE / CDS_LIC_FILE   license servers
+#
+# License servers that do not answer are dropped from the lists (see
+# _park_prune_licenses below).
 
 : "${CAD_ROOT:=/usr/cad}"
 
@@ -43,12 +46,40 @@ _park_resolve() {  # print the real path of DIR/cur (or DIR itself)
 : "${SAED32_ROOT:=$CAD_ROOT/synopsys/SAED32_EDK}"
 export VCS_HOME SYN_HOME XCELIUM_HOME SAED32_ROOT
 
+_park_prune_licenses() {
+    # Drop license servers that do not accept a TCP connection within 1 s.  One
+    # dead entry in the list costs every tool start a connect timeout per
+    # checkout (measured: simulator start 20 s -> 0.5 s).  Entries that are
+    # files, or have no port, are kept.  PARK_KEEP_ALL_LICENSES=1 skips this.
+    [ -z "${PARK_KEEP_ALL_LICENSES:-}" ] || return 0
+    command -v timeout >/dev/null 2>&1 || return 0
+    local dead var e keep
+    dead="$(
+        printf '%s:%s:%s' "${LM_LICENSE_FILE:-}" "${SNPSLMD_LICENSE_FILE:-}" "${CDS_LIC_FILE:-}" \
+            | tr ':' '\n' | awk 'NF && !seen[$0]++' \
+            | while IFS= read -r e; do
+                  case "$e" in
+                      ?*@?*) ( timeout 1 bash -c "exec 3<>/dev/tcp/${e#*@}/${e%%@*}" 2>/dev/null \
+                               || printf '%s\n' "$e" ) & ;;
+                  esac
+              done
+        wait
+    )"
+    [ -n "$dead" ] || return 0
+    for var in LM_LICENSE_FILE SNPSLMD_LICENSE_FILE CDS_LIC_FILE; do
+        keep="$(printf '%s' "${!var:-}" | tr ':' '\n' | grep -vxF -e "$dead" | paste -sd: -)"
+        # if nothing answered, keep the original list and let the tool report it
+        [ -n "$keep" ] && export "$var=$keep"
+    done
+}
+
 if [ -z "${PARK_ENV_LICENSES_DONE:-}" ]; then
     _park_import_csh "$CAD_ROOT/synopsys/CIC/license.cshrc"
     _park_import_csh "$CAD_ROOT/cadence/CIC/license.cshrc"
     : "${SNPSLMD_LICENSE_FILE:=${LM_LICENSE_FILE:-}}"
     : "${CDS_LIC_FILE:=${LM_LICENSE_FILE:-}}"
     export LM_LICENSE_FILE SNPSLMD_LICENSE_FILE CDS_LIC_FILE
+    _park_prune_licenses
     export PARK_ENV_LICENSES_DONE=1
 fi
 
@@ -65,5 +96,5 @@ export PARK_ROOT="$_park_here"
 [ -x "$_park_here/.venv/bin/python" ] && _park_path_prepend "$_park_here/.venv/bin"
 export PYTHONPATH="$_park_here/model:$_park_here/sim:$_park_here${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHONDONTWRITEBYTECODE=1
-unset -f _park_import_csh _park_resolve _park_path_prepend
+unset -f _park_import_csh _park_resolve _park_path_prepend _park_prune_licenses
 unset _park_here
