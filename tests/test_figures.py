@@ -25,8 +25,15 @@ FIG_DIR = ROOT / "docs" / "figures"
 sys.path.insert(0, str(FIG_DIR))
 sys.path.insert(0, str(ROOT / "syn"))
 
-import schematic  # noqa: E402,F401  (Agg backend and SVG settings before any drawing)
+import matplotlib  # noqa: E402
+
+_SESSION_RC = {k: v for k, v in matplotlib.rcParams.items() if k != "backend"}
+import schematic  # noqa: E402  (Agg backend; sets the figure rcParams on import)
 import matplotlib.pyplot as plt  # noqa: E402
+
+# Leave the rest of the pytest session's rcParams as they were; the tests
+# here draw inside rc_context(schematic.RC) instead (fixture below).
+matplotlib.rcParams.update({k: _SESSION_RC[k] for k in schematic.RC})
 
 import check_synth  # noqa: E402
 import fig_measured as fm  # noqa: E402
@@ -38,6 +45,12 @@ from layout_check import check_layout  # noqa: E402
 from parkfx.config import Config, load_manifest, supported_configs  # noqa: E402
 
 OVERVIEW = [c.name for c in fm.OVERVIEW_CONFIGS]
+
+
+@pytest.fixture(autouse=True)
+def figure_settings():
+    with matplotlib.rc_context(schematic.RC):
+        yield
 # Figures whose content depends only on the RTL contract (not on other tracks' results).
 STRUCTURAL = [f for f in make_figures.FIGURES if not f.measured]
 

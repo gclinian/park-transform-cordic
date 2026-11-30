@@ -39,13 +39,14 @@ import matplotlib.pyplot as plt  # noqa: E402  (backend must be chosen first)
 from matplotlib.font_manager import FontProperties  # noqa: E402
 from matplotlib.patches import FancyBboxPatch, Polygon, Rectangle  # noqa: E402
 
-matplotlib.rcParams.update({
+RC = {                        # the settings every figure is drawn with
     "svg.hashsalt": "park-core-figures",
     "svg.fonttype": "path",
     "font.family": "DejaVu Sans",
     "hatch.linewidth": 0.6,
     "path.simplify": False,
-})
+}
+matplotlib.rcParams.update(RC)
 
 UNIT_IN = 0.1                 # one data unit in inches
 SHEET_W = 70.0                # sheet width in units
