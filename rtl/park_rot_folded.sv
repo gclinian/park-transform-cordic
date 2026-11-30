@@ -113,14 +113,22 @@ module park_rot_folded
     // out_valid marks the one cycle that carries a result: the edge at which
     // done is high.  With HOLD_OUT the register loads at that edge only and
     // holds the result in between; without, it loads on every edge.  It
-    // samples rot before an accept at the same edge replaces it.
+    // samples rot before an accept at the same edge replaces it.  The two
+    // cases are separate blocks, as in trig_cordic_folded.
     always_ff @(posedge clk) begin
         if (rst) out_valid <= 1'b0;
         else     out_valid <= done;
     end
 
-    always_ff @(posedge clk) begin
-        if (done || !HOLD_OUT) begin
+    if (HOLD_OUT) begin : g_hold
+        always_ff @(posedge clk) begin
+            if (done) begin
+                u <= rot_post(rot.x);
+                v <= rot_post(rot.y);
+            end
+        end
+    end else begin : g_every_edge
+        always_ff @(posedge clk) begin
             u <= rot_post(rot.x);
             v <= rot_post(rot.y);
         end

@@ -131,6 +131,9 @@ module trig_cordic_folded
     // done is high.  With HOLD_COEF the register loads at that edge only and
     // holds the result in between; without, it loads on every edge.  It
     // samples the held copy before an accept at the same edge replaces it.
+    // The two cases are separate blocks, so HOLD_COEF = 0 elaborates exactly
+    // the every-edge register (Design Compiler mapped an enable that is
+    // constantly true to a slightly different netlist).
     assign coef = cordic_post(rot.x, rot.y, held.quad);
 
     always_ff @(posedge clk) begin
@@ -138,8 +141,18 @@ module trig_cordic_folded
         else     out_valid <= done;
     end
 
-    always_ff @(posedge clk) begin
-        if (done || !HOLD_COEF) begin
+    if (HOLD_COEF) begin : g_hold
+        always_ff @(posedge clk) begin
+            if (done) begin
+                out_cos  <= coef.cos;
+                out_sin  <= coef.sin;
+                out_mode <= held.mode;
+                out_x    <= held.x;
+                out_y    <= held.y;
+            end
+        end
+    end else begin : g_every_edge
+        always_ff @(posedge clk) begin
             out_cos  <= coef.cos;
             out_sin  <= coef.sin;
             out_mode <= held.mode;
