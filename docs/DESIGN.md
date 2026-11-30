@@ -363,6 +363,14 @@ multiplier datapath. Synthesis of those three shows that the datapath's four
 (`results/synth/`). The two extensions below explore what that finding
 suggests. They are additions: with `UNROLL = 1` and `ARCH` 0..2 the core is
 bit- and cycle-identical to the baseline, and every baseline result stays valid.
+Five baseline files change in text (`cordic_common.sv`, `trig_cordic_folded.sv`,
+`trig_cordic_pipe.sv`, `park_core.sv`, `files.f`), so their hashes no longer
+match `results/synth/rtl_sources.csv`, which records the RTL before this
+section, and Design Compiler names the engines `..._UNROLL1`. Their hardware
+does not change: Formality proves the RTL equivalent to that earlier RTL for
+every baseline row of the manifest and for `N_ITER` 1, 2 and 24, and
+re-synthesis of lut256, fold14 and pipe14 at 1.9 ns gives the recorded area,
+cells, flip-flops, slack and cell list.
 
 ### 9.1 `UNROLL`: micro-rotations per clock (ARCH 1, 2, 3, 4)
 
@@ -439,6 +447,16 @@ shortens the input-to-`R0` path that limits the rotator's clock. There is no
 special case for the axes. The integer model asserts that no intermediate
 leaves 25 bits (x, y) or 24 bits (z). Saturation behaves like the baseline: the
 rounded result is clamped to the 16-bit word.
+
+The pre stage (constant multiplication, rounding, quarter turn) lies between
+the input pins and `R0`, while the engines of ARCH 0..2 register their inputs
+almost directly. Under the I/O constraint of the synthesis flow (input delay
+0.2 x period) that input-to-`R0` path, rather than a rotation stage, can set a
+rotator's clock. Synthesis therefore reports the register-to-register and the
+input-to-register timing of ARCH 3, 4 separately, and a rotator's clock is
+compared with ARCH 0..2 only with that split. Registering the raw inputs in
+`R0` and scaling them on the way to `R1` would leave the clock to the core's
+own stages for one more cycle of latency (`C + 3`); it is not built.
 
 Rotator results are **not** bit-identical to ARCH 0..2 (different arithmetic);
 they have their own integer oracle and are judged by the same float64 oracle
