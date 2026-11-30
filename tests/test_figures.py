@@ -1,0 +1,416 @@
+"""Tests of the figure generator (docs/figures/); no simulator or EDA tool needed.
+
+    source env.sh && python -m pytest tests/test_figures.py -q
+
+The results trees used here are fixtures written into tmp_path with round,
+obviously synthetic numbers; they exercise the reading and checking code of
+fig_measured.py, never the committed results.
+"""
+from __future__ import annotations
+
+import csv
+import getpass
+import hashlib
+import json
+import re
+import shutil
+import socket
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+FIG_DIR = ROOT / "docs" / "figures"
+sys.path.insert(0, str(FIG_DIR))
+sys.path.insert(0, str(ROOT / "syn"))
+
+import schematic  # noqa: E402,F401  (Agg backend and SVG settings before any drawing)
+import matplotlib.pyplot as plt  # noqa: E402
+
+import check_synth  # noqa: E402
+import fig_measured as fm  # noqa: E402
+import fig_overview  # noqa: E402
+import make_figures  # noqa: E402
+from fig_stages import (checked_plan, pipe_stage_steps, register_bits, stage_plan,  # noqa: E402
+                        unrolled_index)
+from layout_check import check_layout  # noqa: E402
+from parkfx.config import Config, load_manifest, supported_configs  # noqa: E402
+
+OVERVIEW = [c.name for c in fm.OVERVIEW_CONFIGS]
+# Figures whose content depends only on the RTL contract (not on other tracks' results).
+STRUCTURAL = [f for f in make_figures.FIGURES if not f.measured]
+
+
+# --------------------------------------------------------------------------
+# Stage plans, UNROLL indices, register counts
+# --------------------------------------------------------------------------
+
+def test_every_supported_configuration_has_a_stage_plan_matching_the_contract():
+    """One register load per edge up to Config.latency, and a folded core's
+    rot register busy for exactly II edges, for all 1,205 configurations."""
+    configs = supported_configs()
+    assert len(configs) == 1205
+    for cfg in configs:
+        offsets = checked_plan(cfg)
+        names = [s.name for s in stage_plan(cfg)]
+        if cfg.arch in ("pipe", "rpipe"):
+            prefix = "P" if cfg.arch == "pipe" else "R"
+            assert names[0] == f"{prefix}0" and len(
+                [n for n in names if n.startswith(prefix)]) == cfg.rotation_cycles + 2
+        if cfg.folded:
+            assert offsets["rot"] == list(range(cfg.rotation_cycles + 1))
+        assert ("D1" in names) == cfg.has_datapath
+
+
+@pytest.mark.parametrize("n", range(1, 25))
+def test_unrolled_copies_apply_every_micro_rotation_once_in_order(n):
+    """DESIGN 9.1: copy j applies c*U + j in cycle c; copies past N-1 pass
+    through, only in the last cycle; the pipeline's stages partition 0..N-1."""
+    for u in range(1, n + 1):
+        cfg = Config("fold", n_iter=n, unroll=u)
+        c = cfg.rotation_cycles
+        applied = [unrolled_index(k, j, cfg) for k in range(c) for j in range(u)]
+        assert [i for i in applied if i is not None] == list(range(n))
+        assert all(i is not None for i in applied[:(c - 1) * u])
+        steps = pipe_stage_steps(Config("pipe", n_iter=n, unroll=u))
+        assert [i for s in steps for i in s] == list(range(n)) and len(steps) == c
+
+
+def test_unroll_figure_examples():
+    f2, f4 = Config.from_name("fold14u2"), Config.from_name("fold14u4")
+    assert [unrolled_index(k, 0, f2) for k in range(7)] == [0, 2, 4, 6, 8, 10, 12]
+    assert [unrolled_index(k, 1, f2) for k in range(7)] == [1, 3, 5, 7, 9, 11, 13]
+    assert [j for j in range(4) if unrolled_index(3, j, f4) is None] == [2, 3]
+
+
+def test_declared_register_bits_equal_the_synthesis_tracks_hand_count():
+    """fig_stages counts declarations by role; syn/check_synth counts the
+    DESIGN.md registers and subtracts the bits the RTL leaves out.  The two
+    were written independently and must agree on every baseline row."""
+    manifest = json.loads((ROOT / "params" / "manifest.json").read_text())
+    rows = [r for r in manifest["configs"] if r["arch"] in ("lut", "fold", "pipe")]
+    assert len(rows) == 17 + 8          # baseline rows and the UNROLL rows of fold/pipe
+    for row in rows:
+        if row.get("unroll", 1) != 1:
+            continue
+        expected = check_synth.design_md_count(row) - check_synth.rtl_omitted_bits(row)
+        assert register_bits(Config.from_name(row["name"]))["total_b"] == expected, row["name"]
+
+
+def test_register_bits_by_role():
+    rfold = register_bits(Config.from_name("rfold14"))
+    rpipe = register_bits(Config.from_name("rpipe14"))
+    assert rfold["alignment_b"] == rpipe["alignment_b"] == 0
+    assert rfold["datapath_b"] == rpipe["datapath_b"] == 0
+    assert rpipe["state_b"] == 14 * (25 + 25 + 24) + 2 * 25           # R0..R13 x,y,z; R14 x,y
+    for name in ("lut256", "fold14", "pipe14u2", "rpipe14u7"):
+        bits = register_bits(Config.from_name(name))
+        assert bits["total_b"] == sum(v for k, v in bits.items() if k != "total_b")
+
+
+# --------------------------------------------------------------------------
+# Reading other tracks' results (fixture trees)
+# --------------------------------------------------------------------------
+
+def _write_csv(path: Path, rows: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+
+
+def make_tree(root: Path, *, synth_rtl="current", pnr_rtl="current", tests_rtl="current",
+              breakdown_ok=True, observed=None) -> Path:
+    """A repository tree with a two-file RTL and results of round, synthetic
+    numbers.  synth_rtl / pnr_rtl / tests_rtl: 'current', 'other' or None (no
+    record); observed: {config: (latency, II)} the regression reports instead
+    of the designed values."""
+    (root / "rtl").mkdir(parents=True)
+    (root / "rtl" / "files.f").write_text("# order\nrtl/a.sv\nrtl/b.sv\n")
+    (root / "rtl" / "a.sv").write_text("module a; endmodule\n")
+    (root / "rtl" / "b.sv").write_text("module b; endmodule\n")
+    rtl = fm.current_rtl(root)
+
+    def record(kind):
+        return rtl if kind == "current" else {**rtl, "rtl/a.sv": "0" * 64}
+
+    if synth_rtl:
+        _write_csv(root / fm.SYNTH_RTL, [{"campaign": c, "file": f, "sha256": h}
+                                         for c in ("sweep", "common", "extension")
+                                         for f, h in record(synth_rtl).items()])
+    parts = {"lut256": (10000, 2000, 1000, 0, 100), "fold14": (10000, 4000, 0, 0, 100),
+             "pipe14": (10000, 20000, 0, 0, 100), "rfold14": (0, 0, 0, 8000, 100),
+             "rpipe14": (0, 0, 0, 30000, 100)}
+    rows = []
+    for name, (dp, eng, rom, rot, rest) in parts.items():
+        camp = "extension" if name.startswith("r") else "common"
+        total = dp + eng + rom + rot + rest + (0 if breakdown_ok else 50)
+        row = {"config": name, "campaign": camp, "period_constraint_ns": "2.000", "met": "yes",
+               "hold_coef": "1" if name in ("fold14", "rfold14") else "",
+               "reg2reg_worst_slack_ns": "0.010", "in2reg_worst_slack_ns": "0.020",
+               "area_total_cell_um2": f"{total:.2f}", "area_datapath_um2": f"{dp:.2f}",
+               "area_trig_engine_um2": f"{eng:.2f}", "area_rom_um2": f"{rom:.2f}" if rom else "",
+               "area_rotator_um2": f"{rot:.2f}", "area_remainder_um2": f"{rest:.2f}",
+               "dc_version": "V-test", "library": "test_library"}
+        rows.append(row)
+        # The run one ladder step below the achieved period: rotators fail input to register.
+        rows.append({**row, "campaign": "extension" if name.startswith("r") else "sweep",
+                     "period_constraint_ns": "1.900", "met": "no",
+                     "reg2reg_worst_slack_ns": "0.005" if name.startswith("r") else "-0.010",
+                     "in2reg_worst_slack_ns": "-0.030" if name.startswith("r") else "0.100"})
+    rows.append({**rows[2], "hold_coef": "0", "area_total_cell_um2": "1.00"})   # ablation row
+    _write_csv(root / fm.SYNTH_SUMMARY, rows)
+    achieved = [{"config": n, "stage": "post-synthesis (test)", "achieved_period_ns": "2.000",
+                 "first_fail_below_ns": "1.900"} for n in OVERVIEW]
+    _write_csv(root / fm.SYNTH_ACHIEVED, achieved[:3])
+    _write_csv(root / fm.SYNTH_ACHIEVED_EXT, achieved[3:])
+    _write_csv(root / fm.PNR_ACHIEVED, [{"campaign": "ladder", "config": n,
+                                         "stage": "post-route (test)",
+                                         "achieved_period_ns": "2.500"} for n in OVERVIEW[:3]])
+    if pnr_rtl:
+        (root / fm.PNR_RTL).parent.mkdir(parents=True, exist_ok=True)
+        (root / fm.PNR_RTL).write_text(json.dumps(record(pnr_rtl)))
+    observed = observed or {}
+    _write_csv(root / fm.TESTS_SUMMARY, [
+        {"config": n, "latency_expected": c.latency, "ii_expected": c.ii,
+         "latency_observed": observed.get(n, (c.latency, c.ii))[0],
+         "ii_observed": observed.get(n, (c.latency, c.ii))[1]}
+        for n, c in ((n, Config.from_name(n)) for n in OVERVIEW)])
+    if tests_rtl:
+        sources = {f: h for f, h in record(tests_rtl).items() if f != "rtl/files.f"}
+        (root / fm.TESTS_VERSIONS).write_text(json.dumps(
+            {"sources_sha256": {**sources, "tb/tb_park_core.sv": "1" * 64}}))
+    return root
+
+
+def test_results_of_this_revision_are_read_exactly(tmp_path):
+    m = fm.read_measured(make_tree(tmp_path))
+    assert m.notes == ["No post-route clock of rfold14, rpipe14: no row of campaign ladder in "
+                       "results/pnr/achieved_clock.csv."]
+    assert m.get("fold14", "area_total_cell_um2").value == "14100.00"   # not the HOLD_COEF = 0 row
+    assert m.get("rpipe14", "area_rotator_um2").value == "30000.00"
+    assert (m.get("rpipe14", "area_total_cell_um2").row
+            == "campaign extension, period_constraint_ns 2.000")
+    assert {m.get(n, "period_constraint_ns").value for n in OVERVIEW} == {"2.000"}
+    assert m.get("pipe14", "achieved_period_ns").value == "2.000"
+    assert m.get("pipe14", "failing_paths_below").value == "register to register"
+    assert m.get("rfold14", "failing_paths_below").value == "input to register"
+    assert m.get("lut256", "postroute_period_ns").value == "2.500"
+    assert m.get("rfold14", "postroute_period_ns") is None
+    tput = m.get("fold14", "throughput_mtps")
+    assert tput.kind == "derived" and float(tput.value) == round(1000 / (2.0 * 15), 1)
+    assert m.get("lut256", "throughput_mtps").value == "500.0"
+    assert m.get("rpipe14", "latency_observed").value == "16"
+    assert m.get("rfold14", "ii_observed").value == "15"
+    by_path = {i.path: i for i in m.inputs}
+    for rel in fm.INPUT_FILES:
+        assert by_path[rel].sha256 == hashlib.sha256((tmp_path / rel).read_bytes()).hexdigest()
+    assert by_path[fm.SYNTH_RTL].describes == ("campaign sweep: this revision; campaign common: "
+                                               "this revision; campaign extension: this revision")
+
+
+def test_results_of_another_revision_are_left_out_and_said_so(tmp_path):
+    m = fm.read_measured(make_tree(tmp_path, synth_rtl="other", pnr_rtl="other",
+                                   tests_rtl="other"))
+    assert m.values == []
+    assert any("No area of lut256, fold14, pipe14: synthesis campaign common measured another "
+               "revision" in n for n in m.notes)
+    assert any("No post-route clock of lut256, fold14, pipe14: place-and-route campaign ladder "
+               "measured another revision" in n for n in m.notes)
+    by_path = {i.path: i for i in m.inputs}
+    assert by_path[fm.PNR_ACHIEVED].describes == "campaign ladder: another revision"
+    assert by_path[fm.SYNTH_SUMMARY].used_for == "nothing"
+
+
+def test_unrecorded_rtl_counts_as_unknown_and_tracks_are_judged_separately(tmp_path):
+    m = fm.read_measured(make_tree(tmp_path, synth_rtl=None, pnr_rtl="current"))
+    assert {v.quantity for v in m.values} == {"postroute_period_ns", "latency_observed",
+                                              "ii_observed"}
+    assert any("No area of lut256, fold14, pipe14: synthesis campaign common has no RTL record "
+               "in results/synth/rtl_sources.csv." == n for n in m.notes)
+
+
+def test_absent_results_give_a_design_only_overview(tmp_path):
+    tree = tmp_path / "repo"
+    (tree / "rtl").mkdir(parents=True)
+    (tree / "rtl" / "files.f").write_text("rtl/a.sv\n")
+    (tree / "rtl" / "a.sv").write_text("module a; endmodule\n")
+    m = fm.read_measured(tree)
+    assert m.values == []
+    assert all(i.sha256 == "" and i.describes == "absent" for i in m.inputs)
+    assert "No areas: results/synth/synth_summary.csv is absent." in m.notes
+
+
+def test_the_regression_counts_only_when_it_simulated_this_revision(tmp_path):
+    m = fm.read_measured(make_tree(tmp_path / "a", tests_rtl="other"))
+    assert m.get("fold14", "latency_observed") is None
+    assert ("No observed latency and II of lut256, fold14, pipe14, rfold14, rpipe14: the RTL "
+            "regression measured another revision of the RTL "
+            "(results/tests/versions_vcs.json).") in m.notes
+    m = fm.read_measured(make_tree(tmp_path / "b", tests_rtl=None))
+    assert any("the RTL regression has no RTL record" in n for n in m.notes)
+
+
+def test_an_observed_latency_other_than_the_design_is_drawn(tmp_path):
+    m = fm.read_measured(make_tree(tmp_path, observed={"fold14": (19, 15)}))
+    fig = fig_overview.draw_overview(m)
+    try:
+        assert check_layout(fig) == []
+        texts = _texts(fig)
+        assert "RTL simulation observed latency 19, II 15" in texts
+        assert ("observed the designed latency and II for lut256, pipe14, rfold14, rpipe14 of "
+                "lut256, fold14, pipe14, rfold14, rpipe14; a cell says where it observed others"
+                ) in " ".join(texts.split())
+    finally:
+        plt.close(fig)
+
+
+def test_a_breakdown_that_does_not_add_up_is_not_drawn(tmp_path):
+    m = fm.read_measured(make_tree(tmp_path, breakdown_ok=False))
+    assert m.get("fold14", "area_total_cell_um2") is not None
+    assert m.get("fold14", "area_datapath_um2") is None
+    assert any(n.startswith("No area breakdown of lut256") for n in m.notes)
+
+
+# --------------------------------------------------------------------------
+# Drawing, layout, staleness, README, scrubbing
+# --------------------------------------------------------------------------
+
+def _texts(fig) -> str:
+    return "\n".join(t.get_text() for t in fig.axes[0].texts)
+
+
+def test_overview_draws_every_measured_number_and_passes_the_layout_check(tmp_path):
+    m = fm.read_measured(make_tree(tmp_path))
+    fig = fig_overview.draw_overview(m)
+    try:
+        assert check_layout(fig) == []
+        texts = _texts(fig)
+        assert "area 14,100 µm² at 2.000 ns (post-synth.)" in texts                # fold14
+        assert "clock 2.000 ns post-synthesis, fails in→reg below" in texts       # rotators
+        assert "clock 2.500 ns post-route" in texts
+        assert "33.3 M transforms/s, derived: 1 / (2.000 ns × II 15)" in texts
+        assert "Cell area at the common clock constraint 2.000 ns" in texts
+        assert "designed latency and II for all 5 (lut256, fold14, pipe14, rfold14, rpipe14)" in (
+            " ".join(texts.split()))
+    finally:
+        plt.close(fig)
+
+
+@pytest.mark.parametrize("variant", ["design-only", "other revision"])
+def test_overview_without_numbers_says_why(tmp_path, variant):
+    m = None if variant == "design-only" else fm.read_measured(
+        make_tree(tmp_path, synth_rtl="other", pnr_rtl="other"))
+    fig = fig_overview.draw_overview(m)
+    try:
+        assert check_layout(fig) == []
+        texts = _texts(fig)
+        assert "µm²" not in texts and "ns post-route" not in texts
+        if m is not None:
+            assert texts.count("area, clock: none for this RTL (notes below)") == 5
+            assert "another revision" in texts
+    finally:
+        plt.close(fig)
+
+
+def test_structural_figures_pass_the_layout_check_and_are_committed_current(tmp_path):
+    """Every figure that depends only on the RTL contract renders without a
+    layout problem and byte-identical to its committed SVG; the overview,
+    which also reads results/synth and results/pnr, is left to make
+    figures-check (a rerun of those tracks makes it stale by design)."""
+    for figure in STRUCTURAL:
+        fig = figure.draw()
+        try:
+            assert check_layout(fig) == [], figure.name
+            out = tmp_path / f"{figure.name}.svg"
+            fig.savefig(out, format="svg", metadata=make_figures.SVG_METADATA)
+            assert out.read_bytes() == (FIG_DIR / f"{figure.name}.svg").read_bytes(), figure.name
+        finally:
+            plt.close(fig)
+
+
+def test_check_detects_stale_missing_and_orphaned_files(tmp_path, monkeypatch):
+    figures = tuple(f for f in make_figures.FIGURES if f.name == "architectures_overview")
+    monkeypatch.setattr(make_figures, "FIGURES", figures)
+    tree = make_tree(tmp_path / "repo")
+    out, good = tmp_path / "figures", tmp_path / "good"
+    make_figures.write_all(out, png=False, root=tree)
+    shutil.copytree(out, good)
+    assert make_figures.check(out, root=tree) == 0
+
+    def restore():
+        shutil.rmtree(out)
+        shutil.copytree(good, out)
+
+    # The synthesis track's results change: the overview and its records are stale.
+    summary = tree / fm.SYNTH_SUMMARY
+    original = summary.read_text()
+    summary.write_text(original.replace("14100.00", "14200.00"))
+    assert make_figures.check(out, root=tree) == 1
+    summary.write_text(original)
+    (out / "README.md").write_text((out / "README.md").read_text() + "edited by hand\n")
+    assert make_figures.check(out, root=tree) == 1
+    restore()
+    (out / "architectures_overview.svg").unlink()
+    assert make_figures.check(out, root=tree) == 1
+    restore()
+    (out / "old_figure.svg").write_text("<svg/>")
+    assert make_figures.check(out, root=tree) == 1
+
+
+def _readme_table(text: str, header_start: str) -> list[list[str]]:
+    lines = text.splitlines()
+    start = next(i for i, ln in enumerate(lines) if ln.startswith(header_start))
+    rows = []
+    for ln in lines[start + 2:]:
+        if not ln.startswith("|"):
+            break
+        rows.append([c.strip() for c in ln.strip("|").split("|")])
+    return rows
+
+
+def test_committed_readme_tables_are_the_csv_files():
+    readme = (FIG_DIR / "README.md").read_text()
+    with open(FIG_DIR / "register_bits.csv", newline="") as f:
+        bits = list(csv.DictReader(f))
+    table = _readme_table(readme, "| Configuration | state |")
+    assert table == [[r["config"], r["state_b"], r["result_b"], r["alignment_b"], r["control_b"],
+                      r["valid_b"], r["datapath_b"], r["total_b"]] for r in bits]
+    with open(FIG_DIR / "overview_inputs.csv", newline="") as f:
+        inputs = list(csv.DictReader(f))
+    table = _readme_table(readme, "| File | SHA-256")
+    assert [(r[0].strip("`"), r[1]) for r in table] == [(i["file"], i["sha256"][:16] or "-")
+                                                        for i in inputs]
+    with open(FIG_DIR / "figures.csv", newline="") as f:
+        names = [r["figure"] for r in csv.DictReader(f)]
+    assert names == [f.name for f in make_figures.FIGURES]
+    assert [r[0].strip("`") for r in _readme_table(readme, "| Figure |")] == names
+
+
+def test_generated_text_names_no_site_path_host_or_user(tmp_path):
+    tree = make_tree(tmp_path / "repo")
+    out = tmp_path / "records"
+    out.mkdir()
+    m = fm.read_measured(tree)
+    fm.write_records(m, out)
+    make_figures.write_csv(out / "figures.csv", make_figures.FIGURE_FIELDS,
+                           make_figures.figure_rows([f.name for f in make_figures.FIGURES]))
+    make_figures.write_csv(out / "register_bits.csv",
+                           ("config", "arch") + make_figures.REGISTER_FIELDS,
+                           make_figures.register_rows())
+    make_figures.write_readme(out, m.notes)
+    host, user = socket.gethostname().split(".")[0], getpass.getuser()
+    identity = re.compile(rf"(\b{re.escape(host)}\b|\b{re.escape(user)}\b|/ibmnas|/home/|/tmp/|"
+                          rf"{re.escape(str(ROOT))}|{re.escape(str(tmp_path))})")
+    for path in [*out.iterdir(), *(FIG_DIR / n for n in ("README.md", "figures.csv",
+                                                       "register_bits.csv", "overview_inputs.csv",
+                                                       "overview_values.csv"))]:
+        match = identity.search(path.read_text())
+        assert match is None, f"{path.name} names {match.group(0)!r}"
+
+
+def test_manifest_holds_the_drawn_configurations():
+    names = {e.config.name for e in load_manifest()}
+    assert set(OVERVIEW) | {"fold14u2", "pipe14u2"} <= names
