@@ -192,8 +192,11 @@ fold14 transform, against 17.9 and 12 pJ for pipe14 (`results/gls/`).
 `HOLD_COEF = 0` keeps the every-edge loading, with only `valid` gated, so the
 saving can be measured with the same source. The setting changes no output
 value and no cycle: `out_valid` marks the same edges, and the registers hold
-the same values there (`tests/test_hold.py` compares the event logs of both
-settings over the regression stimulus).
+the same values there. `tests/test_hold.py` checks both halves: in a
+waveform, the register changes only on edges at which `out_valid` rises
+(and, at `HOLD_COEF = 0`, also in between), and the event logs of both
+settings are identical over the regression's batch and stream stimuli
+(section 8).
 
 **Pipelined** (`trig_cordic_pipe`): stage `P0` registers `pre` (accept edge),
 stages `P1 .. PN` register micro-rotations `0 .. N-1`, stage `P(N+1)` registers
@@ -451,9 +454,9 @@ leaves the committed evidence alone. The files, described in
   requests exercised (requests per mode, clipped results, rounding ties per
   output and sign) and its failure counts;
 - `checks_<sim>.csv`: per check and configuration (the checks of SPEC.md
-  section 3, the gate-level check and `coefficient_hold`), the measured
-  values (for example the RTL outputs at +90 degrees), the test and its
-  outcome;
+  section 3, the gate-level check, `hold_register` and `coefficient_hold`),
+  the measured values (for example the RTL outputs at +90 degrees), the test
+  and its outcome;
 - `versions_<sim>.json`: simulator, compiler, Python and package versions,
   the exact compile and run commands, parameter sets, seeds and source hashes;
 - `pytest_<sim>.log`: the verbose pytest output, passed through
@@ -466,10 +469,18 @@ random stimuli, and is skipped for a configuration without one; its runs are
 recorded as `gls_*`.
 
 `tests/test_hold.py` builds every folded configuration of the regression a
-second time with `+define+HOLD_COEF=0` (section 3.5) and requires, for every
-stimulus the regression gives that configuration, an event log identical to
-the one of the default build; its runs do not count in the summary, its
-result is the check `coefficient_hold`.
+second time with `+define+HOLD_COEF=0` (section 3.5). In a VCD of one short
+batch, every output of the register after the rotation of the default build
+may change only on an edge at which the engine's `out_valid` rises, and at
+`HOLD_COEF = 0` the coefficient (`out_cos`, a rotator's `u`) must also
+change in between (check `hold_register`). Every batch and stream stimulus
+with which the regression checks that configuration's values (protocol,
+directed, random, phase sweep, rotator ties, the harness's protocol
+scenario and random stream) must give an event log identical to the default
+build's (check `coefficient_hold`); not repeated are the harness's session,
+timeout, probe, unknown-value and waveform scenarios, which check the
+testbench and the harness, the waveform of `tests/test_rotator.py` and the
+RTL subset of the accuracy track. Its runs do not count in the summary.
 
 ## 9. Extensions beyond the brief
 
@@ -595,7 +606,8 @@ other at equal `N_ITER`, for every `UNROLL`.
 The output register loads only at `E+C+1`, the edge at which `done` is high,
 and holds `u`, `v` until the next result, for the reason of section 3.5:
 otherwise it, and the pins `u`, `v`, follow every intermediate rotation state.
-`park_core` passes `HOLD_COEF` to it; `HOLD_COEF = 0` loads it on every edge.
+`park_core` passes `HOLD_COEF` to it; `HOLD_COEF = 0` loads it on every edge,
+and `tests/test_hold.py` checks both settings as in section 3.5.
 Here no multiplier follows, so the saving is the switching of the 32 output
 flip-flops and of whatever the pins drive; it is not measured yet.
 

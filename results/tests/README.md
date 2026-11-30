@@ -11,7 +11,7 @@ made, section 9.5 what the regression adds for the architecture extensions.
 |---|---|---|
 | `summary_<sim>.csv` / `.json` | configuration: the manifest rows in manifest order, then the parameter corners of `tests/test_equivalence.py` with the role `corner` | scoreboard totals over every run of the configuration, latency and II observed against the contract (`*_expected` columns come from `parkfx.Config`), counts of passed, failed and skipped tests, the seeds used, and `ok` (scoreboard clean, no failed test, contract cycles observed). The JSON also holds both tables below, the failing test ids and a description of every column (`fields`). |
 | `runs_<sim>.csv` | simulator run of a configuration | accepted requests per mode (`mode0` forward, `mode1` inverse), requests with a component the integer oracle clips, exact output rounding ties per output and sign (the word the output rounding drops bits of lies exactly half an output LSB between two codes: the datapath's sum, or a rotator core's final x_N or y_N), and the failure counts of that run |
-| `checks_<sim>.csv` | check (SPEC section 3, gate level, `coefficient_hold`) and configuration | the values the test measured (`measured`), the test id and its outcome; `spec` states the check |
+| `checks_<sim>.csv` | check (SPEC section 3, gate level, `hold_register`, `coefficient_hold`) and configuration | the values the test measured (`measured`), the test id and its outcome; `spec` states the check |
 | `versions_<sim>.json` | session | simulator, C compiler, Python and package versions, exact compile and run commands, parameter sets, seeds, SHA-256 of every RTL and testbench source (a gate-level netlist's SHA-256 is in its `gate_level` check row) |
 | `pytest_<sim>.log` | session | the verbose pytest output with this machine's locations replaced (`scripts/portable_log.py`) |
 
@@ -33,6 +33,7 @@ of `tests/test_hold.py`, which are compared with them and not counted.
 | Every phase code; every ROM word and CORDIC coefficient reached | `every_phase` | `phase_sweep` | `tests/test_equivalence.py` |
 | Folded and pipelined CORDIC bit-identical at equal N (and, docs/DESIGN.md 9.1 to 9.3, every UNROLL and both rotator schedules) | `schedules_agree` (differing transactions, against the group's folded UNROLL = 1 member) | `phase_sweep` | `tests/test_equivalence.py` |
 | Latency and II against the contract (docs/DESIGN.md 3.6 and 9.3) | `cycle_contract` | every run (`latency_observed`, `ii_observed`) | `tests/test_protocol.py` |
+| The register after a folded core's rotation loads only with a result at `HOLD_COEF = 1`, and on other edges too at `HOLD_COEF = 0` (docs/DESIGN.md 3.5, 9.2) | `hold_register` (results, value changes of each output of the register per setting, and how many fall on edges without a result) | not counted | `tests/test_hold.py` |
 | The coefficient hold of the folded cores (docs/DESIGN.md 3.5) changes no event | `coefficient_hold` (stimuli compared, transactions, differing stimuli) | not counted | `tests/test_hold.py` |
 | The synthesized netlist computes the same integers | `gate_level` (netlist SHA-256, and whether `results/synth/rtl_sources.csv` names the current RTL) | `gls_*` | `tests/test_gls.py` (skipped for a configuration without a netlist in `build/syn/gls/`) |
 
