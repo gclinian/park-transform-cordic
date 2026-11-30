@@ -1,0 +1,6 @@
+family,metric,points,values_um2,slope_um2_per_iteration,intercept_um2,r2,spread_pct,criterion,pass
+pipe,area_total_cell_um2,N_ITER 6 8 10 12 14 16,24396 29752 34730 39592 44689 49704,2517.4,9453,0.9998,68.1,straight-line fit R^2 >= 0.98,yes
+pipe,area_trig_engine_um2,N_ITER 6 8 10 12 14 16,9844 15172 20058 24988 30189 35212,2526.0,-5209,0.9999,112.4,straight-line fit R^2 >= 0.98,yes
+fold,area_total_cell_um2,N_ITER 6 8 10 12 14 16,20492 20398 21151 21444 20859 20939,55.8,20266,0.2807,5.0,(max - min) / mean <= 10%,yes
+fold,area_trig_engine_um2,N_ITER 6 8 10 12 14 16,5939 5905 6621 6603 6301 6324,44.3,5795,0.2858,11.4,reported only,
+all,area_datapath_um2,17 configurations,min 14458 max 14840 mean 14561,,,,2.6,reported only: same RTL in every configuration,
