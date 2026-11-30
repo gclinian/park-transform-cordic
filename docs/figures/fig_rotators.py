@@ -30,7 +30,8 @@ GAIN_PRODUCT_BITS = W + XW          # x * X0[N] at full width (rot_common GPW)
 def gain_note(cfg: Config) -> str:
     n = cfg.n_iter
     x0 = cordic_x0(n)
-    return (f"X0[{n}] = {x0} = round(2$^{{{XF}}}$ / K$_{{{n}}}$) ≈ {x0 / 2 ** XF:.4f} · 2$^{{{XF}}}$; "
+    return (f"X0[{n}] = {x0} = round(2$^{{{XF}}}$ / K$_{{{n}}}$) "
+            f"≈ {x0 / 2 ** XF:.4f} · 2$^{{{XF}}}$; "
             "each × X0[N] multiplies by this constant (shifts and adds after synthesis),")
 
 
@@ -99,7 +100,8 @@ def draw_rot_folded_core():
     fig, ax = sc.sheet(92.0, bottom=8.0)
     sc.title(ax, 99.2, f"Folded rotator core (ARCH 3, park_rot_folded), drawn for {cfg.name}: "
              f"N = N_ITER = {n}",
-             "A rotation-mode CORDIC turns the input vector itself, one micro-rotation reused N times;\n"
+             "A rotation-mode CORDIC turns the input vector itself, one micro-rotation "
+             "reused N times;\n"
              f"no multiplier datapath.  Latency N+2 = {cfg.latency}, II N+1 = {cfg.ii}.")
 
     # ---------------- upper band: pre, load mux, rot register, shared step, feedback
@@ -329,9 +331,9 @@ def draw_rot_pipe_core():
         gain_note(cfg),
         f"with the full {GAIN_PRODUCT_BITS}-bit product rounded once.  R0 stores x, y and z: the "
         "start vector is the scaled input (P0 of the",
-        "pipelined CORDIC stores only z, its start vector being constant).  R" + k + " drops z, which "
-        "post does not read.  Every stage carries",
-        "vld and nothing else: x, y are the data being rotated and mode only steers pre.  park_core "
-        "still instantiates u_dp with",
+        f"pipelined CORDIC stores only z, its start vector being constant).  R{k} drops z, "
+        "which post does not read.  Every stage carries",
+        "vld and nothing else: x, y are the data being rotated and mode only steers pre.  "
+        "park_core still instantiates u_dp with",
         "constant inputs; it idles and synthesis removes it."])
     return fig

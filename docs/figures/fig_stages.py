@@ -51,8 +51,8 @@ def stage_plan(cfg: Config) -> list[Stage]:
     c, k = cfg.rotation_cycles, c_symbol(cfg)
 
     def chain(prefix: str) -> list[str]:
-        return ([f"{prefix}0"] + [f"{prefix}{k}" if s == c else f"{prefix}{s}" for s in range(1, c + 1)]
-                + [f"{prefix}({k}+1)"])
+        middle = [f"{prefix}{k}" if s == c else f"{prefix}{s}" for s in range(1, c + 1)]
+        return [f"{prefix}0"] + middle + [f"{prefix}({k}+1)"]
 
     engine = {"lut": lambda: ["L1", "L2"],
               "fold": lambda: ["rot"] * (c + 1) + ["coefficient register"],
