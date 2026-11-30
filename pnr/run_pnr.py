@@ -13,9 +13,10 @@ Synthesis and layout are separate stages in build/pnr/<campaign>/:
                          (20 % of the period) rescaled to this period
         icc/  IC Compiler with pnr/icc_flow.tcl: floorplan, power plan,
               placement, clock tree, routing, post-route optimisation,
-              fillers, extraction
-        pt/   PrimeTime with pnr/pt_signoff.tcl: post-route setup and hold of
-              the routed netlist with the extracted parasitics, propagated clock
+              fillers, extraction (Cmax and Cmin)
+        pt/   PrimeTime with pnr/pt_signoff.tcl: post-route setup, hold and
+              design rules on the slow corner, hold on the fast corner, of the
+              routed netlist with the extracted parasitics, propagated clock
 
 With --syn-period-ns match every layout run gets its own synthesis at its
 own period instead (syn/<config>_<period>ps/).
@@ -35,9 +36,10 @@ Commands (from the repository root, after `source env.sh`):
         --lut-bits and --n-iter override its parameters (or define a
         configuration the manifest does not list).
 
-A run "closes" when PrimeTime reports no negative setup or hold slack, the
-router reports zero DRC violations and no open net, and the power nets are
-fully connected (parse_pnr.run_outcome).
+A run "closes" when PrimeTime reports no negative setup or hold slack on
+either corner and no design-rule violation, the router reports zero DRC
+violations and no open net, and the power nets are fully connected
+(parse_pnr.run_outcome).
 
 At the start of a campaign the RTL files listed in <rtl-root>/rtl/files.f are
 copied into build/pnr/<campaign>/rtl_snapshot/ with their SHA-256 hashes; every
@@ -166,7 +168,9 @@ def stage_command(stage: str, cfg: dict, period_ps: int, run_dir: Path, syn_dir:
             settings["IMPL_MARGIN_NS"] = margin_ns
         return ["icc_shell", "-64bit", "-no_home_init", "-no_local_init", "-x",
                 tcl_settings(settings) + f"; source {run_synth.tcl_word(ICC_SCRIPT)}"]
-    settings = {"NETLIST": run_dir / "icc" / "park_core_pnr.v", "SPEF": run_dir / "icc" / "park_core_pnr.spef",
+    settings = {"NETLIST": run_dir / "icc" / "park_core_pnr.v",
+                "SPEF_MAX": run_dir / "icc" / "park_core_pnr.spef.max",
+                "SPEF_MIN": run_dir / "icc" / "park_core_pnr.spef.min",
                 "SDC": sdc, "OUT_DIR": "."}
     return ["pt_shell", "-no_init", "-x",
             tcl_settings(settings) + f"; source {run_synth.tcl_word(PT_SCRIPT)}"]

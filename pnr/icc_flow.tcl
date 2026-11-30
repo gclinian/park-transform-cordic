@@ -15,10 +15,14 @@
 #                delays rescaled to PERIOD_NS by pnr/run_pnr.py
 #   OUT_DIR      directory for reports, exports and the run record
 #   IMPL_MARGIN_NS (optional) overrides the implementation margin below
+#   PROBE_HOLD_MARGIN_NS, PROBE_DRV_SCALE (optional, pnr/probe_flow.py only)
+#                override the hold margin and both design-rule scales below
 # Environment: SAED32_ROOT.
 #
 # Stage of every number produced here: post-route, after filler insertion,
-# parasitics extracted from TLU+ (Cmax), NLDM ss0p95v125c, propagated clock.
+# parasitics extracted from TLU+, propagated clock.  Two corners (min/max
+# analysis, bc_wc): setup and design rules on the slow corner (NLDM
+# ss0p95v125c, Cmax), hold on the fast corner (NLDM ff1p16vn40c, Cmin).
 
 set run_start [clock seconds]
 
@@ -51,10 +55,12 @@ proc step {name script} {
 # ---------------------------------------------------------------------------
 # Flow settings shared by every run.  Change them here and nowhere else.
 # ---------------------------------------------------------------------------
-set LIB_NAME        saed32rvt_ss0p95v125c       ;# same library and corner as synthesis
+set LIB_NAME        saed32rvt_ss0p95v125c       ;# slow corner (setup, design rules): same library and corner as synthesis
+set MIN_LIB_NAME    saed32rvt_ff1p16vn40c       ;# fast corner (hold): 1.16 V, -40 C, the opposite PVT extreme of ss0p95v125c
 set TECH_FILE       saed32nm_1p9m_mw.tf         ;# Milkyway technology file of the EDK
 set MW_REF_LIB      saed32nm_rvt_1p9m           ;# Milkyway reference library (FRAM views)
-set TLUPLUS_MAX     saed32nm_1p9m_Cmax.tluplus  ;# extraction corner for every delay
+set TLUPLUS_MAX     saed32nm_1p9m_Cmax.tluplus  ;# extraction corner of the slow corner
+set TLUPLUS_MIN     saed32nm_1p9m_Cmin.tluplus  ;# extraction corner of the fast corner
 set TLUPLUS_MAP     saed32nm_tf_itf_tluplus.map ;# technology-file to ITF layer names
 set UTIL            0.60                        ;# target core utilisation (cell area / core area)
 set ASPECT          1.00                        ;# target core aspect ratio (height / width)
@@ -68,10 +74,14 @@ set FILLERS         {SHFILL128_RVT SHFILL64_RVT SHFILL3_RVT SHFILL2_RVT SHFILL1_
 set TIE_HIGH        TIEH_RVT                    ;# tie-high cell for constant-1 cell inputs
 set TIE_LOW         TIEL_RVT                    ;# tie-low cell for constant-0 cell inputs
 set MARGIN_NS       0.05                        ;# implementation margin: extra setup uncertainty while IC Compiler optimises
+set HOLD_MARGIN_NS  0.02                        ;# implementation margin: hold uncertainty while IC Compiler fixes hold
+set DRV_CAP_SCALE   0.80                        ;# IC Compiler fixes max capacitance to this fraction of the library limits
+set DRV_TRAN_SCALE  0.90                        ;# IC Compiler fixes max transition to this fraction of the library limits
 
 # Probe runs of pnr/probe_flow.py only (never set by run_pnr.py): another
-# technology file, or a script that replaces the power-plan step.  Both are
-# written to the run record, so a probe can never pass for a flow run.
+# technology file, a script that replaces the power-plan step, another hold
+# margin or design-rule scale.  All are written to the run record, so a probe
+# can never pass for a flow run.
 set probe_settings {}
 if {[info exists IMPL_MARGIN_NS]} {
     set MARGIN_NS $IMPL_MARGIN_NS
@@ -83,13 +93,25 @@ if {[info exists PROBE_TECH_FILE]} {
 if {[info exists PROBE_POWERPLAN]} {
     lappend probe_settings "powerplan=[file tail $PROBE_POWERPLAN]"
 }
+if {[info exists PROBE_HOLD_MARGIN_NS]} {
+    set HOLD_MARGIN_NS $PROBE_HOLD_MARGIN_NS
+    lappend probe_settings "hold_margin_ns=$PROBE_HOLD_MARGIN_NS"
+}
+if {[info exists PROBE_DRV_SCALE]} {
+    set DRV_CAP_SCALE $PROBE_DRV_SCALE
+    set DRV_TRAN_SCALE $PROBE_DRV_SCALE
+    lappend probe_settings "drv_scale=$PROBE_DRV_SCALE"
+}
 
 set saed $::env(SAED32_ROOT)
 set lib_db_dir [file join $saed lib stdcell_rvt db_nldm]
 set tf_path    [file join $saed tech milkyway $TECH_FILE]
 set ref_path   [file join $saed lib stdcell_rvt milkyway $MW_REF_LIB]
 set tlu_max    [file join $saed tech star_rcxt $TLUPLUS_MAX]
+set tlu_min    [file join $saed tech star_rcxt $TLUPLUS_MIN]
 set tlu_map    [file join $saed tech star_rcxt $TLUPLUS_MAP]
+set slow_oc    [regsub {^saed32rvt_} $LIB_NAME {}]     ;# operating-condition names inside the libraries
+set fast_oc    [regsub {^saed32rvt_} $MIN_LIB_NAME {}]
 
 file mkdir $OUT_DIR
 set rpt_dir [file join $OUT_DIR reports]
@@ -98,6 +120,8 @@ file mkdir $rpt_dir
 set_app_var search_path       [concat [list . $lib_db_dir] $search_path]
 set_app_var target_library    [list ${LIB_NAME}.db]
 set_app_var link_library      [concat [list *] $target_library]
+# Min/max analysis: every cell of the slow library has its fast-corner version.
+set_min_library ${LIB_NAME}.db -min_version ${MIN_LIB_NAME}.db
 
 # ---------------------------------------------------------------------------
 # Design import
@@ -105,22 +129,50 @@ set_app_var link_library      [concat [list *] $target_library]
 step import {
     must create_mw_lib -technology $tf_path -mw_reference_library [list $ref_path] \
         -bus_naming_style {[%d]} -open park_core.mw
-    must set_tlu_plus_files -max_tluplus $tlu_max -tech2itf_map $tlu_map
+    must set_tlu_plus_files -max_tluplus $tlu_max -min_tluplus $tlu_min -tech2itf_map $tlu_map
     must import_designs -format verilog -top park_core -cel park_core [list $NETLIST]
     must link
     must read_sdc $SDC
+    # the SDC names the slow corner only; setup uses it, hold the fast corner
+    must set_operating_conditions -analysis_type bc_wc -max $slow_oc -max_library $LIB_NAME \
+        -min $fast_oc -min_library $MIN_LIB_NAME
     redirect [file join $rpt_dir check_tlu_plus.rpt] { check_tlu_plus_files }
     redirect [file join $rpt_dir check_physical_design_init.rpt] { check_physical_design -stage pre_place_opt }
 }
 
-# Hold is checked and fixed on the same (single) corner as setup.
+# Hold is checked and fixed on the fast corner (min analysis of bc_wc).
 set_fix_hold [all_clocks]
+
+# Design-rule margin.  PrimeTime checks max capacitance with the upper end of
+# each input pin's capacitance range in the library (rise/fall_capacitance_range),
+# IC Compiler with the nominal pin capacitance, up to 35 % lower; with the
+# library limits IC Compiler leaves nets that PrimeTime reports as max
+# capacitance (and a few as max transition) violations (results/pnr/README.md,
+# "Design rules and hold").  So IC Compiler works to scaled limits of the slow library
+# (in memory only); PrimeTime signs off with the library limits unchanged.
+proc scale_lib_limit {lib attr factor} {
+    set n 0
+    foreach_in_collection lp [get_lib_pins $lib/*/*] {
+        set limit [get_attribute -quiet $lp $attr]
+        if {$limit ne ""} {
+            set_attribute -quiet $lp $attr [expr {$factor * $limit}]
+            incr n
+        }
+    }
+    return $n
+}
+set drv_cap_pins  [scale_lib_limit $LIB_NAME max_capacitance $DRV_CAP_SCALE]
+set drv_tran_pins [scale_lib_limit $LIB_NAME max_transition $DRV_TRAN_SCALE]
+if {$drv_cap_pins == 0 || $drv_tran_pins == 0} {
+    puts "PARK-ERROR: no library pin limits scaled ($drv_cap_pins max_capacitance, $drv_tran_pins max_transition)"
+    exit 4
+}
 
 # Implementation margin.  IC Compiler optimises until its own estimate shows
 # zero slack; after clock-tree synthesis and routing, and in PrimeTime, that
-# ends 10 to 50 ps short (README, "Implementation margin").  So IC Compiler
+# ends a few tens of ps either side of zero (README, "Implementation margin").  So IC Compiler
 # works to the SDC's setup uncertainty plus MARGIN_NS; PrimeTime signs off
-# with the SDC's value unchanged.  Hold is not affected.
+# with the SDC's value unchanged.
 set sdc_text [read [set fh [open $SDC r]]]
 close $fh
 if {![regexp {set_clock_uncertainty -setup ([0-9.]+)} $sdc_text -> SDC_SETUP_UNCERTAINTY]} {
@@ -129,6 +181,17 @@ if {![regexp {set_clock_uncertainty -setup ([0-9.]+)} $sdc_text -> SDC_SETUP_UNC
 }
 set IMPL_SETUP_UNCERTAINTY [expr {$SDC_SETUP_UNCERTAINTY + $MARGIN_NS}]
 set_clock_uncertainty -setup $IMPL_SETUP_UNCERTAINTY [all_clocks]
+# Hold margin, for the same reason on the fast corner: without it a hold path
+# IC Compiler fixed to +0.001 ns ended at -0.007 ns in PrimeTime (pipe14 at
+# 1.9 ns), whose capture clock path is 8 ps later than IC Compiler's; PrimeTime
+# times the early (launch) and late (capture) clock nets with the lower and
+# upper ends of the pins' capacitance ranges (results/pnr/README.md, "Design
+# rules and hold").  The SDC has no hold uncertainty; PrimeTime signs off with none.
+if {[regexp {set_clock_uncertainty -hold ([0-9.]+)} $sdc_text -> SDC_HOLD_UNCERTAINTY]} {
+    puts "PARK-ERROR: the SDC sets a hold uncertainty; the hold margin assumes none"
+    exit 4
+}
+set_clock_uncertainty -hold $HOLD_MARGIN_NS [all_clocks]
 
 # ---------------------------------------------------------------------------
 # Floorplan: one utilisation and aspect ratio for every configuration.
@@ -299,7 +362,14 @@ step export {
     must write_verilog -no_physical_only_cells -no_core_filler_cells -no_tap_cells \
         [file join $OUT_DIR park_core_pnr.v]
     must write_sdf -version 2.1 -context verilog [file join $OUT_DIR park_core_pnr.sdf]
+    # min/max extraction: writes park_core_pnr.spef.max (Cmax) and park_core_pnr.spef.min (Cmin)
     must write_parasitics -output [file join $OUT_DIR park_core_pnr.spef] -no_name_mapping
+    foreach corner {max min} {
+        if {![file exists [file join $OUT_DIR park_core_pnr.spef.$corner]]} {
+            puts "PARK-ERROR: park_core_pnr.spef.$corner was not written"
+            exit 5
+        }
+    }
     must write_sdc [file join $OUT_DIR park_core_pnr.sdc]
 }
 
@@ -308,15 +378,21 @@ puts $fh "config=$CONFIG"
 puts $fh "period_ns=$PERIOD_NS"
 puts $fh "icc_version=$sh_product_version"
 puts $fh "library=$LIB_NAME"
+puts $fh "min_library=$MIN_LIB_NAME"
 puts $fh "tech_file=$TECH_FILE"
 puts $fh "mw_reference_library=$MW_REF_LIB"
 puts $fh "tluplus_max=$TLUPLUS_MAX"
+puts $fh "tluplus_min=$TLUPLUS_MIN"
+puts $fh "drv_cap_scale=$DRV_CAP_SCALE"
+puts $fh "drv_tran_scale=$DRV_TRAN_SCALE"
+puts $fh "drv_scaled_pins=$drv_cap_pins max_capacitance, $drv_tran_pins max_transition"
 puts $fh "power_plan=rails M1, ring $RING_V_LAYER/$RING_H_LAYER width $RING_WIDTH_UM"
 puts $fh "util_target=$UTIL"
 puts $fh "aspect_target=$ASPECT"
 puts $fh "sdc_setup_uncertainty_ns=$SDC_SETUP_UNCERTAINTY"
 puts $fh "impl_margin_ns=$MARGIN_NS"
 puts $fh "impl_setup_uncertainty_ns=$IMPL_SETUP_UNCERTAINTY"
+puts $fh "impl_hold_margin_ns=$HOLD_MARGIN_NS"
 foreach s $probe_settings { puts $fh "probe_$s" }
 foreach {k t} $step_times { puts $fh "step_seconds_$k=$t" }
 puts $fh "icc_seconds=[expr {[clock seconds] - $run_start}]"

@@ -17,8 +17,15 @@
    period (--closure-period-ns, default 2.0 ns) with MARGIN_NS = 0, as is and
    with more post-route optimisation (two extra `route_opt -incremental`
    passes, or `route_opt -effort high`), each signed off in PrimeTime
-   (pnr/pt_signoff.tcl).  These variants run on a copy of pnr/icc_flow.tcl
+   (pnr/pt_signoff.tcl: setup, hold on both corners, design rules; met when
+   all are clean and the router reports no DRC).  These variants run on a copy of pnr/icc_flow.tcl
    whose route step is replaced; the copy is kept next to the run.
+
+4. The other two implementation margins, each removed once: the flow with
+   the hold margin 0 (on --hold-syn-dir, pipe14 by default, the core with
+   the tightest fast-corner hold) and the flow with design-rule scale 1.0
+   (IC Compiler fixes to the library limits), at --margin-period-ns
+   (default 1.9 ns), signed off in PrimeTime like a flow run.
 
 Results: results/pnr/probes.csv and results/pnr/probes_log.txt (scrubbed key
 lines).  Runs go to build/pnr_probe/ (never mixed with the flow runs).
@@ -107,7 +114,7 @@ def pg_variant(name: str, syn_dir: Path, period: str) -> dict:
     code, wall = run(cmd, work, work / "icc.log")
     log = (work / "icc.log").read_text(errors="replace")
     row = {"probe": f"power plan: {name}", "description": what, "tool": "IC Compiler",
-           "exit_code": code, "wall_s": f"{wall:.0f}",
+           "exit_code": code, "wall_s": f"{wall:.0f}", "period_ns": period,
            "dropped_power_vias_PGRT-030": len(re.findall(r"\(PGRT-030\)", log))}
     rpt = work / "reports"
     try:
@@ -136,10 +143,26 @@ ROUTE_VARIANTS = {
 }
 
 
-def closure_variant(name: str, syn_dir: Path, period_ps: int) -> dict:
+# name: (ICC settings, description); syn dir and period from the command line
+MARGIN_VARIANTS = {
+    "hold_margin0": ({"PROBE_HOLD_MARGIN_NS": "0"}, "the flow with hold margin 0 (IC Compiler fixes hold to zero slack)"),
+    "drv_scale1": ({"PROBE_DRV_SCALE": "1.0"}, "the flow with design-rule scale 1.0 (IC Compiler fixes to the "
+                   "library limits)"),
+}
+
+
+def margin_variant(name: str, syn_dir: Path, period_ps: int) -> dict:
+    settings, what = MARGIN_VARIANTS[name]
+    row = closure_variant(name, syn_dir, period_ps, settings, what, group="margin", kind="margin")
+    row["netlist"] = f"{syn_dir.parent.parent.name}/syn/{syn_dir.name}"
+    return row
+
+
+def closure_variant(name: str, syn_dir: Path, period_ps: int, extra: dict | None = None, what: str = "",
+                    group: str = "closure", kind: str = "timing closure") -> dict:
     import run_pnr
-    body, what = ROUTE_VARIANTS[name]
-    work = BUILD_DIR / "closure" / name
+    body, what = ROUTE_VARIANTS[name] if name in ROUTE_VARIANTS else (None, what)
+    work = BUILD_DIR / group / name
     if work.exists():
         shutil.rmtree(work)
     work.mkdir(parents=True)
@@ -153,27 +176,32 @@ def closure_variant(name: str, syn_dir: Path, period_ps: int) -> dict:
         script.write_text(text.replace(old, "step route {\n" + body + "}"))
     sdc = run_pnr.write_sdc(syn_dir, period_ps, work / "constraints.sdc")
     settings = {"CONFIG": "probe", "PERIOD_NS": f"{period_ps / 1000:.3f}", "NETLIST": syn_dir / "park_core.v",
-                "SDC": work / "constraints.sdc", "OUT_DIR": ".", "IMPL_MARGIN_NS": "0"}
+                "SDC": work / "constraints.sdc", "OUT_DIR": "."}
+    settings.update(extra if extra is not None else {"IMPL_MARGIN_NS": "0"})
     tcl = "; ".join(f"set {k} {run_synth.tcl_word(v)}" for k, v in settings.items())
     code, wall = run(["icc_shell", "-64bit", "-no_home_init", "-no_local_init", "-x",
                       tcl + f"; source {run_synth.tcl_word(script)}"], work, work / "icc.log")
-    row = {"probe": f"timing closure: {name}", "description": what, "tool": "IC Compiler + PrimeTime",
+    row = {"probe": f"{kind}: {name}", "description": what, "tool": "IC Compiler + PrimeTime",
            "exit_code": code, "wall_s": f"{wall:.0f}", "period_ns": f"{sdc['period_ns']:.3f}"}
-    if not (work / "park_core_pnr.spef").exists():
+    if not (work / "park_core_pnr.spef.max").exists():
         return {**row, "outcome": "did not finish", "_log": []}
     pt_dir = work / "pt"
-    pt_settings = {"NETLIST": work / "park_core_pnr.v", "SPEF": work / "park_core_pnr.spef",
-                   "SDC": work / "constraints.sdc", "OUT_DIR": "."}
+    pt_settings = {"NETLIST": work / "park_core_pnr.v", "SPEF_MAX": work / "park_core_pnr.spef.max",
+                   "SPEF_MIN": work / "park_core_pnr.spef.min", "SDC": work / "constraints.sdc", "OUT_DIR": "."}
     tcl = "; ".join(f"set {k} {run_synth.tcl_word(v)}" for k, v in pt_settings.items())
     run(["pt_shell", "-no_init", "-x", tcl + f"; source {run_synth.tcl_word(REPO_ROOT / 'pnr' / 'pt_signoff.tcl')}"],
         pt_dir, pt_dir / "pt.log")
     info = parse_pnr.synparse.parse_kv(pt_dir / "run_info.txt")
     qor = parse_pnr.parse_icc_qor(work / "reports" / "qor.rpt")
     drc = parse_pnr.parse_route_drc(work / "reports" / "route_drc.rpt")
-    setup = float(info["setup_wns_ns"])
-    row.update({"setup_wns_ns": f"{setup:.4f}", "hold_wns_ns": f"{float(info['hold_wns_ns']):.4f}",
+    drv = parse_pnr.pt_drv_counts(pt_dir / "reports" / "constraints.rpt")
+    setup, hold, hold_fast = (float(info[k]) for k in ("setup_wns_ns", "hold_wns_ns", "hold_fast_wns_ns"))
+    clean = (setup >= 0 and hold >= 0 and hold_fast >= 0 and not drc["drc"] and not drv["max_cap_violations"]
+             and not drv["max_tran_violations"] and not drv["other_violations"])
+    row.update({"setup_wns_ns": f"{setup:.4f}", "hold_wns_ns": f"{hold:.4f}", "hold_fast_wns_ns": f"{hold_fast:.4f}",
+                "pt_max_cap_violations": drv["max_cap_violations"], "pt_max_tran_violations": drv["max_tran_violations"],
                 "cell_area_um2": f"{qor['cell_area']:.2f}", "route_drc_violations": drc["drc"],
-                "outcome": "met" if setup >= 0 and float(info["hold_wns_ns"]) >= 0 and not drc["drc"] else "not met"})
+                "outcome": "met" if clean else "not met"})
     return {**row, "_log": []}
 
 
@@ -231,23 +259,31 @@ def main() -> None:
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--closure-period-ns", type=float, default=2.0,
                     help="clock period of the timing-closure probes")
+    ap.add_argument("--hold-syn-dir", type=Path, default=None,
+                    help="synthesis run for the hold-margin probe (default: pipe14 next to --syn-dir)")
+    ap.add_argument("--margin-period-ns", type=float, default=1.9,
+                    help="clock period of the hold-margin and design-rule-scale probes")
     ap.add_argument("--only", nargs="*", help="probe names to run (default: all)")
     args = ap.parse_args()
     syn_dir = args.syn_dir.resolve()
     if not (syn_dir / "park_core.v").exists():
         sys.exit(f"{syn_dir} has no synthesised netlist")
     period = f"{float(parse_pnr.synparse.parse_kv(syn_dir / 'run_info.txt')['period_ns']):.3f}"
+    hold_syn = (args.hold_syn_dir or syn_dir.parent / syn_dir.name.replace(syn_dir.name.split("_")[0], "pipe14")).resolve()
+    margin_ps = round(args.margin_period_ns * 1000)
     jobs = ([(tool_icc2, ()), (tool_innovus, ())] + [(pg_variant, (n, syn_dir, period)) for n in PG_VARIANTS]
-            + [(closure_variant, (n, syn_dir, round(args.closure_period_ns * 1000))) for n in ROUTE_VARIANTS])
+            + [(closure_variant, (n, syn_dir, round(args.closure_period_ns * 1000))) for n in ROUTE_VARIANTS]
+            + [(margin_variant, ("hold_margin0", hold_syn, margin_ps)),
+               (margin_variant, ("drv_scale1", syn_dir, margin_ps))])
     if args.only:
         jobs = [j for j in jobs if (j[1][0] if j[1] else j[0].__name__) in args.only]
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         rows = list(pool.map(lambda j: j[0](*j[1]), jobs))
     scrub = parse_pnr.make_scrubber()
-    netlist = f"{syn_dir.parent.parent.name}/syn/{syn_dir.name} at {period} ns"
+    netlist = f"{syn_dir.parent.parent.name}/syn/{syn_dir.name}"
     columns: list[str] = []
     for r in rows:
-        r["netlist"] = netlist if not r["probe"].startswith("tool") else ""
+        r.setdefault("netlist", netlist if not r["probe"].startswith("tool") else "")
         columns += [k for k in r if not k.startswith("_") and k not in columns]
     with open(RESULTS_DIR / "probes.csv", "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=columns, extrasaction="ignore", lineterminator="\n")
