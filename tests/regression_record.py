@@ -55,7 +55,8 @@ SUMMARY_FIELDS = {
     "mode0": "accepted forward-mode requests",
     "mode1": "accepted inverse-mode requests",
     "clipped": "accepted requests with a component the integer oracle saturates",
-    "ties_u_pos": "requests whose u sum lies exactly half an output LSB between codes, sum > 0",
+    "ties_u_pos": "requests whose u before the output rounding (the datapath sum, a rotator's "
+                  "x_N) lies exactly half an output LSB between codes, and is > 0",
     "ties_u_neg": "as ties_u_pos, sum < 0",
     "ties_v_pos": "as ties_u_pos for v",
     "ties_v_neg": "as ties_u_pos for v, sum < 0",
