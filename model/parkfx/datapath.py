@@ -56,8 +56,9 @@ def park_dp(mode: int, x: int, y: int, c: int, s: int) -> tuple[int, int, bool, 
     return u, v, u != ru, v != rv
 
 
-def park_dp_vec(mode, x, y, c, s) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Array version of :func:`park_dp`; arguments broadcast against each other."""
+def park_sums_vec(mode, x, y, c, s) -> tuple[np.ndarray, np.ndarray]:
+    """The two stage-D2 sums of :func:`park_dp_vec` before rounding (35-bit,
+    scale 2**-30); arguments broadcast against each other."""
     mode = int_array(mode, "mode")
     x, y, c, s = (int_array(n, what) for n, what in ((x, "x"), (y, "y"), (c, "cos"), (s, "sin")))
     if np.any((mode != 0) & (mode != 1)):
@@ -76,7 +77,12 @@ def park_dp_vec(mode, x, y, c, s) -> tuple[np.ndarray, np.ndarray, np.ndarray, n
     sv = np.where(inverse, p_xs + p_yc, p_yc - p_xs)
     require_width_vec(su, SW, "u sum")
     require_width_vec(sv, SW, "v sum")
+    return su, sv
 
+
+def park_dp_vec(mode, x, y, c, s) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Array version of :func:`park_dp`; arguments broadcast against each other."""
+    su, sv = park_sums_vec(mode, x, y, c, s)
     ru, rv = rha_vec(su, OUT_SHIFT), rha_vec(sv, OUT_SHIFT)
     u, v = sat_vec(ru, W), sat_vec(rv, W)
     return u, v, u != ru, v != rv

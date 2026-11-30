@@ -14,14 +14,14 @@ from .engines import trig_cordic, trig_cordic_vec, trig_lut, trig_lut_vec
 
 def trig_int(cfg: Config, theta: int) -> tuple[int, int]:
     """Coefficients ``(cos, sin)`` in Q2.16 produced by the engine of ``cfg``."""
-    if cfg.arch == "lut":
+    if cfg.engine == "lut":
         return trig_lut(theta, cfg.lut_bits)
     return trig_cordic(theta, cfg.n_iter)       # folded and pipelined: same recurrence
 
 
 def trig_int_vec(cfg: Config, theta) -> tuple[np.ndarray, np.ndarray]:
     """Array version of :func:`trig_int`."""
-    if cfg.arch == "lut":
+    if cfg.engine == "lut":
         return trig_lut_vec(theta, cfg.lut_bits)
     return trig_cordic_vec(theta, cfg.n_iter)
 

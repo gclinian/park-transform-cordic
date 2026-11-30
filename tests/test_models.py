@@ -2,13 +2,19 @@
 
     source env.sh && python -m pytest tests/test_models.py -q
 
-The CORDIC word-range test prints the largest magnitudes it saw for each
-iteration count; add ``-rP`` to show them.
+The RTL is checked bit for bit against parkfx; the "known answers" section
+checks parkfx against the contract itself, re-derived here from the text of
+SPEC.md and docs/DESIGN.md 3.3-3.5 without parkfx's code, constants or
+quadrant tables, for every configuration park_core accepts.  The CORDIC
+word-range test prints the largest magnitudes it saw for each iteration
+count; add ``-rP`` to show them.
 """
 from __future__ import annotations
 
 import json
 import math
+import subprocess
+import sys
 from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
@@ -17,11 +23,13 @@ import numpy as np
 import pytest
 
 from parkfx import (DEFAULTS, Config, fixed, float_oracle, load_manifest, park_float,
-                    park_float_vec, park_int, park_int_vec, trig_int, trig_int_vec)
+                    park_float_vec, park_int, park_int_vec, supported_configs, trig_int,
+                    trig_int_vec)
+from parkfx.config import LUT_BITS_RANGE, N_ITER_RANGE
 from parkfx.constants import atan_table, cordic_gain, cordic_x0, sin_rom
 from parkfx.datapath import park_dp, park_dp_vec
-from parkfx.engines import cordic_post, cordic_pre, cordic_step, trig_lut
-from parkfx.fixed import (CF, CW, F, NMAX, PHASE_CODES, W, XW, ZW, decode, quantize,
+from parkfx.engines import trig_lut
+from parkfx.fixed import (A, CF, CW, F, NMAX, PHASE_CODES, W, XF, XW, ZW, decode, quantize,
                           quantize_clip, rha, rha_vec, sat, sat_vec)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,7 +38,7 @@ CONSTANTS = json.loads((ROOT / "params" / "constants.json").read_text())
 
 ENTRIES = load_manifest()
 ALL_CONFIGS = [e.config for e in ENTRIES]
-CORDIC_N_IN_MANIFEST = sorted({c.n_iter for c in ALL_CONFIGS if c.arch != "lut"})
+SUPPORTED = supported_configs()
 
 TARGET = MANIFEST["accuracy_target_pu"]     # 0.01 p.u. peak component error
 ONE = 1 << F                                # data code of +1.0
@@ -139,6 +147,23 @@ def test_sin_rom_equals_constants_json(lut_bits):
     assert all(0 <= word < 1 << 17 for word in rom)          # 17-bit unsigned ROM words
 
 
+def test_rom_copy_a_needs_17_bit_words_from_lut_bits_9():
+    """DESIGN.md 3.4: copy A never reads the endpoint SIN_ROM[2^M], but for
+    M >= 9 the entries just below it round to 2^16 as well, so its words
+    (and its L1 register) keep all 17 bits."""
+    at_one = {m: [k for k in range(1 << m) if sin_rom(m)[k] == COEF_ONE] for m in LUT_BITS_RANGE}
+    assert at_one == {6: [], 7: [], 8: [], 9: [511], 10: [1022, 1023]}
+
+
+def test_generated_rtl_package_and_json_are_current():
+    """rtl/gen/park_const_pkg.sv and params/constants.json are what
+    scripts/gen_constants.py writes now (`make gen-check`), so a hand edit or
+    a stale package fails here, not only where a stimulus happens to read it."""
+    result = subprocess.run([sys.executable, str(ROOT / "scripts" / "gen_constants.py"), "--check"],
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_cordic_tables_equal_constants_json():
     assert list(atan_table(NMAX)) == CONSTANTS["atan"]
     assert atan_table(NMAX)[0] == 1 << (ZW - 3)               # 45 degrees = 1/8 turn
@@ -160,6 +185,31 @@ def test_default_configs_and_cycle_numbers():
     assert fold.defines == {"ARCH": 1, "LUT_BITS": 8, "N_ITER": 14}
     assert Config("fold", n_iter=10).latency == 14 and Config("fold", n_iter=10).ii == 11
     assert Config("pipe", n_iter=16).latency == 20 and Config("pipe", n_iter=16).ii == 1
+
+
+# docs/DESIGN.md 3.6, written out here so that Config is held to the contract
+# table.  A new architecture has to add its row (KeyError until it does).
+CONTRACT_CYCLES = {
+    "lut": lambda cfg: (4, 1),
+    "fold": lambda cfg: (cfg.n_iter + 4, cfg.n_iter + 1),
+    "pipe": lambda cfg: (cfg.n_iter + 4, 1),
+}
+
+
+def test_config_cycles_follow_the_contract_table():
+    """Latency and II of every configuration park_core accepts; every other
+    test and script takes them from Config."""
+    for cfg in SUPPORTED:
+        assert (cfg.latency, cfg.ii) == CONTRACT_CYCLES[cfg.arch](cfg), cfg
+    assert [Config.from_name(c.name) for c in SUPPORTED] == SUPPORTED
+    assert {c.arch: c.arch_code for c in SUPPORTED} == MANIFEST["arch_codes"]
+
+
+def test_parameters_name_only_what_the_architecture_uses():
+    lut, fold, pipe = DEFAULTS
+    assert (lut.parameters, fold.parameters, pipe.parameters) == (
+        {"ARCH": 0, "LUT_BITS": 8}, {"ARCH": 1, "N_ITER": 14}, {"ARCH": 2, "N_ITER": 14})
+    assert (lut.engine, fold.engine, pipe.engine) == ("lut", "cordic", "cordic")
 
 
 def test_manifest_entries_round_trip_and_roles():
@@ -265,16 +315,11 @@ def test_quadrant_symmetry_for_every_phase(cfg):
 # Scalar reference == vectorised model; folded == pipelined
 # --------------------------------------------------------------------------
 
-def engine_key(cfg: Config) -> tuple[str, int]:
-    """Folded and pipelined configs run the same engine model."""
-    return ("lut", cfg.lut_bits) if cfg.arch == "lut" else ("cordic", cfg.n_iter)
-
-
 @lru_cache(maxsize=None)
-def scalar_coefficients_all_phases(key: tuple[str, int]) -> np.ndarray:
+def scalar_coefficients_all_phases(engine: str, precision: int) -> np.ndarray:
     """Scalar engine output for every phase code, computed once per engine: the
     scalar CORDIC takes about a second per sweep, and fold/pipe share it."""
-    cfg = Config("lut", lut_bits=key[1]) if key[0] == "lut" else Config("fold", n_iter=key[1])
+    cfg = next(c for c in SUPPORTED if (c.engine, c.precision) == (engine, precision))
     return np.array([trig_int(cfg, theta) for theta in range(PHASE_CODES)]).T
 
 
@@ -282,7 +327,7 @@ def scalar_coefficients_all_phases(key: tuple[str, int]) -> np.ndarray:
 def test_scalar_equals_vectorised(cfg):
     """Engine on all 65,536 phases; whole core on seeded full-range vectors."""
     cos, sin = trig_int_vec(cfg, ALL_PHASES)
-    scalar_cos, scalar_sin = scalar_coefficients_all_phases(engine_key(cfg))
+    scalar_cos, scalar_sin = scalar_coefficients_all_phases(cfg.engine, cfg.precision)
     assert np.array_equal(cos, scalar_cos) and np.array_equal(sin, scalar_sin)
 
     rng = np.random.default_rng(MANIFEST["seeds"]["random_regression"])
@@ -305,20 +350,6 @@ def test_datapath_scalar_equals_vectorised_on_extremes():
     vec = np.stack(park_dp_vec(*grid))
     scalar = np.array([park_dp(*map(int, args)) for args in grid.T]).T
     assert np.array_equal(vec, scalar)
-
-
-@pytest.mark.parametrize("n_iter", CORDIC_N_IN_MANIFEST)
-def test_folded_and_pipelined_give_identical_integers(n_iter):
-    fold, pipe = Config("fold", n_iter=n_iter), Config("pipe", n_iter=n_iter)
-    assert all(np.array_equal(a, b) for a, b in
-               zip(trig_int_vec(fold, ALL_PHASES), trig_int_vec(pipe, ALL_PHASES)))
-    rng = np.random.default_rng(MANIFEST["seeds"]["random_regression"])
-    mode = rng.integers(0, 2, PHASE_CODES)
-    x = rng.integers(DATA_MIN, DATA_MAX + 1, PHASE_CODES)
-    y = rng.integers(DATA_MIN, DATA_MAX + 1, PHASE_CODES)
-    assert all(np.array_equal(a, b) for a, b in
-               zip(park_int_vec(fold, mode, ALL_PHASES, x, y),
-                   park_int_vec(pipe, mode, ALL_PHASES, x, y)))
 
 
 # --------------------------------------------------------------------------
@@ -404,6 +435,19 @@ def test_unit_vector_sweep_over_all_phases_meets_target(cfg, mode):
     assert max(peak_error(u, u_ref), peak_error(v, v_ref)) < TARGET
 
 
+def test_cordic_accuracy_stops_improving_at_21_iterations():
+    """DESIGN.md 3.5: with ZW = 24, ATAN[i] is 1 unit for i = 21, 22 and 0 for
+    i = 23, so N_ITER beyond 21 leaves the peak coefficient error unchanged."""
+    assert atan_table(NMAX)[21:] == (1, 1, 0)
+    angle = 2 * np.pi * ALL_PHASES / PHASE_CODES
+    peaks = {}
+    for n_iter in range(20, NMAX + 1):
+        cos, sin = trig_int_vec(Config("fold", n_iter=n_iter), ALL_PHASES)
+        peaks[n_iter] = max(np.abs(cos / COEF_ONE - np.cos(angle)).max(),
+                            np.abs(sin / COEF_ONE - np.sin(angle)).max())
+    assert peaks[20] > peaks[21] and len({peaks[n] for n in range(21, NMAX + 1)}) == 1
+
+
 @pytest.mark.parametrize("cfg", DEFAULTS, ids=str)
 def test_seeded_unit_disk_vectors_meet_target(cfg):
     rng = np.random.default_rng(MANIFEST["seeds"]["unit_disk"])
@@ -417,26 +461,139 @@ def test_seeded_unit_disk_vectors_meet_target(cfg):
 
 
 # --------------------------------------------------------------------------
+# Known answers: the engines re-derived from the contract text
+# --------------------------------------------------------------------------
+# Written from SPEC.md section 2 and DESIGN.md 3.3-3.5 alone, with different
+# formulas from parkfx where the contract allows: grid angles go straight into
+# cos/sin (no quarter-wave ROM, no quadrant table), the quadrant is restored
+# by an explicit rotation by q * 90 degrees, rounding is "round |v| half up,
+# then put the sign back", shifts are floor divisions, and the constants are
+# recomputed here.  Every phase code, every precision park_core accepts.
+
+ROUNDING_MARGIN = 1e-6      # LSB; a reference value this close to a tie is ambiguous
+
+
+def round_half_away_exact(v: np.ndarray) -> np.ndarray:
+    """Round reals to integers, ties away from zero, after checking that none
+    is so close to a tie that float64 error could decide it."""
+    frac = np.abs(v) - np.floor(np.abs(v))
+    assert np.all(np.abs(frac - 0.5) > ROUNDING_MARGIN)
+    return (np.sign(v) * np.floor(np.abs(v) + 0.5)).astype(np.int64)
+
+
+def round_shift(v: np.ndarray, sh: int) -> np.ndarray:
+    """Exact integer v / 2**sh rounded to nearest, ties away from zero."""
+    return np.sign(v) * ((np.abs(v) + (1 << (sh - 1))) // (1 << sh))
+
+
+def reference_lut(theta: np.ndarray, lut_bits: int) -> tuple[np.ndarray, np.ndarray]:
+    """SPEC: truncate the phase to the full-circle grid of 2**(M+2) points,
+    then take cos and sin of the grid angle, rounded to Q2.16."""
+    grid = theta // (1 << (A - 2 - lut_bits))
+    angle = 2 * np.pi * grid / (1 << (lut_bits + 2))
+    return (round_half_away_exact(np.cos(angle) * (1 << CF)),
+            round_half_away_exact(np.sin(angle) * (1 << CF)))
+
+
+def reference_atan(n_iter: int) -> np.ndarray:
+    """atan(2**-i) for i < n_iter in units of 2**-ZW turns, rounded."""
+    i = np.arange(n_iter)
+    return round_half_away_exact(np.arctan(2.0 ** -i) / (2 * np.pi) * (1 << ZW))
+
+
+def reference_x0(n_iter: int) -> int:
+    """2**XF divided by the gain prod sqrt(1 + 2**-2i) of exactly n_iter steps."""
+    gain = math.prod(math.sqrt(1 + 4.0 ** -i) for i in range(n_iter))
+    return int(round_half_away_exact(np.array((1 << XF) / gain)))
+
+
+def reference_cordic(theta: np.ndarray, n_iter: int) -> tuple[np.ndarray, np.ndarray, int, int]:
+    """SPEC / DESIGN.md 3.5: first-quadrant residue in 2**ZW units per turn,
+    x preloaded with the inverse gain of exactly n_iter steps, d = +1 when the
+    residual is >= 0, floor shifts, Q2.22 -> Q2.16 rounded half away from
+    zero, then the vector (xr, yr) rotated by q * 90 degrees.  Also returns
+    the largest |x|, |y| and |z| of the recurrence."""
+    atan_codes = reference_atan(n_iter)
+    x = np.full(theta.shape, reference_x0(n_iter), dtype=np.int64)
+    y = np.zeros(theta.shape, dtype=np.int64)
+    quadrant, residue = theta // (PHASE_CODES // 4), theta % (PHASE_CODES // 4)
+    z = residue * ((1 << ZW) // PHASE_CODES)
+    peak_xy, peak_z = int(np.abs(x).max()), int(np.abs(z).max())
+    for i in range(n_iter):
+        d = np.where(z >= 0, 1, -1)
+        x, y, z = x - d * (y // (1 << i)), y + d * (x // (1 << i)), z - d * atan_codes[i]
+        peak_xy = max(peak_xy, int(np.abs(x).max()), int(np.abs(y).max()))
+        peak_z = max(peak_z, int(np.abs(z).max()))
+    xr, yr = round_shift(x, XF - CF), round_shift(y, XF - CF)
+    c_q = np.array([1, 0, -1, 0])[quadrant]            # cos(q * 90 deg)
+    s_q = np.array([0, 1, 0, -1])[quadrant]            # sin(q * 90 deg)
+    return c_q * xr - s_q * yr, s_q * xr + c_q * yr, peak_xy, peak_z
+
+
+def reference_coefficients(cfg: Config) -> tuple[np.ndarray, np.ndarray]:
+    if cfg.engine == "lut":
+        return reference_lut(ALL_PHASES, cfg.lut_bits)
+    return reference_cordic(ALL_PHASES, cfg.n_iter)[:2]
+
+
+def reference_core(cfg: Config, mode, theta, x, y) -> tuple[np.ndarray, np.ndarray]:
+    """SPEC section 1 on the reference coefficients: exact sums, one rounding
+    half away from zero, then saturation to 16 bits."""
+    c, s = (coef[theta] for coef in reference_coefficients(cfg))
+    su = np.where(mode == 0, x * c + y * s, x * c - y * s)
+    sv = np.where(mode == 0, y * c - x * s, x * s + y * c)
+    return tuple(np.clip(round_shift(total, CF), DATA_MIN, DATA_MAX) for total in (su, sv))
+
+
+def test_reference_constants_equal_the_generated_ones():
+    """The tables recomputed here equal params/constants.json, which the
+    generator check above ties to rtl/gen/park_const_pkg.sv."""
+    for m in LUT_BITS_RANGE:
+        k = np.arange((1 << m) + 1)
+        assert reference_lut(k << (A - 2 - m), m)[1].tolist() == CONSTANTS["sin_rom"][str(m)]
+    assert reference_atan(NMAX).tolist() == CONSTANTS["atan"]
+    assert [reference_x0(n) for n in N_ITER_RANGE] == CONSTANTS["x0"][N_ITER_RANGE.start:]
+
+
+@pytest.mark.parametrize("engine", sorted({c.engine for c in SUPPORTED}))
+def test_engines_equal_the_contract_reference_for_every_phase(engine):
+    """Phase truncation, quadrant signs, d at z = 0, the gain for the actual N,
+    and the rounding of the CORDIC result are all pinned here: each changes
+    some coefficient of some configuration."""
+    for cfg in [c for c in SUPPORTED if c.engine == engine]:
+        cos, sin = trig_int_vec(cfg, ALL_PHASES)
+        ref_cos, ref_sin = reference_coefficients(cfg)
+        assert np.array_equal(cos, ref_cos) and np.array_equal(sin, ref_sin), cfg
+
+
+@pytest.mark.parametrize("engine", sorted({c.engine for c in SUPPORTED}))
+def test_core_equals_the_contract_reference_on_seeded_vectors(engine):
+    rng = np.random.default_rng(MANIFEST["seeds"]["random_regression"])
+    n = 4096
+    mode, theta = rng.integers(0, 2, n), rng.integers(0, PHASE_CODES, n)
+    x, y = rng.integers(DATA_MIN, DATA_MAX + 1, (2, n))
+    for cfg in [c for c in SUPPORTED if c.engine == engine]:
+        u, v = park_int_vec(cfg, mode, theta, x, y)[:2]
+        ref_u, ref_v = reference_core(cfg, mode, theta, x, y)
+        assert np.array_equal(u, ref_u) and np.array_equal(v, ref_v), cfg
+
+
+# --------------------------------------------------------------------------
 # CORDIC word ranges
 # --------------------------------------------------------------------------
 
-@pytest.mark.parametrize("n_iter", [6, 8, 10, 12, 14, 16])
-def test_cordic_words_fit_for_every_first_quadrant_residue(n_iter):
+def test_cordic_words_fit_for_every_iteration_count():
     """The recurrence sees only the 14-bit residue below the quadrant field, so
-    the 16,384 first-quadrant codes cover every state either schedule can reach.
-    cordic_step raises OverflowError on a 24-bit wrap and cordic_post raises
-    unless both coefficients fit 18 bits; the peaks show the remaining margin."""
-    peak_xy = peak_z = peak_coef = 0
-    for theta in range(QUARTER):
-        q, x, y, z = cordic_pre(theta, n_iter)
-        peak_xy, peak_z = max(peak_xy, abs(x)), max(peak_z, abs(z))
-        for i in range(n_iter):
-            x, y, z = cordic_step(x, y, z, i)
-            peak_xy, peak_z = max(peak_xy, abs(x), abs(y)), max(peak_z, abs(z))
-        cos, sin = cordic_post(x, y, q)
-        peak_coef = max(peak_coef, abs(cos), abs(sin))
-    print(f"N={n_iter}: max|x|,|y| = {peak_xy} (limit {(1 << (XW - 1)) - 1}), "
-          f"max|z| = {peak_z} (limit {(1 << (ZW - 1)) - 1}), "
-          f"max|coefficient| = {peak_coef} (limit {(1 << (CW - 1)) - 1})")
-    assert peak_xy < 1 << (XW - 1) and peak_z < 1 << (ZW - 1)
-    assert peak_coef < 1 << (CW - 1)
+    the first-quadrant codes cover every state either schedule can reach.  The
+    model raises OverflowError on a 24-bit x/y/z wrap or a coefficient beyond
+    18 bits; the reference's peaks show the remaining margin."""
+    residues = np.arange(QUARTER)
+    for n_iter in N_ITER_RANGE:
+        cos, sin = trig_int_vec(Config("fold", n_iter=n_iter), residues)
+        _, _, peak_xy, peak_z = reference_cordic(residues, n_iter)
+        peak_coef = int(max(np.abs(cos).max(), np.abs(sin).max()))
+        print(f"N={n_iter}: max|x|,|y| = {peak_xy} (limit {(1 << (XW - 1)) - 1}), "
+              f"max|z| = {peak_z} (limit {(1 << (ZW - 1)) - 1}), "
+              f"max|coefficient| = {peak_coef} (limit {(1 << (CW - 1)) - 1})")
+        assert peak_xy < 1 << (XW - 1) and peak_z < 1 << (ZW - 1)
+        assert peak_coef < 1 << (CW - 1)

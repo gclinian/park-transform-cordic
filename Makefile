@@ -20,9 +20,13 @@ PYTHON ?= python3.12
 JOBS ?= 8
 
 ENV          := source env.sh &&
-# Logs name the repository as "." instead of its absolute location.
-PORTABLE     := sed -e "s|$$PARK_ROOT|.|g"
+# Logs name the repository ".", the interpreter "python" and the Python
+# installation "<venv>" / "<python>" instead of their absolute locations.
+PORTABLE     := python scripts/portable_log.py
 TEST_RESULTS := results/tests
+# `make test` records here first and copies to TEST_RESULTS only if pytest
+# recorded (it does not without the simulator), so the committed log survives.
+TEST_STAGE   := build/test_record
 
 .PHONY: help setup gen gen-check test figures figures-check synth synth-report demo demo-model clean
 
@@ -50,9 +54,15 @@ gen-check: ## fail if the committed generated constants are stale
 	$(ENV) python scripts/gen_constants.py --check
 
 test: ## run the regression on SIM and record it in results/tests/*_<SIM>.*
-	mkdir -p $(TEST_RESULTS)
-	$(ENV) python -m pytest -v --sim=$(SIM) --record=$(TEST_RESULTS) $(PYTEST_ARGS) 2>&1 \
-	    | $(PORTABLE) | tee $(TEST_RESULTS)/pytest_$(SIM).log
+	rm -rf $(TEST_STAGE)/$(SIM) && mkdir -p $(TEST_STAGE)/$(SIM) $(TEST_RESULTS)
+	if $(ENV) python -m pytest -v --sim=$(SIM) --record=$(TEST_STAGE)/$(SIM) $(PYTEST_ARGS) 2>&1 \
+	        | $(PORTABLE) | tee $(TEST_STAGE)/$(SIM)/pytest_$(SIM).log; then status=0; else status=$$?; fi; \
+	if [ -f $(TEST_STAGE)/$(SIM)/summary_$(SIM).json ]; then \
+	    cp $(TEST_STAGE)/$(SIM)/*_$(SIM).* $(TEST_RESULTS)/; \
+	else \
+	    echo "make test: nothing recorded, $(TEST_RESULTS) left as it was" >&2; \
+	fi; \
+	exit $$status
 
 figures: ## redraw the architecture and timing diagrams in docs/figures
 	$(ENV) python docs/figures/make_figures.py

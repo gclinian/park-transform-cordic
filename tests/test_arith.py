@@ -5,7 +5,7 @@ protocol"; docs/DESIGN.md sections 2 and 3).
     source env.sh && python -m pytest tests/test_arith.py
 
 Every configuration in ``params/manifest.json`` runs one directed batch on
-the simulator, split by drains into three segments:
+the simulator, split by drains into four segments and a quiet tail:
 
 * ``grid``: both modes at 0, 90, 180 and 270 degrees and one phase code either
   side (65535, 0 and 1 run back to back across the wrap), for the zero
@@ -15,25 +15,35 @@ the simulator, split by drains into three segments:
 * ``disk_edge``: vectors on the unit circle at the grid phases, the odd
   multiples of 45 degrees and the phase where the engine's coefficient
   vector is longest.
+* ``rounding_ties``: vectors whose u or v sum is an exact output rounding tie,
+  of either sign, in both modes, found for the engine's own coefficients.
+* a quiet tail of latency + 4 idle edges in which no output may appear.
 
 The scoreboard checks every output bit for bit against the integer oracle,
-and the tests below add the sign, saturation and no-clipping checks.  Under
+and the tests below add the sign, saturation, tie and no-clipping checks.
+Model-only checks run on every configuration park_core accepts, so that a
+configuration added to the manifest later meets no false failure.  Under
 ``--sim=xrun`` the three default configurations run (marker ``cross_sim``).
 """
 from __future__ import annotations
 
 import itertools
 import math
+from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 import rtlsim
 import scoreboard
-from parkfx import Config, load_manifest, park_float, park_int, trig_int_vec
+from parkfx import Config, load_manifest, park_float, park_int, supported_configs, trig_int_vec
+from parkfx.datapath import OUT_SHIFT, park_sums_vec
 from parkfx.fixed import CF, F, PHASE_CODES
 
 CONFIGS = [entry.config for entry in load_manifest()]
+SUPPORTED = supported_configs()
+QUIET_TAIL = 4                    # idle edges beyond the latency after the last result
 
 ONE = 1 << F                      # data code of +1.0
 MAX, MIN = (1 << 15) - 1, -(1 << 15)
@@ -41,6 +51,7 @@ QUARTER = PHASE_CODES // 4        # phase code of +90 degrees
 EIGHTH = PHASE_CODES // 8         # phase code of +45 degrees
 
 on_every_config = pytest.mark.parametrize("cfg", CONFIGS, ids=str)
+on_every_supported_config = pytest.mark.parametrize("cfg", SUPPORTED, ids=str)
 
 # ---------------------------------------------------------------------------
 # Stimulus
@@ -121,16 +132,54 @@ def disk_edge_requests(cfg: Config) -> list[tuple[int, int, int, int]]:
             for mode in (0, 1)]
 
 
+# Rounding ties.  With one component zero a sum is a single product, and
+# operand * coefficient is an exact output tie when it is an odd multiple of
+# 2^(OUT_SHIFT-1): +-2^j works for a coefficient with 15 - j trailing zero
+# bits, -2^15 for an odd one.  A window around 45 degrees in each quadrant,
+# away from the exact axes, has such coefficients on every engine.
+TIE_OPERANDS = np.array([MIN] + [sign * (1 << j) for j in range(15) for sign in (1, -1)])
+TIE_WINDOW = 1024
+
+
+@lru_cache(maxsize=None)
+def tie_requests(cfg: Config) -> tuple[tuple[int, int, int, int], ...]:
+    """In each quadrant and mode, the first request (by phase, then operand)
+    that puts the u or the v sum on a tie of each sign, through x or y."""
+    half, mask = 1 << (OUT_SHIFT - 1), (1 << OUT_SHIFT) - 1
+    requests = set()
+    for quadrant in range(4):
+        phases = (2 * quadrant + 1) * EIGHTH - TIE_WINDOW // 2 + np.arange(TIE_WINDOW)
+        c, s = trig_int_vec(cfg, phases)
+        for mode, on_x in itertools.product((0, 1), (True, False)):
+            x, y = (TIE_OPERANDS, 0) if on_x else (0, TIE_OPERANDS)
+            for total in park_sums_vec(mode, x, y, c[:, None], s[:, None]):
+                tie = (total & mask) == half
+                for sign in (1, -1):
+                    hits = np.argwhere(tie & (np.sign(total) == sign))
+                    if len(hits):
+                        phase, operand = int(phases[hits[0][0]]), int(TIE_OPERANDS[hits[0][1]])
+                        requests.add((mode, phase, operand, 0) if on_x else (mode, phase, 0, operand))
+    return tuple(sorted(requests))
+
+
+TIE_CLASSES = ("ties_u_pos", "ties_u_neg", "ties_v_pos", "ties_v_neg")
+
+
+def tie_counts_by_mode(cfg: Config, requests) -> list[dict[str, int]]:
+    return [scoreboard.coverage(cfg, [r for r in requests if r[0] == mode]) for mode in (0, 1)]
+
+
 def directed_segments(cfg: Config) -> dict[str, list[tuple[int, int, int, int]]]:
     return {"grid": grid_requests(), "saturation": saturation_requests(),
-            "disk_edge": disk_edge_requests(cfg)}
+            "disk_edge": disk_edge_requests(cfg), "rounding_ties": list(tie_requests(cfg))}
 
 
-def run_directed(cfg: Config, sim: str) -> list[rtlsim.Event]:
+def run_directed(cfg: Config, sim: str, gls_netlist: Path | None = None) -> list[rtlsim.Event]:
     commands = [("R", 2)]
     for requests in directed_segments(cfg).values():
         commands += [("T", *request, 0) for request in requests] + [("D",)]
-    return rtlsim.run_batch(cfg, commands, sim=sim)
+    commands += [("I", cfg.latency + QUIET_TAIL), ("D",)]
+    return rtlsim.run_batch(cfg, commands, sim=sim, gls_netlist=gls_netlist)
 
 
 SIM_JOBS = {"directed_events": run_directed}
@@ -160,7 +209,9 @@ def results(directed_events, directed_report, cfg):
     and recorded, whichever test asks first.
     """
     drains = [i for i, e in enumerate(directed_events) if isinstance(e, rtlsim.Drained)]
-    bounds = zip([0, *drains[:-1]], drains)
+    *segment_ends, tail_end = drains
+    assert directed_events[segment_ends[-1] + 1:tail_end] == [], "output in the quiet tail"
+    bounds = zip([0, *segment_ends[:-1]], segment_ends)
     segments = {}
     for name, (start, stop) in zip(directed_segments(cfg), bounds, strict=True):
         events = directed_events[start:stop]
@@ -179,7 +230,9 @@ def results(directed_events, directed_report, cfg):
 @pytest.mark.rtl
 @pytest.mark.cross_sim
 @on_every_config
-def test_directed_run_matches_integer_oracle(directed_report, cfg, sim):
+def test_directed_run_matches_integer_oracle(directed_report, results, cfg, sim, measure):
+    measure("directed_angles", cfg, sim, phases=len(AXIS_PHASES), vectors=len(GRID_VECTORS),
+            requests=len(results["grid"]), mismatches=len(directed_report.mismatches))
     directed_report.assert_ok()
     expected = sum(map(len, directed_segments(cfg).values()))
     assert directed_report.accepted == directed_report.delivered == expected
@@ -217,7 +270,7 @@ def axis_tolerance(cfg: Config) -> int:
     the truncating shifts (under (N+1)*1.65/256 code), the Q2.22 -> Q2.16
     coefficient rounding (1/8 code) and the output rounding (1/2 code).
     """
-    if cfg.arch == "lut":
+    if cfg.engine == "lut":
         return 0
     n = cfg.n_iter
     residual = math.atan(2.0 ** -(n - 1)) + n * math.pi / (1 << 24)
@@ -230,12 +283,25 @@ def axis_rotation(mode: int, theta: int, x: int, y: int) -> tuple[int, int]:
     return tuple(round(ONE * value) for value in park_float(mode, theta, x, y))
 
 
-@on_every_config
-def test_axis_tolerance_bounds_the_integer_model_and_detects_sign_errors(cfg):
-    """The stated tolerance holds for the integer oracle at every axis phase,
-    and it stays far below the 2^14 error a wrong sign would cause."""
+# A sign check needs a tolerance far below the 2^14 error a wrong sign causes.
+# CORDIC engines shorter than this cannot place an axis within 1/16 p.u.; their
+# signs are still checked bit for bit against the integer oracle.
+SIGN_CHECK_MARGIN = ONE // 16
+SIGN_CHECK_MIN_N = 5
+
+
+def test_axis_tolerance_resolves_signs_from_five_iterations():
+    """docs/DESIGN.md section 7: the +90 degree sign check has a margin on every
+    LUT and on every CORDIC with N_ITER >= 5, and on no shorter one."""
+    for cfg in SUPPORTED:
+        resolves = axis_tolerance(cfg) < SIGN_CHECK_MARGIN
+        assert resolves == (cfg.engine == "lut" or cfg.n_iter >= SIGN_CHECK_MIN_N), cfg
+
+
+@on_every_supported_config
+def test_axis_tolerance_bounds_the_integer_model(cfg):
+    """The stated tolerance holds for the integer oracle at every axis phase."""
     tolerance = axis_tolerance(cfg)
-    assert tolerance < ONE // 16
     for theta, mode, (x, y) in itertools.product(range(0, PHASE_CODES, QUARTER), (0, 1),
                                                  UNIT_AXES):
         u, v = park_int(cfg, mode, theta, x, y)[:2]
@@ -246,14 +312,16 @@ def test_axis_tolerance_bounds_the_integer_model_and_detects_sign_errors(cfg):
 @pytest.mark.rtl
 @pytest.mark.cross_sim
 @on_every_config
-def test_signs_at_plus_90_degrees(results, cfg, sim):
+def test_signs_at_plus_90_degrees(results, cfg, sim, measure):
     """Forward maps (1, 0) to (0, -1) and inverse maps it to (0, +1)."""
     got = dict(results["grid"])
     forward, inverse = got[(0, QUARTER, ONE, 0)], got[(1, QUARTER, ONE, 0)]
     tolerance = axis_tolerance(cfg)
+    measure("signs_at_plus_90", cfg, sim, forward_uv=forward, inverse_uv=inverse,
+            one=ONE, tolerance_codes=tolerance)
     assert abs(forward[0]) <= tolerance and abs(forward[1] - (-ONE)) <= tolerance, forward
     assert abs(inverse[0]) <= tolerance and abs(inverse[1] - ONE) <= tolerance, inverse
-    if cfg.arch == "lut":
+    if cfg.engine == "lut":
         assert (forward, inverse) == ((0, -ONE), (0, ONE))
 
 
@@ -285,9 +353,13 @@ def rail(value: float) -> int:
 @pytest.mark.rtl
 @pytest.mark.cross_sim
 @on_every_config
-def test_saturation_matches_oracle_including_the_clipped_component(results, cfg, sim):
+def test_saturation_matches_oracle_including_the_clipped_component(results, cfg, sim, measure):
     clipped_alone = {"u": set(), "v": set()}       # rails reached by one component alone
     both_clipped = unclipped_at_min = 0
+    oracle = [park_int(cfg, *request) for request, _ in results["saturation"]]
+    measure("saturation", cfg, sim, requests=len(oracle),
+            clipped_components=sum(flag_u + flag_v for *_, flag_u, flag_v in oracle),
+            mismatches=sum(got != exp[:2] for (_, got), exp in zip(results["saturation"], oracle)))
     for request, got in results["saturation"]:
         mode, theta, x, y = request
         assert math.hypot(x, y) > ONE
@@ -300,7 +372,7 @@ def test_saturation_matches_oracle_including_the_clipped_component(results, cfg,
                 assert flag, f"{request}: {name} = {exact_value:.3f} p.u. must clip"
             elif abs(exact_value) <= CLEAR_FIT:
                 assert not flag, f"{request}: {name} = {exact_value:.3f} p.u. must not clip"
-            elif cfg.arch == "lut" and theta % QUARTER == 0:
+            elif cfg.engine == "lut" and theta % QUARTER == 0:
                 # Exact axes: +2.0 does not fit and clips, -2.0 fits exactly.
                 assert flag == (exact_value > 0) and value == rail(exact_value), (request, name)
             if flag:
@@ -311,7 +383,7 @@ def test_saturation_matches_oracle_including_the_clipped_component(results, cfg,
         unclipped_at_min += (exp_u == MIN and not sat_u) + (exp_v == MIN and not sat_v)
 
     assert clipped_alone == {"u": {MAX, MIN}, "v": {MAX, MIN}}
-    if cfg.arch == "lut":
+    if cfg.engine == "lut":
         assert both_clipped and unclipped_at_min
 
 
@@ -325,7 +397,7 @@ def test_most_negative_input_at_plus_90_degrees(results, cfg, sim):
     got = dict(results["saturation"])[(0, QUARTER, MIN, 0)]
     expected = park_int(cfg, 0, QUARTER, MIN, 0)
     assert got == expected[:2]
-    if cfg.arch == "lut" or cfg.n_iter >= 10:
+    if cfg.engine == "lut" or cfg.n_iter >= 10:
         assert expected[3] and got[1] == MAX
 
 
@@ -333,7 +405,7 @@ def test_most_negative_input_at_plus_90_degrees(results, cfg, sim):
 # Vectors of norm <= 1 never clip
 # ---------------------------------------------------------------------------
 
-@on_every_config
+@on_every_supported_config
 def test_no_vector_of_norm_at_most_one_can_clip(cfg):
     """Exhaustive bound over all 65,536 phases of the engine.
 
@@ -358,3 +430,29 @@ def test_unit_circle_vectors_do_not_clip_on_rtl(results, cfg, sim):
         assert request[2] ** 2 + request[3] ** 2 <= ONE * ONE
         assert not any(park_int(cfg, *request)[2:]), request
         assert MIN < u < MAX and MIN < v < MAX, (request, (u, v))
+
+
+# ---------------------------------------------------------------------------
+# Rounding ties
+# ---------------------------------------------------------------------------
+
+@on_every_supported_config
+def test_tie_requests_hit_every_tie_class_in_both_modes(cfg):
+    """Positive and negative ties on u and on v, in each mode, for every
+    configuration park_core accepts."""
+    for counts in tie_counts_by_mode(cfg, tie_requests(cfg)):
+        assert all(counts[name] > 0 for name in TIE_CLASSES), (cfg, counts)
+
+
+@pytest.mark.rtl
+@pytest.mark.cross_sim
+@on_every_config
+def test_rounding_ties_of_both_signs_match_oracle_on_rtl(results, cfg, sim, measure):
+    segment = results["rounding_ties"]
+    counts = tie_counts_by_mode(cfg, [request for request, _ in segment])
+    mismatches = sum(got != park_int(cfg, *request)[:2] for request, got in segment)
+    measure("rounding_ties", cfg, sim, requests=len(segment), mismatches=mismatches,
+            **{f"{name}_mode{mode}": counts[mode][name]
+               for mode in (0, 1) for name in TIE_CLASSES})
+    assert all(c[name] > 0 for c in counts for name in TIE_CLASSES)
+    assert mismatches == 0

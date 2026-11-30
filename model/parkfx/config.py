@@ -3,6 +3,10 @@
 A :class:`Config` is one elaboration of ``park_core``: the architecture plus
 its precision parameter.  The parameter that the chosen architecture does not
 use keeps its default and has no effect on the hardware or the models.
+
+Everything that differs between architectures is in the tables below and the
+properties of :class:`Config`; scripts and tests take architecture names,
+compile defines, latency and II from here.
 """
 from __future__ import annotations
 
@@ -15,13 +19,20 @@ from typing import NamedTuple
 from .fixed import NMAX
 
 ARCH_CODES = {"lut": 0, "fold": 1, "pipe": 2}   # value of the RTL ARCH parameter
+# Integer model of each architecture's coefficients.  Architectures with the
+# same engine are different schedules of one recurrence: bit-identical outputs
+# at equal precision.
+ENGINES = {"lut": "lut", "fold": "cordic", "pipe": "cordic"}
+# Precision parameter of each engine: RTL parameter name and Config field.
+PRECISION_PARAMETERS = {"lut": ("LUT_BITS", "lut_bits"), "cordic": ("N_ITER", "n_iter")}
 LUT_BITS_RANGE = range(6, 11)                   # ROMs emitted by gen_constants.py
 N_ITER_RANGE = range(1, NMAX + 1)
+PRECISION_RANGES = {"lut_bits": LUT_BITS_RANGE, "n_iter": N_ITER_RANGE}
 DATAPATH_STAGES = 2                             # park_datapath registers D1, D2
 
 MANIFEST_PATH = Path(__file__).resolve().parents[2] / "params" / "manifest.json"
 
-_NAME_RE = re.compile(r"(lut|fold|pipe)([1-9][0-9]*)")
+_NAME_RE = re.compile(f"({'|'.join(ARCH_CODES)})([1-9][0-9]*)")
 
 
 @dataclass(frozen=True)
@@ -65,6 +76,16 @@ class Config:
         return ARCH_CODES[self.arch]
 
     @property
+    def engine(self) -> str:
+        """Integer model of the coefficients: ``"lut"`` or ``"cordic"``."""
+        return ENGINES[self.arch]
+
+    @property
+    def precision(self) -> int:
+        """Value of the precision parameter this architecture uses."""
+        return getattr(self, PRECISION_PARAMETERS[self.engine][1])
+
+    @property
     def trig_latency(self) -> int:
         """Register stages in the trig engine, input transfer to coefficients."""
         return 2 if self.arch == "lut" else self.n_iter + 2
@@ -84,11 +105,25 @@ class Config:
         """Macro values for the simulator command line (``+define+ARCH=..``)."""
         return {"ARCH": self.arch_code, "LUT_BITS": self.lut_bits, "N_ITER": self.n_iter}
 
+    @property
+    def parameters(self) -> dict[str, int]:
+        """The ``park_core`` parameters that matter: ARCH and its precision parameter."""
+        return {"ARCH": self.arch_code, PRECISION_PARAMETERS[self.engine][0]: self.precision}
+
     def __str__(self) -> str:
         return self.name
 
 
 DEFAULTS = (Config("lut", lut_bits=8), Config("fold", n_iter=14), Config("pipe", n_iter=14))
+
+
+def supported_configs() -> list[Config]:
+    """Every configuration ``park_core`` accepts, architecture by architecture."""
+    configs = []
+    for arch, engine in ENGINES.items():
+        field = PRECISION_PARAMETERS[engine][1]
+        configs += [Config(arch, **{field: value}) for value in PRECISION_RANGES[field]]
+    return configs
 
 
 class ManifestEntry(NamedTuple):

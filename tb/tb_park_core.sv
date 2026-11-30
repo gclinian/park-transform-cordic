@@ -11,6 +11,7 @@
 //
 //   plusargs  +cmd=<path> +rsp=<path>   command source, event sink (required)
 //             +vcd=<path>               dump the testbench and DUT to a VCD file
+//                                       (and switch off the in_ready probe)
 //             +timeout=<edges>          give up waiting for a drain or for an
 //                                       acceptance after this many edges (1000)
 //   defines   ARCH, LUT_BITS, N_ITER    park_core parameters (default 0, 8, 14)
@@ -19,6 +20,8 @@
 //
 //   commands  T mode theta x y gap   in_valid low for gap edges, then offer the
 //                                    request and hold it until accepted
+//             V mode theta x y n     offer the request for n >= 1 edges, accepted
+//                                    or not (every acceptance is a transaction)
 //             R n                    rst high, in_valid low, for n >= 1 edges
 //             X mode theta x y n     rst and in_valid high together for n >= 1 edges
 //             I n                    idle n edges
@@ -29,7 +32,8 @@
 //             Z cycle                      rst sampled high at edge cycle
 //             D cycle                      drain complete; cycle = last edge simulated
 //             E text                       testbench error (timeout, unknown value,
-//                                          malformed command)
+//                                          in_ready following in_valid, malformed
+//                                          command)
 //
 // Edge convention (docs/DESIGN.md 4.1).  A single process does all the work,
 // so monitor and driver cannot race.  At every rising edge it samples the pins
@@ -42,6 +46,13 @@
 // such commands measure II = 1.  Rising edges are counted from 0.  In a
 // gate-level run the clock-to-output delays of the cell models keep the
 // same convention.
+//
+// in_ready probe (docs/DESIGN.md 4.1: in_ready must not depend
+// combinationally on in_valid).  In the middle of every low clock phase the
+// DUT sees in_valid inverted for PROBE_NS; if in_ready moves meanwhile, an E
+// event reports it (once per run).  No flop is clocked during the probe, so
+// it cannot change what happens at an edge.  It is off while a VCD is dumped,
+// so that the waveform shows in_valid exactly as driven.
 `ifndef ARCH
 `define ARCH 0
 `endif
@@ -56,6 +67,7 @@ module tb_park_core;
 
     localparam int CLK_HALF_PERIOD = 5;      // ns; 10 ns clock
     localparam int DEFAULT_TIMEOUT = 1000;   // edges
+    localparam int PROBE_NS        = 1;      // in_ready probe window, < CLK_HALF_PERIOD
 
     // ---- DUT ---------------------------------------------------------------
     logic               clk      = 1'b0;
@@ -69,6 +81,8 @@ module tb_park_core;
     wire                out_valid;
     wire  signed [15:0] u;
     wire  signed [15:0] v;
+    logic               flip_in_valid = 1'b0;   // set only by the in_ready probe
+    wire                dut_in_valid  = in_valid ^ flip_in_valid;
 
     always #CLK_HALF_PERIOD clk = ~clk;
 
@@ -77,7 +91,8 @@ module tb_park_core;
 `else
     park_core #(.ARCH(`ARCH), .LUT_BITS(`LUT_BITS), .N_ITER(`N_ITER)) dut (
 `endif
-        .clk, .rst, .in_valid, .in_ready, .mode, .theta, .x, .y, .out_valid, .u, .v
+        .clk, .rst, .in_valid(dut_in_valid), .in_ready, .mode, .theta, .x, .y,
+        .out_valid, .u, .v
     );
 
     // ---- event output and edge monitor -------------------------------------
@@ -120,6 +135,26 @@ module tb_park_core;
         end
         cycle++;
     endtask
+
+    // ---- in_ready probe (see the header) -----------------------------------
+    bit probe_ready = 1'b1;
+
+    // cycle > 0 skips the clock's initial X -> 0, which simulators differ on
+    // treating as a falling edge.
+    always @(negedge clk) begin : in_ready_probe
+        logic ready_before;
+        if (probe_ready && cycle > 0) begin
+            ready_before  = in_ready;
+            flip_in_valid = 1'b1;
+            #PROBE_NS;
+            if (in_ready !== ready_before) begin
+                emit($sformatf("E in_ready follows in_valid combinationally before edge %0d",
+                               cycle));
+                probe_ready = 1'b0;
+            end
+            flip_in_valid = 1'b0;
+        end
+    end
 
     // ---- commands ----------------------------------------------------------
     function automatic bit fields_in_range(input int m, input int th, input int xv, input int yv);
@@ -194,6 +229,15 @@ module tb_park_core;
                      && fields_in_range(m, th, xv, yv) && n >= 0;
                 if (ok) offer(m, th, xv, yv, n);
             end
+            "V": begin
+                ok = $fscanf(cmd_fd, "%d %d %d %d %d", m, th, xv, yv, n) == 5
+                     && fields_in_range(m, th, xv, yv) && n >= 1;
+                if (ok) begin
+                    in_valid <= 1'b1;
+                    drive_fields(m, th, xv, yv);
+                    repeat (n) tick();
+                end
+            end
             "X": begin
                 ok = $fscanf(cmd_fd, "%d %d %d %d %d", m, th, xv, yv, n) == 5
                      && fields_in_range(m, th, xv, yv) && n >= 1;
@@ -235,6 +279,7 @@ module tb_park_core;
         if (rsp_fd == 0) $fatal(1, "tb_park_core: cannot open event sink %s", rsp_path);
 
         if ($value$plusargs("vcd=%s", vcd_path)) begin
+            probe_ready = 1'b0;
             $dumpfile(vcd_path);
             $dumpvars(0, tb_park_core);
         end

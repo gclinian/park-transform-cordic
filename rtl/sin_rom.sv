@@ -7,8 +7,9 @@
 //
 // The contents are the generated case-statement functions in park_const_pkg,
 // one per supported LUT_BITS; this wrapper only selects the right one.
-// LUT_BITS outside 6..10 instantiates a module that does not exist, so
-// elaboration stops with the constraint in the error message.
+// LUT_BITS outside 6..10 instantiates a module that does not exist, whose
+// name states the constraint: VCS and Xcelium stop at elaboration, Design
+// Compiler elaborates a black box and stops at link.
 module sin_rom
     import park_pkg::*;
 #(

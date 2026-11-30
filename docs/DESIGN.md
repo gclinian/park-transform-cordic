@@ -74,7 +74,10 @@ Inputs (registered by the trig engine): `x, y` (Q2.14), `cos, sin` (Q2.16), `mod
   | 1 | `p_xc - p_ys` | `p_xs + p_yc` |
 
   then `u = sat(rha(su, 16), 16)`, `v = sat(rha(sv, 16), 16)`, and registers
-  `u`, `v`, `out_valid`. Rounding happens exactly once, after the sum.
+  `u`, `v`, `out_valid`. Rounding happens exactly once, after the sum. Each sum
+  is one adder: the product that `mode` subtracts is sign-extended, inverted
+  and added with a carry-in of 1 (`a - b = a + ~b + 1`), so the hardware has
+  no separate subtractor and multiplexer.
 
 The integer oracle also returns `sat_u`, `sat_v` flags (clamp happened). They are
 verification-only; the RTL has no saturation pin.
@@ -113,6 +116,9 @@ b = SIN_ROM[2^M - i]          cos(phi)     both addresses read in the same cycle
 ```
 
 - **Stage L1** registers `a`, `b` (two ROM copies, one address each), `q`, `x`, `y`, `mode`, `valid`.
+  Copy A is read only at `i < 2^M` (its address bit `M` is tied to 0), but its
+  words still need 17 bits: for `M >= 9` the entries next to the endpoint
+  round to `2^16` as well (`SIN_ROM[9][511]`, `SIN_ROM[10][1022..1023]`).
 - **Stage L2** registers the signed coefficients
 
   | q | cos | sin |
@@ -149,7 +155,21 @@ post:  xr = rha(x_N, 6), yr = rha(y_N, 6)     18-bit signed Q2.16 (round before 
 axes: `theta = 0` runs the same recurrence, so CORDIC axis results are
 approximate (bounded by the residual angle) while LUT axis results are exact.
 Negation uses a 19-bit intermediate. The integer model asserts that no
-intermediate overflows 24 bits and that coefficients fit 18 bits.
+intermediate overflows 24 bits and that coefficients fit 18 bits. In the RTL
+each of `x'`, `y'`, `z'` is one adder whose second operand is inverted, with a
+carry-in of 1, where `d` asks for a subtraction.
+
+`z0 >= 0`, so micro-rotation 0 always has `d = +1` and leaves `x = y = X0[N]`:
+it carries no information. Synthesis finds the resulting constant registers
+(stage `P1` of the pipelined engine), and the folded engine spends one of its
+`N + 1` cycles on it. The contract keeps the step so that both schedules run
+the plain recurrence; starting from `(X0, X0, z0 - ATAN[0])` would save that
+cycle but change latency and II.
+
+`N_ITER` up to `NMAX = 24` is accepted, but with `ZW = 24` the late arctangents
+are a unit or less (`ATAN[21] = ATAN[22] = 1`, `ATAN[23] = 0`): from `N = 21`
+on, further micro-rotations no longer change the peak coefficient error, which
+is then set by the floor shifts and the Q2.16 rounding.
 
 **Folded** (`trig_cordic_folded`): one `step` instance, registers `x, y, z`,
 iteration counter `cnt`, `busy`, `done`, and one held copy of `q, mode, x_in, y_in`.
@@ -230,7 +250,12 @@ x, y` in; registered `out_valid, cos[17:0], sin[17:0], mode, x, y` out.
   cleared, all work in flight is discarded, and a result sampled at a reset edge
   is not delivered. `out_valid` is low from just after the reset edge until a
   transaction accepted after reset completes. Data registers need no reset.
-- `in_ready` must not depend combinationally on `in_valid`.
+  Every module with a reset marks it for Design Compiler
+  (`// synopsys sync_set_reset "rst"`), which keeps the reset next to each
+  flip-flop instead of folding it into the logic in front; folded into that
+  logic it can leave a gate-level simulation at X under reset (`q & ~q`).
+- `in_ready` must not depend combinationally on `in_valid` (the testbench
+  probes this in every cycle, section 5).
 - Latency = output transfer edge - input transfer edge. II = distance between
   consecutive input transfer edges when a request is offered on every cycle.
 
@@ -259,11 +284,18 @@ The testbench drives DUT inputs with nonblocking assignments on `posedge clk` an
 samples DUT outputs in the same `posedge clk` process region, i.e. it sees
 exactly what the DUT flops see. `cycle` counts rising edges from 0.
 
+In the middle of every low clock phase after edge 0 the testbench inverts the
+`in_valid` the DUT sees for 1 ns and reports an `E` event (once per run) if
+`in_ready` moves meanwhile, which enforces the rule of section 4.1 on RTL and
+gate-level runs alike. No flop is clocked during the probe. It is switched off
+while a VCD is dumped, so the waveform shows `in_valid` exactly as driven.
+
 Commands:
 
 | Command | Meaning |
 |---|---|
 | `T mode theta x y gap` | hold `in_valid` low for `gap` edges, then offer the transaction and hold it stable until accepted. Consecutive `T ... 0` commands offer a request on every available cycle. The gap counts from the edge that ended the previous command (for a `T`, its acceptance), so on the folded engine a gap shorter than its II only shortens the wait for `in_ready` and leaves no idle cycle at the core. |
+| `V mode theta x y n` | offer the request for `n >= 1` edges whether or not it is accepted (every acceptance is a transaction; `in_valid` stays high, as after `T`): leaves a request pending, for example into a reset |
 | `R n` | assert `rst` for `n >= 1` edges with `in_valid` low |
 | `X mode theta x y n` | assert `rst` **and** `in_valid` together for `n` edges (must not be accepted) |
 | `I n` | idle `n` edges |
@@ -278,7 +310,7 @@ Events:
 | `O cycle u v` | output transfer at edge `cycle` (signed decimal codes) |
 | `Z cycle` | `rst` sampled high at edge `cycle` |
 | `D cycle` | drain complete |
-| `E text` | testbench error (timeout, protocol violation) |
+| `E text` | testbench error (timeout, unknown value on a control or data output, `in_ready` following `in_valid`, malformed command) |
 
 Integers are decimal; `x y u v` are signed. `D cycle` is the last edge
 simulated, which is the edge of the final output when the drain had work to
@@ -299,7 +331,7 @@ blocks until the other side is there.
 |---|---|
 | `fixed.py` | format constants, `rha`, `sat`, `quantize(value, frac_bits, width)`, `decode` |
 | `constants.py` | `sin_rom(lut_bits)`, `atan_table(nmax)`, `cordic_gain(n)`, `cordic_x0(n)` |
-| `config.py` | `Config(arch, lut_bits=8, n_iter=14)`, names `lut256`, `fold14`, `pipe14`, ..., `Config.from_name`, `.name`, `.latency`, `.ii`, `.defines` |
+| `config.py` | `Config(arch, lut_bits=8, n_iter=14)`, names `lut256`, `fold14`, `pipe14`, ..., `Config.from_name`, `.name`, `.latency`, `.ii`, `.defines` (every compile macro), `.parameters` (ARCH and the precision parameter the architecture uses), `.engine` (`lut` or `cordic`: architectures with one engine are schedules of one recurrence), `.precision`; `supported_configs()` lists every configuration `park_core` accepts. Everything architecture-specific lives here. |
 | `engines.py` | scalar integer `trig_lut`, `trig_cordic`; vectorised NumPy equivalents |
 | `datapath.py` | scalar `park_dp(mode, x, y, c, s) -> (u, v, sat_u, sat_v)`; vectorised equivalent |
 | `core.py` | `park_int(cfg, mode, theta, x, y)`, `park_int_vec(...)` integer oracles |
@@ -309,8 +341,8 @@ blocks until the other side is there.
 
 | Module | Contents |
 |---|---|
-| `rtlsim.py` | `build(cfg, sim="vcs", gls_netlist=None, force=False)`, `run_batch(cfg, commands, sim, vcd, ...) -> events`, `run_stream(cfg, mode, theta, x, y, gap=0, sim) -> Stream(accept_cycle, output_cycle, u, v)` (NumPy fast path), `class RtlSession` (persistent process over named pipes: `transact(mode, theta, x, y) -> TransactionResult(u, v, accept_cycle, output_cycle, seq)`, `reset(n)`, `idle(n)`, `close()`, `events`), `simulator_version(sim)` |
-| `scoreboard.py` | `check_events(cfg, events)` replays an event log against the integer oracle in accepted order: mismatches, losses, duplicates, stale post-reset results (an output within `cfg.latency` edges after a reset edge), per-transaction latency, accept intervals; `check_stream(cfg, mode, theta, x, y, stream)` checks a `run_stream` result. Both return a `Report` with `.ok` and `.assert_ok()` |
+| `rtlsim.py` | `build(cfg, sim="vcs", gls_netlist=None, force=False)`, `run_batch(cfg, commands, sim, vcd, ...) -> events`, `run_stream(cfg, mode, theta, x, y, gap=0, sim) -> Stream(accept_cycle, output_cycle, u, v)` (NumPy fast path), `class RtlSession` (persistent process over named pipes: `transact(mode, theta, x, y) -> TransactionResult(u, v, accept_cycle, output_cycle, seq)`, `reset(n)`, `idle(n)`, `close()`, `events`), `simulator_version(sim)`. A stream and a session both end with `cfg.latency + 4` idle edges in which an output is an error (a duplicate or spurious `out_valid` after the last result). Every run directory keeps the simulator's console output in `stdout.log`; a compile, run or session start whose license checkout fails is retried a few times after a pause. |
+| `scoreboard.py` | `check_events(cfg, events, first_seq=0)` replays an event log (or a stretch of one that starts after a drain) against the integer oracle in accepted order: mismatches, losses (including a transaction whose output edge passed before a reset edge; one still in flight at the reset is flushed), duplicates, stale post-reset results (an output within `cfg.latency` edges after a reset edge), per-transaction latency, accept intervals; `check_stream(cfg, mode, theta, x, y, stream)` checks a `run_stream` result. Both return a `Report` with `.ok` and `.assert_ok()` |
 
 Build products go to `build/<sim>/<config>/` (git-ignored).
 
@@ -325,6 +357,13 @@ Build products go to `build/<sim>/<config>/` (git-ignored).
 
 Accuracy target: peak absolute component error <= 0.01 p.u. against float64 on
 vectors of norm <= 1.
+
+`park_core` accepts every `LUT_BITS` in 6..10 and `N_ITER` in 1..24
+(`parkfx.config.supported_configs()`); the model-only tests run on all of
+them, so a configuration added to the manifest meets no false failure. A
+CORDIC with `N_ITER` < 5 cannot place an axis within 1/16 p.u., so for it the
+sign check at +90 degrees has no margin and its signs rest on the bit-exact
+comparison with the integer oracle alone.
 
 ## 8. Repository layout and results
 
@@ -347,10 +386,33 @@ Every number in the report comes from a file under `results/`. Measured values,
 estimates and targets are kept in separate columns or files and labelled.
 
 `make test` runs every test under `tests/` with VCS (`pytest --sim=vcs
---record=results/tests`); `make test SIM=xrun` runs the cross-simulator subset
-(tests marked `cross_sim`, on the default configurations) under Xcelium. Each
-writes to `results/tests/`: `summary_<sim>.json` and `.csv` (per configuration:
-transactions, mismatches, losses, duplicates, stale results, flushed requests,
-latency and II observed against the contract values, seeds), `versions_<sim>.json`
-(simulator, compiler, Python and package versions, the exact compile and run
-commands, parameter sets, seeds and source hashes) and `pytest_<sim>.log`.
+--record=...`); its VCS-vs-Xcelium cross-checks in `tests/test_harness.py`
+also start Xcelium, and are skipped when `xrun` is not on `PATH`. `make test
+SIM=xrun` runs the cross-simulator subset (tests marked `cross_sim`, on the
+default configurations) under Xcelium. Each run records into a staging
+directory under `build/` and is copied to `results/tests/` only when it
+recorded (the simulator was on `PATH`), so a run on a host without the tools
+leaves the committed evidence alone. The files, described in
+`results/tests/README.md`:
+
+- `summary_<sim>.json` and `.csv`: per configuration, transactions,
+  mismatches, losses, duplicates, stale results, flushed requests, latency and
+  II observed against the contract values, test outcomes, seeds, and `ok`
+  (scoreboard clean, no failed test, contract cycles observed); the JSON also
+  holds the two tables below and the failing test ids;
+- `runs_<sim>.csv`: per simulator run of a configuration, what its accepted
+  requests exercised (requests per mode, clipped results, rounding ties per
+  output and sign) and its failure counts;
+- `checks_<sim>.csv`: per SPEC.md section 3 check and configuration, the
+  measured values (for example the RTL outputs at +90 degrees), the test and
+  its outcome;
+- `versions_<sim>.json`: simulator, compiler, Python and package versions,
+  the exact compile and run commands, parameter sets, seeds and source hashes;
+- `pytest_<sim>.log`: the verbose pytest output, passed through
+  `scripts/portable_log.py`, which replaces the repository, interpreter and
+  Python installation locations by `.`, `python`, `<venv>` and `<python>`.
+
+`tests/test_gls.py` runs the gate-level netlists that `make synth` leaves in
+`build/syn/gls/<config>/park_core.v` through the same protocol, directed and
+random stimuli, and is skipped for a configuration without one; its runs are
+recorded as `gls_*`.
