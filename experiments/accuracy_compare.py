@@ -13,7 +13,8 @@ Two more columns place the measurement:
   tested;
 * where the derivation predicts the axis-sweep peak at its lower bound
   (``Bounds.peak_at_lb``), whether it sits within ``EDGE_FRACTION`` of the
-  window from LB.
+  window from LB;
+* the tightness of UB: the peak over every tested vector divided by UB.
 """
 from __future__ import annotations
 
@@ -82,4 +83,5 @@ def prediction_row(cfg: Config, role: str, measured: dict[str, float], target: f
             "axis_peak_at_lb_edge": _yes_no(position(axis, bounds) <= EDGE_FRACTION)
             if bounds.peak_at_lb else "",
             "verdict_agrees": _yes_no(predicted == row["measured_verdict"])
-            if predicted != "undecided" else "n/a (undecided)"}
+            if predicted != "undecided" else "n/a (undecided)",
+            "combined_peak_over_ub": f"{combined / bounds.ub:.3f}"}

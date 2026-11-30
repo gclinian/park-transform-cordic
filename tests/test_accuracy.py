@@ -568,8 +568,13 @@ def test_rotator_and_unrolled_rows_are_left_out_with_their_reason():
 
 def test_report_runs_for_an_architecture_without_derivation_or_synthesis(model_files, tmp_path,
                                                                          monkeypatch):
+    """A new architecture of a new arithmetic family (here a coefficient engine
+    called "hybrid" that computes like the CORDIC) has no derivation and no
+    synthesis row; the report still covers it."""
     monkeypatch.setitem(parkfx.config.ARCH_CODES, "hyb", 5)
-    monkeypatch.setitem(parkfx.config.FAMILIES, "hyb", "cordic")
+    monkeypatch.setitem(parkfx.config.FAMILIES, "hyb", "hybrid")
+    monkeypatch.setitem(parkfx.config.PRECISION_PARAMETERS, "hybrid", ("N_ITER", "n_iter"))
+    monkeypatch.setattr(parkfx.config, "DATAPATH_FAMILIES", frozenset({"lut", "cordic", "hybrid"}))
     monkeypatch.setattr(parkfx.config, "_NAME_RE",
                         re.compile(r"(lut|fold|pipe|rfold|rpipe|hyb)([1-9][0-9]*)(?:u([1-9][0-9]*))?"))
     out = tmp_path / "newarch"
