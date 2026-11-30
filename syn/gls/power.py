@@ -35,6 +35,7 @@ scrubbed DC reports in results/gls/raw/<config>/.
 from __future__ import annotations
 
 import argparse
+import platform
 import json
 import math
 import re
@@ -199,20 +200,21 @@ _GROUPS = ("clock_network", "register", "combinational", "sequential", "memory",
 
 
 def parse_power(text: str) -> dict[str, float]:
-    """report_power summary in uW: internal, switching, dynamic, leakage, total,
-    and the total of each power group."""
+    """report_power summary in uW: internal, switching, dynamic, leakage and
+    total power, and the dynamic power (internal + switching) of each power group."""
     def value(label: str) -> float:
         m = re.search(re.escape(label) + r"\s*=\s*([-\d.e+]+)\s*(pW|nW|uW|mW|W)\b", text)
         return float(m.group(1)) * _UNIT_UW[m.group(2)]
     total = re.search(r"^Total\s+([-\d.e+]+) (\w+)\s+([-\d.e+]+) (\w+)\s+([-\d.e+]+) (\w+)\s+([-\d.e+]+) (\w+)",
                       text, re.M)
-    units = [_UNIT_UW[total.group(i)] for i in (2, 4, 6, 8)]
+    internal_unit, switching_unit = _UNIT_UW[total.group(2)], _UNIT_UW[total.group(4)]
     out = {"internal_uw": value("Cell Internal Power"), "switching_uw": value("Net Switching Power"),
            "dynamic_uw": value("Total Dynamic Power"), "leakage_uw": value("Cell Leakage Power")}
     out["total_uw"] = out["dynamic_uw"] + out["leakage_uw"]
     for group in _GROUPS:
         m = re.search(rf"^{group}\s+([-\d.e+]+)\s+([-\d.e+]+)\s+([-\d.e+]+)\s+([-\d.e+]+)", text, re.M)
-        out[f"{group}_uw"] = float(m.group(4)) * units[3] if m else 0.0
+        out[f"{group}_dynamic_uw"] = (float(m.group(1)) * internal_unit + float(m.group(2)) * switching_unit
+                                      if m else 0.0)
     return out
 
 
@@ -297,9 +299,9 @@ def power_row(cfg: Config, period_ps: int, workload: str, source: str, power: di
         "est_dynamic_uw": fmt(power["dynamic_uw"]),
         "est_leakage_uw": fmt(power["leakage_uw"]),
         "est_total_uw": fmt(power["total_uw"]),
-        "est_clock_network_uw": fmt(power.get("clock_network_uw")),
-        "est_register_uw": fmt(power.get("register_uw")),
-        "est_combinational_uw": fmt(power.get("combinational_uw")),
+        "est_clock_network_dynamic_uw": fmt(power.get("clock_network_dynamic_uw")),
+        "est_register_dynamic_uw": fmt(power.get("register_dynamic_uw")),
+        "est_combinational_dynamic_uw": fmt(power.get("combinational_dynamic_uw")),
         **energy_columns(cfg, period_ps, power, window),
         **(coverage or dict.fromkeys(SAIF_COLUMNS, "")),
         "basis": BASIS if window else "estimate: DC vectorless (default toggle rate 0.1, static probability 0.5)",
@@ -380,6 +382,7 @@ def record(configs: list[Config], period_ps: int, stream_n: int, duty_ticks: int
     return {
         "step": "activity-based power",
         "simulator": rtlsim.simulator_version("vcs"),
+        "python": platform.python_version(),
         "design_compiler": dc_version,
         "basis": BASIS,
         "clock_period_ps": period_ps,
