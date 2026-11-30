@@ -559,9 +559,28 @@ def test_mechanism_notes_only_for_architectures_checked_in_their_rtl():
     energy = {c: {"energy_per_transform": 20.0, "leakage": 5.0, "idle_dynamic": 5.0, "data_dependent": 10.0}
               for c in ("lut256", "pipe14", "fold14")}
     toggles = {c: {"in_cos": 9.0, "in_sin": 9.0} for c in energy}
-    assert report.mechanism_notes({c: energy[c] for c in ("lut256", "pipe14")}, toggles) == ""
-    note = report.mechanism_notes(energy, toggles)
-    assert note.count("\n* ") == 1 and "fold14" in note and "Prediction, not run" in note
+    _, rel, checked = report.MECHANISMS["fold"]
+    assert report.mechanism_notes({c: energy[c] for c in ("lut256", "pipe14")}, toggles, {}) == ""
+    note = report.mechanism_notes(energy, toggles, {rel: checked})
+    assert note.count("\n* ") == 1 and "fold14" in note and "Prediction, not measured" in note
+
+
+def test_a_mechanism_note_is_refused_for_other_rtl():
+    """The folded engine's note says the coefficient register loaded on every
+    edge: true of the RTL it was checked in, false of the RTL with the hold."""
+    energy = {"fold14": {"energy_per_transform": 20.0, "leakage": 5.0, "idle_dynamic": 5.0,
+                         "data_dependent": 10.0}}
+    toggles = {"fold14": {"in_cos": 9.0, "in_sin": 9.0}}
+    _, rel, checked = report.MECHANISMS["fold"]
+    with pytest.raises(SystemExit, match="check the note against that RTL"):
+        report.mechanism_notes(energy, toggles, {rel: "0" * 64})
+    assert report.current_rtl()[rel] != checked     # the hold changed the file
+
+
+def test_the_report_names_the_rtl_files_that_differ_from_the_measured_ones():
+    assert report.rtl_scope({"a.sv": "1", "b.sv": "2"}, {"a.sv": "1", "b.sv": "2"}) == ""
+    scope = report.rtl_scope({"a.sv": "1", "b.sv": "2"}, {"a.sv": "1", "b.sv": "3", "c.sv": "4"})
+    assert "2 of the current RTL files differ from it or are new: `b.sv` and `c.sv`" in scope
 
 
 # --------------------------------------------------------------------------

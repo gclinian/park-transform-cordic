@@ -5,6 +5,8 @@ table names the file its numbers come from. Scope: the configurations
 lut256, fold14 and pipe14 at the common clock of the synthesis results,
 1.900 ns (`results/synth/campaigns.csv`).
 
+**RTL revision.** The netlists were synthesised from the RTL that `results/synth/rtl_sources.csv` records (campaign `common`; `netlist_check.csv`, `rtl_sha256`), and 11 of the current RTL files differ from it or are new: `rtl/cordic_common.sv`, `rtl/files.f`, `rtl/park_core.sv`, `rtl/park_datapath.sv`, `rtl/park_rot_folded.sv`, `rtl/park_rot_pipe.sv`, `rtl/rot_common.sv`, `rtl/sin_rom.sv`, `rtl/trig_cordic_folded.sv`, `rtl/trig_cordic_pipe.sv` and `rtl/trig_lut.sv`. Every number below describes that earlier revision of the RTL.
+
 **Measured, estimated, static.** Measured by simulation: event lists,
 scoreboard counts, latency, initiation interval (II), timing-check violations,
 passing and failing clock periods, switching activity. Estimated: every power
@@ -349,7 +351,7 @@ medium; its default (low) effort propagates different internal activities:
   assumed activity; it says nothing about energy per transform, which also
   depends on II.
 * The datapath `u_dp` (park_datapath) is the same RTL in every configuration. Per transform in the stream it takes 12.1 pJ in lut256, 110.1 pJ in fold14 and 12.0 pJ in pipe14 (`block_energy.csv`). Its leakage and idle dynamic power (mostly flip-flop clock pins) accrue on each of the II cycles a transform occupies: 2.4 pJ in lut256, 35.4 pJ in fold14 and 2.4 pJ in pipe14. The data-dependent rest is 9.7 pJ in lut256, 74.7 pJ in fold14 and 9.7 pJ in pipe14; fold14 takes 7.7 times as much as pipe14. How often each datapath input changes per transform is in the table above.
-* fold14: `rtl/trig_cordic_folded.sv` loads the coefficient register (`out_cos`, `out_sin`) from the rotation state on every edge and marks the one result cycle with `out_valid` (docs/DESIGN.md 3.5). While the rotation iterates, the datapath's `in_cos` and `in_sin` therefore change on every cycle, and the four multipliers with them: 170.9 bit toggles per transform, against 17.9 in lut256 and 17.9 in pipe14. Prediction, not run: loading that register only when a result is ready could bring the datapath's data-dependent part down towards the 9.7 pJ of pipe14, but not its leakage and idle dynamic part, 35.4 pJ, which accrues on every cycle of the transform: about 45 pJ per transform in the datapath instead of 110.1 pJ.
+* fold14: the `rtl/trig_cordic_folded.sv` these netlists were synthesised from loaded the coefficient register (`out_cos`, `out_sin`) from the rotation state on every edge and marked the one result cycle with `out_valid`. While the rotation iterated, the datapath's `in_cos` and `in_sin` therefore changed on every cycle, and the four multipliers with them: 170.9 bit toggles per transform, against 17.9 in lut256 and 17.9 in pipe14. The RTL has since loaded that register only when a result is ready (`HOLD_COEF = 1`, the default; `HOLD_COEF = 0` builds the behaviour measured here, docs/DESIGN.md 3.5). Prediction, not measured: with the hold, the datapath's data-dependent part could fall towards the 9.7 pJ of pipe14, but not its leakage and idle dynamic part, 35.4 pJ, which accrues on every cycle of the transform: about 45 pJ per transform in the datapath instead of 110.1 pJ.
 * In the robot duty cycle the average power is clocking, the flip-flops'
   clock-pin power plus the clock net's switching power
   (57 % in lut256, 58 % in fold14, 74 % in pipe14), and leakage; all other
