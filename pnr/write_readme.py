@@ -552,7 +552,16 @@ def main() -> None:
           + " for " + ", ".join(c["clock_sinks"] for c in cols) + " flip-flops, skew "
           + ", ".join(c["clock_skew_ns"] for c in cols) + " ns and insertion delay up to "
           + ", ".join(c["clock_insertion_max_ns"] for c in cols)
-          + " ns (`clock_skew_ns`, `clock_insertion_max_ns`). Fast-corner hold slack after hold fixing: "
+          + " ns (`clock_skew_ns`, `clock_insertion_max_ns`). "
+          + ("The clock enters from an ideal source: the SDC gives the data inputs a driving cell but not clk "
+             f"(`clock_port_driving_cell`: {cols[0]['clock_port_driving_cell']}), so the tree starts at a driver of "
+             "unlimited strength and these counts exclude the root driver a chip would need; the root net from "
+             "the port carries " + ", ".join(f"{c['clock_root_net_cap_ff']} fF ({c['config']}, "
+                                             f"{c['clock_root_net_loads']} loads"
+                                             + (f", all flip-flops" if c['clock_root_net_loads'] == c['clock_root_net_flip_flops']
+                                                and c['clock_root_net_loads'] else "") + ")" for c in cols)
+             + " (`clock_root_net_cap_ff`, `clock_root_net_loads`). " if cols[0].get("clock_port_driving_cell") else "")
+          + "Fast-corner hold slack after hold fixing: "
           + ", ".join(c["hold_fast_wns_ns"] for c in cols) + " ns.")
         if pw:
             prow = [pw[n] for n in names if n in pw]
@@ -574,7 +583,17 @@ def main() -> None:
                 "IC Compiler's vectorless estimate (`est_power_total_uw`, default toggle rate) is "
               + ", ".join(f"{100 * (float(p['est_vectorless_total_uw']) / float(p['power_total_uw']) - 1):+.0f} %"
                           for p in prow if p["est_vectorless_total_uw"])
-              + " off the activity-based figure (" + ", ".join(p["config"] for p in prow) + ").")
+              + " off the activity-based figure (" + ", ".join(p["config"] for p in prow) + ")."
+              + (" PrimePower charges a net's switching power to the cell that drives it, so the nets driven by "
+                 "the block's input ports are in none of these numbers: the clock root net from the ideal clk "
+                 "port (" + ", ".join(f"{p['clock_root_net_cap_ff']} fF" for p in prow) + ") would add "
+                 + ", ".join(f"{p['est_excluded_clock_root_uw']} uW ({p['config']})" for p in prow)
+                 + " by PrimePower's own rule (0.5 x C x V^2 x toggle rate, V^2 = "
+                 + f"{prow[0]['switching_v2_factor']} as PrimePower applies it to the other nets), the data-input "
+                   "nets " + ", ".join(f"{p['est_excluded_data_input_nets_uw']} uW" for p in prow)
+                 + "; together " + ", ".join(f"{p['est_excluded_share_pct']} %" for p in prow)
+                 + " of the total (`est_excluded_*`, an estimate outside PrimePower's figures, not added to them)."
+                 if all(p.get("est_excluded_clock_root_uw") for p in prow) else ""))
             ii = {p["config"]: int(p["ii"]) for p in prow}
 
             def ratio(a, b, key):
@@ -664,10 +683,12 @@ def main() -> None:
         w(table(["Step", "Setting, identical for every run of campaign `ladder`"], [
             ["Netlist and constraints", "DC netlist synthesised at the run's own period (`run_pnr.py "
              "--syn-period-ns match`) and DC's SDC (setup uncertainty 0.05 ns, no hold uncertainty, I/O delays "
-             "0.2 x period, clock transition, driving cell, output load)"],
+             "0.2 x period, clock transition, driving cell on the data inputs, none on clk: an ideal clock "
+             "source, output load)"],
             ["Floorplan", f"core utilisation target {r0['util_target']}, aspect ratio {r0['aspect_target']}, "
              "6 um core-to-die margin, rows flipped and abutted; inputs on M3 pins along the left edge, outputs on "
-             "the right edge, in port order"],
+             f"the right edge, in port order; pins {r0.get('pin_width_um')} x {r0.get('pin_depth_um')} um (M3 minimum "
+             "width, and the depth that gives M3's minimum area, from the technology file)"],
             ["Power plan", "M1 standard-cell rails (follow pins) in every row, ending on a 1 um VDD/VSS ring around "
              "the core (vertical sides M2, horizontal sides M3); no straps across the core (see Power plan below)"],
             ["Corners", "min/max analysis (`set_min_library`, `set_operating_conditions -analysis_type bc_wc`): "
@@ -1111,12 +1132,23 @@ def main() -> None:
             ["  multiplier datapath (pJ)", *[p["datapath_energy_per_transform_pj"] for p in prow]],
             ["Vectorless estimate of IC Compiler (uW), for comparison", *[um(p["est_vectorless_total_uw"])
                                                                          for p in prow]],
+            ["Clock root net from the ideal clk port (fF)", *[p.get("clock_root_net_cap_ff", "") for p in prow]],
+            ["Not in the totals: clock root net switching (uW), *estimate*",
+             *[p.get("est_excluded_clock_root_uw", "") for p in prow]],
+            ["  per transform (pJ), *estimate*",
+             *[p.get("est_excluded_clock_root_energy_per_transform_pj", "") for p in prow]],
+            ["Not in the totals: data-input nets switching (uW), *estimate*",
+             *[p.get("est_excluded_data_input_nets_uw", "") for p in prow]],
         ]))
         w("")
         w("Block rows come from `report_power -hierarchy` (three significant digits); the top level holds the "
           "clock-tree buffers IC Compiler placed there and the tie cells. The leakage is that of the slow corner "
           "at 125 C, where it is largest; a typical corner was not analysed. The window excludes the reset and "
-          "the pipeline fill and drain.")
+          "the pipeline fill and drain. The *not in the totals* rows are nets driven by the block's input ports, "
+          "to which PrimePower charges no switching power (it charges a net to its driving cell, and the clock "
+          "port has none: an ideal source); they are estimated from each net's extracted capacitance and SAIF "
+          "toggle rate with PrimePower's own factor (`port_nets.rpt` under `raw/<campaign>/<run>/power/`, "
+          "`switching_v2_factor`) and are not added to any other number.")
         w("")
 
     # ---------------------------------------------------------------- repeat
@@ -1318,7 +1350,10 @@ def main() -> None:
         ["`achieved_clock.csv`", "per configuration and ladder campaign: achieved and common period, comparison "
          "with post-synthesis and where that comes from (`post_synth_source`), what fails one step below the "
          "achieved period after layout, in the same netlist after synthesis, and in results/synth"],
-        ["`power.csv`", "post-route power and energy per transform of the common-period runs (PrimePower)"],
+        ["`power.csv`", "post-route power and energy per transform of the common-period runs (PrimePower), and "
+         "the estimated switching power of the port-driven nets PrimePower leaves out (`est_excluded_*`)"],
+        ["`sensitivity.csv`", "the common-period runs rerun with identical inputs (`repeat`) and with the "
+         "implementation margin 1 ps off (`perturb_*`), against campaign `ladder`: the tool noise"],
         ["`run_times.csv`", "wall-clock seconds per stage and per IC Compiler step of every run"],
         ["`probes.csv`, `probes_log.txt`", "tool-choice, power-plan, timing-closure and margin probes"],
         ["`gls.csv`, `gls_log.txt`", "post-route gate-level simulation"],

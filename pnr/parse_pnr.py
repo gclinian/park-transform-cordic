@@ -618,6 +618,29 @@ def parse_pt_activity(path: Path) -> dict:
     return {"from_file": int(m.group(1)), "not_annotated": counts[-1], "total": total}
 
 
+def parse_port_nets(path: Path) -> list[dict]:
+    """port_nets.rpt (pnr/pt_power.tcl): every net driven by an input port,
+    with its extracted capacitance (fF, Cmax), its toggle rate from the SAIF
+    (toggles per ns) and the switching power PrimePower gives it (W)."""
+    out = []
+    for line in read(path).splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        name, cap, rate, power = line.split()
+        out.append({"net": name, "cap_ff": float(cap), "toggle_rate_per_ns": float(rate),
+                    "switching_w": float(power)})
+    if not out:
+        raise ValueError(f"{path}: no port-driven net")
+    return out
+
+
+def excluded_net_power_uw(net: dict, v2: float) -> float:
+    """Switching power (uW) of one net by PrimePower's own rule for the nets it
+    does charge, 0.5 x C x V^2 x toggle rate, with V^2 the factor PrimePower
+    applied to the cell-driven nets of the same run (switching_v2_factor)."""
+    return 0.5 * net["cap_ff"] * 1e-15 * v2 * net["toggle_rate_per_ns"] * 1e9 * _W_TO_UW
+
+
 def power_row(run_dir: Path, campaign: str, summary_row: dict | None = None) -> dict | None:
     """power.csv row of one run (None without a finished power stage)."""
     pdir = run_dir / "power"
@@ -681,6 +704,34 @@ def power_row(run_dir: Path, campaign: str, summary_row: dict | None = None) -> 
         "license": " ".join(rec.get("licenses_checked_out", [])),
         "simulation_wall_s": rec["simulation_wall_s"], "pt_wall_s": rec["pt_wall_s"],
     }
+    # Nets driven by input ports carry no switching power in PrimePower's
+    # totals (it charges a net to its driving cell, and these have none in the
+    # block: the clock port is an ideal source).  What they would add, by
+    # PrimePower's own rule, is an estimate outside every number above.
+    nets_path = report(run_dir, "power", "port_nets.rpt")
+    if nets_path.exists() and "switching_v2_factor" in info:
+        nets = parse_port_nets(nets_path)
+        v2 = float(info["switching_v2_factor"])
+        spread = (float(info["switching_v2_factor_max"]) - float(info["switching_v2_factor_min"])) / v2
+        if spread > 1e-4:
+            raise ValueError(f"{run_dir}: PrimePower's switching factor varies by {spread:.1e} between nets")
+        if any(n["switching_w"] for n in nets):
+            raise ValueError(f"{run_dir}: PrimePower charged switching power to a port-driven net")
+        root = next((n for n in nets if n["net"] == info.get("clock_root_net")), None)
+        if root is None:
+            raise ValueError(f"{run_dir}: the clock root net is not among the port-driven nets")
+        clock_uw = excluded_net_power_uw(root, v2)
+        data_uw = sum(excluded_net_power_uw(n, v2) for n in nets if n is not root)
+        row.update({
+            "clock_port_driving_cell": info.get("clock_port_driving_cell") or "none (ideal source)",
+            "clock_root_net_cap_ff": f"{root['cap_ff']:.1f}",
+            "clock_root_toggle_rate_per_ns": f"{root['toggle_rate_per_ns']:.4f}",
+            "switching_v2_factor": f"{v2:.4f}",
+            "est_excluded_clock_root_uw": f"{clock_uw:.1f}",
+            "est_excluded_data_input_nets_uw": f"{data_uw:.1f}",
+            "est_excluded_share_pct": f"{100 * (clock_uw + data_uw) / power['total_uw']:.1f}",
+            "est_excluded_clock_root_energy_per_transform_pj": f"{clock_uw * per:.2f}",
+        })
     return row
 
 
