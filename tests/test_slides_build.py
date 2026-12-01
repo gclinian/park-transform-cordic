@@ -79,3 +79,24 @@ def test_the_makefile_has_the_slide_targets():
     assert re.search(r"^slides: report ## ", mk, re.M)
     assert re.search(r"^slides-check: report-check ## ", mk, re.M)
     assert "python -m slides.build_slides --check" in mk
+
+
+POWER_COLUMN = re.compile(r"results/(?:gls/energy_area_time\.csv: est_\w+|pnr/power\.csv: \w*(?:energy|power)\w*)")
+
+
+def test_each_number_carries_its_own_kind_and_stage(built):
+    """Kinds are recorded per number, not per claim: an energy ratio from the
+    power analyses is an estimate even when its claim also prints areas, the
+    accuracy target is a target, a ratio of measured values is derived."""
+    rows = list(csv.DictReader(io.StringIO(built[B.NUMBERS].decode())))
+    power = [r for r in rows if POWER_COLUMN.search(r["sources"])]
+    assert power and all(r["kind"] == "estimated" for r in power), [r for r in power if r["kind"] != "estimated"]
+    assert all("estimate" in r["stage"] for r in power if "energy_area_time" in r["sources"])
+    for r in rows:
+        if r["claim"] == "rq1.target" and r["key"] == "target":
+            assert r["kind"] == "target", r
+        if r["claim"] == "ans.throughput" and r["key"] == "ratio":
+            assert r["kind"] == "derived from measured values" and "robot" not in r["stage"], r
+        if "params/robot.json" in r["sources"]:
+            assert r["kind"] == "design value", r
+        assert r["kind"] not in ("", "per number (stated with each value)"), r

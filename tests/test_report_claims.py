@@ -300,3 +300,80 @@ def test_each_assertion_fails_on_a_doctored_copy(case, tmp_path):
     assert not r.holds, f"{cid} still holds after doctoring {rel}: {r.text}"
     # and the same claim holds on the untouched files
     assert claims.evaluate_one(context_from_files(), c).holds
+
+
+# ------------------------------------------------- kind and stage of each number
+
+FAMILY = {claims.MEASURED: "measured", claims.DERIVED: "measured", claims.ESTIMATED: "estimated",
+          claims.PREDICTED: "predicted"}
+POWER_SOURCE = re.compile(r"^results/gls/energy_area_time\.csv$|^results/pnr/power\.csv$|^results/gls/hold_rate\.csv$")
+
+
+def test_every_printed_number_has_a_kind_and_a_stage(results):
+    for r in results:
+        kinds = r.number_kinds()
+        assert len(kinds) == len(r.numbers), r.claim.id
+        for k, stages in kinds:
+            assert k in KINDS and k != claims.MIXED, (r.claim.id, k)
+            assert stages, r.claim.id
+
+
+def test_a_claim_declares_the_kind_its_numbers_have(results):
+    """A claim whose numbers are measured (or derived from measured values),
+    estimated and predicted in any combination must say so (MIXED); one kind
+    of number, one kind of claim. Targets, design values and assumptions are
+    conditions and do not count."""
+    for r in results:
+        kinds = [k for k, _ in r.number_kinds()]
+        fams = {FAMILY[k] for k in kinds if k in FAMILY}
+        if r.claim.kind == claims.MIXED:
+            assert len(set(kinds)) > 1, (r.claim.id, kinds)
+        else:
+            assert len(fams) <= 1, (r.claim.id, r.claim.kind, sorted(set(kinds)))
+            if fams:
+                assert FAMILY.get(r.claim.kind) == fams.pop(), (r.claim.id, r.claim.kind, sorted(set(kinds)))
+
+
+def test_power_and_energy_are_never_labelled_measured(results):
+    """Every number read from a power or energy estimate is an estimate,
+    whatever arithmetic made it (a ratio of two estimates is an estimate)."""
+    seen = 0
+    for r in results:
+        for (text, src), (k, _) in zip(r.numbers, r.number_kinds()):
+            if any(POWER_SOURCE.search(f) and re.search(r"_pj|_uw|power|energy", c) for f, c in src):
+                seen += 1
+                assert k == claims.ESTIMATED, (r.claim.id, text, sorted(src), k)
+    assert seen > 10
+
+
+def test_the_accuracy_target_is_a_target_and_robot_parameters_are_design_values(results):
+    R = {r.claim.id: r for r in results}
+    target = R["rq1.target"].values["target"]
+    assert claims.value_kind(target.src)[0] == claims.TARGET
+    tick = R["ans.conditions"].values["tick_us"]
+    assert claims.value_kind(tick.src, tick.derived) == (claims.DESIGN, ("params",))
+
+
+def test_a_ratio_of_read_values_is_derived_and_a_unit_change_is_not():
+    from report.provenance import Val
+    a = Val(2.0, {("results/synth/synth_summary.csv", "area_total_cell_um2")})
+    b = Val(4.0, {("results/synth/synth_summary.csv", "area_total_cell_um2")})
+    assert (a / b).derived and (100 * (a / b - 1)).derived
+    assert not (a * 1e6).derived and not (a / 1000).derived and not (-a).derived
+    assert claims.value_kind((a / b).src, (a / b).derived)[0] == claims.DERIVED
+    assert claims.value_kind(a.src, a.derived)[0] == claims.MEASURED
+    e = Val(3.0, {("results/gls/energy_area_time.csv", "est_energy_per_transform_pj")})
+    f = Val(1.0, {("results/pnr/power.csv", "energy_per_transform_pj")})
+    k, st = claims.value_kind((e / f).src, True)
+    assert k == claims.ESTIMATED and set(st) == {"gls", "pnr_power"}
+
+
+def test_an_unknown_source_stops_instead_of_guessing():
+    with pytest.raises(KeyError):
+        claims.source_kind("results/new_track/thing.csv", "x")
+
+
+def test_the_origin_column_of_a_variant_file_is_its_own():
+    assert claims.origin_column("syn_ach_area_um2") == "area_um2"
+    assert claims.origin_column("syn_ach_area_um2", "results/synth/achieved_clock_ablation.csv") == "area_at_achieved_um2"
+    assert claims.origin_column("cyc_ii_cycles") == "measured_ii_steady_min (= max) (sim vcs)"

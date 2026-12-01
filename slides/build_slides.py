@@ -39,7 +39,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from analysis.sources import ROOT  # noqa: E402
-from report.claims import ClaimFailure, by_id, context_from_files, evaluate, stage_text  # noqa: E402
+from report.claims import ClaimFailure, by_id, context_from_files, evaluate, number_record  # noqa: E402
 from report.provenance import plain  # noqa: E402
 from slides import content as C  # noqa: E402
 from slides import figures as F  # noqa: E402
@@ -316,9 +316,9 @@ def table_csv(rows: list[dict], cols: list[str]) -> str:
 def numbers_csv(numbers, R, ctx) -> str:
     rows = []
     for n, where, x in numbers:
-        c = R[x.claim].claim
+        kind, stage = number_record(ctx, R[x.claim].claim, x.sources, x.derived)
         rows.append({"slide": n, "where": where, "printed": x.printed, "claim": x.claim, "key": x.key,
-                     "value": repr(x.value), "kind": c.kind, "stage": stage_text(ctx, c.stage),
+                     "value": repr(x.value), "kind": kind, "stage": stage,
                      "sources": "; ".join(f"{f}: {col}" for f, col in x.sources)})
     return table_csv(rows, ["slide", "where", "printed", "claim", "key", "value", "kind", "stage", "sources"])
 

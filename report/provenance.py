@@ -31,18 +31,28 @@ REPORT = "report/REPORT.md"
 
 
 class Val(float):
-    """A float with the ``(file, column)`` pairs it was computed from."""
+    """A float with the ``(file, column)`` pairs it was computed from.
+
+    ``derived`` is true once the value combines two read values (a ratio, a
+    difference, a fit): a ratio of two measured areas is derived from measured
+    values, not itself a measurement. Scaling by a plain number (a unit
+    conversion, a percentage) keeps the flag as it was.
+    """
 
     src: frozenset
+    derived: bool
 
-    def __new__(cls, x, src=()):
+    def __new__(cls, x, src=(), derived=False):
         o = float.__new__(cls, x)
         o.src = frozenset(src)
+        o.derived = bool(derived)
         return o
 
     def _op(self, other, f, swap=False):
         a, b = (float(other), float(self)) if swap else (float(self), float(other))
-        return Val(f(a, b), self.src | getattr(other, "src", frozenset()))
+        both = isinstance(other, Val)
+        return Val(f(a, b), self.src | getattr(other, "src", frozenset()),
+                   self.derived or both or getattr(other, "derived", False))
 
     def __add__(self, o): return self._op(o, float.__add__)
     def __radd__(self, o): return self._op(o, float.__add__, True)
@@ -53,9 +63,9 @@ class Val(float):
     def __truediv__(self, o): return self._op(o, float.__truediv__)
     def __rtruediv__(self, o): return self._op(o, float.__truediv__, True)
     def __pow__(self, o): return self._op(o, float.__pow__)
-    def __neg__(self): return Val(-float(self), self.src)
-    def __abs__(self): return Val(abs(float(self)), self.src)
-    def __reduce__(self): return (Val, (float(self), tuple(self.src)))
+    def __neg__(self): return Val(-float(self), self.src, self.derived)
+    def __abs__(self): return Val(abs(float(self)), self.src, self.derived)
+    def __reduce__(self): return (Val, (float(self), tuple(self.src), self.derived))
 
 
 def sources_of(*xs) -> frozenset:
@@ -71,6 +81,7 @@ class Recorder:
 
     claim_id: str = ""
     numbers: list[tuple[str, frozenset]] = field(default_factory=list)
+    derived: list[bool] = field(default_factory=list)       # per number: combined from several read values
 
 
 _REC: list[Recorder] = []
@@ -90,9 +101,9 @@ def current_claim() -> str:
     return _REC[-1].claim_id if _REC else ""
 
 
-def tag(text: str, src) -> str:
+def tag(text: str, src, derived: bool = False) -> str:
     """``text`` marked with its source (a set of (file, column) pairs, or one
-    file name)."""
+    file name); ``derived`` when the number combines several read values."""
     if isinstance(src, str):
         src = frozenset({(src, "")})
     src = frozenset(src or ())
@@ -100,6 +111,7 @@ def tag(text: str, src) -> str:
         return text
     if _REC:
         _REC[-1].numbers.append((text, src))
+        _REC[-1].derived.append(bool(derived))
     files = sorted({f for f, _ in src})
     href = files[0] if len(files) == 1 else f"#claim-{current_claim()}"
     return f"{OPEN}{text}{SEP}{href}{CLOSE}"
@@ -107,7 +119,7 @@ def tag(text: str, src) -> str:
 
 def fmt(x, text: str) -> str:
     """Tag ``text`` (the formatted ``x``) with ``x``'s sources, if it has any."""
-    return tag(text, getattr(x, "src", None))
+    return tag(text, getattr(x, "src", None), getattr(x, "derived", False))
 
 
 def plain(s: str) -> str:

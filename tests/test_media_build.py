@@ -189,3 +189,14 @@ def test_the_makefile_has_the_media_targets():
     assert re.search(r"^media-check: report-check ## ", mk, re.M)
     assert "python -m analysis.media --check" in mk
     assert mk.index("\nmedia:") < mk.index("\nclean:")
+
+
+def test_each_drawn_number_carries_its_own_kind(built):
+    _, files = built
+    rows = list(csv.DictReader(io.StringIO(files[M.NUMBERS].decode())))
+    for r in rows:
+        if re.search(r"results/(?:gls/energy_area_time\.csv: est_|pnr/power\.csv: \w*energy)", r["sources"]):
+            assert r["kind"] == "estimated", r
+        if r["claim"] == "ans.throughput" and r["key"] == "ratio":
+            assert r["kind"] == "derived from measured values", r
+        assert r["kind"] != "per number (stated with each value)", r

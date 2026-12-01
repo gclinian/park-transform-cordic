@@ -61,39 +61,59 @@ def table_md(r: Result, doc: str) -> str:
 
 # ------------------------------------------------------------------ appendix
 
-STAGE_KEYS_ORDER = ("contract", "figures", "rtl_regression", "rtl_accuracy", "acc_bounds", "acc_decomp", "acc_model",
-                    "rtl_cycles", "rtl_gaps", "rtl_waveform", "syn", "derived_syn", "syn_constraints", "gls",
-                    "gls_sim", "pnr", "pnr_noise", "pnr_sim", "pnr_power", "derived_pnr", "robot", "records", "mixed")
+STAGE_KEYS_ORDER = ("contract", "params", "design_files", "figures", "rtl_regression", "rtl_accuracy", "acc_bounds",
+                    "acc_decomp", "acc_model", "rtl_cycles", "rtl_gaps", "rtl_waveform", "workload", "syn",
+                    "derived_syn", "variation", "syn_constraints", "gls", "gls_activity", "gls_rate", "gls_sim", "pnr",
+                    "pnr_noise", "pnr_sim", "pnr_power", "derived_pnr", "robot", "records", "mixed")
 
 
 def _cell(s: str) -> str:
     return s.replace("|", "/").replace("\n", " ")
 
 
+SHORT_KIND = {"measured": "measured", "estimated": "estimate", "predicted": "predicted",
+              "derived from measured values": "derived", "design value": "design value",
+              "provenance (recorded by the runs)": "record", "target": "target", "assumed": "assumed"}
+
+
+def kinds_of(r: Result) -> list[str]:
+    """``kind, stage`` of every number a claim prints, in order."""
+    return [f"{SHORT_KIND[k]}, {'+'.join(st)}" for k, st in r.number_kinds()]
+
+
 def appendix(results: list[Result]) -> str:
-    out = ["| Claim | Values, in the order the sentence prints them | Kind | Stage | Source of each number (file: columns) "
-           "| Declared reads |",
+    out = ["| Claim | Values, in the order the sentence prints them, each with its kind and stage | Kind | Stage | "
+           "Source of each number (file: columns) | Declared reads |",
            "|---|---|---|---|---|---|"]
     for r in results:
         c = r.claim
-        vals = "; ".join(r.number_texts()) or "(no number)"
+        vals = "; ".join(f"{t} ({k})" for t, k in zip(r.number_texts(), kinds_of(r))) or "(no number)"
+        stages = list(dict.fromkeys(st for _, sts in r.number_kinds() for st in sts)) or [c.stage]
         by_file: dict[str, list[str]] = {}
         for f, col in r.sources():
             if col and col not in by_file.setdefault(f, []):
                 by_file[f].append(col)
             by_file.setdefault(f, [])
         srcs = "<br>".join(f"`{f}`" + (f": {', '.join(cols)}" if cols else "") for f, cols in sorted(by_file.items()))
-        out.append(f"| <a id=\"{anchor(c.id)}\"></a>`{c.id}` | {_cell(pretty(vals))} | {c.kind} | `{c.stage}` | "
-                   f"{_cell(srcs) or '(none)'} | {'<br>'.join(_cell(x) for x in c.reads)} |")
+        out.append(f"| <a id=\"{anchor(c.id)}\"></a>`{c.id}` | {_cell(pretty(vals))} | {c.kind} | "
+                   f"{', '.join(f'`{x}`' for x in stages)} | {_cell(srcs) or '(none)'} | "
+                   f"{'<br>'.join(_cell(code_span(x)) for x in c.reads)} |")
     return "\n".join(out)
+
+
+def code_span(text: str) -> str:
+    """``text`` with every path written as code, so that a placeholder such as
+    ``<campaign>`` in it is shown, not taken for HTML."""
+    return re.sub(r"((?:results|params|docs|analysis|syn|rtl)/\S*?)(?=[:,;]|\s|$)", r"`\1`", text)
 
 
 def stage_legend(ctx: Context, results: list[Result]) -> str:
     from report.claims import stage_text
     used = []
     for r in results:
-        if r.claim.stage not in used:
-            used.append(r.claim.stage)
+        for k in [r.claim.stage] + [st for _, sts in r.number_kinds() for st in sts]:
+            if k not in used:
+                used.append(k)
     order = [k for k in STAGE_KEYS_ORDER if k in used] + [k for k in used if k not in STAGE_KEYS_ORDER]
     return "\n".join(f"- `{k}`: {stage_text(ctx, k)}" for k in order)
 
@@ -302,7 +322,7 @@ def list_claims(results: list[Result]) -> str:
                      f"  {'holds' if r.holds else 'DOES NOT HOLD'}")
         if c.statement:
             lines.append(f"  statement: {c.statement}")
-        lines.append(f"  values:    {'; '.join(r.number_texts()) or '(no number)'}")
+        lines.append(f"  values:    {'; '.join(f'{t} ({k})' for t, k in zip(r.number_texts(), kinds_of(r))) or '(no number)'}")
         for f, col in r.sources():
             lines.append(f"  source:    {f}: {col}")
         for x in c.reads:

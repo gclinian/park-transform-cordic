@@ -96,6 +96,7 @@ class Number:
     lang: str
     value: float
     sources: tuple
+    derived: bool = False     # combines several read values (report.provenance.Val.derived)
 
 
 def render_value(v, style: str, lang: str) -> str:
@@ -127,8 +128,8 @@ def resolve(template: str, results: dict, lang: str, numbers: list | None = None
         if style == NAME_STYLE:
             return text
         if numbers is not None:
-            numbers.append(Number(text, cid, key, style, lang, float(v),
-                                  tuple(sorted(getattr(v, "src", ())))))
+            numbers.append(Number(text, cid, key, style, lang, float(v), tuple(sorted(getattr(v, "src", ()))),
+                                  bool(getattr(v, "derived", False))))
         return f"{OPEN}{text}{SEP}{cid}:{key}|{style}{CLOSE}"
     out = PLACEHOLDER.sub(rep, template)
     if re.search(r"\{[a-z][\w.]*:", out):

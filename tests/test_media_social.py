@@ -145,3 +145,15 @@ def test_social_is_not_committed():
     gi = (ROOT / ".gitignore").read_text().splitlines()
     assert "/social/" in gi
     assert "[YOUR-GITHUB-NAME]" in S.REPO
+
+
+def test_numbers_md_gives_each_number_its_own_kind(drafts):
+    md = drafts.files()[f"{S.SOCIAL}/numbers.md"]
+    rows = [l for l in md.splitlines() if l.startswith("| ") and "`" in l]
+    assert rows
+    for line in rows:
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if re.search(r"energy_area_time\.csv`: est_|pnr/power\.csv`: \w*energy", cells[-1]):
+            assert cells[3] == "estimated", line
+            assert "post-route" in cells[4] or "pnr" in cells[-1] or "estimate" in cells[4], line
+        assert cells[3] != "per number (stated with each value)", line

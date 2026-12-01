@@ -115,7 +115,7 @@ def _ans_throughput(ctx):
                          "ii_pipe14": ctx.v("pipe14", "cyc_ii_cycles")}
 
 
-@claim("ans.conditions", "ans", DESIGN, "syn",
+@claim("ans.conditions", "ans", MIXED, "syn",
        [DESIGNS + ": syn_common_period_ns, syn_common_met, unroll", "results/synth/variation.csv",
         WORKLOAD + ": tick_idle_pct", ROBOT_PARAMS + ": timing.sample_rate_hz"],
        "every UNROLL = 1 configuration meets the one common clock constraint, and at the robot's tick every "
@@ -190,7 +190,8 @@ def _motivation(ctx):
        "switch many times per transform; with the hold they switch as rarely as in the pipelined core")
 def _hold_motivation(ctx):
     r = _first(ctx.csv(GLS_HOLD_PRED), revision="this", key="coef_toggles")
-    e, h, p = (ctx.cv(GLS_HOLD_PRED, r, c) for c in ("every_edge_measured", "measured_with_hold", "predicted_with_hold"))
+    e, h, p = (ctx.cv(GLS_HOLD_PRED, r, c, r["key"]) for c in ("every_edge_measured", "measured_with_hold",
+                                                                 "predicted_with_hold"))
     holds = e > 5 * h and h == p
     text = (f"What motivated the coefficient hold: loaded on every edge (fold14 built with HOLD_COEF = 0), the "
             f"register after the folded rotation hands every intermediate rotation state to the four multipliers, "
@@ -502,7 +503,7 @@ def _hold(ctx, pair, key):
     return _first(ctx.csv(GLS_HOLD), pair=pair, key=key)
 
 
-@claim("cost.hold", "cost", ESTIMATED, "gls",
+@claim("cost.hold", "cost", MIXED, "gls",
        [GLS_HOLD_PRED + ": revision, key, predicted_with_hold, measured_with_hold, measured_minus_predicted",
         GLS_HOLD + ": pair, key, hold1_minus_hold0, change_pct, change_pct_of_core",
         GLS_HOLD_RATE + ": pair, duty_rate_per_s, hold_parts_*"],
@@ -510,11 +511,13 @@ def _hold(ctx, pair, key):
        "energy per transform at full rate but raises power at the robot's rate")
 def _cost_hold(ctx):
     pr = _first(ctx.csv(GLS_HOLD_PRED), revision="this", key="total_pj")
-    pred, meas = ctx.cv(GLS_HOLD_PRED, pr, "predicted_with_hold"), ctx.cv(GLS_HOLD_PRED, pr, "measured_with_hold")
+    pred = ctx.cv(GLS_HOLD_PRED, pr, "predicted_with_hold", pr["key"])
+    meas = ctx.cv(GLS_HOLD_PRED, pr, "measured_with_hold", pr["key"])
     gap = abs(meas - pred)
-    noise = abs(ctx.cv(GLS_HOLD, _hold(ctx, "fold14", "total_elsewhere_largest_part_pj"), "hold1_minus_hold0"))
+    noise = abs(ctx.cv(GLS_HOLD, _hold(ctx, "fold14", "total_elsewhere_largest_part_pj"), "hold1_minus_hold0",
+                       "total_elsewhere_largest_part_pj"))
     tot = _hold(ctx, "fold14", "total_pj")
-    saved = -ctx.cv(GLS_HOLD, tot, "hold1_minus_hold0")
+    saved = -ctx.cv(GLS_HOLD, tot, "hold1_minus_hold0", "total_pj")
     area_h = _hold(ctx, "fold14", "area_hold_um2")
     leak = _hold(ctx, "fold14", "duty_leakage_hold_uw")
     rate = _first(ctx.csv(GLS_HOLD_RATE), pair="fold14")
@@ -526,30 +529,31 @@ def _cost_hold(ctx):
             f"HOLD_COEF = 0 measurement, predicts {num(pred, '.2f', 'pJ')} per transform with the hold; measured: "
             f"{num(meas, '.2f', 'pJ')}, closer than the {num(noise, '.2f', 'pJ')} by which the two netlists differ "
             f"in a part the hold does not touch. It saves {num(saved, '.2f', 'pJ')} "
-            f"({pct(-ctx.cv(GLS_HOLD, tot, 'change_pct'))}) per transform at full rate, but its multiplexers add "
-            f"{num(ctx.cv(GLS_HOLD, area_h, 'hold1_minus_hold0'), ',.2f', 'um^2')} "
-            f"({pct(ctx.cv(GLS_HOLD, area_h, 'change_pct_of_core'), 2)} of the core) and "
-            f"{num(ctx.cv(GLS_HOLD, leak, 'hold1_minus_hold0'), '.2f', 'uW')} of leakage, so it lowers average power "
+            f"({pct(-ctx.cv(GLS_HOLD, tot, 'change_pct', 'total_pj'))}) per transform at full rate, but its multiplexers add "
+            f"{num(ctx.cv(GLS_HOLD, area_h, 'hold1_minus_hold0', 'area_hold_um2'), ',.2f', 'um^2')} "
+            f"({pct(ctx.cv(GLS_HOLD, area_h, 'change_pct_of_core', 'area_hold_um2'), 2)} of the core) and "
+            f"{num(ctx.cv(GLS_HOLD, leak, 'hold1_minus_hold0', 'duty_leakage_hold_uw'), '.2f', 'uW')} of leakage, so it lowers average power "
             f"only above about {cnt(be)} transforms per second; at the robot's {cnt(duty)} per second the parts it "
             f"changes draw {num(dpow, '.2f', 'uW')} more.")
     return holds, text, {"predicted": pred, "measured": meas, "noise": noise, "saved": saved,
-                         "saved_pct": -ctx.cv(GLS_HOLD, tot, "change_pct"),
-                         "area": ctx.cv(GLS_HOLD, area_h, "hold1_minus_hold0"),
-                         "area_pct": ctx.cv(GLS_HOLD, area_h, "change_pct_of_core"),
-                         "leakage": ctx.cv(GLS_HOLD, leak, "hold1_minus_hold0"), "break_even": be,
+                         "saved_pct": -ctx.cv(GLS_HOLD, tot, "change_pct", "total_pj"),
+                         "area": ctx.cv(GLS_HOLD, area_h, "hold1_minus_hold0", "area_hold_um2"),
+                         "area_pct": ctx.cv(GLS_HOLD, area_h, "change_pct_of_core", "area_hold_um2"),
+                         "leakage": ctx.cv(GLS_HOLD, leak, "hold1_minus_hold0", "duty_leakage_hold_uw"),
+                         "break_even": be,
                          "duty_rate": duty, "duty_extra": dpow,
                          "energy_saved_parts": ctx.cv(GLS_HOLD_RATE, rate, "hold_parts_dynamic_energy_saved_per_transform_pj"),
                          "full_rate": ctx.cv(GLS_HOLD_RATE, rate, "full_rate_per_s")}
 
 
-@claim("cost.hold_rfold", "cost", ESTIMATED, "gls",
+@claim("cost.hold_rfold", "cost", MIXED, "gls",
        [GLS_HOLD + ": pair rfold14, keys total_hold_pj, area_hold_um2, duty_hold_uw",
         GLS_HOLD_RATE + ": pair rfold14, duty_rate_per_s, hold_parts_break_even_rate_per_s"],
        "the folded rotator's output hold is not worth its area at the robot's rate")
 def _hold_rfold(ctx):
-    e = ctx.cv(GLS_HOLD, _hold(ctx, "rfold14", "total_hold_pj"), "hold1_minus_hold0")
-    a = ctx.cv(GLS_HOLD, _hold(ctx, "rfold14", "area_hold_um2"), "hold1_minus_hold0")
-    d = ctx.cv(GLS_HOLD, _hold(ctx, "rfold14", "duty_hold_uw"), "hold1_minus_hold0")
+    e = ctx.cv(GLS_HOLD, _hold(ctx, "rfold14", "total_hold_pj"), "hold1_minus_hold0", "total_hold_pj")
+    a = ctx.cv(GLS_HOLD, _hold(ctx, "rfold14", "area_hold_um2"), "hold1_minus_hold0", "area_hold_um2")
+    d = ctx.cv(GLS_HOLD, _hold(ctx, "rfold14", "duty_hold_uw"), "hold1_minus_hold0", "duty_hold_uw")
     rate = _first(ctx.csv(GLS_HOLD_RATE), pair="rfold14")
     be = ctx.cv(GLS_HOLD_RATE, rate, "hold_parts_break_even_rate_per_s")
     duty = ctx.cv(GLS_HOLD_RATE, rate, "duty_rate_per_s")
@@ -730,7 +734,7 @@ def _rom(ctx):
     rom, core = ctx.v("lut256", "syn_common_area_rom_um2"), ctx.v("lut256", "syn_common_area_um2")
 
     def q(p, cfg, quantity):
-        return ctx.cv(AREA_CONSTRAINTS, _ac(ctx, p, cfg, quantity), "value")
+        return ctx.cv(AREA_CONSTRAINTS, _ac(ctx, p, cfg, quantity), "value", quantity)
     d_lo, s_lo = q(lo, "fold14 / lut256", "closest_area_difference_pct"), q(lo, "u_dp", "identical_rtl_area_spread_pct")
     d_hi, s_hi = q(hi, "fold14 / lut256", "closest_area_difference_pct"), q(hi, "u_dp", "identical_rtl_area_spread_pct")
     holds = d_lo > s_lo and d_hi <= s_hi
@@ -917,7 +921,7 @@ def _conn_ii(ctx):
     return holds, text, {"spread": spread, "period_thr": ctx.period_thr}
 
 
-@claim("conn.precision", "ans", MEASURED, "rtl_accuracy",
+@claim("conn.precision", "ans", MIXED, "rtl_accuracy",
        [DESIGNS + ": arch, precision, unroll, acc_peak_err_pu, acc_meets_target",
         WORDLENGTH_FILE + ": is_contract, contract_bits_beyond_knee"],
        "table depth and iteration count, not the internal word lengths, set the error and therefore the smallest "

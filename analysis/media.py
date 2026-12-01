@@ -56,7 +56,7 @@ if __package__ in (None, ""):
 from analysis import figures as SF  # noqa: E402
 from analysis.media_numbers import Number, markers, plain, resolve, stray_numbers  # noqa: E402
 from analysis.sources import ROOT  # noqa: E402
-from report.claims import ClaimFailure, by_id, context_from_files, evaluate, stage_text  # noqa: E402
+from report.claims import ClaimFailure, by_id, context_from_files, evaluate, number_record  # noqa: E402
 
 MEDIA = "docs/media"
 HERO, DESIGN, ROTATOR = f"{MEDIA}/hero.png", f"{MEDIA}/design_space.png", f"{MEDIA}/rotator.png"
@@ -712,9 +712,9 @@ def numbers_csv(numbers: list[tuple[str, Number]], R: dict, ctx) -> str:
         if key in seen:
             continue
         seen.add(key)
-        c = R[n.claim].claim
+        kind, stage = number_record(ctx, R[n.claim].claim, n.sources, n.derived)
         w.writerow({"file": os.path.basename(where), "printed": n.printed, "claim": n.claim, "key": n.key,
-                    "value": repr(n.value), "kind": c.kind, "stage": stage_text(ctx, c.stage),
+                    "value": repr(n.value), "kind": kind, "stage": stage,
                     "sources": "; ".join(f"{f}: {col}" for f, col in n.sources)})
     return buf.getvalue()
 

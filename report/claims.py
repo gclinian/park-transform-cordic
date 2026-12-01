@@ -50,8 +50,9 @@ DESIGNS = "results/summary/designs.csv"
 DESIGN_COLUMNS = "results/summary/designs_columns.csv"
 MEASURED, ESTIMATED, PREDICTED, DERIVED, DESIGN, PROVENANCE, MIXED = (
     "measured", "estimated", "predicted", "derived from measured values", "design value",
-    "provenance (recorded by the runs)", "per column (stated in the table)")
-KINDS = (MEASURED, ESTIMATED, PREDICTED, DERIVED, DESIGN, PROVENANCE, MIXED)
+    "provenance (recorded by the runs)", "per number (stated with each value)")
+TARGET, ASSUMED = "target", "assumed"
+KINDS = (MEASURED, ESTIMATED, PREDICTED, DERIVED, DESIGN, PROVENANCE, MIXED, TARGET, ASSUMED)
 
 # Sections: the summary README prints rq1, rq2, tech and lim; the report
 # prints every section.
@@ -78,14 +79,24 @@ EXTRA_STAGES = {
                "values; the timing runs with the synthesis SDF delays",
     "pnr_sim": "SDF-annotated simulation (VCS) of the routed netlists with slow- and fast-corner delays, from unknown "
                "register values",
-    "pnr_noise": "post-route timing of the same netlists with the layout tool's implementation margin moved by 1 ps "
-                 "(results/pnr/sensitivity.csv)",
+    "pnr_noise": "post-route timing of the same netlists with the layout tool's implementation margin moved by one "
+                 "step (results/pnr/sensitivity.csv: impl_margin_ns against ref_impl_margin_ns)",
     "syn_constraints": "post-synthesis cell area at every clock constraint at which all five default designs close "
                        "(docs/figures/area_constraints.csv, from results/synth)",
     "figures": "declared register bits counted from the RTL (docs/figures/register_bits.csv); design counts before "
                "synthesis",
     "records": "tool versions and run times as the flows recorded them",
     "mixed": "per column, stated in the table",
+    "params": "parameters set before the runs (params/manifest.json, params/robot.json); no measurement",
+    "variation": "spread (max - min) / min of a set of post-synthesis results (results/synth/variation.csv, "
+                 "results/synth/rerun_check.csv)",
+    "workload": "cycle counts measured in RTL simulation (VCS), converted to time at the clock named with each "
+                "value: an assumed clock, or the achieved or common post-synthesis clock (results/cycle/workload.csv)",
+    "gls_activity": "gate-level simulation (VCS) of the synthesised netlists: switching activity counted per net "
+                    "(results/gls/hold_prediction.csv)",
+    "gls_rate": "estimate: a straight line between two gate-level power analyses, the robot duty and the full-rate "
+                "stream, to other transform rates (results/gls/hold_rate.csv); no analysis at the rates between",
+    "design_files": "design source and scripts as committed (rtl/, syn/); no measurement",
 }
 
 
@@ -118,20 +129,134 @@ def origin(col: str, row: dict | None = None) -> str:
     return paths[0]
 
 
-def origin_column(col: str) -> str:
+_PAIR_RE = re.compile(r"((?:results|params|docs)/[\w./-]*\.\w+): ([^();]+)")
+
+
+def origin_column(col: str, file: str | None = None) -> str:
     """The column of the original file a joined-table column was copied from
     (``area_total_cell_um2`` for ``syn_common_area_um2``), or the joined
-    column itself where it is derived in the join."""
+    column itself where it is derived in the join. Where the column comes
+    from different columns of different files (a variant's row), ``file``
+    picks the file's own column."""
     src = COLUMN_SOURCE.get(col, "")
     if not _PATH_RE.search(src) or ": " not in src:
         return col
-    first, *rest = [x.strip() for x in src.rsplit(": ", 1)[1].split(",")]
+    pairs = _PAIR_RE.findall(src)
+    if len(pairs) > 1:
+        text = next((cols for p, cols in pairs if p == file), pairs[0][1])
+    else:
+        text = src.rsplit(": ", 1)[1]
+    first, *rest = [x.strip() for x in text.split(",")]
     return first + (f" ({', '.join(rest)})" if rest else "")
 
 
 def _src(col: str, row: dict) -> tuple[str, str]:
     f = origin(col, row)
-    return (f, col) if f == DESIGNS else (f, origin_column(col))
+    return (f, col) if f == DESIGNS else (f, origin_column(col, f))
+
+
+# ------------------------------------------------- kind and stage of a value
+
+COLUMN_KIND = {c.name: (c.kind, c.stage) for c in COLUMNS}
+_KIND_OF_COLUMN = {"provenance": PROVENANCE, "identifier": DESIGN}
+
+
+def _reverse_columns() -> dict[tuple[str, str], str]:
+    """(original file, original column) -> joined column, for every file a joined column names."""
+    out: dict[tuple[str, str], str] = {}
+    for c in COLUMNS:
+        for p in _PATH_RE.findall(c.source):
+            out.setdefault((p, origin_column(c.name, p)), c.name)
+    return out
+
+
+REVERSE_COLUMNS = _reverse_columns()
+
+# (file pattern, column pattern or None, kind, stage key) for values read from
+# files other than the joined table, first match wins.
+FILE_RULES = [
+    (r"^params/manifest\.json$", r"target", TARGET, "contract"),
+    (r"^params/", None, DESIGN, "params"),
+    (r"^results/gls/hold\.csv$", r"area", MEASURED, "syn"),
+    (r"^results/gls/hold_prediction\.csv$", r"^predicted", PREDICTED, "gls"),
+    (r"^results/gls/hold_prediction\.csv$", r"toggles", MEASURED, "gls_activity"),
+    (r"^results/gls/hold_rate\.csv$", r"duty_rate|full_rate", DESIGN, "params"),
+    (r"^results/gls/hold_rate\.csv$", None, ESTIMATED, "gls_rate"),
+    (r"^results/gls/(?:functional|timing_summary|timing_runs|x_census|sdf_\w+)\.csv$", None, MEASURED, "gls_sim"),
+    (r"^results/gls/", None, ESTIMATED, "gls"),
+    (r"^results/pnr/power\.csv$", None, ESTIMATED, "pnr_power"),
+    (r"^results/pnr/sensitivity\.csv$", None, MEASURED, "pnr_noise"),
+    (r"^results/pnr/gls\.csv$", None, MEASURED, "pnr_sim"),
+    (r"^results/pnr/raw/", None, PROVENANCE, "records"),
+    (r"^results/pnr/flow_record\.txt$", None, PROVENANCE, "records"),
+    (r"^results/pnr/", r"period_constraint", TARGET, "pnr"),
+    (r"^results/pnr/", None, MEASURED, "pnr"),
+    (r"^results/synth/(?:campaigns\.csv|flow_record\.txt)$", None, PROVENANCE, "records"),
+    (r"^results/synth/(?:variation|rerun_check)\.csv$", None, DERIVED, "variation"),
+    (r"^results/synth/xinit_check\.csv$", None, MEASURED, "gls_sim"),
+    (r"^results/synth/", r"period_constraint", TARGET, "syn"),
+    (r"^results/synth/", None, MEASURED, "syn"),
+    (r"^results/accuracy/word_length_sweep\.csv$", None, PREDICTED, "acc_model"),
+    (r"^results/accuracy/prediction_check\.csv$", r"^measured|^axis_peak|^combined_peak_at", MEASURED, "acc_bounds"),
+    (r"^results/accuracy/prediction_check\.csv$", r"over_ub|position", DERIVED, "acc_bounds"),
+    (r"^results/accuracy/prediction_check\.csv$", None, PREDICTED, "acc_bounds"),
+    (r"^results/accuracy/error_decomposition\.csv$", None, DERIVED, "acc_decomp"),
+    (r"^results/accuracy/", None, MEASURED, "rtl_accuracy"),
+    (r"^results/cycle/workload\.csv$", r"clock_mhz", ASSUMED, "workload"),
+    (r"^results/cycle/workload\.csv$", None, DERIVED, "workload"),
+    (r"^results/cycle/gaps\.csv$", None, MEASURED, "rtl_gaps"),
+    (r"^results/cycle/waveform\.csv$", None, MEASURED, "rtl_waveform"),
+    (r"^results/cycle/", None, MEASURED, "rtl_cycles"),
+    (r"^results/robot/simulation_record\.json$", r"wall_s", PROVENANCE, "records"),
+    (r"^results/robot/", None, MEASURED, "robot"),
+    (r"^results/tests/versions", None, PROVENANCE, "records"),
+    (r"^results/tests/pytest", None, PROVENANCE, "records"),
+    (r"^results/tests/", None, MEASURED, "rtl_regression"),
+    (r"^docs/figures/area_constraints\.csv$", r"period_constraint", TARGET, "syn_constraints"),
+    (r"^docs/figures/area_constraints\.csv$", r"pct", DERIVED, "syn_constraints"),
+    (r"^docs/figures/area_constraints\.csv$", None, MEASURED, "syn_constraints"),
+    (r"^docs/figures/register_bits\.csv$", None, DESIGN, "figures"),
+    (r"^(?:rtl|syn)/", None, DESIGN, "design_files"),
+    (r"^analysis/", None, PROVENANCE, "records"),
+]
+_FILE_RULES = [(re.compile(f), re.compile(c) if c else None, k, st) for f, c, k, st in FILE_RULES]
+
+
+def source_kind(file: str, col: str) -> tuple[str, str]:
+    """Kind and stage key of one value read from ``file``, column ``col``."""
+    joined = col if file == DESIGNS else REVERSE_COLUMNS.get((file, col))
+    if joined in COLUMN_KIND:
+        kind, stage = COLUMN_KIND[joined]
+        return _KIND_OF_COLUMN.get(kind, kind), stage
+    for frx, crx, kind, stage in _FILE_RULES:
+        if frx.search(file) and (crx is None or crx.search(col)):
+            return kind, stage
+    raise KeyError(f"no kind for a value read from {file}: {col}; add a rule to report.claims.FILE_RULES")
+
+
+def value_kind(src, derived: bool = False) -> tuple[str, tuple[str, ...]]:
+    """Kind and stage keys of a value read from ``src`` ((file, column)
+    pairs): an estimate when any source is one (a ratio of two estimates is
+    still an estimate); a prediction when any source is one; derived from
+    measured values when it combines read values (``derived``), comes from
+    several columns, or its own column is derived; otherwise the kind of its
+    one source."""
+    parts = [source_kind(f, c) for f, c in sorted(src)]
+    if not parts:
+        raise ValueError("a value without a source has no kind")
+    kinds = {k for k, _ in parts}
+    stages = tuple(dict.fromkeys(st for _, st in parts))
+    if ESTIMATED in kinds:
+        return ESTIMATED, tuple(st for k, st in dict.fromkeys(parts) if k == ESTIMATED)
+    if PREDICTED in kinds:
+        return PREDICTED, stages
+    if len(kinds) == 1 and len(parts) == 1 and not derived:
+        return parts[0][0], stages
+    if kinds & {MEASURED, DERIVED}:
+        return DERIVED, stages
+    if len(kinds) == 1:
+        return kinds.pop(), stages
+    return DESIGN, stages
 
 
 # Representative column of the joined table for each stage key, to read the
@@ -206,8 +331,10 @@ class Context:
             self._files[key] = self.src.text(rel)
         return self._files[key]
 
-    def cv(self, rel: str, r: dict, col: str) -> Val:
-        return Val(float(r[col]), {(rel, col)})
+    def cv(self, rel: str, r: dict, col: str, key: str = "") -> Val:
+        """A number of another results file; ``key`` names the row of a long
+        table (one quantity per row), so the source says which quantity it is."""
+        return Val(float(r[col]), {(rel, f"{col} ({key})" if key else col)})
 
     def cs(self, rel: str, r: dict, col: str, unit: str = "") -> str:
         return tag(str(r[col]) + (f" {unit}" if unit else ""), {(rel, col)})
@@ -267,10 +394,16 @@ class Result:
     values: dict
     stage: str
     numbers: list[tuple[str, frozenset]]
+    derived: list[bool] = field(default_factory=list)
 
     @property
     def text(self) -> str:
         return plain(self.marked)
+
+    def number_kinds(self) -> list[tuple[str, tuple[str, ...]]]:
+        """Kind and stage keys of every printed number, in order (``value_kind``)."""
+        flags = self.derived or [False] * len(self.numbers)
+        return [value_kind(src, d) for (_, src), d in zip(self.numbers, flags)]
 
     def number_texts(self) -> list[str]:
         return [plain(t) for t, _ in self.numbers]
@@ -303,10 +436,20 @@ def stage_text(ctx: Context, key: str) -> str:
     return ctx.stages.get(key) or EXTRA_STAGES.get(key) or key
 
 
+def number_record(ctx: Context, claim: "Claim", sources, derived: bool) -> tuple[str, str]:
+    """Kind and stage text of one printed number, for the records of the
+    deck, the images and the post drafts: from the number's own sources
+    (``value_kind``), not from its claim, which may print several kinds."""
+    if not sources:
+        return claim.kind, stage_text(ctx, claim.stage)
+    kind, stages = value_kind(sources, derived)
+    return kind, "; ".join(stage_text(ctx, k) for k in stages)
+
+
 def evaluate_one(ctx: Context, c: Claim) -> Result:
     with recording(c.id) as rec:
         holds, text, values = c.fn(ctx)
-    return Result(c, bool(holds), text, values, stage_text(ctx, c.stage), list(rec.numbers))
+    return Result(c, bool(holds), text, values, stage_text(ctx, c.stage), list(rec.numbers), list(rec.derived))
 
 
 def evaluate(ctx: Context, strict: bool = True, ids=None) -> list[Result]:
@@ -694,7 +837,7 @@ def _answer(ctx):
 # Class techniques
 # ============================================================================
 
-@claim("tech.folding", "tech", DERIVED, "syn",
+@claim("tech.folding", "tech", MIXED, "syn",
        [DESIGNS + ": syn_common_area_um2, syn_common_ff, cyc_ii_cycles, cyc_latency_cycles, "
         "gls_energy_per_transform_pj, pnr_energy_per_transform_pj, gls_duty_power_uw",
         "results/synth/variation.csv"],
@@ -746,7 +889,7 @@ def _fit(xs, ys):
     ss = float(np.sum((np.asarray([float(y) for y in ys]) - pred) ** 2))
     tot = float(np.sum((np.asarray([float(y) for y in ys]) - np.mean([float(y) for y in ys])) ** 2))
     src = sources_of(*ys)
-    return Val(float(slope), src), Val(1 - ss / tot, src)
+    return Val(float(slope), src, True), Val(1 - ss / tot, src, True)
 
 
 @claim("tech.scaling", "tech", DERIVED, "syn",
@@ -835,7 +978,7 @@ def _unfold_pipelined(ctx):
     return holds, text, {}
 
 
-@claim("tech.rotator", "tech", DERIVED, "syn",
+@claim("tech.rotator", "tech", MIXED, "syn",
        [DESIGNS + ": syn_common_area_um2, cyc_latency_cycles, gls_energy_per_transform_pj, "
         "pnr_energy_per_transform_pj, acc_peak_err_pu, syn_ach_period_ns, syn_ach_limiting_class",
         "results/synth/variation.csv"],
