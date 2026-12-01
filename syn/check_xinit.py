@@ -6,7 +6,7 @@
 The xinit campaign of syn/run_synth.py writes the netlists of XINIT_NETLISTS
 (fold14u4) at their achieved period without handing them to the regression,
 because tests/test_gls.py fails on them: started, as the regression starts
-every netlist, with every flip-flop unknown, the netlist never leaves X
+every netlist, with every flip-flop unknown, its outputs stay unknown
 (run_synth.REGRESSION_NETLISTS says why).  This script records that, and
 whether the same netlist computes the integer oracle's results once its
 flip-flops start from defined values:
@@ -42,6 +42,8 @@ import shutil
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+import numpy as np
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 for sub in ("syn", "model", "sim", "tests"):
@@ -90,27 +92,37 @@ def initialised(start: str):
         rtlsim._compile_command, rtlsim._run_command, rtlsim.build_dir = compile_command, run_command, build_dir
 
 
+def tally(lines: list[str]) -> dict[str, int]:
+    """Outputs of one event stream: all, unknown (u or v not a number), those
+    equal to u = v = 0, and the accepted requests with x = y = 0."""
+    outputs = [ln.split() for ln in lines if ln.startswith("O ")]
+    accepts = [ln.split() for ln in lines if ln.startswith("A ")]
+    unknown = sum(any(not f.lstrip("-").isdigit() for f in o[2:]) for o in outputs)
+    return {"outputs": len(outputs), "unknown": unknown,
+            "zero_outputs": sum(o[2:] == ["0", "0"] for o in outputs),
+            "zero_requests": sum(a[5:7] == ["0", "0"] for a in accepts)}
+
+
 @contextlib.contextmanager
 def counting_outputs(counts: dict):
-    """While active, the event parser of the batch runs (protocol, directed)
-    counts the output events and those with an unknown u or v before parsing
-    them as the harness does (which stops at the first unknown value)."""
+    """While active, the harness's event parser tallies (``tally``) the events of
+    every run it parses, per job (the thread-local ``job`` the yielded object
+    carries), before parsing them as the harness does, which stops at the
+    first unknown value.  Batch runs always pass through it; a stream run only
+    when the testbench reported an error."""
     import threading
     import rtlsim
-    parse, lock = rtlsim.parse_events, threading.Lock()
+    parse, lock, local = rtlsim.parse_events, threading.Lock(), threading.local()
 
     def counting(lines):
         lines = list(lines)
-        outputs = [ln.split() for ln in lines if ln.startswith("O ")]
-        unknown = sum(any(not f.lstrip("-").isdigit() for f in o[2:]) for o in outputs)
         with lock:
-            counts["outputs"] = counts.get("outputs", 0) + len(outputs)
-            counts["unknown"] = counts.get("unknown", 0) + unknown
+            counts[getattr(local, "job", "other")] = tally(lines)
         return parse(lines)
 
     rtlsim.parse_events = counting
     try:
-        yield
+        yield local
     finally:
         rtlsim.parse_events = parse
 
@@ -143,7 +155,7 @@ def run_start(cfg, netlist: Path, start: str, scrub) -> dict:
               "run_option": run_option(start)}
     parts = test_gls.random_parts(cfg)
     counts: dict = {}
-    with initialised(start), counting_outputs(counts):
+    with initialised(start), counting_outputs(counts) as local:
         # Compile once before the three runs share the build.
         try:
             rtlsim.build(cfg, SIM, netlist)
@@ -152,16 +164,28 @@ def run_start(cfg, netlist: Path, start: str, scrub) -> dict:
         jobs = {"protocol": lambda: test_protocol.run_protocol(cfg, SIM, gls_netlist=netlist),
                 "directed": lambda: test_arith.run_directed(cfg, SIM, gls_netlist=netlist),
                 "random": lambda: test_random.run_parts(cfg, SIM, parts, gls_netlist=netlist)}
+
+        def tagged(name):
+            local.job = name
+            return jobs[name]()
         with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
-            futures = {name: pool.submit(job) for name, job in jobs.items()}
+            futures = {name: pool.submit(tagged, name) for name in jobs}
         results, errors = {}, {}
         for name, fut in futures.items():
             try:
                 results[name] = fut.result()
             except rtlsim.RtlSimError as exc:
                 errors[name] = first_error(str(exc), scrub)
-    record["batch_outputs"] = counts.get("outputs", 0)
-    record["batch_outputs_unknown"] = counts.get("unknown", 0)
+    if "random" in results and "random" not in counts:
+        # A stream run that the testbench did not object to is never parsed line by line.
+        s = results["random"]
+        req = {k: np.concatenate([p[k] for p in parts.values()]) for k in ("x", "y")}
+        counts["random"] = {"outputs": len(s.u), "unknown": 0,
+                            "zero_outputs": int(((s.u == 0) & (s.v == 0)).sum()),
+                            "zero_requests": int(((req["x"] == 0) & (req["y"] == 0)).sum())}
+    record["outputs_per_run"] = counts
+    for key in ("outputs", "unknown", "zero_outputs", "zero_requests"):
+        record[f"total_{key}"] = sum(c[key] for c in counts.values())
     if errors:
         return {**record, "outcome": "testbench error",
                 "detail": "; ".join(f"{k}: {v}" for k, v in errors.items()),

@@ -122,8 +122,8 @@ INPUTS_VARIANTS = ("rfold14-inputs0", "rpipe14-inputs0")
 # unrolled folded rotator.  fold14u4 is left out on purpose: its netlist at
 # its achieved period computes the oracle's results once its flip-flops
 # hold any defined value, but from the testbench's start, where the data
-# registers (which have no reset, docs/DESIGN.md 4.1) are X, it never leaves
-# X: DC maps part of the rotation register's load path onto MUX21X1_RVT
+# registers (which have no reset, docs/DESIGN.md 4.1) are X, its outputs stay
+# X (all but those of the requests with x = y = 0): DC maps part of the rotation register's load path onto MUX21X1_RVT
 # cells whose select comes from that register's own stale data, and the
 # library's simulation primitive (s_mux21x1) has no row for an unknown
 # select with equal data inputs.  `--configs fold14u4` still builds and

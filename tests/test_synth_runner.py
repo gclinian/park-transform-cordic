@@ -182,7 +182,7 @@ def test_the_fixed_job_interface_of_the_gate_level_track(fake_dc):
 
 def test_the_xinit_campaign_writes_fold14u4_without_handing_it_to_the_regression(fake_dc):
     """tests/test_gls.py fails on fold14u4's netlist (it starts from unknown
-    flip-flops and never leaves X), so its netlist goes to syn/check_xinit.py only."""
+    flip-flops and its outputs stay X), so its netlist goes to syn/check_xinit.py only."""
     thresholds = {**THRESHOLDS, "fold14u4": 3900}
     camps = fake_dc(["sweep", "common", "extension", "xinit"], thresholds)
     xinit = camps["xinit"]
