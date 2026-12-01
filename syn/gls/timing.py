@@ -328,6 +328,10 @@ def main() -> None:
     for row in summary:
         print(f"{row['config']:8s} common {row['common_period_pass']}, min passing "
               f"{row['sim_min_passing_period_ps']} ps, STA predicts {row['sta_predicted_min_period_ps']} ps")
+    failing = [row["config"] for row in summary if row["common_period_pass"] != "yes"]
+    if failing:
+        raise SystemExit(f"timing-annotated runs failed at the common period: {', '.join(failing)} "
+                         "(written to timing_runs.csv and timing_summary.csv)")
 
 
 if __name__ == "__main__":

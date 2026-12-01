@@ -18,6 +18,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "syn" / "gls"))
 
+import functional  # noqa: E402
 import glsim  # noqa: E402
 import plot  # noqa: E402
 import power  # noqa: E402
@@ -229,6 +230,27 @@ def test_netlist_flops_walk_the_hierarchy():
                      xcensus.Flop("u_sub", "q_reg", "q")]
     assert flops[0].path == "b_reg_1_" and flops[2].path == "u_sub/q_reg"
     assert flops[2].vcd_key("tb.dut") == ("tb.dut.u_sub", "q")
+
+
+def test_census_of_a_run_without_outputs_is_written_not_raised():
+    """A netlist stuck at X delivers no output; its census row must still be
+    written, so that the failure reaches functional.csv."""
+    unknown = np.array([[True, True, True, True], [True, False, False, False]])
+    events = [Reset(0), Reset(1), Accept(2, 0, 0, 0, 0, 0)]
+    row = functional.census_columns(unknown, ["u/a_reg_0_", "u/b_reg_1_"], events)
+    assert row["first_output_edge"] == "none" and row["x_flops_at_first_output"] == "none"
+    assert (row["first_edge_after_reset"], row["x_flops_after_reset"]) == (2, 1)
+    assert row["all_known_from_edge"] == "never" and row["registers_x_at_last_edge"] == "u/a"
+    done = functional.census_columns(unknown[1:], ["u/b_reg_1_"], [*events, Output(3, 1, 2)])
+    assert (done["first_output_edge"], done["x_flops_at_first_output"], done["all_known_from_edge"]) == (3, 0, 1)
+    assert functional.census_columns(unknown, ["a", "b"], [])["first_edge_after_reset"] == "none"
+
+
+def test_failing_functional_runs_are_named():
+    rows = [{"config": "lut256", "scenario": "protocol", "ok": "yes"},
+            {"config": "lut256", "scenario": "random", "ok": "no"}]
+    assert functional.failing_runs(rows) == ["lut256 random"]
+    assert functional.failing_runs(rows[:1]) == []
 
 
 def test_vcd_values_at_edges(tmp_path):

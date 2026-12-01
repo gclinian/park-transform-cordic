@@ -113,23 +113,39 @@ def census_row(cfg: Config, period_ps: int, events: list[rtlsim.Event]) -> dict:
     changes, _ = xcensus.read_vcd(vcd_path(cfg), wanted)
     edges = xcensus.rising_edges(changes[clock])
     unknown = xcensus.unknown_matrix(changes, glsim.DUT_SCOPE, flops, edges)
+    return {"config": cfg.name, **census_columns(unknown, [f.path for f in flops], events)}
+
+
+def census_columns(unknown: np.ndarray, flops: list[str], events: list[rtlsim.Event]) -> dict:
+    """X census columns from ``unknown`` (flip-flop x edge: X when sampled)
+    and the run's events.  A run without a reset or without an output (a
+    netlist stuck at X never delivers one) gets "none" for the edges it
+    lacks, not an exception, so that the failure reaches functional.csv."""
+    edges = unknown.shape[1]
+    last = edges - 1
     resets = glsim.reset_edges(events)
-    after_reset = min(resets) + 1
-    while after_reset in resets:
-        after_reset += 1
-    first_output = min(e.cycle for e in events if isinstance(e, Output))
-    last = len(edges) - 1
+    after_reset: int | str = "none"
+    if resets:
+        after_reset = min(resets) + 1
+        while after_reset in resets:
+            after_reset += 1
+    outputs = [e.cycle for e in events if isinstance(e, Output)]
+    first_output = min(outputs) if outputs else "none"
+
+    def x_at(edge: int | str) -> int | str:
+        return int(unknown[:, edge].sum()) if isinstance(edge, int) and 0 <= edge <= last else "none"
+
     ever_unknown_after = np.flatnonzero(unknown.any(axis=0))
     known_from = int(ever_unknown_after.max()) + 1 if ever_unknown_after.size else 0
-    stuck = sorted({glsim.register_group(flops[i].path) for i in np.flatnonzero(unknown[:, last])})
+    stuck = sorted({glsim.register_group(flops[i]) for i in np.flatnonzero(unknown[:, last])}) if edges else []
     return {
-        "config": cfg.name, "flip_flops": len(flops), "edges_simulated": len(edges),
+        "flip_flops": len(flops), "edges_simulated": edges,
         "first_edge_after_reset": after_reset,
-        "x_flops_after_reset": int(unknown[:, after_reset].sum()),
+        "x_flops_after_reset": x_at(after_reset),
         "first_output_edge": first_output,
-        "x_flops_at_first_output": int(unknown[:, first_output].sum()),
+        "x_flops_at_first_output": x_at(first_output),
         "all_known_from_edge": known_from if known_from <= last else "never",
-        "x_flops_at_last_edge": int(unknown[:, last].sum()),
+        "x_flops_at_last_edge": x_at(last),
         "registers_x_at_last_edge": " ".join(stuck),
     }
 
@@ -203,6 +219,14 @@ def main() -> None:
               f"ok={row['ok']}, equal to RTL={row['events_equal_rtl']}, "
               f"setup/hold/other violations {row['setup_violations']}/{row['hold_violations']}/"
               f"{row['other_violations']}")
+    failing = failing_runs(rows)
+    if failing:
+        raise SystemExit(f"functional gate-level runs failed: {', '.join(failing)} (written to functional.csv)")
+
+
+def failing_runs(rows: list[dict]) -> list[str]:
+    """"<config> <scenario>" of every row of functional.csv that did not pass."""
+    return [f"{r['config']} {r['scenario']}" for r in rows if r["ok"] != "yes"]
 
 
 if __name__ == "__main__":
