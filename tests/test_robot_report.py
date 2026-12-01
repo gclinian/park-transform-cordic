@@ -457,6 +457,31 @@ def test_report_refuses_altered_inputs(recorded, tmp_path, monkeypatch):
         report.main(["--out", str(copy), "--no-render"])
 
 
+def test_report_of_a_single_core(recorded, tmp_path, monkeypatch):
+    """One core has no pair to compare: core_pairs.csv is its header alone and
+    the README and metrics.md are still written (the report used to stop with
+    an IndexError and leave an empty core_pairs.csv)."""
+    monkeypatch.setattr(report, "load_params", _short_params)
+    copy = tmp_path / "one"
+    copy.mkdir()
+    for path in recorded.iterdir():
+        (copy / path.name).write_bytes(path.read_bytes())
+    record = json.loads((copy / report.RECORD_NAME).read_text())
+    record["configs"], record["animate"] = ["fold14"], []
+    record["runs"] = [r for r in record["runs"] if r["config"] != "rfold14"]
+    record["fault_runs"] = [r for r in record["fault_runs"] if r["config"] != "rfold14"]
+    (copy / report.RECORD_NAME).write_text(json.dumps(record, indent=2) + "\n")
+    assert report.main(["--out", str(copy), "--no-render"]) == 0
+    assert (copy / "core_pairs.csv").read_text() == ",".join(report.PAIR_COLUMNS) + "\n"
+    assert [c["config"] for c in report.read_csv_rows(copy / "cores.csv")] == ["fold14"]
+    assert "| `fold14` | cordic |" in (copy / "README.md").read_text()
+    assert "All checks passed: **yes**" in (copy / "metrics.md").read_text()
+    # The columns of a real pair are the declared ones, in order.
+    assert tuple(report.read_csv_rows(recorded / "core_pairs.csv")[0]) == report.PAIR_COLUMNS
+    with pytest.raises(ValueError, match="differ from the columns"):
+        report.write_csv(tmp_path / "x.csv", [{"config_a": "a"}], report.PAIR_COLUMNS)
+
+
 def test_outputs_name_no_site(recorded):
     """No absolute repository path, home directory, user or host name in any
     text the demo writes (scratch outputs live outside the repository here,
@@ -511,6 +536,10 @@ def test_cores_figure_renders(tmp_path):
     render_cores(tmp_path / "d.png", cores, pairs, {"tracking_peak_deg": 0.36, "tracking_rmse_deg": 0.16},
                  "note")
     assert Image.open(tmp_path / "d.png").size == Image.open(tmp_path / "c.png").size
+    # A single core: no pair to show.
+    render_cores(tmp_path / "e.png", cores[:1], [], {"tracking_peak_deg": 0.36, "tracking_rmse_deg": 0.16},
+                 "note")
+    assert Image.open(tmp_path / "e.png").size == Image.open(tmp_path / "c.png").size
 
 
 # --------------------------------------------------------------------------

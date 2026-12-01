@@ -275,10 +275,22 @@ def core_rows(runs: list[dict], comparisons: dict[str, dict], pairs: list[dict],
     return rows
 
 
+# Columns of core_pairs.csv, in order; with a single core the file holds this
+# header and no row.
+PAIR_COLUMNS = (
+    "config_a", "config_b", "family_a", "family_b", "same_family_and_precision",
+    "closed_loop_values_identical", "first_tick_words_differ", "ticks_words_differ",
+    "first_tick_theta_differs", "theta_rms_diff_deg", "theta_peak_diff_deg", "iq_rms_diff_a",
+    "iq_peak_diff_a", "open_loop_inputs_of", "open_loop_fwd_differing_pct", "open_loop_fwd_max_lsb",
+    "open_loop_inv_differing_pct", "open_loop_inv_max_lsb", "open_loop_fwd_count_by_lsb",
+    "open_loop_inv_count_by_lsb")
+
+
 def pair_rows(core_traces: dict[str, Trace], params: RobotParams) -> list[dict]:
-    """One row per pair of cores (``core_pairs.csv``): closed-loop difference and
-    the open-loop difference of the two integer models on the first core's
-    recorded inputs."""
+    """One row per pair of cores (``core_pairs.csv``, columns
+    :data:`PAIR_COLUMNS`): closed-loop difference and the open-loop difference
+    of the two integer models on the first core's recorded inputs.  Empty for
+    a single core."""
     names = list(core_traces)
     rows = []
     for i, a in enumerate(names):
@@ -332,9 +344,18 @@ def _csv_cell(value, exact: bool = False) -> str:
     return str(value)
 
 
-def write_csv(path: Path, rows: list[dict]) -> None:
+def write_csv(path: Path, rows: list[dict], columns: tuple[str, ...] | None = None) -> None:
+    """One line per row; ``columns`` (required when ``rows`` may be empty) fixes
+    the header, and every row must have exactly those keys."""
+    if columns is None:
+        if not rows:
+            raise ValueError(f"{path.name}: no rows and no columns given")
+        columns = tuple(rows[0])
+    for row in rows:
+        if tuple(row) != tuple(columns):
+            raise ValueError(f"{path.name}: row keys {list(row)} differ from the columns {list(columns)}")
     with open(path, "w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=list(rows[0]), lineterminator="\n")
+        writer = csv.DictWriter(f, fieldnames=list(columns), lineterminator="\n")
         writer.writeheader()
         for row in rows:
             writer.writerow({k: _csv_cell(v, k in EXACT_COLUMNS) for k, v in row.items()})
@@ -703,7 +724,7 @@ def report(out: Path, render: bool, argv: list[str], log=print) -> tuple[int, se
 
     (out / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n")
     write_csv(out / CORES_CSV, metrics["cores"])
-    write_csv(out / PAIRS_CSV, metrics["core_pairs"])
+    write_csv(out / PAIRS_CSV, metrics["core_pairs"], PAIR_COLUMNS)
     (out / "metrics.md").write_text(metrics_markdown(metrics, tuning))
     (out / "README.md").write_text(readme.readme(out, metrics))
     for name in remove_stale(out, REPORT_OUTPUT_PATTERNS, written):
