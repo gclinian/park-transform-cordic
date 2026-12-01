@@ -11,7 +11,7 @@ register start the regression simulates it from (``register_start``).  Every
 netlist starts with every register bit unknown, as the silicon does, except
 those of ``syn/run_synth.py`` XINIT_NETLISTS (fold14u4), which start with every
 register bit of the netlist and of the cell models at 0
-(``rtlsim.INITIAL_ZERO``): from an unknown start a pessimistic multiplexer
+(``rtlsim.INITIAL_ZERO``, on both simulators): from an unknown start a pessimistic multiplexer
 model keeps their outputs unknown (docs/DESIGN.md 8; results/synth/
 xinit_check.csv shows them correct from four defined starts).
 For every manifest configuration with a netlist there, the netlist (SAED32

@@ -84,11 +84,15 @@ LICENSE_PAUSE = 10.0
 
 # Every register bit of the design and of the cell models starts at 0 instead
 # of X: (compile_args, run_args) per simulator.  VCS takes +vcs+initreg+random
-# at compile time and the start value at run time; Xcelium takes it at
-# elaboration.  tests/test_gls.py uses it for the netlists that
-# syn/run_synth.py names in XINIT_NETLISTS (docs/DESIGN.md 8).
+# at compile time and the start value at run time.  Xcelium needs
+# -xminitialize at elaboration and at run time, and -delay_udp_xminitialize:
+# the cell models' flip-flops are UDPs with a timing-check notifier input, and
+# initialising that notifier from X to 0 in the same delta cycle as the UDP
+# drives the UDP's output back to X.  tests/test_gls.py uses it for the
+# netlists that syn/run_synth.py names in XINIT_NETLISTS (docs/DESIGN.md 8).
+_XCELIUM_ZERO = ("-xminitialize", "0", "-delay_udp_xminitialize")
 INITIAL_ZERO = {"vcs": (("+vcs+initreg+random",), ("+vcs+initreg+0",)),
-                "xrun": (("-xminitialize", "0"), ())}
+                "xrun": (_XCELIUM_ZERO, _XCELIUM_ZERO)}
 
 
 class RtlSimError(RuntimeError):

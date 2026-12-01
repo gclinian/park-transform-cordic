@@ -577,7 +577,9 @@ every flip-flop unknown, as the silicon does: only the reset leads out of X.
 The netlist of the xinit campaign, `fold14u4` (`syn/run_synth.py`
 `XINIT_NETLISTS`), starts with every register bit of the netlist and of the
 cell models at 0 (`rtlsim.INITIAL_ZERO`: `+vcs+initreg+random` at compile and
-`+vcs+initreg+0` at run time on VCS, `-xminitialize 0` on Xcelium): from an
+`+vcs+initreg+0` at run time on VCS, `-xminitialize 0 -delay_udp_xminitialize`
+at elaboration and at run time on Xcelium, whose cell-model flip-flops would
+otherwise see their notifier input change at the start and go to X): from an
 unknown start its outputs stay unknown, because Design Compiler maps part of
 its rotation registers' load path onto multiplexers whose select comes from
 those registers' own data, which have no reset (4.1), and the library's

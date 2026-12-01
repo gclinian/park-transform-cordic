@@ -143,7 +143,9 @@ def compare_lines(diff: Diff, old: str, new: str, label: str = "line") -> None:
             continue
         olds = [x for x in a[i1:i2] if not VOLATILE_LINE.search(x)]
         news = [x for x in b[j1:j2] if not VOLATILE_LINE.search(x)]
-        diff.fields[RUN_TIME] += (i2 - i1 - len(olds)) + (j2 - j1 - len(news))
+        dropped = (i2 - i1 - len(olds)) + (j2 - j1 - len(news))
+        if dropped:
+            diff.fields[RUN_TIME] += dropped
         if olds or news:
             diff.other.append(f"{label} {i1 + 1}: {len(olds)} line(s) -> {len(news)} line(s): "
                               f"{(olds or news)[0]!r}")

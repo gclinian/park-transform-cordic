@@ -49,7 +49,8 @@ record says for each how its registers started (`register_start` in its
   as the silicon does, and only the reset leads out of it.
 - **from 0** (`0`): `fold14u4`, the xinit campaign. Every register bit of the
   netlist and of the cell models starts at 0 (`+vcs+initreg+random` and
-  `+vcs+initreg+0` on VCS, `-xminitialize 0` on Xcelium). From X its outputs
+  `+vcs+initreg+0` on VCS, `-xminitialize 0 -delay_udp_xminitialize` at
+  elaboration and run on Xcelium). From X its outputs
   stay X: Design Compiler maps part of its rotation registers' load path onto
   multiplexers whose select comes from those registers' own data, which have
   no reset (docs/DESIGN.md 4.1), and the library's simulation primitive gives
