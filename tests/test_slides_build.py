@@ -114,6 +114,6 @@ def test_each_number_carries_its_own_kind_and_stage(built):
             assert r["kind"] == "target", r
         if r["claim"] == "ans.throughput" and r["key"] == "ratio":
             assert r["kind"] == "derived from measured values" and "robot" not in r["stage"], r
-        if "params/robot.json" in r["sources"]:
-            assert r["kind"] == "design value", r
+        if r["sources"].startswith("params/robot.json") and ";" not in r["sources"]:
+            assert r["kind"] == "design value", r        # a robot parameter alone; combined with results: derived
         assert r["kind"] not in ("", "per number (stated with each value)"), r
