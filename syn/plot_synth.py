@@ -342,33 +342,38 @@ def plot_pareto() -> None:
 
 
 def plot_hold() -> None:
-    rows = [r for r in load("hold.csv")]
-    groups = [(c, clk) for clk in ("common", "achieved") for c in ("fold14", "rfold14")]
-    fig, axes = plt.subplots(1, len(groups), figsize=(15, 4.8), sharey=False, facecolor=SURFACE)
-    for ax, (config, clock) in zip(axes, groups):
+    rows = load("hold.csv")
+    configs = [c for c in ("fold14", "rfold14") if any(r["config"] == c for r in rows)]
+    fig, axes = plt.subplots(1, len(configs), figsize=(7.5 * len(configs), 5.6), facecolor=SURFACE)
+    for ax, config in zip(list(axes) if len(configs) > 1 else [axes], configs):
         style_axes(ax, "y")
-        pair = sorted((r for r in rows if r["config"] == config and r["clock"] == clock),
-                      key=lambda r: -int(r["hold_coef"]))
-        bottom = [0.0] * len(pair)
+        rs = sorted((r for r in rows if r["config"] == config),
+                    key=lambda r: (float(r["period_constraint_ns"]), -int(r["hold_coef"])))
+        xs, labels = [], []
+        for i, r in enumerate(rs):
+            group = sorted({x["period_constraint_ns"] for x in rs}, key=float).index(r["period_constraint_ns"])
+            xs.append(group * 2.6 + (0 if r["hold_coef"] == "1" else 1))
+            labels.append(f"HOLD_COEF = {r['hold_coef']}\n{float(r['period_constraint_ns']):.3f} ns"
+                          + ("" if r["met"] == "yes" else "\n(not met)"))
+        bottom = [0.0] * len(rs)
         for color, (label, col) in zip(SERIES, (("Combinational (excl. buf/inv)", "area_comb_excl_bufinv_um2"),
                                                 ("Buffers / inverters", "area_bufinv_um2"),
                                                 ("Sequential", "area_seq_um2"))):
-            vals = [float(r[col]) for r in pair]
-            ax.bar(range(len(pair)), vals, bottom=bottom, color=color, width=0.6, label=label,
-                   edgecolor=SURFACE, linewidth=1.5)
+            vals = [float(r[col]) for r in rs]
+            ax.bar(xs, vals, bottom=bottom, color=color, width=0.85, label=label, edgecolor=SURFACE, linewidth=1.5)
             bottom = [a + b for a, b in zip(bottom, vals)]
-        for i, (r, total) in enumerate(zip(pair, bottom)):
-            ax.text(i, total * 1.01, f"{total:,.0f}", ha="center", fontsize=8.5, color=TEXT_MUTED)
-        ax.set_xticks(range(len(pair)))
-        ax.set_xticklabels([f"HOLD_COEF = {r['hold_coef']}\n{float(r['period_constraint_ns']):.3f} ns"
-                            for r in pair], fontsize=8.5)
-        ax.set_title(f"{config}, {clock} clock", loc="left", color=TEXT, fontsize=10)
+        for x, total in zip(xs, bottom):
+            ax.text(x, total * 1.01, f"{total:,.0f}", ha="center", fontsize=8.5, color=TEXT_MUTED)
+        ax.set_xticks(xs)
+        ax.set_xticklabels(labels, fontsize=8)
+        ax.set_title(f"{config}: HOLD_COEF = 1 and 0 at the same constraints", loc="left", color=TEXT, fontsize=10)
         ax.set_ylim(0, max(bottom) * 1.12)
         thousands(ax)
-    axes[0].set_ylabel("Cell area (um$^2$)", color=TEXT)
-    axes[0].legend(frameon=False, fontsize=8, labelcolor=TEXT, loc="lower left")
-    fig.suptitle(f"Coefficient hold (HOLD_COEF) of the folded cores: area at the common clock and at each "
-                 f"variant's own achieved clock (measured); {STAGE}", x=0.01, ha="left", color=TEXT, fontsize=10)
+        ax.set_ylabel("Cell area (um$^2$)", color=TEXT)
+        ax.legend(frameon=False, fontsize=8, labelcolor=TEXT, loc="upper center", bbox_to_anchor=(0.5, -0.2),
+                  ncol=3)
+    fig.suptitle("Coefficient hold of the folded cores: area at the common clock and at each variant's achieved "
+                 f"clock (measured); {STAGE}", x=0.01, ha="left", color=TEXT, fontsize=10)
     fig.tight_layout()
     save(fig, "hold.png")
 
@@ -408,7 +413,7 @@ def main() -> None:
     plot_pareto()
     plot_hold()
     plot_scaling()
-    print(f"figures written to {RESULTS_DIR.relative_to(REPO_ROOT)}/")
+    print(f"figures written to {RESULTS_DIR}/")
 
 
 if __name__ == "__main__":

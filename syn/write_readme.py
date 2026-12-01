@@ -24,6 +24,25 @@ STAGE = ("post-synthesis, pre-layout static timing on the NLDM slow corner ss0p9
          "network, wire-load model ForQA in top mode, best_case_tree interconnect (net capacitance only, "
          "no wire RC delay)")
 KEY = ("lut256", "fold14", "pipe14", "rfold14", "rpipe14")
+DATAPATH_BITS = 171   # docs/DESIGN.md 3.2, the register inventory check_synth.py counts
+# What each warning code found in the runs means for this design (reviewed by
+# hand against the messages' text in messages.csv; a new code prints as "not
+# reviewed" until it is added here).
+WARNINGS = {
+    "DDB-74": "the top design inherits DesignWare license information from a sub-design; bookkeeping",
+    "LINT-1": "check_design: a generic cell of the elaborated design drives no net (logic whose result the "
+              "RTL does not use); compile removes it",
+    "LINT-2": "check_design: unloaded nets, e.g. the outputs of the idle `u_dp` of the rotator cores (DESIGN.md 9.2)",
+    "LINT-28": "check_design: unused input bits, the `theta` bits below the LUT's phase grid (truncation by design)",
+    "LINT-32": "check_design: pins tied to constants (the ROM address bit that is always 0, the idle `u_dp`'s inputs)",
+    "LINT-33": "check_design: one net on several pins of a cell (a constant on several inputs)",
+    "LINT-52": "check_design: constant outputs, e.g. `in_ready` = 1 of the LUT and pipelined engines",
+    "TIM-134": "a high-fanout net: the ideal clock net `clk` with more than 1,000 loads; timing uses the "
+               "ideal clock, so the net delay is not modelled",
+    "VER-61": "unreachable `case` items in the generated ATAN/X0 functions (indices above N_ITER)",
+    "VO-4": "the written netlist contains `assign` statements (constant or feed-through outputs), which "
+            "Verilog simulators accept",
+}
 ARCH_NAME = {"lut": "quarter-wave LUT", "fold": "folded CORDIC", "pipe": "pipelined CORDIC",
              "rfold": "folded rotator", "rpipe": "pipelined rotator"}
 
@@ -131,7 +150,8 @@ def main() -> None:
     w()
     w("Resource cost and clock of `park_core` (SPEC.md section 3, \"Resource cost\"; docs/DESIGN.md "
       "section 9): all 43 configurations of `params/manifest.json` (the 17 rows of the brief and the 26 "
-      "arch-extension rows) and two ablation variants of the folded cores, synthesised to the SAED 32 nm "
+      "arch-extension rows) and four ablation variants (the folded cores without their coefficient hold, the "
+      "rotator cores without constraints on their input paths), synthesised to the SAED 32 nm "
       "RVT standard-cell library with Synopsys Design Compiler, one script and one set of constraints. "
       "Every number below is generated from a CSV file in this directory, which is named with each "
       "table; areas are DC cell areas in um^2.")
@@ -374,7 +394,8 @@ def main() -> None:
           + f". Fastest per transform: {fastest['config']} ({fastest['time_per_transform_ns']} ns, "
           f"{fastest['throughput_mtps']} M transforms/s); smallest: {smallest['config']} "
           f"({num(smallest['area_um2'])} um^2); smallest area x time: {best_at['config']} "
-          f"({num(best_at['area_time_um2_ns'])} um^2 ns).")
+          f"({num(best_at['area_time_um2_ns'])} um^2 ns). The front weighs area against time only; the "
+          "accuracy of each configuration (which of them meet the 0.01 p.u. target) is in results/accuracy.")
     w()
     w("![Area against time per transform](pareto.png)")
     w()
@@ -382,12 +403,13 @@ def main() -> None:
     w()
     w("![Area against clock constraint, every UNROLL = 1 configuration](area_vs_period_all.png)")
     md.files.update({"pareto.png", "area_vs_period.png", "area_vs_period_all.png"})
-    grow = [float(a["area_growth_pct"]) for a in achieved.values() if a.get("area_growth_pct")
-            and a.get("relaxed_period_ns") == "5.000"]
+    grow = [float(achieved[c]["area_growth_pct"]) for c in area_by if achieved.get(c, {}).get("area_growth_pct")
+            and achieved[c]["relaxed_period_ns"] == "5.000"]
     if grow:
         w()
         w(f"Tightening the constraint from 5.0 ns to the achieved period costs {min(grow):.1f} % to "
-          f"{max(grow):.1f} % more area in the configurations that meet 5.0 ns (`area_growth_pct`).")
+          f"{max(grow):.1f} % more area in the {len(grow)} UNROLL = 1 configurations (`area_growth_pct` of "
+          "the achieved-clock files): DC buys speed with area, most of it in the multipliers and adders.")
 
     # ------------------------------------------------------------------ Q3
     w()
@@ -407,9 +429,11 @@ def main() -> None:
     w()
     w(f"({cite('critical_paths.csv')}, which also holds every UNROLL = 1 row at the common clock; stage: "
       f"{STAGE}. Path classes: register to register (reg2reg), input pin to register (in2reg, its arrival "
-      "includes the 0.2 x period input delay), register to output pin (reg2out); input to output has no "
-      "path in any configuration. In every run of every campaign the worst slack equals the smallest of the "
-      "class slacks (check `path-class split`, section 6), so the split covers every constrained path.)")
+      "includes the 0.2 x period input delay), register to output pin (reg2out); "
+      + ("input to output has no path in any run" if not any(r["in2out_worst_slack_ns"] for r in summary)
+         else "input to output (in2out) in `synth_summary.csv`")
+      + ". In every run of every campaign the worst slack equals the smallest of the class slacks (check "
+      "`path-class split`, section 6), so the split covers every constrained path.)")
     w()
     lines = []
     for name in KEY:
@@ -421,6 +445,33 @@ def main() -> None:
                      f"`{r['crit_end']}`); reg2reg slack {r['reg2reg_slack_ns']} ns, in2reg slack "
                      f"{r['in2reg_slack_ns']} ns.")
     w("\n".join(f"- {x}" for x in lines))
+    w()
+    dp_names = [c for c in perf_by if area_by.get(c, {}).get("family") in ("lut", "cordic")]
+    ends = {}
+    for c in dp_names:
+        e = ach_paths[c]["crit_end"] if c in ach_paths else ""
+        kind = ("product register (multiplier stage)" if e.startswith("u_dp/p_") else
+                "datapath output register (sum stage)" if e.startswith("u_dp/") else
+                "LUT register fed from the theta pins" if "g_lut_u_trig/" in e and ach_paths[c]["crit_start"].startswith("theta")
+                else "engine register")
+        ends.setdefault(kind, []).append(c)
+    w("**Configurations with the datapath** (UNROLL = 1, at their achieved clocks): the worst path ends at a "
+      + "; at a ".join(f"{k} in {len(v)} ({joined(v)})" for k, v in sorted(ends.items(), key=lambda kv: -len(kv[1])))
+      + (". The multiplier stage of the shared datapath therefore sets their clock; the engine is not the limit."
+         if len(ends) == 1 else
+         f". The multiplier stage of the shared datapath sets the clock of {len(ends.get('product register (multiplier stage)', []))} "
+         f"of these {len(dp_names)}; the other worst paths end at zero slack as well, at the same achieved period "
+         "within one ladder step, so the multiplier stage, the sum stage and the LUT's ROM path are about equally "
+         "long there."))
+    rots = [c for c in perf_by if area_by.get(c, {}).get("family") == "rotator"]
+    if rots:
+        w()
+        w("**Rotator cores** (UNROLL = 1): limiting class "
+          + "; ".join(f"{c} {ach_paths[c]['limiting_class']} at {ach_paths[c]['period_constraint_ns']} ns"
+                      for c in rots if c in ach_paths)
+          + ". `in2reg` is the path from the x, y or theta pins (after the 0.2 x period input delay) through the "
+          "gain-compensation multiplication, rounding and quarter turn into the first rotation register; "
+          "`reg2reg=in2reg` means both classes end at zero slack.")
     for r in ablation:
         w()
         w(f"**{r['config']} without the input paths.** Declaring every path from a data input false "
@@ -452,19 +503,69 @@ def main() -> None:
       "micro-rotation\" is the change of the achieved period from the previous row divided by the change "
       "in UNROLL; its resolution is the bracket of both rows.)")
     w()
+    fast = [r for r in unroll if int(r["unroll"]) > 1 and float(r["achieved_period_ns"]) <= float(period)]
+    fast_text = joined([f"{r['config']} ({r['achieved_period_ns']} ns)" for r in fast])
+    w(f"Of the {sum(int(r['unroll']) > 1 for r in unroll)} rows with UNROLL > 1, "
+      + (f"{fast_text} close at or below the common clock of {float(period):.3f} ns; the others miss it."
+         if fast else f"none closes at the common clock of {float(period):.3f} ns."))
+    w()
     for kind in ("fold", "pipe", "rfold", "rpipe"):
         rs = [r for r in unroll if r["kind"] == kind]
         if not rs:
             continue
         base = rs[0]
-        best = next((r for r in rs if r["fastest_transform"]), rs[0])
-        best_at = next((r for r in rs if r["smallest_area_time"]), rs[0])
+
+        def best(col):
+            return min(rs, key=lambda r: float(r[col]))
+        bt, bl, ba = best("time_per_transform_ns"), best("latency_ns"), best("area_time_um2_ns")
+        t1, l1 = float(base["time_per_transform_ns"]), float(base["latency_ns"])
         margs = [r["period_per_added_microrotation_ns"] for r in rs[1:] if r["period_per_added_microrotation_ns"]]
-        w(f"- **{kind}14**: U = 1 runs at {base['achieved_period_ns']} ns, II x P = {base['time_per_transform_ns']} ns; "
-          f"fastest transform at U = {best['unroll']} ({best['achieved_period_ns']} ns x {best['ii_cycles']} = "
-          f"{best['time_per_transform_ns']} ns, {best['area_um2']} um^2); smallest area x time at "
-          f"U = {best_at['unroll']} ({num(best_at['area_time_um2_ns'])} um^2 ns). Period per added "
-          f"micro-rotation between successive rows: {', '.join(margs)} ns.")
+        verdict = ("unfolding pays in throughput" if bt["unroll"] != "1" else
+                   "unfolding does not pay in throughput (II is already 1, a longer period only slows it)")
+        w(f"- **{kind}14** ({verdict}): time per transform {base['time_per_transform_ns']} ns at U = 1, "
+          f"shortest {bt['time_per_transform_ns']} ns at U = {bt['unroll']} ({pct(float(bt['time_per_transform_ns']), t1)}, "
+          f"area {num(base['area_um2'])} -> {num(bt['area_um2'])} um^2); latency {base['latency_ns']} ns at U = 1, "
+          f"shortest {bl['latency_ns']} ns at U = {bl['unroll']} ({pct(float(bl['latency_ns']), l1)}); smallest "
+          f"area x time at U = {ba['unroll']} ({num(ba['area_time_um2_ns'])} um^2 ns against "
+          f"{num(base['area_time_um2_ns'])} at U = 1); flip-flops {base['ff_count']} at U = 1, "
+          f"{rs[-1]['ff_count']} at U = {rs[-1]['unroll']}. Period per added micro-rotation between successive "
+          f"rows: {', '.join(margs)} ns.")
+    free = [r for r in unroll if r["unroll"] == "2" and r["period_per_added_microrotation_ns"]
+            and float(r["period_per_added_microrotation_ns"]) < 0.1]
+    if free:
+        w()
+        w("**A second micro-rotation per stage costs the pipelined cores (almost) no clock**: "
+          + joined([f"{r['config']} closes at {r['achieved_period_ns']} ns against "
+                    f"{next(x['achieved_period_ns'] for x in unroll if x['kind'] == r['kind'] and x['unroll'] == '1')} ns "
+                    f"at U = 1" for r in free])
+          + ", because at U = 1 their clock is set elsewhere (the multiplier stage of the datapath, or the "
+          "input path of the rotator, section 3) and two chained micro-rotations still fit in that period. "
+          "Halving the stage count then shortens the latency and removes flip-flops at nearly the same clock "
+          "and area (rows above).")
+    w()
+    def chain_limited(r: dict) -> bool:
+        p = ach_paths.get(r["config"], {})
+        return "reg2reg" in p.get("limiting_class", "") and "/rot" in p.get("reg2reg_end", "")
+    chain = [r for r in unroll if int(r["unroll"]) > 1 and chain_limited(r)]
+    if chain:
+        def cnt(r):
+            return r["variable_shifters"] or "0"
+
+        def start(r):
+            return f"{r['config']} `{ach_paths[r['config']]['reg2reg_start'].split('/')[-1]}`"
+        w("**Delay per micro-rotation and why it changes.** In " + joined([r["config"] for r in chain])
+          + " the worst register-to-register path ends at a rotation register, i.e. runs through the chained "
+          "copies; there the period grows by the values above per added micro-rotation (each with the "
+          "resolution of the two brackets). The folded engines hold two variable shifters per copy while "
+          "C > 1 (DesignWare `DW_rightsh` parts: "
+          + joined([f"{r['config']} {cnt(r)}" for r in unroll if r['kind'] in ('fold', 'rfold')])
+          + "): every copy's shift amount comes from the cycle counter through a table, and the worst path starts "
+          "at the counter or the rotation register (" + joined([start(r) for r in chain if r["kind"] in ("fold", "rfold")])
+          + "). At U = 14 there is one rotation cycle, every shift amount is a constant and no variable shifter "
+          "is left. The pipelined engines never have one ("
+          + joined([f"{r['config']} {cnt(r)}" for r in unroll if r['kind'] in ('pipe', 'rpipe')])
+          + "): their shifts are wiring, and their paths start at a residual-phase register ("
+          + joined([start(r) for r in chain if r["kind"] in ("pipe", "rpipe")]) + ").")
     w()
     w("![Unfolding](unroll.png)")
     md.files.add("unroll.png")
@@ -487,6 +588,35 @@ def main() -> None:
       f"{bits.get('rfold14', '?')} flip-flops). \"Feedback\" means the flip-flop's "
       "own output reaches its data input through logic (`registers.rpt`): the hold is built as a "
       "multiplexer that recirculates Q in front of an ordinary flip-flop.)")
+    w()
+    for config in ("fold14", "rfold14"):
+        rs = [r for r in hold if r["config"] == config]
+        pairs = [(r, next(x for x in rs if x["hold_coef"] == "0" and x["period_constraint_ns"] == r["period_constraint_ns"]))
+                 for r in rs if r["hold_coef"] == "1"
+                 and any(x["hold_coef"] == "0" and x["period_constraint_ns"] == r["period_constraint_ns"] for x in rs)]
+        if not pairs:
+            continue
+        cost = "; ".join(f"{float(a['area_change_vs_hold0_um2']):+,.2f} um^2 "
+                         f"({100 * float(a['area_change_vs_hold0_um2']) / float(b['area_total_cell_um2']):+.1f} %) and "
+                         f"{int(a['cells_change_vs_hold0']):+d} cells at {a['period_constraint_ns']} ns"
+                         for a, b in pairs)
+        ff = {r["ff_count"] for r in rs}
+        ach = {r["hold_coef"]: r["achieved_period_ns"] for r in rs}
+        w(f"- **{config}**: the hold costs {cost}; flip-flops {'unchanged, ' + joined(sorted(ff)) if len(ff) == 1 else joined(sorted(ff))}. "
+          f"All {pairs[0][0]['held_register_ffs']} held flip-flops feed back to their own input with HOLD_COEF = 1 and "
+          f"{pairs[0][1]['held_register_ffs_with_feedback']} with HOLD_COEF = 0. Achieved period "
+          f"{ach.get('1', '?')} ns with the hold, {ach.get('0', '?')} ns without"
+          + (" (equal)." if ach.get("1") == ach.get("0") else
+             " (one ladder step apart, within the bracket of a single run, so no timing effect is resolved)."))
+    record = (RESULTS_DIR / "flow_record.txt").read_text()
+    families = re.search(r"Sequential lib cells\s+(.*)", record)
+    families = families.group(1).split() if families else []
+    enable = [f for f in families if re.search(r"(^E|EN|DFFE)", f)]
+    if families and not enable:
+        w(f"- The library offers no clock-enable flip-flop (its {len(families)} sequential cell families are "
+          "listed in `flow_record.txt`; the SDFF families are scan flip-flops, and this flow inserts no scan), so "
+          "a register that holds is an ordinary flip-flop behind a multiplexer that feeds its output back.")
+    w("- The power the hold saves is not measured here: results/gls simulates these netlists for that.")
     w()
     w("![HOLD_COEF](hold.png)")
     md.files.add("hold.png")
@@ -522,21 +652,31 @@ def main() -> None:
     silent = [r for r in ffc if r["removed_without_message"] not in ("", "0")]
     if silent:
         w()
-        groups: dict[str, list[str]] = {}
+        groups: dict[str, list[dict]] = {}
         for r in silent:
-            groups.setdefault(r["removed_without_message_reason"], []).append(
-                f"{r['config']} ({r['removed_without_message']})")
+            for reason in r["removed_without_message_reason"].split("; "):
+                groups.setdefault(reason, []).append(r)
+        parts = []
+        for reason, rs in groups.items():
+            if reason.startswith("idle datapath"):
+                parts.append(f"{reason}: all {DATAPATH_BITS} bits of `u_dp` in {len(rs)} rotator rows, some by OPT-1207 "
+                             "messages and the rest without one")
+            else:
+                parts.append(f"{reason}: " + joined([f"{r['config']} (`{r['removed_without_message_bits'].split('; ')[0]}`)"
+                                                    for r in rs]))
+        pipes = [r for r in ffc if r["residual_lsb_bits_mapped"] != ""]
+        kept = [r["config"] for r in pipes if r["residual_lsb_bits_mapped"] != "0"]
         w("**Bits removed without a message.** DC's `Constant Register Removal` and later phases also "
-          "remove registers without printing OPT-1206/1207/1215. The chain identifies each such bit by "
-          "name and accepts it only if the design predicts it: "
-          + "; ".join(f"{reason}: {joined(items)}" for reason, items in groups.items())
-          + ". The residual-phase bit: z0 = {2'b00, theta[13:0], 8'b0} is even and every micro-rotation adds "
-          "or subtracts ATAN[i], so bit 0 of the residual after k micro-rotations is the parity of "
-          "ATAN[0] + ... + ATAN[k-1], the same for every input. DC proves some of these bits constant with a "
-          "message and drops the others silently; which ones differ between configurations. For pipe8 and "
-          "pipe10, where the count-only chain of the earlier check did not close, the bits are "
-          + joined([f"`{r['removed_without_message_bits']}`" for r in ffc if r["config"] in ("pipe8", "pipe10")])
-          + ".")
+          "remove registers without printing OPT-1206/1207/1215. The chain identifies each such bit by name and "
+          "accepts it only if the design predicts it: " + "; ".join(parts) + ". The residual-phase bit: "
+          "z0 = {2'b00, theta[13:0], 8'b0} is even and every micro-rotation adds or subtracts ATAN[i], so bit 0 "
+          "of the residual after k micro-rotations is the parity of ATAN[0] + ... + ATAN[k-1], the same for every "
+          "input. " + (f"No pipelined row keeps one of these bits as a flip-flop ({len(pipes)} rows, column "
+                       "`residual_lsb_bits_mapped`): " if not kept else
+                       f"{joined(kept)} keep some of these bits as flip-flops (`residual_lsb_bits_mapped`); ")
+          + "DC reports them as constant (OPT-1206) or, once constant, unloaded (OPT-1207) in most rows, and in "
+          "the rows named here it removes those of the later stages without a message. These are the bits behind "
+          "the count-only chain that did not close for pipe8 and pipe10 before this check followed bits by name.")
     w()
     w(f"**Scaling** ({cite('scaling_check.csv')}, common clock):")
     w()
@@ -550,14 +690,28 @@ def main() -> None:
     w()
     same = sum(r["same"] == "yes" for r in reruns)
     hashes = sum(r["netlist_without_date_line"] == "equal" for r in reruns)
+    kinds = sorted({" against ".join(sorted((r["run_a"].split("/")[0], r["run_b"].split("/")[0]))) for r in reruns})
     w(f"**Reruns** ({cite('rerun_check.csv')}): {len(reruns)} pairs of runs of one configuration at one period "
-      f"in two campaigns (common against sweep or extension, netlists against common or extension); "
+      f"in two campaigns ({', '.join(kinds)}); "
       f"{same} of them give the same area, cells, flip-flops, slack, critical path and power estimate, and "
       f"{hashes} pairs that both wrote a netlist give the same netlist apart from DC's date line.")
     w()
-    w(f"**Messages** ({cite('messages.csv')}: elaboration, compile and check_design messages of every "
-      "configuration's reference run: UNROLL = 1 rows and variants at the common clock, UNROLL > 1 rows at "
-      f"their achieved period). {cite('cell_types.csv')} lists every library cell used in those runs.")
+    msgs = read_csv("messages.csv")
+    warn: dict[tuple, set] = {}
+    for m in msgs:
+        if m["severity"] in ("Warning", "Error"):
+            warn.setdefault((m["severity"], m["code"], m["source"]), set()).add(m["config"])
+    configs = {m["config"] for m in msgs}
+    w(f"**Messages** ({cite('messages.csv')}: elaboration, compile and check_design messages of the reference "
+      f"run of each of the {len(configs)} configurations and variants: UNROLL = 1 rows and variants at the common "
+      "clock, UNROLL > 1 rows at their achieved period). "
+      + ("No message has severity Error. " if not any(k[0] == "Error" for k in warn) else "")
+      + "Warnings, with what each means here:")
+    w()
+    w(table(["Severity", "Code", "Source", "Configurations", "Meaning"],
+            [[s, c, src, len(v), WARNINGS.get(c, "not reviewed")] for (s, c, src), v in sorted(warn.items())]))
+    w()
+    w(f"{cite('cell_types.csv')} lists every library cell used in those runs.")
 
     # ------------------------------------------------------------------ Q7
     w()
@@ -577,8 +731,8 @@ def main() -> None:
                   r["area_total_cell_um2"], r["ff_count"]] for r in nets]))
         w()
         net = campaigns.get("netlists")
-        w(f"({cite('netlists.csv')}; the campaign took {float(net['wall_s']):,.0f} s with {net['jobs_limit']} "
-          "concurrent runs.) The netlists of fold14 and rfold14 with HOLD_COEF = 0 at the common clock are in "
+        w(f"({cite('netlists.csv')}; the campaign took {float(net['wall_s']):,.0f} s of wall time with up to "
+          f"{net['peak_concurrency']} concurrent runs.) The netlists of fold14 and rfold14 with HOLD_COEF = 0 at the common clock are in "
           "the hold campaign (`build/syn/hold/<config>-hold0_<period>ps/park_core.v`, rows `fold14-hold0` and "
           "`rfold14-hold0` of `synth_summary.csv`, campaign `hold`); `python syn/run_synth.py netlists "
           "--configs fold14-hold0 rfold14-hold0` builds them by name, and `run_synth.config_row` resolves "
@@ -660,7 +814,7 @@ def main() -> None:
     if missing:
         sys.exit(f"the README cites files that do not exist: {', '.join(missing)}")
     (RESULTS_DIR / "README.md").write_text(md.text())
-    print(f"wrote {(RESULTS_DIR / 'README.md').relative_to(REPO_ROOT)}")
+    print(f"wrote {RESULTS_DIR / 'README.md'}")
 
 
 if __name__ == "__main__":

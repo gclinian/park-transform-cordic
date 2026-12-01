@@ -66,6 +66,16 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def label(path: Path) -> str:
+    """A file's name as the record gives it: results/synth/<name> or
+    results/tests/<name>, wherever the directory is (tests use copies)."""
+    if path.parent == RESULTS_DIR:
+        return f"results/synth/{path.name}"
+    if path.parent == TESTS_DIR:
+        return f"results/tests/{path.name}"
+    return str(path.relative_to(REPO_ROOT))
+
+
 def f2(x: float) -> str:
     return f"{x:.2f}"
 
@@ -97,7 +107,7 @@ class Inputs:
                 s["describes_current_rtl"] = "yes" if self.synth_current else "no"
 
     def load(self, path: Path, what: str) -> list[dict]:
-        self.sources.append({"file": str(path.relative_to(REPO_ROOT)), "sha256": sha256(path), "read_for": what,
+        self.sources.append({"file": label(path), "sha256": sha256(path), "read_for": what,
                              "describes_current_rtl": ""})
         return read_csv(path)
 
@@ -374,16 +384,32 @@ def unroll_table(perf: list[dict], inputs: Inputs) -> list[dict]:
 # Q5: HOLD_COEF
 # ---------------------------------------------------------------------------
 def hold_table(inputs: Inputs) -> list[dict]:
+    """fold14 and rfold14 with HOLD_COEF = 1 and 0, both at every period that
+    is the common clock or the achieved clock of one of the two, so that each
+    pair is compared at equal constraints."""
     out = []
     for base in ("fold14", "rfold14"):
-        for name, hold in ((base, 1), (f"{base}-hold0", 0)):
-            for clock, r in (("common", inputs.common(name)), ("achieved", inputs.at_achieved(name))):
-                if r is None:
-                    continue
-                a = inputs.achieved.get(name, {})
+        names = ((base, 1), (f"{base}-hold0", 0))
+        periods = {inputs.common_period: "common"}
+        for name, hold in names:
+            a = inputs.achieved.get(name)
+            if a and a["achieved_period_ns"]:
+                label = f"achieved by HOLD_COEF = {hold}"
+                periods[a["achieved_period_ns"]] = (periods[a["achieved_period_ns"]] + ", " + label
+                                                    if a["achieved_period_ns"] in periods else label)
+        for period in sorted(periods, key=float):
+            pair = {}
+            for name, hold in names:
+                r = next((inputs.row(name, c, period) for c in ("common", "hold", "sweep", "extension")
+                          if inputs.row(name, c, period)), None)
+                if r is not None:
+                    pair[hold] = r
+            for hold, r in sorted(pair.items(), key=lambda kv: -kv[0]):
+                a = inputs.achieved.get(r["config"], {})
+                ref = pair.get(0)
                 out.append({
-                    "config": base, "hold_coef": hold, "run": name, "clock": clock, "campaign": r["campaign"],
-                    "period_constraint_ns": r["period_constraint_ns"], "met": r["met"],
+                    "config": base, "hold_coef": hold, "run": r["config"], "clock": periods[period],
+                    "campaign": r["campaign"], "period_constraint_ns": period, "met": r["met"],
                     "worst_slack_ns": r["worst_slack_ns"], "reg2reg_slack_ns": r["reg2reg_worst_slack_ns"],
                     "limiting_class": r["limiting_class"],
                     "achieved_period_ns": a.get("achieved_period_ns", ""), "bracket_pct": a.get("bracket_pct", ""),
@@ -393,13 +419,10 @@ def hold_table(inputs: Inputs) -> list[dict]:
                     "held_register_ffs": r["post_ffs"], "held_register_ffs_with_feedback": r["post_ffs_feedback"],
                     "held_register_cells": r["post_ff_cells"], "area_post_cone_um2": r["area_post_um2"],
                     "est_power_total_uw": r["est_power_total_uw"],
+                    "area_change_vs_hold0_um2": (f2(float(r["area_total_cell_um2"]) - float(ref["area_total_cell_um2"]))
+                                                 if ref else ""),
+                    "cells_change_vs_hold0": int(r["total_cells"]) - int(ref["total_cells"]) if ref else "",
                 })
-    by = {(r["config"], r["hold_coef"], r["clock"]): r for r in out}
-    for r in out:
-        ref = by.get((r["config"], 0, r["clock"]))
-        r["area_change_vs_hold0_um2"] = (f2(float(r["area_total_cell_um2"]) - float(ref["area_total_cell_um2"]))
-                                         if ref else "")
-        r["cells_change_vs_hold0"] = int(r["total_cells"]) - int(ref["total_cells"]) if ref else ""
     return out
 
 
@@ -424,7 +447,7 @@ def main() -> None:
             write_csv(RESULTS_DIR / name, rows)
     write_csv(RESULTS_DIR / "analysis_sources.csv", inputs.sources)
     stale = [s["file"] for s in inputs.sources if s["describes_current_rtl"] == "no"]
-    print(f"analysis tables written to {RESULTS_DIR.relative_to(REPO_ROOT)}/"
+    print(f"analysis tables written to {label(RESULTS_DIR / 'x').rsplit('/', 1)[0]}/"
           + (f"; describing other RTL than the current: {', '.join(stale)}" if stale else ""))
 
 
