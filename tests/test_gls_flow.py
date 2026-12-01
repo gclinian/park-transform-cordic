@@ -311,6 +311,131 @@ def test_sdf_delays_are_compared_per_input_edge():
     assert sdf_check.classify(paths["u_dp/r_reg"], {"CLK": clock, "Q": [(0, "0"), (1950 + 172, "1")]}) == ["other"]
 
 
+SINGLE_TRIPLE_SDF = """(CELL
+  (CELLTYPE "INVX16_RVT")
+  (INSTANCE u/U809)
+  (DELAY
+    (ABSOLUTE
+    (IOPATH A Y (0.027:0.030:0.030))
+    )
+  )
+)
+"""
+
+
+def test_a_single_sdf_triple_serves_rise_and_fall():
+    assert sdf_check.sdf_iopaths(SINGLE_TRIPLE_SDF)["u/U809"] == {("A", "Y", None): sdf_check.PathDelay(30, 30)}
+
+
+PATH_SDF = """(DELAYFILE
+(CELL
+  (CELLTYPE "park_core")
+  (INSTANCE)
+  (DELAY
+    (ABSOLUTE
+    (INTERCONNECT u/r_reg/QN u/U1/A (0.000:0.000:0.000))
+    (INTERCONNECT u/U1/Y u/U408/A1 (0.000:0.000:0.000))
+    (INTERCONNECT u/U3/Y u/U408/A2 (0.000:0.000:0.000))
+    (INTERCONNECT u/U408/Y u/e_reg/D (0.000:0.000:0.000))
+    )
+  )
+)
+(CELL
+  (CELLTYPE "DFFX1_RVT")
+  (INSTANCE u/r_reg)
+  (DELAY
+    (ABSOLUTE
+    (IOPATH (posedge CLK) Q (0.183:0.189:0.189) (0.191:0.198:0.198))
+    (IOPATH (posedge CLK) QN (0.151:0.157:0.157) (0.139:0.146:0.146))
+    )
+  )
+)
+(CELL
+  (CELLTYPE "INVX1_RVT")
+  (INSTANCE u/U1)
+  (DELAY
+    (ABSOLUTE
+    (IOPATH A Y (0.040:0.050:0.050) (0.030:0.034:0.034))
+    )
+  )
+)
+(CELL
+  (CELLTYPE "XOR2X1_RVT")
+  (INSTANCE u/U408)
+  (DELAY
+    (ABSOLUTE
+    (IOPATH (posedge A1) Y (0.068:0.071:0.071) (0.073:0.116:0.116))
+    (IOPATH (negedge A1) Y (0.066:0.107:0.107) (0.070:0.073:0.073))
+    )
+  )
+)
+(CELL
+  (CELLTYPE "DFFX1_RVT")
+  (INSTANCE u/e_reg)
+  (DELAY
+    (ABSOLUTE
+    (IOPATH (posedge CLK) Q (0.183:0.189:0.189) (0.191:0.198:0.198))
+    )
+  )
+  (TIMINGCHECK
+    (SETUP (posedge D) (posedge CLK) (0.044:0.046:0.046))
+    (SETUP (negedge D) (posedge CLK) (0.031:0.038:0.038))
+  )
+)
+)
+"""
+
+PATH_REPORT = """  Startpoint: u/r_reg
+              (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: u/e_reg (rising edge-triggered flip-flop clocked by clk)
+  Point                                                Incr       Path
+  -----------------------------------------------------------------------
+  clock clk (rise edge)                               0.000      0.000
+  clock network delay (ideal)                         0.000      0.000
+  u/r_reg/CLK (DFFX1_RVT)                             0.000 #    0.000 r
+  u/r_reg/QN (DFFX1_RVT)                              0.157      0.157 r
+  u/U1/Y (INVX1_RVT)                                  0.034      0.191 f
+  u (some_module)                                     0.000      0.191 f
+  u/U408/Y (XOR2X1_RVT)                               0.116      0.307 f
+  u/e_reg/D (DFFX1_RVT)                               0.000      0.307 f
+  data arrival time                                              0.307
+  clock clk (rise edge)                               1.900      1.900
+  u/e_reg/CLK (DFFX1_RVT)                             0.000      1.850 r
+  library setup time                                 -0.038      1.812
+"""
+
+
+def test_the_worst_path_is_followed_arc_by_arc_through_the_sdf():
+    delays = sdf_check.sdf_iopaths(PATH_SDF)
+    points = sdf_check.path_points(PATH_REPORT, set(delays) | {"u/e_reg"})
+    assert [p[0] for p in points] == ["u/r_reg/CLK", "u/r_reg/QN", "u/U1/Y", "u/U408/Y", "u/e_reg/D"]
+    arcs = sdf_check.path_arcs(points, sdf_check.sdf_loads(PATH_SDF))
+    assert [(a.instance, a.pin, a.edge, a.out_pin, a.rise, a.sta_ps) for a in arcs] == [
+        ("u/r_reg", "CLK", "posedge", "QN", True, 157), ("u/U1", "A", "posedge", "Y", False, 34),
+        ("u/U408", "A1", "negedge", "Y", False, 116)]
+    # The XOR's A1 falls (the inverter's output) and Y falls: 73 ps in the SDF for that edge.
+    # (The report's 116 ps is the posedge value; the test report is made up.)
+    cfg = Config.from_name("rpipe14")
+    a1_falls = {"A1": [(0, "1"), (1000, "0")], "A2": [(0, "0")], "Y": [(0, "1"), (1073, "0")]}
+    transitions = sdf_check.isolated_transitions(delays["u/U408"], a1_falls)
+    row = sdf_check.arc_row(cfg, "reg2reg", 2, arcs[2], delays["u/U408"], transitions)
+    assert (row["sdf_ps"], row["sdf_opposite_edge_ps"], row["sim_isolated"], row["sim_equal_sdf"]) == (73, 116, 1, 1)
+    assert row["sim_applied"] == "sdf"
+    # A1 falls, Y falls 116 ps later: the simulator used the opposite (posedge) entry.
+    late = {"A1": [(0, "1"), (1000, "0")], "A2": [(0, "0")], "Y": [(0, "1"), (1116, "0")]}
+    row = sdf_check.arc_row(cfg, "reg2reg", 2, arcs[2], delays["u/U408"],
+                            sdf_check.isolated_transitions(delays["u/U408"], late))
+    assert (row["sim_equal_opposite_edge"], row["sim_applied"]) == (1, "opposite")
+    row = sdf_check.arc_row(cfg, "reg2reg", 0, arcs[0], delays["u/r_reg"], [])
+    assert (row["sdf_ps"], row["sdf_opposite_edge_ps"], row["sim_applied"]) == (157, "", "not observed")
+    with pytest.raises(SystemExit, match="cannot tell which input"):
+        sdf_check.path_arcs(points, {})
+    # The endpoint's setup check: D falls, the SDF's negedge SETUP against the report's library setup time.
+    assert sdf_check.sdf_setups(PATH_SDF)["u/e_reg"] == {("D", "posedge"): 46, ("D", "negedge"): 38}
+    setup = sdf_check.setup_row(cfg, "reg2reg", 3, PATH_REPORT, points, sdf_check.sdf_setups(PATH_SDF))
+    assert (setup["instance"], setup["from_edge"], setup["sta_incr_ps"], setup["sdf_ps"]) == ("u/e_reg", "negedge", 38, 38)
+
+
 def test_readme_helpers():
     assert report.table(["a", "b"], [[1, 2]]) == "| a | b |\n|---|---|\n| 1 | 2 |"
     assert report.names(["x"]) == "x" and report.names(["x", "y", "z"]) == "x, y and z"
