@@ -3,7 +3,7 @@
 
     python syn/gls/timing.py [CONFIG ...] [--jobs N] [--coarse-ps 50] [--fine-ps 10]
 
-CONFIG defaults to the manifest's default configurations.  Each netlist from
+CONFIG defaults to glslib.TRACK_CONFIGS.  Each netlist from
 syn/gls/netlists.py is compiled with its SDF (``vcs -sdf max:...``, the slow
 corner DC wrote, negative timing checks enabled) next to the unchanged
 testbench, plus syn/gls/gls_clock.sv, which forces the testbench clock to the
@@ -25,7 +25,12 @@ first failing coarse period.  The result is compared with Design Compiler's
 static timing of the same netlist: the worst register-to-register path ends
 at a flip-flop with arrival A and library setup time S, so the simulation, which
 has no clock uncertainty, should start failing below A + S = period -
-uncertainty - slack if the stimulus excites that path.
+uncertainty - slack if the stimulus excites that path.  The worst input-to-
+register path is predicted the same way after removing the time at which
+the constraints let the input port change (input external delay, 20 % of
+the period, plus the driving cell's delay to the port): the testbench
+changes its inputs at the clock edge.  The larger of the two predictions is
+the static limit for the simulation.
 
 Outputs: results/gls/timing_runs.csv (every run), timing_summary.csv,
 timing_annotation.csv, timing_record.json and the scrubbed simulator logs of
@@ -123,19 +128,25 @@ def shmoo(cfg: Config, simv: Path, commands: list[tuple], rtl_events: list, comm
 # --------------------------------------------------------------------------
 
 _PATH_HEAD = re.compile(r"Startpoint: (\S+)\s+\(([^)]*)\)\s+Endpoint: (\S+)\s+\(([^)]*)\)")
+# The input port's line of a path from an input: "  theta[0] (in)   0.010   0.390 r".
+_INPUT_PORT = re.compile(r"^\s*\S+ \(in\)\s+(-?[\d.]+)\s+(-?[\d.]+)", re.M)
 
 
 def sta_paths(report: str) -> list[dict]:
     """Every path of a report_timing text: end points and their kinds, data
-    arrival, library setup time and slack (ns)."""
+    arrival, library setup time and slack (ns), and for a path from an input
+    port the time at which the port changes (input external delay plus the
+    driving cell's delay, ns; 0 for other paths)."""
     paths = []
     for chunk in report.split("  Startpoint: ")[1:]:
         head = _PATH_HEAD.match("Startpoint: " + chunk)
         number = lambda label: float(re.search(rf"{label}\s+(-?[\d.]+)", chunk).group(1))  # noqa: E731
+        port = _INPUT_PORT.search(chunk)
         paths.append({
             "start": head.group(1), "start_kind": head.group(2), "end": head.group(3),
             "end_kind": head.group(4), "arrival_ns": number("data arrival time"),
             "setup_ns": -number("library setup time"), "slack_ns": number(r"slack \(\w+\)"),
+            "input_at_ns": float(port.group(2)) if port else 0.0,
         })
     return paths
 
@@ -146,6 +157,33 @@ def worst_register_path(report: str) -> dict:
         if "flip-flop" in path["start_kind"] and "flip-flop" in path["end_kind"]:
             return path
     raise SystemExit("no register-to-register path among the reported paths")
+
+
+def worst_input_path(report: str) -> dict | None:
+    """The worst path from an input port to a flip-flop, or None."""
+    for path in sta_paths(report):
+        if "input port" in path["start_kind"] and "flip-flop" in path["end_kind"]:
+            return path
+    return None
+
+
+def predicted_min_period_ps(path: dict) -> int:
+    """Shortest clock period at which ``path`` meets setup in a simulation
+    without clock uncertainty whose inputs change at the clock edge: arrival
+    minus the time the input port changes (0 from a flip-flop) plus setup."""
+    return round(1000 * (path["arrival_ns"] - path["input_at_ns"] + path["setup_ns"]))
+
+
+def static_paths(reports: Path) -> tuple[dict, dict | None]:
+    """(worst register-to-register path, worst input-to-register path or
+    None) of a synthesis run's reports: from timing_reg2reg.rpt and
+    timing_in2reg.rpt (one path each) when the run wrote them, else from the
+    paths listed in timing.rpt."""
+    general = (reports / "timing.rpt").read_text()
+    reg2reg, in2reg = reports / "timing_reg2reg.rpt", reports / "timing_in2reg.rpt"
+    reg = worst_register_path(reg2reg.read_text() if reg2reg.is_file() else general)
+    inp = worst_input_path(in2reg.read_text() if in2reg.is_file() else general)
+    return reg, inp
 
 
 # --------------------------------------------------------------------------
@@ -177,9 +215,12 @@ def run_row(cfg: Config, run: PeriodRun) -> dict:
 def summary_row(cfg: Config, runs: dict[int, PeriodRun], common_ps: int) -> dict:
     run_dir = glslib.netlist_dir(cfg, common_ps)
     info = dict(line.split("=", 1) for line in (run_dir / "run_info.txt").read_text().splitlines())
-    path = worst_register_path((run_dir / "reports" / "timing.rpt").read_text())
+    path, inp = static_paths(run_dir / "reports")
     uncertainty = float(info["clock_uncertainty_ns"])
-    predicted_ps = round(1000 * (path["arrival_ns"] + path["setup_ns"]))
+    predicted_ps = predicted_min_period_ps(path)
+    in2reg_ps = predicted_min_period_ps(inp) if inp else None
+    limit_ps, limit = ((in2reg_ps, "in2reg") if in2reg_ps is not None and in2reg_ps > predicted_ps
+                       else (predicted_ps, "reg2reg"))
     passing, failing = min_passing(outcomes(runs))
     failed = runs[failing] if failing is not None else None
     return {
@@ -199,6 +240,16 @@ def summary_row(cfg: Config, runs: dict[int, PeriodRun], common_ps: int) -> dict
         "sta_setup_ns": f"{path['setup_ns']:.3f}",
         "sta_predicted_min_period_ps": predicted_ps,
         "sim_minus_sta_prediction_ps": passing - predicted_ps if passing is not None else "",
+        "sta_worst_in2reg_start": inp["start"] if inp else "",
+        "sta_worst_in2reg_end": inp["end"] if inp else "",
+        "sta_in2reg_slack_ns": f"{inp['slack_ns']:.3f}" if inp else "",
+        "sta_in2reg_arrival_ns": f"{inp['arrival_ns']:.3f}" if inp else "",
+        "sta_in2reg_input_at_ns": f"{inp['input_at_ns']:.3f}" if inp else "",
+        "sta_in2reg_setup_ns": f"{inp['setup_ns']:.3f}" if inp else "",
+        "sta_in2reg_predicted_min_period_ps": in2reg_ps if in2reg_ps is not None else "",
+        "sta_limit_class": limit,
+        "sta_limit_min_period_ps": limit_ps,
+        "sim_minus_sta_limit_ps": passing - limit_ps if passing is not None else "",
     }
 
 
@@ -233,15 +284,17 @@ def record(configs: list[Config], common_ps: int, coarse_ps: int, fine_ps: int) 
         "pass_rule": "scoreboard clean (integer oracle, losses, duplicates, stale, latency), "
                      "events equal to the RTL run, no timing-check violation at a non-reset edge, "
                      "not stopped on unknown in_ready/out_valid",
-        "parameter_sets": {cfg.name: cfg.defines for cfg in configs},
+        "parameter_sets": {cfg.name: {**cfg.defines, "HOLD_COEF": cfg.hold_coef} for cfg in configs},
+        "static_timing": "reports/timing_reg2reg.rpt and timing_in2reg.rpt of each netlist's "
+                         "Design Compiler run (build/syn/gls-netlists/<config>_<period>ps)",
     }
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("configs", nargs="*", help="configuration names (default: manifest defaults)")
-    parser.add_argument("--jobs", type=int, default=16, help="concurrent simulator runs")
+    parser.add_argument("configs", nargs="*", help="configuration names (default: glslib.TRACK_CONFIGS)")
+    parser.add_argument("--jobs", type=int, default=8, help="concurrent simulator runs")
     parser.add_argument("--coarse-ps", type=int, default=50, help="coarse period step")
     parser.add_argument("--fine-ps", type=int, default=10, help="fine period step")
     args = parser.parse_args()
