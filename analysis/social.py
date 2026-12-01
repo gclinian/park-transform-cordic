@@ -119,7 +119,7 @@ This was my term project for [COURSE NAME], with [TEAMMATES TO CREDIT]. Results 
 
 • Loop against stream. With the RTL in the current loop of a simulated robot arm, the folded CORDIC (a new input every {ans.throughput:ii_fold14|int} cycles) and the pipelined one (every cycle) left identical traces: each control tick waits on two dependent transforms. Only a stream of independent vectors gains, at {ans.throughput:ratio|x1} the rate. What the loop can use is lower latency.
 • Cost at equal accuracy ({rq1.target:target|pu} peak error), after synthesis at {ans.conditions:period|ns3}: the cheapest passing sine table is {rq1.brief_order:lut|area}, every passing folded CORDIC {rq1.brief_order:fold_min|areak} to {rq1.brief_order:fold_max|area}, the cheapest pipelined CORDIC {rq1.brief_order:pipe|area}. The table's lead over the folded CORDIC disappears under a relaxed clock.
-• Smaller is not lower energy: the folded CORDIC has {tech.folding:fold_area_ratio|x2} the pipelined one's area but spends {tech.folding:fold_energy_post|x2} its energy per transform after layout, though at the robot's duty it draws {tech.folding:fold_duty_power|x2} the power (tool estimates).
+• Smaller is not lower energy: the folded CORDIC has {tech.folding:fold_area_ratio|x2} the pipelined one's area but spends {tech.folding:fold_energy_post|x2} its energy per transform after layout, though at the robot's duty it draws {tech.folding:fold_duty_power|x2} the power before layout (tool estimates).
 • Rotating the current vector with the CORDIC itself, a known technique, removes the four multipliers: {tech.rotator:rfold14_area_pct|spct1} area folded, {tech.rotator:rpipe14_area_pct|spct1} pipelined, no loss of accuracy. The clock did not improve; the input path sets it.
 • {ver.regression:vcs_tx|int} RTL transactions, {ver.regression:mismatches|int} mismatches against bit-exact models.
 
@@ -138,7 +138,7 @@ LINKEDIN_ZH = """\
 
 • 迴路與串流。把 RTL 接進模擬機械手臂的電流迴路，摺疊式 CORDIC（每 {ans.throughput:ii_fold14|int} 個週期收一筆輸入）和管線化（每個週期一筆）留下完全相同的軌跡：每個控制週期都要等兩個前後相依的轉換。只有獨立向量的串流受益，速率是 {ans.throughput:ratio|x1}。迴路真正用得到的是較低的延遲。
 • 精度相同（峰值誤差 {rq1.target:target|pu}）時的面積，合成時脈限制 {ans.conditions:period|ns3}：達標的正弦查表最小 {rq1.brief_order:lut|area}，達標的摺疊式 CORDIC 都在 {rq1.brief_order:fold_min|areak} 到 {rq1.brief_order:fold_max|area}，管線化 CORDIC 最小 {rq1.brief_order:pipe|area}。時脈放寬時，查表對摺疊式 CORDIC 的面積優勢就消失了。
-• 面積小不代表能量低：摺疊式 CORDIC 面積是管線化的 {tech.folding:fold_area_ratio|x2}，佈局後每次轉換的能量卻是 {tech.folding:fold_energy_post|x2}；不過在機器人的工作週期下，它的平均功耗只有 {tech.folding:fold_duty_power|x2}（皆為工具估計值）。
+• 面積小不代表能量低：摺疊式 CORDIC 面積是管線化的 {tech.folding:fold_area_ratio|x2}，佈局後每次轉換的能量卻是 {tech.folding:fold_energy_post|x2}；不過在機器人的工作週期下，它佈局前的平均功耗只有 {tech.folding:fold_duty_power|x2}（皆為工具估計值）。
 • 讓 CORDIC 直接旋轉電流向量（已知的技術），可以拿掉四個乘法器：摺疊式面積 {tech.rotator:rfold14_area_pct|spct1}、管線化 {tech.rotator:rpipe14_area_pct|spct1}，精度沒有變差。時脈沒有變快，由輸入路徑決定。
 • {ver.regression:vcs_tx|int} 筆 RTL 交易，與位元精確模型比對 {ver.regression:mismatches|int} 筆不符。
 
