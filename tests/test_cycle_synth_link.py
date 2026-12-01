@@ -37,6 +37,8 @@ def test_period_variation_is_exact_and_the_largest_period_set(tmp_path, monkeypa
     monkeypatch.setattr(workload, "VARIATION_PATH", path)
     v = workload.load_period_variation()
     assert v.pct == Fraction(100, 1750) * 100 and v.sets == ("p",)   # 5.714... %, not 5.7
+    assert [(r["min_config"], r["max_config"], r["members"]) for r in v.rows] == [
+        ("lut64", "fold6", "17")]
     # The set that defines the threshold is itself a tie under it, as in results/synth.
     assert v.within(Fraction("1.850"), Fraction("1.750"))
     assert not v.within(Fraction("1.851"), Fraction("1.750"))
@@ -204,6 +206,10 @@ def test_committed_record_quotes_the_variation_and_ablation_it_reads_now():
     v = workload.load_period_variation()
     assert (record["period_variation"] or {}).get("pct") == (
         None if v is None else f"{float(v.pct):.3f}"), "stale: run python -m experiments.workload"
+    if v is not None:
+        assert [d["set"] for d in record["period_variation"]["defining_rows"]] == list(v.sets)
+        assert [(d["min"], d["max"]) for d in record["period_variation"]["defining_rows"]] == [
+            (r["min"], r["max"]) for r in v.rows]
     current = workload.current_rtl()
     expected = workload.current_ablation(
         workload.load_achieved(), workload.load_revisions(current),
@@ -304,7 +310,7 @@ def test_readme_states_time_ties_limiters_and_the_input_ablation():
     if not text:
         pytest.skip("no achieved clock of the current RTL")
     assert "Unfolding in time" in text and "(tie)" in text and "clock_limiter" in text
-    assert "are ties" in text
+    assert "are marked ties" in text
     limits = cycle_readme.input_limit(s)
     assert "fails or sits at zero slack one ladder step below the achieved period" in limits
     if cycle_readme.ablation_rows(s):
@@ -384,3 +390,37 @@ def test_ablation_bound_needs_a_failing_reg2reg_path_and_a_shorter_ablation_peri
     assert cycle_readme.ablation_bound(s) == ""
     s.load_record["inputs_false_ablation"]["rows"] = [{**base, "inputs_false_period_ns": "1.800"}]
     assert cycle_readme.ablation_bound(s) == ""
+
+
+# --------------------------------------------------------------------------
+# The tie rule: where its threshold comes from and how far each tie is
+# --------------------------------------------------------------------------
+
+def test_ties_are_listed_with_their_margin_largest_first():
+    rows = [{"config": "a", "latency_ns_shortest": "tie", "latency_ns_vs_shortest_pct": "2.0",
+             "ii_ns_shortest": "", "ii_ns_vs_shortest_pct": "9.0"},
+            {"config": "b", "latency_ns_shortest": "shortest", "latency_ns_vs_shortest_pct": "0.0",
+             "ii_ns_shortest": "tie", "ii_ns_vs_shortest_pct": "5.3"}]
+    assert cycle_readme._ties(rows) == [(5.3, "b result interval"), (2.0, "a latency")]
+
+
+def test_readme_names_the_threshold_set_every_tie_and_the_ladder_step():
+    s = cycle_readme.Sources()
+    v = s.load_record.get("period_variation")
+    ties = cycle_readme._ties(s.unroll)
+    if not v or not ties:
+        pytest.skip("no tie")
+    text = cycle_readme.tie_text(s)
+    for d in v["defining_rows"]:
+        assert f"the spread of the {d['set']} ({d['members']} configurations" in text
+    for pct, name in ties:
+        assert f"{name} {pct:.1f} %" in text
+        assert float(next(r["period_bracket_pct"] for r in s.unroll
+                          if r["config"] == name.split()[0])) > 0
+    # The tied UNROLL > 1 rows are limited by the rotation chain, the threshold set is not.
+    if all("rotation" not in d["set"] for d in v["defining_rows"]):
+        assert "borrowed" in text
+    near = [name for pct, name in ties if pct >= float(v["pct"]) - 1]
+    for name in near:
+        assert name in text.split("least certain")[0].rsplit("borrowed from it", 1)[-1]
+    assert "(`period_bracket_pct`)" in text and text in cycle_readme.README_PATH.read_text()

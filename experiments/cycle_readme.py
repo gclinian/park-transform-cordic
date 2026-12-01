@@ -571,13 +571,63 @@ def ablation_text(s: Sources, what: str, intro: bool = True) -> str:
             "`workload_record.json`: `inputs_false_ablation`).")
 
 
+NEAR_THRESHOLD_POINTS = 1.0   # a tie this close to the threshold (percentage points) is named
+
+
+def _ties(rows: list[dict[str, str]]) -> list[tuple[float, str]]:
+    """Every time marked tie in ``rows``: (percent above the shortest of its kind,
+    "fold14u14 result interval")."""
+    words = {"latency_ns": "latency", "ii_ns": "result interval"}
+    return sorted(((float(r[f"{key}_vs_shortest_pct"]), f"{r['config']} {word}")
+                   for r in rows for key, word in words.items()
+                   if r.get(f"{key}_shortest") == unroll.TIE), reverse=True)
+
+
 def tie_text(s: Sources) -> str:
+    """The tie rule, the set its threshold comes from, every tie with its
+    margin, and the two limits of the rule: the threshold was measured on a
+    path class other than the one that limits the tied rows, and each achieved
+    period is resolved only to its ladder step."""
     v = s.load_record.get("period_variation")
     if not v:
         return ""
-    return (f"Times within {float(v['pct']):.1f} % of the shortest of their kind are ties: "
+    pct = float(v["pct"])
+    text = (f"Times within {pct:.1f} % of the shortest of their kind are marked ties: "
             "synthesis alone moved the achieved period of configurations that should be "
-            f"equal by that much (`{v['source']}`, quoted in `workload_record.json`).")
+            "equal by that much")
+    defining = v.get("defining_rows") or []
+    if defining:
+        text += ("; the threshold is the spread of the " + _join([
+            f"{d['set']} ({d['members']} configurations, {d['min']} ns for {d['min_config']} "
+            f"to {d['max']} ns for {d['max_config']})" for d in defining]))
+    text += f" (`{v['source']}`, quoted in `workload_record.json`)."
+    ties = _ties(s.unroll)
+    if not ties:
+        return text
+    tied_rows = {name.split()[0] for _, name in ties}
+    by = _by_config(s.unroll)
+    chain = [n for n in tied_rows if _on_chain(by[n]["clock_limiter"])]
+    sets = " ".join(d["set"] for d in defining)
+    text += (" The ties are " + _join([f"{name} {p:.1f} %" for p, name in ties])
+             + " above the shortest (`latency_ns_vs_shortest_pct`, `ii_ns_vs_shortest_pct`).")
+    if chain and defining and "rotation" not in sets:
+        share = (f"All {len(tied_rows)}" if len(chain) == len(tied_rows)
+                 else f"{len(chain)} of the {len(tied_rows)}")
+        text += (f" {share} tied rows have their clock limited "
+                 "first by the rotation chain (`clock_limiter`), while the threshold was "
+                 "measured on another path class, so their tie marks rest on a variation "
+                 "borrowed from it")
+        near = [f"{name} ({p:.1f} %)" for p, name in ties if p >= pct - NEAR_THRESHOLD_POINTS]
+        text += (f"; {_join(near)} lie within {NEAR_THRESHOLD_POINTS:g} point of the threshold "
+                 "and are the least certain." if near else ".")
+    brackets = [float(r["period_bracket_pct"]) for r in s.unroll
+                if r["unroll"] != "1" and r.get("period_bracket_pct")]
+    if brackets:
+        text += (" Each achieved period is also resolved only to its ladder step: the true "
+                 "limit lies between it and the first failing period below, "
+                 f"{min(brackets):.1f} to {max(brackets):.1f} % lower for the UNROLL > 1 rows "
+                 "(`period_bracket_pct`).")
+    return text
 
 
 # --------------------------------------------------------------------------
@@ -1113,7 +1163,9 @@ def readme(s: Sources) -> str:
         "*`unroll.png`: measured latency and II (markers) against UNROLL, with the design "
         "values of table 9.3 (dashed) at every UNROLL from 1 to N.*\n\n",
         unroll.unroll_table(s.unroll), "\n",
-        unroll.clock_note(s.unroll, (s.load_record.get("period_variation") or {}).get("pct", "")),
+        unroll.clock_note(s.unroll, (s.load_record.get("period_variation") or {}).get("pct", ""),
+                          "; ".join((s.load_record.get("period_variation") or {})
+                                    .get("sets", []))),
         "\n## Waveforms\n\n", figures(s), waveform.summary_table(s.waves),
         "\n## Workload of the five designs and the UNROLL rows\n\n",
         "Cycles measured (`workload.csv`); times at the achieved post-synthesis clock of the "

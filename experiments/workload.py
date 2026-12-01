@@ -146,6 +146,7 @@ class Clock:
     rtl: str = ""        # post-synthesis clock: "current" or "other revision" of the RTL
     limiter: str = ""    # achieved clock: path class and stage that fail first below it
     first_fail_ns: str = ""   # achieved clock: the first failing ladder period below it
+    bracket_pct: str = ""     # (achieved - first failing) / achieved period, %
     reg2reg_slack: str = ""   # worst reg2reg slack there, ns, as results/synth prints it
     in2reg_slack: str = ""    # worst in2reg slack there, ns
 
@@ -211,6 +212,7 @@ class PeriodVariation:
     difference is below it are a tie (the rule of results/synth)."""
     pct: Fraction
     sets: tuple[str, ...]
+    rows: tuple[dict[str, str], ...] = ()   # the variation.csv rows of those sets
 
     def within(self, value: Fraction, best: Fraction) -> bool:
         """Whether ``value`` exceeds ``best`` by no more than the variation."""
@@ -378,12 +380,13 @@ def load_period_variation() -> PeriodVariation | None:
     every ``period_ns`` set of ``variation.csv`` (None without the file)."""
     if not VARIATION_PATH.is_file():
         return None
-    spreads = [(100 * (Fraction(r["max"]) - Fraction(r["min"])) / Fraction(r["min"]), r["set"])
+    spreads = [(100 * (Fraction(r["max"]) - Fraction(r["min"])) / Fraction(r["min"]), r)
                for r in rec.read_csv(VARIATION_PATH) if r["quantity"] == "period_ns"]
     if not spreads:
         return None
     pct = max(p for p, _ in spreads)
-    return PeriodVariation(pct, tuple(name for p, name in spreads if p == pct))
+    rows = tuple(r for p, r in spreads if p == pct)
+    return PeriodVariation(pct, tuple(r["set"] for r in rows), rows)
 
 
 def clock_limiter(row: dict[str, str]) -> str:
@@ -493,7 +496,7 @@ def achieved_clock(name: str, achieved: dict[str, dict[str, str]],
     return Clock(ACHIEVED_LABEL, "achieved", hz,
                  f"{source}: 1 / achieved_period_ns = 1 / {row['achieved_period_ns']} ns",
                  row["stage"], CURRENT_RTL if revision is not None else "", clock_limiter(row),
-                 row.get("first_fail_below_ns", ""),
+                 row.get("first_fail_below_ns", ""), row.get("bracket_pct", ""),
                  row.get("reg2reg_slack_at_first_fail_ns", ""),
                  row.get("in2reg_slack_at_first_fail_ns", ""))
 
@@ -623,6 +626,9 @@ COLUMNS: dict[str, str] = {
     "first_fail_below_ns": "achieved post-synthesis clock: the first failing ladder period "
                            "below the achieved one, ns (results/synth); empty for the other "
                            "clocks",
+    "period_bracket_pct": "achieved clock: (achieved - first failing period) / achieved "
+                          "period, % (results/synth bracket_pct): the true limit lies within "
+                          "this step below the achieved period",
     "reg2reg_slack_at_first_fail_ns": "achieved clock: worst register-to-register slack at "
                                       "first_fail_below_ns, ns (results/synth)",
     "in2reg_slack_at_first_fail_ns": "achieved clock: worst input-to-register slack at "
@@ -705,6 +711,7 @@ def workload_row(m: Measured, clock: Clock, tick: Tick,
 def synthesis_cells(clock: Clock) -> dict[str, str]:
     """What results/synth says limits an achieved clock (empty for the others)."""
     return {"clock_limiter": clock.limiter, "first_fail_below_ns": clock.first_fail_ns,
+            "period_bracket_pct": clock.bracket_pct,
             "reg2reg_slack_at_first_fail_ns": clock.reg2reg_slack,
             "in2reg_slack_at_first_fail_ns": clock.in2reg_slack,
             "input_path_at_first_fail": input_path_state(clock.in2reg_slack)}
@@ -768,6 +775,9 @@ def make_record(paths: list[Path], current: dict[str, str],
         "common_period_rule": common.rule if common is not None else "",
         "period_variation": None if variation is None else {
             "pct": f"{float(variation.pct):.3f}", "sets": list(variation.sets),
+            "defining_rows": [{k: r.get(k, "") for k in ("set", "why_equal", "members", "min",
+                                                         "min_config", "max", "max_config")}
+                              for r in variation.rows],
             "source": rec.relative(VARIATION_PATH),
             "rule": "two times are a tie when the larger exceeds the smaller by no more than "
                     "pct percent (the tie rule of results/synth)"},

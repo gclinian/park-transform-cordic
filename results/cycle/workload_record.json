@@ -55,6 +55,17 @@
   "sets": [
    "achieved period of the UNROLL = 1 configurations with the datapath whose first failing path ends in the multiplier stage"
   ],
+  "defining_rows": [
+   {
+    "set": "achieved period of the UNROLL = 1 configurations with the datapath whose first failing path ends in the multiplier stage",
+    "why_equal": "the identical multiplier stage of u_dp limits each of them",
+    "members": "17",
+    "min": "1.750",
+    "min_config": "lut64",
+    "max": "1.850",
+    "max_config": "fold6"
+   }
+  ],
   "source": "results/synth/variation.csv",
   "rule": "two times are a tie when the larger exceeds the smaller by no more than pct percent (the tie rule of results/synth)"
  },
