@@ -1,0 +1,430 @@
+"""What the slides say: titles, lines, figures, narration (English and
+Traditional Chinese), time budgets, and the claim statements each slide
+relies on.
+
+No number is written here. A number is a placeholder ``{claim:key|style}``
+resolved from the registry of claims (``slides/numbers.py``). The only digits
+in this file are constants of the brief and the design contract (word widths,
+N = 14, UNROLL values, the 16 x 18 multiplier) and configuration names, which
+the checks allow by name (``slides/rules.py``).
+
+``basis`` maps a claim id to a phrase of that claim's statement: the slide's
+wording was written against that statement. If a claim's statement is changed
+(because the results changed and the old one no longer held), the build
+stops at every slide that relied on it, so the slide is reworded too.
+
+The narration is a draft for the students: they record it in their own
+words. Each slide's English text fits its time budget at 140 words per
+minute (``slides/rules.py``); the Chinese text says the same, with the same
+numbers.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+TEAM = "[TEAM NAME]"
+MEMBERS = "[MEMBER 1 NAME, STUDENT NUMBER] · [MEMBER 2 NAME, STUDENT NUMBER] · [MEMBER 3 NAME, STUDENT NUMBER]"
+DECK_TITLE = "Table, folded or pipelined CORDIC: what a robot-joint Park transform costs in hardware"
+
+
+@dataclass
+class SlideText:
+    id: str
+    budget_s: int
+    layout: str                       # title, wide, robot, ai, refs
+    title: str
+    lines: list[str] = field(default_factory=list)
+    figure: str = ""
+    fig_h: float = 3.6                # inches; the three lines below take the rest
+    notes_en: str = ""
+    notes_zh: str = ""
+    basis: dict[str, str] = field(default_factory=dict)
+    claims: list[str] = field(default_factory=list)   # cited without a placeholder (figures, basis)
+
+
+SLIDES = [
+    SlideText(
+        "title", 15, "title", DECK_TITLE,
+        lines=["DSP in VLSI Design · term project, Implementation track",
+               TEAM + " · " + MEMBERS,
+               "Draft for the team. Every number in this deck and its narration is computed from the measurements "
+               "by report/claims.py; slides/numbers.csv traces each one to its file and column."],
+        notes_en=f"We are {TEAM}. We built a fixed-point Park transform core for the motor controller of a robot "
+                 "joint, in five architectures, and measured what each one costs and what it buys.",
+        notes_zh=f"我們是 {TEAM}。我們為機器人關節的馬達控制器做了一個定點數 Park 轉換核心，實作五種架構，"
+                 "並量測每一種的代價，以及它換來了什麼。",
+    ),
+    SlideText(
+        "question", 30, "wide",
+        "Two questions: what each engine costs at equal accuracy, and who gains from higher throughput",
+        lines=["Cost: quarter-wave table, folded CORDIC, pipelined CORDIC, each meeting {rq1.target:target|pu} "
+               "peak error",
+               "Throughput: does a lower initiation interval help one feedback loop, a stream, or both?"],
+        figure="question",
+        notes_en="The brief asks two questions. First: what do a quarter-wave lookup table, a folded CORDIC and a "
+                 "pipelined CORDIC cost when all three meet the same accuracy target, a peak error of "
+                 "{rq1.target:target|pu}? Second: does higher sustained throughput help a single feedback loop, "
+                 "such as one joint's current controller with a tick every {ans.conditions:tick_us|us}, or a stream "
+                 "of independent vectors, or both?",
+        notes_zh="題目有兩個問題。第一：四分之一波查表、摺疊式 CORDIC 和管線化 CORDIC，在達到相同的精度目標，"
+                 "也就是峰值誤差 {rq1.target:target|pu}的時候，各要花多少硬體？第二：更高的持續吞吐量，幫助的是"
+                 "單一回授迴路，例如每 {ans.conditions:tick_us|us}執行一次的關節電流控制器，還是一串彼此獨立的"
+                 "向量，或是兩者都有？",
+    ),
+    SlideText(
+        "transform", 30, "wide", "The Park transform rotates the current vector by the electrical angle",
+        lines=["One mode bit selects forward or inverse, request by request, on the same hardware",
+               "Data: 16-bit words with 14 fractional bits; angle: a 16-bit full-turn code",
+               "Given cos θ and sin θ: four multiplications, two additions, one rounding"],
+        figure="transform",
+        notes_en="The Park transform takes the stationary current vector into the rotor frame: it rotates the "
+                 "vector by the electrical angle, and the inverse rotates the voltage command back. Our data are "
+                 "16-bit fixed-point words and the angle is a 16-bit code. Given cosine and sine, one transform is "
+                 "four multiplications and two additions, rounded once and saturated. The architectures differ in "
+                 "how they produce the rotation.",
+        notes_zh="Park 轉換把靜止座標的電流向量轉到轉子座標，也就是把向量旋轉一個電氣角；反轉換再把電壓命令轉回來。"
+                 "資料是 16 位元的定點數，角度是 16 位元的編碼。有了 cos 和 sin，一次轉換就是四個乘法、兩個加法，"
+                 "最後捨入一次再做飽和。各架構的差別，在於怎麼產生這個旋轉。",
+    ),
+    SlideText(
+        "architectures", 40, "wide", "The brief's three engines feed one shared datapath of four multipliers",
+        lines=["Table: two copies of a quarter-wave sine ROM, read in the same cycle",
+               "Folded CORDIC: one micro-rotation stage reused N times (folding [12]), so II = N + 1",
+               "Pipelined CORDIC: N registered stages (pipelining [12]), so II = 1"],
+        figure="architectures",
+        basis={"cyc.contract": "equal the designed values in every configuration"},
+        notes_en="All three engines feed cosine and sine to one datapath of four 16 x 18 multipliers. The table "
+                 "reads two copies of a quarter-wave sine ROM at once. A CORDIC turns a unit vector by "
+                 "micro-rotations, each adding or subtracting a shifted copy of the other coordinate. Folding reuses "
+                 "one stage for all N steps, so a new request enters only every N plus one cycles: the initiation "
+                 "interval, II. Pipelining registers every stage, so the II is one. At N = 14 both take "
+                 "{cyc.contract:lat_fold14|int} cycles; the table {cyc.contract:lat_lut256|int}.",
+        notes_zh="三種引擎都把 cos 和 sin 送進同一條資料路徑，裡面有四個 16 x 18 的乘法器。查表核心同時讀兩份"
+                 "四分之一波正弦 ROM。CORDIC 用微旋轉轉動單位向量，每一步加減另一個座標的移位值。摺疊讓 N "
+                 "個步驟共用同一級硬體，所以每 N 加一個週期才能進一筆新請求，這個間隔叫做啟動間隔 II。管線化在每"
+                 "一級都放暫存器，所以 II 是一。N = 14 時兩者的延遲都是 {cyc.contract:lat_fold14|int} 個週期，"
+                 "查表是 {cyc.contract:lat_lut256|int} 個。",
+    ),
+    SlideText(
+        "verification", 30, "wide", "Every simulated output matched the bit-exact integer model",
+        lines=["Two oracles: a float64 rotation for accuracy, an integer model per architecture for every bit",
+               "Regression: {ver.regression:vcs_tx|big} transactions on VCS, {ver.regression:xrun_tx|big} on "
+               "Xcelium, {ver.regression:mismatches|int} mismatches",
+               "Also clean: gate-level netlists, routed layouts with SDF delays, the robot loop"],
+        figure="verification",
+        basis={"ver.regression": "no mismatch, loss, duplicate or stale result on either simulator",
+               "ver.experiments": "matched the integer model",
+               "ver.gate": "computes the integer model's results",
+               "ver.robot": "computes what the integer model computes"},
+        notes_en="We used two oracles: a float64 rotation for accuracy, and an integer model of each architecture "
+                 "that the RTL must match bit for bit. The regression ran {ver.regression:vcs_tx|big} transactions "
+                 "on VCS and {ver.regression:xrun_tx|big} on Xcelium, the accuracy sweep another "
+                 "{ver.experiments:acc_tx|big}. None gave a mismatch or a lost, duplicated or stale result, and "
+                 "neither did gate-level, post-layout or robot-loop simulation.",
+        notes_zh="我們用兩個參考模型：精度和 float64 的旋轉比，位元正確性則和每個架構的整數模型逐位元比對。回歸"
+                 "測試在 VCS 上跑了 {ver.regression:vcs_tx|big}筆交易，在 Xcelium 上跑了 "
+                 "{ver.regression:xrun_tx|big}筆，精度掃描又跑了 {ver.experiments:acc_tx|big}筆。沒有一筆不符，"
+                 "也沒有遺失、重複或過時的結果；閘級、佈局後和機器人迴路的模擬也一樣。",
+    ),
+    SlideText(
+        "accuracy", 35, "wide", "Table depth and iteration count set the error, not the internal word lengths",
+        lines=["Each doubling of the table divides the peak error by {tech.depth:factor_min|f2} to "
+               "{tech.depth:factor_max|f2}",
+               "Two more micro-rotations divide it by {tech.iterations:fold_first|f2}, falling to "
+               "{tech.iterations:fold_last|f2} near the output rounding",
+               "{rq1.target:n_fail|int} of {rq1.target:n_all|int} configurations miss the target: lut64, lut128, "
+               "fold6, pipe6"],
+        figure="accuracy",
+        basis={"tech.depth": "roughly halves the LUT's peak error",
+               "tech.iterations": "by a factor that shrinks as the error approaches the output rounding",
+               "conn.precision": "not the internal word lengths, set the error",
+               "rq1.target": "only LUT and CORDIC configurations below the default precision miss the target"},
+        notes_en="Accuracy is the RTL output against the float64 rotation, over all 65,536 angle codes and seeded "
+                 "vectors. The table's error is its angle grid: each doubling of the table halves it. The CORDIC's "
+                 "error is the angle left after N micro-rotations: two more steps divide it by "
+                 "{tech.iterations:fold_first|f2} at first, but by {tech.iterations:fold_last|f2} at the end, near "
+                 "the output rounding. The internal word lengths, an integer-model study predicts, do not limit it.",
+        notes_zh="精度是拿 RTL 的輸出和 float64 旋轉比較，涵蓋全部 65,536 個角度編碼和固定種子的向量。查表的誤差"
+                 "來自角度格點：表格每加倍，誤差就減半。CORDIC 的誤差是 N 次微旋轉之後剩下的角度：多做兩步，一開始"
+                 "誤差除以 {tech.iterations:fold_first|f2}，到最後只除以 {tech.iterations:fold_last|f2}，已經接近"
+                 "輸出捨入。整數模型的研究預測，內部字長不會限制誤差。",
+    ),
+    SlideText(
+        "area", 35, "wide", "At equal accuracy the table core is the smallest and the pipelined CORDIC the largest",
+        lines=["{rq1.brief_order:lut_name|name} {rq1.brief_order:lut|area} < folded CORDIC "
+               "{rq1.brief_order:fold_min|areak} to {rq1.brief_order:fold_max|area} < "
+               "{rq1.brief_order:pipe_name|name} {rq1.brief_order:pipe|area}",
+               "Each step exceeds the {rq1.brief_order:area_thr|pct1} area variation between equal synthesis runs",
+               "The four multipliers are {arch.motivation:share_lut256|pct1} of lut256 and "
+               "{arch.motivation:share_fold14|pct1} of fold14"],
+        figure="area_accuracy",
+        basis={"rq1.brief_order": "order lut < fold < pipe in area, each step beyond the area variation",
+               "rq1.cheapest.fold": "every qualifying fold configuration costs the same within the area variation",
+               "arch.motivation": "the four multipliers are most of the area of lut256 and fold14"},
+        notes_en="Now cost at equal accuracy, every configuration synthesised at one clock of "
+                 "{ans.conditions:period|ns3}. The cheapest table, {rq1.brief_order:lut_name|name}, needs "
+                 "{rq1.brief_order:lut|area}; every folded CORDIC {rq1.brief_order:fold_min|areak} to "
+                 "{rq1.brief_order:fold_max|area}, whatever N; the cheapest pipelined CORDIC, "
+                 "{rq1.brief_order:pipe_name|name}, {rq1.brief_order:pipe|area}. Each step exceeds the "
+                 "{rq1.brief_order:area_thr|pct1} by which synthesis varies. Over half of the table and folded cores "
+                 "is the four multipliers.",
+        notes_zh="接著看相同精度下的代價，所有組態都在同一個 {ans.conditions:period|ns3}的時脈下合成。最便宜的查表 "
+                 "{rq1.brief_order:lut_name|name} 要 {rq1.brief_order:lut|area}；摺疊式 CORDIC 不論 N 多少，都在 "
+                 "{rq1.brief_order:fold_min|areak}到 {rq1.brief_order:fold_max|area}；最便宜的管線化 CORDIC "
+                 "{rq1.brief_order:pipe_name|name} 要 {rq1.brief_order:pipe|area}。每一級差距都超過合成本身 "
+                 "{rq1.brief_order:area_thr|pct1} 的變異。查表和摺疊式核心一半以上的面積是那四個乘法器。",
+    ),
+    SlideText(
+        "folding", 35, "wide",
+        "Folding keeps {tech.folding:fold_area_ratio|x2} of the pipelined CORDIC's area and raises the II from "
+        "{tech.folding:fold_ii_pipe|int} to {tech.folding:fold_ii|int}",
+        lines=["Same latency, {tech.folding:fold_latency|int} cycles; {tech.folding:fold_ff|int} flip-flops instead "
+               "of {tech.folding:fold_ff_pipe|int}",
+               "Energy per transform {tech.folding:fold_energy_pre|x2} (estimate): its registers are clocked for all "
+               "{tech.folding:fold_ii|int} cycles",
+               "At the robot's duty the folded core draws {tech.folding:fold_duty_power|x2} the power (estimate)"],
+        figure="folding",
+        basis={"tech.folding": "makes the core smaller beyond the variation at equal latency and raises the energy "
+                               "per transform"},
+        notes_en="Folding against pipelining at N = 14: the folded core keeps {tech.folding:fold_area_ratio|x2} "
+                 "the area and {tech.folding:fold_ff|int} instead of {tech.folding:fold_ff_pipe|int} flip-flops at "
+                 "the same latency, but accepts a request only every {tech.folding:fold_ii|int} cycles. Per transform "
+                 "it spends {tech.folding:fold_energy_pre|x2} the energy, because its registers and clock run for all "
+                 "{tech.folding:fold_ii|int} cycles; a gate-level estimate. In the robot, where the core is almost "
+                 "always idle, it draws {tech.folding:fold_duty_power|x2} the power.",
+        notes_zh="N = 14 時比較摺疊和管線化。摺疊式核心只用 {tech.folding:fold_area_ratio|x2}的面積，正反器從 "
+                 "{tech.folding:fold_ff_pipe|int} 個降到 {tech.folding:fold_ff|int} 個，延遲相同，但每 "
+                 "{tech.folding:fold_ii|int} 個週期才收一筆請求。每次轉換的能量是 "
+                 "{tech.folding:fold_energy_pre|x2}，因為暫存器和時脈在這 {tech.folding:fold_ii|int} 個週期都在動；"
+                 "這是閘級估計值。在幾乎一直閒置的機器人裡，它的功耗只有 {tech.folding:fold_duty_power|x2}。",
+    ),
+    SlideText(
+        "rotator", 35, "wide",
+        "Without the four multipliers, the folded rotator needs {tech.rotator:rfold14_area_pct|apct1} less area "
+        "than fold14",
+        lines=["The multiplier stage limits the clock in {arch.motivation:n_mult|int} of {arch.motivation:n_dp|int} "
+               "datapath cores with one micro-rotation per clock",
+               "Rotator (beyond the brief): a CORDIC that turns the input vector itself, no multiplier",
+               "rpipe14 is {tech.rotator:rpipe14_area_pct|apct1} smaller than pipe14; both rotators are "
+               "{tech.rotator:rfold14_latency_less|int} cycles shorter"],
+        figure="blocks",
+        basis={"arch.motivation": "fails first in every datapath core with one micro-rotation per clock",
+               "tech.rotator": "makes both schedules smaller beyond the variation, two cycles shorter",
+               "acc.rotator": "more accurate than the multiplier CORDIC at N = 12, 14 and 16"},
+        notes_en="The measurements pointed at the multipliers: their stage limits the clock of every datapath core "
+                 "with one micro-rotation per clock, and they are over half of the table and folded cores. So, beyond "
+                 "the brief, we built a CORDIC "
+                 "that rotates the input vector itself, with no multiplier. The folded rotator needs "
+                 "{tech.rotator:rfold14_area_pct|apct1} less area than fold14 and the pipelined one "
+                 "{tech.rotator:rpipe14_area_pct|apct1} less than pipe14, both "
+                 "{tech.rotator:rfold14_latency_less|int} cycles shorter and no less accurate.",
+        notes_zh="量測結果指向乘法器：每週期做一次微旋轉、有資料路徑的核心，都是乘法器這一級限制時脈，它們也占了查表和摺疊式核心"
+                 "一半以上的面積。所以我們在題目之外，做了直接旋轉輸入向量、不用乘法器的 CORDIC。摺疊式旋轉器比 "
+                 "fold14 少了 {tech.rotator:rfold14_area_pct|apct1} 的面積，管線化的比 pipe14 少了 "
+                 "{tech.rotator:rpipe14_area_pct|apct1}，兩者都短了 {tech.rotator:rfold14_latency_less|int} 個"
+                 "週期，精度也沒有變差。",
+    ),
+    SlideText(
+        "unfolding", 30, "wide",
+        "Unfolding cuts fold14's time per transform by {tech.unfold_folded:fold_change_pct|apct1}, then reaches "
+        "a plateau",
+        lines=["fold14: {tech.unfold_folded:fold_t1|ns3} per transform at UNROLL 1, "
+               "{tech.unfold_folded:fold_best|ns3} at UNROLL {tech.unfold_folded:fold_best_unroll|int}, tied with "
+               "UNROLL 14",
+               "The latency of one transform is shortest at UNROLL 2 for every kind",
+               "Beyond, chained micro-rotations stretch the clock: fold14u14 {cost.unfold_latency:fold14u14_ns|ns1} "
+               "against {cost.unfold_latency:fold14_ns|ns1}"],
+        figure="unfolding",
+        basis={"tech.unfold_folded": "with a plateau of tied UNROLL values",
+               "cost.unfold_latency": "only up to UNROLL 2"},
+        notes_en="Unfolding chains several micro-rotations in one clock period. A folded core then needs fewer "
+                 "cycles per transform, but each cycle gets longer. fold14's time per transform falls from "
+                 "{tech.unfold_folded:fold_t1|ns3} to {tech.unfold_folded:fold_best|ns3} at UNROLL "
+                 "{tech.unfold_folded:fold_best_unroll|int}, and stays flat beyond. For the latency of one transform, "
+                 "UNROLL 2 is best for every kind; fully unfolded, the folded CORDIC is slower than not unfolding at "
+                 "all.",
+        notes_zh="展開是在一個時脈週期裡串接好幾次微旋轉。摺疊式核心每次轉換需要的週期因此變少，但每個週期變長。"
+                 "fold14 每次轉換的時間從 {tech.unfold_folded:fold_t1|ns3}降到 UNROLL "
+                 "{tech.unfold_folded:fold_best_unroll|int} 時的 {tech.unfold_folded:fold_best|ns3}，之後就持平。"
+                 "若看單次轉換的延遲，每一種架構都是 UNROLL 2 最好；完全展開的摺疊式 CORDIC，反而比不展開還慢。",
+    ),
+    SlideText(
+        "power", 36, "wide",
+        "The coefficient hold saves {cost.hold:saved_pct|pct1} of fold14's energy per transform, but not at the "
+        "robot's rate",
+        lines=["Without the hold the multipliers' coefficient inputs toggle {arch.hold_motivation:every_edge|f1} "
+               "times per transform; with it {arch.hold_motivation:with_hold|f1}",
+               "Its multiplexers add {cost.hold:area|area} and {cost.hold:leakage|uw2} of leakage",
+               "It lowers power only above about {cost.hold:break_even|rate} transforms/s; the robot makes "
+               "{cost.hold:duty_rate|rate}"],
+        figure="power",
+        basis={"cost.hold": "saves energy per transform at full rate but raises power at the robot's rate",
+               "arch.hold_motivation": "with the hold they switch as rarely as in the pipelined core",
+               "lim.estimates": "power and energy are tool estimates"},
+        notes_en="All power figures here are tool estimates. The folded CORDIC's register after the rotation first "
+                 "loaded on every clock, so the multipliers saw every intermediate angle. Holding it until the result "
+                 "is ready cuts their coefficient toggles from {arch.hold_motivation:every_edge|f1} to "
+                 "{arch.hold_motivation:with_hold|f1} per transform and saves {cost.hold:saved_pct|pct1} of the "
+                 "energy per transform. But its multiplexers leak: it lowers average power only above about "
+                 "{cost.hold:break_even|rate} transforms per second, and the robot makes {cost.hold:duty_rate|rate}.",
+        notes_zh="這裡的功耗都是工具的估計值。摺疊式 CORDIC 旋轉後的暫存器原本每個時脈都載入，乘法器因此看到每個"
+                 "中間角度。改成結果好了才載入，係數輸入的切換從每次轉換 {arch.hold_motivation:every_edge|f1} 次"
+                 "降到 {arch.hold_motivation:with_hold|f1} 次，省下 {cost.hold:saved_pct|pct1} 的能量。但它的多工器"
+                 "會漏電，每秒超過大約 {cost.hold:break_even|rate}次轉換才會降低平均功耗，而機器人每秒只有 "
+                 "{cost.hold:duty_rate|rate}次。",
+    ),
+    SlideText(
+        "layout", 31, "wide",
+        "After layout the clocks move, but not the area ranking or the stage that limits them",
+        fig_h=3.85,
+        lines=["Closing clocks: {pnr.closure:pnr_min|ns3} to {pnr.closure:pnr_max|ns3}, against "
+               "{pnr.closure:syn_lut256|ns3} to {pnr.closure:syn_rfold14|ns3} after synthesis",
+               "Tool noise of up to {pnr.closure:noise|ps1}: only {lim.ladder:n_ordered|int} of "
+               "{lim.ladder:n_pairs|int} clock pairs are ordered",
+               "Layout adds {pnr.effects:growth_min|pct1} to {pnr.effects:growth_max|pct1} of cell area"],
+        figure="layout",
+        basis={"pnr.effects": "layout changes neither the ranking by cell area nor the stage that limits the clock",
+               "lim.ladder": "only some pairs of the five designs are ordered",
+               "pnr.closure": "every default design closes after layout"},
+        notes_en="We placed and routed the five designs and signed them off on two corners. They close at "
+                 "{pnr.closure:pnr_min|ns1} to {pnr.closure:pnr_max|ns1}. Moving the tool's margin by one picosecond "
+                 "moves the slack by up to {pnr.closure:noise|ps1}, so only {lim.ladder:n_ordered|int} of the "
+                 "{lim.ladder:n_pairs|int} pairs of clocks are ordered beyond that noise. Layout changes neither the "
+                 "area ranking nor the stage that limits each clock.",
+        notes_zh="我們把五個設計做了佈局繞線，在兩個製程角落做時序簽核。它們收斂在 {pnr.closure:pnr_min|ns1}到 "
+                 "{pnr.closure:pnr_max|ns1}。工具的餘裕只移動一皮秒，時序餘量就變動多達 {pnr.closure:noise|ps1}，"
+                 "所以 {lim.ladder:n_pairs|int} 組時脈配對中，只有 {lim.ladder:n_ordered|int} 組能在雜訊之外分出"
+                 "快慢。佈局不改變面積排名，也不改變限制時脈的那一級。",
+    ),
+    SlideText(
+        "robot", 36, "robot", "In the robot loop the folded and the pipelined core leave identical traces",
+        lines=["Every Park transform computed by the RTL in VCS: two per {ans.conditions:tick_us|us} control tick",
+               "Tracking error {robot.tracking:rms|deg4} RMS with every core; largest deviation from float64 "
+               "{robot.tracking:dev_udeg|udeg}",
+               "fold14 (II {ans.throughput:ii_fold14|int}) and pipe14 (II {ans.throughput:ii_pipe14|int}): "
+               "identical, value for value and cycle for cycle"],
+        basis={"rq2.loop": "give identical traces, although their II differs",
+               "robot.tracking": "the choice of core does not change the tracking",
+               "ver.robot": "computes what the integer model computes"},
+        claims=["rq2.loop", "ver.robot"],
+        notes_en="The RTL is in the loop: a simulated motor and arm, every forward and inverse transform computed by "
+                 "a simulation of the core. The arm lifts to 45 degrees and back. Every core tracks like the "
+                 "floating-point run, {robot.tracking:rms|deg4} RMS; no core deviates from it by more than "
+                 "{robot.tracking:dev_udeg|udeg}. The folded and pipelined cores leave identical traces: each tick "
+                 "needs the forward result before the inverse can start, so requests never overlap and the II never "
+                 "shows.",
+        notes_zh="RTL 在迴路裡：馬達和手臂是模擬的，每一次正向和反向轉換都由核心的模擬算出來。手臂抬到 45 度再放"
+                 "回來。每個核心的追蹤都和浮點數版本一樣，均方根誤差 {robot.tracking:rms|deg4}；任何核心和它的偏差都"
+                 "不超過 {robot.tracking:dev_udeg|udeg}。而且摺疊式和管線化核心的軌跡完全相同：每個控制週期都要等正轉換的"
+                 "結果，反轉換才能開始，所以請求從不重疊，II 根本顯現不出來。",
+    ),
+    SlideText(
+        "answer", 37, "wide",
+        "Our answer: a lower II helps a stream of independent vectors; the feedback loop needs low latency",
+        lines=["Cost at the target: {rq1.brief_order:lut_name|name} {rq1.brief_order:lut|area}, folded CORDIC "
+               "from {rq1.brief_order:fold_min|area}, {rq1.brief_order:pipe_name|name} {rq1.brief_order:pipe|area}",
+               "Stream: pipe14 sustains {ans.throughput:ratio|t1} the rate of fold14; in the loop their traces are "
+               "identical",
+               "Loop latency per transform: lut256 {rq2.answer:best_ns|ns1}, the others "
+               "{rq2.answer:others_min|ns1} to {rq2.answer:others_max|ns1}"],
+        figure="answer",
+        basis={"rq2.answer": "faster sustained throughput benefits a stream of independent vectors, not a single "
+                             "feedback loop; the loop gains from lower latency, which lut256 has",
+               "rq1.brief_order": "order lut < fold < pipe in area",
+               "ans.throughput": "the pipelined core sustains more than ten times the folded core's rate",
+               "ans.conditions": "leaves the core idle almost all the time"},
+        notes_en="Our answer. At equal accuracy the table is the cheapest of the brief's three engines, the "
+                 "folded CORDIC close behind, the pipelined CORDIC the largest. A lower initiation interval helps a "
+                 "stream of independent vectors: the pipelined core sustains {ans.throughput:ratio|t1} the folded "
+                 "core's rate. It does not help one feedback loop, which waits for two latencies per tick; there the "
+                 "table's {rq2.answer:best_cycles|int} cycles count. At a {ans.conditions:rate_khz|khz} tick every "
+                 "core idles {ans.conditions:idle|pct1} of the time or more.",
+        notes_zh="所以我們的答案：相同精度下，題目的三種引擎裡查表最便宜，摺疊式 CORDIC 緊跟在後，管線化 CORDIC "
+                 "最大。較低的啟動間隔幫助一串獨立的向量：管線化核心的速率是摺疊式的 {ans.throughput:ratio|t1}。"
+                 "它幫不了單一回授迴路，因為每個控制週期要等兩次延遲；那裡重要的是查表只有 "
+                 "{rq2.answer:best_cycles|int} 個週期。而且在 {ans.conditions:rate_khz|khz}的控制頻率下，每個核心"
+                 "至少有 {ans.conditions:idle|pct1} 的時間都閒著。",
+    ),
+    SlideText(
+        "comparison", 33, "wide",
+        "Folding trades area for throughput here as in the published architectures",
+        lines=["Table: the sine and cosine memory of [1]; CORDIC: word-serial and parallel forms of [2], [3]",
+               "Ours are measurements of our RTL in standard cells: directions compare, numbers do not",
+               "Without a RAM macro the table is logic, {rw.rom:rom_pct|pct1} of lut256; its lead needs a tight clock"],
+        figure="rom_lead",
+        basis={"rw.folding": "folding trades area for throughput",
+               "rw.rom": "under a tight clock but not under the most relaxed one"},
+        notes_en="Our table maps to the sine and cosine memory in Microsemi's diagram, our CORDICs to the "
+                 "word-serial and parallel forms of Xilinx and Andraka. Their figures are FPGA resources, so we "
+                 "compare directions: folding trades area for throughput in both. On an FPGA the table "
+                 "sits in block RAM; in standard cells it is logic, and its {rw.rom:d_lo|pct2} lead over the folded "
+                 "CORDIC at {rw.rom:p_lo|ns3} is gone at {rw.rom:p_hi|ns3}.",
+        notes_zh="我們的查表對應到 Microsemi 方塊圖裡的正弦餘弦記憶體，CORDIC 對應到 Xilinx 和 Andraka 的逐字串列"
+                 "與平行架構。他們的數字是 FPGA 資源，所以只比趨勢、不比數字：兩邊都是摺疊用吞吐量換面積。FPGA "
+                 "把表放在區塊 RAM；在標準元件裡表是邏輯，它在 {rw.rom:p_lo|ns3}時 {rw.rom:d_lo|pct2} 的面積領先，"
+                 "到 {rw.rom:p_hi|ns3}就消失了。",
+    ),
+    SlideText(
+        "limits", 31, "wide", "What these measurements cannot decide",
+        lines=["Ties: differences within {lim.ties:area_thr|pct2} in area or {lim.ties:period_thr|pct2} in period "
+               "are not findings",
+               "One slow corner of an educational library; power and energy are estimates, never repeated",
+               "One trajectory, inputs up to {lim.scope:fwd_pct|pct1} of the word: the tracking result holds for "
+               "this load only"],
+        figure="clocks",
+        basis={"lim.ties": "some rankings of this summary are ties",
+               "lim.ladder": "only some pairs of the five designs are ordered",
+               "lim.estimates": "power and energy are tool estimates",
+               "lim.scope": "a small part of the input word",
+               "rq1.cheapest.fold": "every qualifying fold configuration costs the same"},
+        notes_en="Our limits. Synthesis varies by up to {lim.ties:area_thr|pct2} in area between runs that should "
+                 "be equal, so smaller differences are ties, such as the cheapest folded CORDIC. After layout "
+                 "only {lim.ladder:n_ordered|int} of {lim.ladder:n_pairs|int} clock pairs are ordered. We used one "
+                 "slow corner of an educational library; power is a tool estimate we never repeated; and the robot "
+                 "used at most {lim.scope:fwd_pct|pct1} of the input word.",
+        notes_zh="我們的限制。理應相同的合成之間，面積會差到 {lim.ties:area_thr|pct2}，更小的差距都算平手，例如哪個"
+                 "摺疊式 CORDIC 最便宜就分不出來。佈局後 {lim.ladder:n_pairs|int} 組時脈配對只有 "
+                 "{lim.ladder:n_ordered|int} 組分得出快慢。我們只用了教學元件庫的一個慢速角落，功耗是沒有重複過的"
+                 "工具估計值，機器人也最多只用到輸入字長的 {lim.scope:fwd_pct|pct1}。",
+    ),
+    SlideText(
+        "ai", 26, "ai", "Use of AI tools",
+        notes_en="As the course allows, we used AI tools; this page says how. Claude Code wrote the design "
+                 "contract, the RTL, the scripts, the analysis and the drafts of these slides and this narration; "
+                 "independent AI reviewers checked each part. The measurements come from the EDA tools. [TEAM: say "
+                 "which papers each of us read and which results we re-derived.]",
+        notes_zh="課程允許使用 AI 工具，這一頁說明我們怎麼使用。Claude Code 撰寫了設計規格、RTL、各種腳本、分析，"
+                 "以及這份投影片和講稿的草稿，並由獨立的 AI 審查者逐一檢查。量測結果來自 EDA 工具。[TEAM：說明每位"
+                 "成員讀了哪些論文、自己重新推導了哪些結果。]",
+    ),
+    SlideText(
+        "references", 10, "refs", "References",
+        notes_en="These are the sources we cite; the full list, with what we read of each, is in the repository.",
+        notes_zh="這些是我們引用的文獻；完整清單，以及我們讀了每一篇的哪些部分，都在專案的 repository 裡。",
+    ),
+]
+
+# The page on the use of AI tools (course rule), from the facts the team gave.
+AI_BLOCKS = [
+    ("Tool and models",
+     "Claude Code, Anthropic's command-line coding agent. Claude Fable 5.2 directed and integrated the work; Claude "
+     "Opus 5.5 instances wrote and reviewed the individual parts. The Co-Authored-By line of each commit records "
+     "the model that wrote it."),
+    ("Made by AI",
+     "The design contract (docs/DESIGN.md), the RTL, the integer and float models, the testbench and harness, the "
+     "tests, the experiment, synthesis, layout and power scripts, the robot simulation, the diagrams, the analysis, "
+     "the report, and the drafts of these slides and of the narration. Each part was built by one AI agent and "
+     "checked by independent AI reviewers instructed to refute it; findings and fixes are in the git history."),
+    ("Not made by AI",
+     "The measurements: the EDA tools (Synopsys VCS, Design Compiler, IC Compiler, PrimeTime and PrimePower; "
+     "Cadence Xcelium) running the committed scripts. The brief (SPEC.md) and the proposal were supplied by the "
+     "team, who chose the tools and directed the work. The narration is recorded by the students."),
+    ("Checked by the team (to be filled in by the team)",
+     "[MEMBER 1: which reference papers you read and analysed, and what you checked or re-derived yourself]\n"
+     "[MEMBER 2: the same]\n"
+     "[MEMBER 3: the same]\n"
+     "[TEAM: which numbers or derivations of this deck you re-derived by hand, and how]"),
+]
+
+# References cited on the slides, by their number in docs/references.md.
+CITED = ("1", "2", "3", "12")
