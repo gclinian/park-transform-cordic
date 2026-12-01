@@ -11,7 +11,7 @@ Report : power
         -analysis_effort low
 Design : park_core
 Version: V-2023.12
-Date   : Tue Dec  1 02:26:15 2026
+Date   : Tue Dec  1 21:40:52 2026
 ****************************************
 
 
@@ -43,12 +43,12 @@ Attributes
 i - Including register clock pin internal power
 
 
-  Cell Internal Power  =   1.5464 mW   (77%)
-  Net Switching Power  = 467.0614 uW   (23%)
+  Cell Internal Power  =   1.1242 mW   (83%)
+  Net Switching Power  = 237.5575 uW   (17%)
                          ---------
-Total Dynamic Power    =   2.0135 mW  (100%)
+Total Dynamic Power    =   1.3618 mW  (100%)
 
-Cell Leakage Power     = 980.9254 uW
+Cell Leakage Power     = 965.1558 uW
 
 
                  Internal         Switching           Leakage            Total
@@ -57,10 +57,10 @@ Power Group      Power            Power               Power              Power  
 io_pad             0.0000            0.0000            0.0000            0.0000  (   0.00%)
 memory             0.0000            0.0000            0.0000            0.0000  (   0.00%)
 black_box          0.0000            0.0000            0.0000            0.0000  (   0.00%)
-clock_network    953.9651          132.2556        1.4092e+07        1.1003e+03  (  36.75%)  i
-register          69.1661           34.4836        1.9988e+08          303.5329  (  10.14%)
+clock_network    958.8757          131.3283        1.2506e+07        1.1027e+03  (  47.39%)  i
+register          30.6081           15.2380        1.9499e+08          240.8405  (  10.35%)
 sequential         0.0000            0.0000            0.0000            0.0000  (   0.00%)
-combinational    523.2881          300.3234        7.6695e+08        1.5906e+03  (  53.12%)
+combinational    134.7511           90.9912        7.5765e+08          983.3973  (  42.26%)
 --------------------------------------------------------------------------------------------------
-Total          1.5464e+03 uW       467.0625 uW     9.8093e+08 pW     2.9944e+03 uW
+Total          1.1242e+03 uW       237.5576 uW     9.6516e+08 pW     2.3269e+03 uW
 1

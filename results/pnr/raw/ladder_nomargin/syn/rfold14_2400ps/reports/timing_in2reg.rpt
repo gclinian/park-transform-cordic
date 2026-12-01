@@ -1,0 +1,66 @@
+ 
+****************************************
+Report : timing
+        -path full
+        -delay max
+        -max_paths 1
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 20:06:06 2026
+****************************************
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+  Startpoint: x[6] (input port clocked by clk)
+  Endpoint: g_rfold_u_rot/rot_reg_x__17_
+            (rising edge-triggered flip-flop clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Des/Clust/Port     Wire Load Model       Library
+  ------------------------------------------------
+  park_core          ForQA                 saed32rvt_ss0p95v125c
+
+  Point                                            Incr       Path
+  -------------------------------------------------------------------
+  clock clk (rise edge)                           0.000      0.000
+  clock network delay (ideal)                     0.000      0.000
+  input external delay                            0.480      0.480 r
+  x[6] (in)                                       0.031      0.511 r
+  g_rfold_u_rot/x[6] (park_rot_folded_14_1_1)     0.000      0.511 r
+  g_rfold_u_rot/U521/Y (INVX1_RVT)                0.069      0.579 f
+  g_rfold_u_rot/U607/SO (HADDX1_RVT)              0.129      0.708 r
+  g_rfold_u_rot/U606/S (FADDX1_RVT)               0.147      0.856 f
+  g_rfold_u_rot/U432/Y (NOR2X0_RVT)               0.082      0.938 r
+  g_rfold_u_rot/U612/Y (OAI21X1_RVT)              0.103      1.041 f
+  g_rfold_u_rot/U614/Y (AOI21X1_RVT)              0.093      1.134 r
+  g_rfold_u_rot/U615/Y (OAI21X1_RVT)              0.096      1.230 f
+  g_rfold_u_rot/U636/Y (AOI21X1_RVT)              0.099      1.330 r
+  g_rfold_u_rot/U186/Y (INVX0_RVT)                0.032      1.362 f
+  g_rfold_u_rot/U641/Y (AOI21X1_RVT)              0.114      1.476 r
+  g_rfold_u_rot/U658/Y (AOI21X1_RVT)              0.101      1.577 f
+  g_rfold_u_rot/U9/Y (OAI21X1_RVT)                0.129      1.706 r
+  g_rfold_u_rot/U1919/Y (AOI21X1_RVT)             0.103      1.809 f
+  g_rfold_u_rot/U1920/Y (OAI21X1_RVT)             0.121      1.929 r
+  g_rfold_u_rot/U1921/Y (AOI21X1_RVT)             0.097      2.026 f
+  g_rfold_u_rot/U1923/Y (XOR2X1_RVT)              0.109      2.136 r
+  g_rfold_u_rot/U2386/Y (AO21X1_RVT)              0.081      2.217 r
+  g_rfold_u_rot/U2389/Y (OR3X1_RVT)               0.078      2.295 r
+  g_rfold_u_rot/rot_reg_x__17_/D (DFFX1_RVT)      0.000      2.295 r
+  data arrival time                                          2.295
+
+  clock clk (rise edge)                           2.400      2.400
+  clock network delay (ideal)                     0.000      2.400
+  clock uncertainty                              -0.050      2.350
+  g_rfold_u_rot/rot_reg_x__17_/CLK (DFFX1_RVT)    0.000      2.350 r
+  library setup time                             -0.049      2.301
+  data required time                                         2.301
+  -------------------------------------------------------------------
+  data required time                                         2.301
+  data arrival time                                         -2.295
+  -------------------------------------------------------------------
+  slack (MET)                                                0.006
+
+
+1

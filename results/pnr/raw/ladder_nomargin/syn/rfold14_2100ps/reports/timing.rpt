@@ -1,0 +1,82 @@
+ 
+****************************************
+Report : timing
+        -path full
+        -delay max
+        -input_pins
+        -max_paths 10
+        -transition_time
+        -capacitance
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 19:44:24 2026
+****************************************
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+  Startpoint: y[3] (input port clocked by clk)
+  Endpoint: g_rfold_u_rot/rot_reg_x__22_
+            (rising edge-triggered flip-flop clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Des/Clust/Port     Wire Load Model       Library
+  ------------------------------------------------
+  park_core          ForQA                 saed32rvt_ss0p95v125c
+
+  Point                                   Cap     Trans      Incr       Path
+  -----------------------------------------------------------------------------
+  clock clk (rise edge)                                     0.000      0.000
+  clock network delay (ideal)                               0.000      0.000
+  input external delay                                      0.420      0.420 r
+  y[3] (in)                             2.549     0.027     0.010      0.430 r
+  g_rfold_u_rot/y[3] (park_rot_folded_14_1_1)               0.000      0.430 r
+  g_rfold_u_rot/U39/A (NBUFFX2_RVT)               0.027     0.000      0.430 r
+  g_rfold_u_rot/U39/Y (NBUFFX2_RVT)    10.163     0.059     0.073      0.503 r
+  g_rfold_u_rot/U28/A1 (XOR3X1_RVT)               0.059     0.000      0.503 r
+  g_rfold_u_rot/U28/Y (XOR3X1_RVT)      1.688     0.049     0.193      0.696 f
+  g_rfold_u_rot/U1068/CI (FADDX1_RVT)             0.049     0.000      0.696 f
+  g_rfold_u_rot/U1068/S (FADDX1_RVT)    1.714     0.045     0.155      0.851 r
+  g_rfold_u_rot/U627/A2 (NOR2X0_RVT)              0.045     0.000      0.851 r
+  g_rfold_u_rot/U627/Y (NOR2X0_RVT)     1.660     0.028     0.082      0.932 f
+  g_rfold_u_rot/U1074/A1 (OA21X1_RVT)             0.028     0.000      0.932 f
+  g_rfold_u_rot/U1074/Y (OA21X1_RVT)    0.782     0.028     0.072      1.004 f
+  g_rfold_u_rot/U1076/A2 (OAI21X1_RVT)            0.028     0.000      1.004 f
+  g_rfold_u_rot/U1076/Y (OAI21X1_RVT)    0.782    0.029     0.109      1.113 r
+  g_rfold_u_rot/U1077/A3 (AOI21X1_RVT)            0.029     0.000      1.113 r
+  g_rfold_u_rot/U1077/Y (AOI21X1_RVT)    1.819    0.029     0.077      1.190 f
+  g_rfold_u_rot/U425/A (INVX1_RVT)                0.029     0.000      1.190 f
+  g_rfold_u_rot/U425/Y (INVX1_RVT)      1.607     0.026     0.029      1.219 r
+  g_rfold_u_rot/U394/A1 (AOI21X1_RVT)             0.026     0.000      1.219 r
+  g_rfold_u_rot/U394/Y (AOI21X1_RVT)    3.908     0.046     0.109      1.328 f
+  g_rfold_u_rot/U1094/A1 (AOI21X1_RVT)            0.046     0.000      1.328 f
+  g_rfold_u_rot/U1094/Y (AOI21X1_RVT)    1.882    0.031     0.108      1.436 r
+  g_rfold_u_rot/U818/A2 (OAI21X2_RVT)             0.031     0.000      1.436 r
+  g_rfold_u_rot/U818/Y (OAI21X2_RVT)    2.517     0.036     0.105      1.541 f
+  g_rfold_u_rot/U1177/A1 (AOI21X2_RVT)            0.036     0.000      1.541 f
+  g_rfold_u_rot/U1177/Y (AOI21X2_RVT)    6.898    0.048     0.122      1.663 r
+  g_rfold_u_rot/U61/A2 (OAI21X1_RVT)              0.048     0.000      1.663 r
+  g_rfold_u_rot/U61/Y (OAI21X1_RVT)     1.520     0.035     0.113      1.777 f
+  g_rfold_u_rot/U2148/A1 (XOR2X2_RVT)             0.035     0.000      1.777 f
+  g_rfold_u_rot/U2148/Y (XOR2X2_RVT)    1.662     0.036     0.100      1.877 r
+  g_rfold_u_rot/U2159/A1 (OA21X1_RVT)             0.036     0.000      1.877 r
+  g_rfold_u_rot/U2159/Y (OA21X1_RVT)    0.801     0.030     0.075      1.952 r
+  g_rfold_u_rot/U2161/A2 (NAND3X0_RVT)            0.030     0.000      1.952 r
+  g_rfold_u_rot/U2161/Y (NAND3X0_RVT)    0.788    0.055     0.052      2.004 f
+  g_rfold_u_rot/rot_reg_x__22_/D (DFFX1_RVT)      0.055     0.000      2.004 f
+  data arrival time                                                    2.004
+
+  clock clk (rise edge)                                     2.100      2.100
+  clock network delay (ideal)                               0.000      2.100
+  clock uncertainty                                        -0.050      2.050
+  g_rfold_u_rot/rot_reg_x__22_/CLK (DFFX1_RVT)              0.000      2.050 r
+  library setup time                                       -0.046      2.004
+  data required time                                                   2.004
+  -----------------------------------------------------------------------------
+  data required time                                                   2.004
+  data arrival time                                                   -2.004
+  -----------------------------------------------------------------------------
+  slack (MET)                                                          0.001
+
+[the other paths of the tool report are left out; the worst path above is the one every CSV column is read from]

@@ -1,0 +1,60 @@
+ 
+****************************************
+Report : constraint
+        -all_violators
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 19:40:18 2026
+****************************************
+
+
+   max_delay/setup ('clk' group)
+
+                             Required        Actual
+   Endpoint                 Path Delay     Path Delay        Slack
+   -----------------------------------------------------------------
+   g_rpipe_u_rot/rot_y_reg_0__19_/D    1.705    1.719 r     -0.015  (VIOLATED)
+   g_rpipe_u_rot/rot_x_reg_0__18_/D    1.704    1.718 f     -0.014  (VIOLATED)
+   g_rpipe_u_rot/rot_x_reg_0__21_/D    1.701    1.712 r     -0.011  (VIOLATED)
+   g_rpipe_u_rot/rot_x_reg_0__22_/D    1.701    1.712 r     -0.010  (VIOLATED)
+   g_rpipe_u_rot/rot_y_reg_0__12_/D    1.697    1.707 r     -0.010  (VIOLATED)
+   g_rpipe_u_rot/rot_y_reg_0__23_/D    1.701    1.711 r     -0.010  (VIOLATED)
+   g_rpipe_u_rot/rot_x_reg_0__23_/D    1.701    1.711 r     -0.009  (VIOLATED)
+   g_rpipe_u_rot/rot_x_reg_0__15_/D    1.701    1.711 r     -0.009  (VIOLATED)
+   g_rpipe_u_rot/rot_x_reg_0__8_/D    1.701    1.711 r      -0.009  (VIOLATED)
+   g_rpipe_u_rot/rot_x_reg_0__9_/D    1.701    1.711 r      -0.009  (VIOLATED)
+   g_rpipe_u_rot/rot_x_reg_0__11_/D    1.701    1.711 r     -0.009  (VIOLATED)
+   g_rpipe_u_rot/rot_x_reg_0__10_/D    1.701    1.711 r     -0.009  (VIOLATED)
+   g_rpipe_u_rot/rot_y_reg_0__15_/D    1.704    1.712 f     -0.008  (VIOLATED)
+   g_rpipe_u_rot/rot_y_reg_0__16_/D    1.704    1.712 f     -0.008  (VIOLATED)
+   g_rpipe_u_rot/rot_x_reg_0__13_/D    1.704    1.712 f     -0.008  (VIOLATED)
+   g_rpipe_u_rot/rot_x_reg_0__16_/D    1.701    1.709 r     -0.008  (VIOLATED)
+   g_rpipe_u_rot/rot_x_reg_0__14_/D    1.704    1.712 f     -0.008  (VIOLATED)
+   g_rpipe_u_rot/rot_x_reg_0__12_/D    1.704    1.712 f     -0.008  (VIOLATED)
+   g_rpipe_u_rot/rot_y_reg_0__17_/D    1.701    1.708 r     -0.007  (VIOLATED)
+   g_rpipe_u_rot/rot_y_reg_0__13_/D    1.697    1.704 r     -0.007  (VIOLATED)
+   g_rpipe_u_rot/rot_y_reg_0__14_/D    1.697    1.704 r     -0.007  (VIOLATED)
+   g_rpipe_u_rot/rot_x_reg_0__20_/D    1.702    1.709 f     -0.006  (VIOLATED)
+   g_rpipe_u_rot/rot_y_reg_0__9_/D    1.697    1.704 r      -0.006  (VIOLATED)
+   g_rpipe_u_rot/rot_y_reg_0__10_/D    1.697    1.704 r     -0.006  (VIOLATED)
+   g_rpipe_u_rot/rot_y_reg_0__8_/D    1.697    1.704 r      -0.006  (VIOLATED)
+   g_rpipe_u_rot/rot_y_reg_0__11_/D    1.697    1.704 r     -0.006  (VIOLATED)
+   g_rpipe_u_rot/rot_x_reg_0__19_/D    1.702    1.708 f     -0.006  (VIOLATED)
+   g_rpipe_u_rot/rot_y_reg_0__5_/D    1.701    1.707 r      -0.006  (VIOLATED)
+   g_rpipe_u_rot/rot_y_reg_0__18_/D    1.705    1.708 r     -0.003  (VIOLATED)
+   g_rpipe_u_rot/rot_y_reg_0__20_/D    1.705    1.708 r     -0.003  (VIOLATED)
+   g_rpipe_u_rot/rot_x_reg_0__24_/D    1.705    1.707 r     -0.002  (VIOLATED)
+   g_rpipe_u_rot/rot_x_reg_11__24_/D    1.712    1.712 f     0.000  (VIOLATED: increase significant digits)
+   g_rpipe_u_rot/rot_y_reg_0__24_/D    1.701    1.702 r      0.000  (VIOLATED: increase significant digits)
+   g_rpipe_u_rot/rot_y_reg_0__22_/D    1.702    1.702 f      0.000  (VIOLATED: increase significant digits)
+
+
+   max_leakage_power
+
+                             Required        Actual
+   Design                   Leakage Power  Leakage Power     Slack
+   -----------------------------------------------------------------
+   park_core                   0.000       1710811264.000 -1710811264.000 (VIOLATED)
+
+
+1

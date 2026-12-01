@@ -1,0 +1,62 @@
+****************************************
+Report : timing
+	-path_type full_clock_expanded
+	-delay_type min
+	-input_pins
+	-nets
+	-slack_lesser_than 100.000
+	-max_paths 1
+	-transition_time
+	-capacitance
+	-sort_by slack
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 20:59:06 2026
+****************************************
+
+
+  Startpoint: g_fold_u_trig/out_y_reg_0_
+               (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: u_dp/p_ys_reg_0_
+               (rising edge-triggered flip-flop clocked by clk)
+  Last common pin: clk
+  Path Group: clk
+  Path Type: min
+
+  Point                                     Fanout    Cap      Trans       Incr       Path
+  -------------------------------------------------------------------------------------------
+  clock clk (rise edge)                                                   0.000      0.000
+  clock source latency                                                    0.000      0.000
+  clk (in)                                                     0.000      0.000 &    0.000 r
+  clk (net)                                    4   36.542 
+  NBUFFX32_RVT_G1B1I2/A (NBUFFX32_RVT)                         0.003      0.001 &    0.001 r
+  NBUFFX32_RVT_G1B1I2/Y (NBUFFX32_RVT)                         0.017      0.022 &    0.023 r
+  clk_G1B1I2 (net)                            73   74.065 
+  g_fold_u_trig/out_y_reg_0_/CLK (DFFX1_RVT)                   0.017      0.002 &    0.025 r
+  g_fold_u_trig/out_y_reg_0_/Q (DFFX1_RVT)                     0.020      0.054 &    0.079 r
+  g_fold_u_trig/out_y[0] (net)                 1    4.433 
+  u_dp/U188/A (INVX8_RVT)                                      0.020      0.000 &    0.079 r
+  u_dp/U188/Y (INVX8_RVT)                                      0.023      0.014 &    0.093 f
+  u_dp/n569 (net)                             40   30.755 
+  u_dp/p_ys_reg_0_/SETB (DFFSSRX2_RVT)                         0.023      0.003 &    0.096 f
+  data arrival time                                                                  0.096
+
+  clock clk (rise edge)                                                   0.000      0.000
+  clock source latency                                                    0.000      0.000
+  clk (in)                                                     0.000      0.000 &    0.000 r
+  clk (net)                                    4   39.642 
+  u_dp/NBUFFX32_RVT_G1B1I3/A (NBUFFX32_RVT)                    0.009      0.006 &    0.006 r
+  u_dp/NBUFFX32_RVT_G1B1I3/Y (NBUFFX32_RVT)                    0.022      0.022 &    0.029 r
+  u_dp/clk_G1B1I3 (net)                      102  111.198 
+  u_dp/p_ys_reg_0_/CLK (DFFSSRX2_RVT)                          0.031      0.007 &    0.036 r
+  clock reconvergence pessimism                                           0.000      0.036
+  library hold time                                                       0.006      0.041
+  data required time                                                                 0.041
+  -------------------------------------------------------------------------------------------
+  data required time                                                                 0.041
+  data arrival time                                                                 -0.096
+  -------------------------------------------------------------------------------------------
+  slack (MET)                                                                        0.055
+
+
+1

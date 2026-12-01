@@ -4,9 +4,18 @@ Report : constraint
 	-path slack_only
 Design : park_core
 Version: T-2022.03
-Date   : Tue Dec  1 01:59:19 2026
+Date   : Tue Dec  1 19:49:07 2026
 ****************************************
 
+
+   max_delay/setup ('clk' group)
+
+   Endpoint                                                  Slack
+   -----------------------------------------------------------------
+   u_dp/p_yc_reg_27_/D                                      -0.007  (VIOLATED)
+   u_dp/v_reg_12_/D                                         -0.004  (VIOLATED)
+   g_lut_u_trig/b_l1_reg_8_/D                               -0.001  (VIOLATED)
+   u_dp/p_ys_reg_22_/D                                       0.000  (VIOLATED: increase significant digits)
 
 
 

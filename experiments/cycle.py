@@ -34,9 +34,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
-import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
@@ -63,9 +61,7 @@ MIN_BURST = 1024
 RESET_EDGES = 2
 IDLE_BEFORE_ISOLATED = 1
 IDLE_BEFORE_BURST = 2
-LICENSE_ATTEMPTS = 8               # a simulator start that finds no free license is retried
-LICENSE_WAIT_S = 15.0              # after 15 s, 30 s, ...
-_LICENSE_FAILURE = re.compile(r"licen[cs]e", re.IGNORECASE)
+JOBS = 8                           # concurrent simulations: the machine is shared
 
 
 @dataclass(frozen=True)
@@ -86,6 +82,25 @@ class Run:
 
 def manifest() -> dict:
     return json.loads(MANIFEST_PATH.read_text())
+
+
+def rotator_counterpart(cfg: Config) -> Config | None:
+    """The rotator core (ARCH 3, 4) with the schedule, precision and UNROLL of a
+    CORDIC configuration: rfold14 for fold14, rpipe14 for pipe14 (docs/DESIGN.md
+    9.4); ``None`` for a configuration of another family."""
+    if cfg.family != "cordic":
+        return None
+    return Config("r" + cfg.arch, n_iter=cfg.n_iter, unroll=cfg.unroll)
+
+
+def designs() -> list[str]:
+    """The five designs: the manifest defaults and the rotator counterparts of
+    the CORDIC ones that the manifest lists, in ARCH order."""
+    listed = {e.config.name for e in load_manifest()}
+    defaults = [Config.from_name(n) for n in manifest()["defaults"]]
+    counterparts = [c for c in map(rotator_counterpart, defaults)
+                    if c is not None and c.name in listed]
+    return [c.name for c in sorted(defaults + counterparts, key=lambda c: c.arch_code)]
 
 
 def _request(rng: np.random.Generator) -> tuple[int, int, int, int]:
@@ -124,17 +139,10 @@ def command_text(cmds: list[tuple]) -> str:
 # --------------------------------------------------------------------------
 
 def run_batch(cfg: Config, cmds: list[tuple], sim: str, **kwargs) -> list[rtlsim.Event]:
-    """``rtlsim.run_batch``, retried while the simulator cannot check out a license
-    (the course licenses are shared, so concurrent starts can find none free)."""
-    attempt = 1
-    while True:
-        try:
-            return rtlsim.run_batch(cfg, cmds, sim=sim, **kwargs)
-        except rtlsim.RtlSimError as exc:
-            if attempt == LICENSE_ATTEMPTS or not _LICENSE_FAILURE.search(str(exc)):
-                raise
-        time.sleep(LICENSE_WAIT_S * attempt)
-        attempt += 1
+    """``rtlsim.run_batch``.  A compile or run whose license checkout the server
+    refuses is retried there (``rtlsim.LICENSE_RETRIES`` times after growing
+    pauses), so this experiment adds no retry of its own."""
+    return rtlsim.run_batch(cfg, cmds, sim=sim, **kwargs)
 
 
 def simulate(run: Run, cmds: list[tuple]) -> str:
@@ -340,7 +348,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
                         help=f"cross-check simulator (default {CROSS_SIM})")
     parser.add_argument("--burst", type=int, default=MIN_BURST,
                         help=f"requests in the burst (at least {MIN_BURST})")
-    parser.add_argument("--jobs", type=int, default=24, help="concurrent simulations")
+    parser.add_argument("--jobs", type=int, default=JOBS,
+                        help=f"concurrent simulations (default {JOBS})")
     parser.add_argument("--from-logs", action="store_true",
                         help="only rebuild cycle.csv and cycle.md from cycle_record.json "
                              "and the event logs (no simulator needed)")

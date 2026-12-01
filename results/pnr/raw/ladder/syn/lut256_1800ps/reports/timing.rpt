@@ -9,15 +9,15 @@ Report : timing
         -capacitance
 Design : park_core
 Version: V-2023.12
-Date   : Tue Dec  1 01:54:19 2026
+Date   : Tue Dec  1 19:43:04 2026
 ****************************************
 
 Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
 Wire Load Model Mode: top
 
-  Startpoint: g_lut_u_trig/out_y_reg_8_
+  Startpoint: g_lut_u_trig/out_y_reg_7_
               (rising edge-triggered flip-flop clocked by clk)
-  Endpoint: u_dp/p_yc_reg_28_
+  Endpoint: u_dp/p_ys_reg_29_
             (rising edge-triggered flip-flop clocked by clk)
   Path Group: clk
   Path Type: max
@@ -26,65 +26,63 @@ Wire Load Model Mode: top
   ------------------------------------------------
   park_core          ForQA                 saed32rvt_ss0p95v125c
 
-  Point                                  Cap     Trans      Incr       Path
-  ----------------------------------------------------------------------------
-  clock clk (rise edge)                                    0.000      0.000
-  clock network delay (ideal)                              0.000      0.000
-  g_lut_u_trig/out_y_reg_8_/CLK (DFFX1_RVT)      0.050     0.000      0.000 r
-  g_lut_u_trig/out_y_reg_8_/QN (DFFX1_RVT)    1.019    0.044    0.136    0.136 r
-  g_lut_u_trig/U10/A (INVX1_RVT)                 0.044     0.000      0.136 r
-  g_lut_u_trig/U10/Y (INVX1_RVT)       3.113     0.044     0.040      0.176 f
-  g_lut_u_trig/out_y[8] (trig_lut_LUT_BITS8)               0.000      0.176 f
-  u_dp/in_y[8] (park_datapath)                             0.000      0.176 f
-  u_dp/U123/A2 (XNOR2X2_RVT)                     0.044     0.000      0.176 f
-  u_dp/U123/Y (XNOR2X2_RVT)            3.411     0.044     0.119      0.295 r
-  u_dp/U122/A (INVX2_RVT)                        0.044     0.000      0.295 r
-  u_dp/U122/Y (INVX2_RVT)              0.936     0.024     0.018      0.314 f
-  u_dp/U1066/A2 (NOR2X2_RVT)                     0.024     0.000      0.314 f
-  u_dp/U1066/Y (NOR2X2_RVT)            5.603     0.040     0.090      0.403 r
-  u_dp/U1198/A (INVX8_RVT)                       0.040     0.000      0.403 r
-  u_dp/U1198/Y (INVX8_RVT)            50.353     0.066     0.056      0.459 f
-  u_dp/U1164/A4 (OAI22X1_RVT)                    0.066     0.000      0.459 f
-  u_dp/U1164/Y (OAI22X1_RVT)           1.692     0.027     0.094      0.554 r
-  u_dp/U4381/CI (FADDX1_RVT)                     0.027     0.000      0.554 r
-  u_dp/U4381/CO (FADDX1_RVT)           2.172     0.052     0.097      0.651 r
-  u_dp/U4383/B (FADDX1_RVT)                      0.052     0.000      0.651 r
-  u_dp/U4383/S (FADDX1_RVT)            2.161     0.048     0.159      0.810 f
-  u_dp/U4411/B (FADDX1_RVT)                      0.048     0.000      0.810 f
-  u_dp/U4411/CO (FADDX1_RVT)           3.571     0.055     0.105      0.915 f
-  u_dp/U1162/A1 (XOR3X2_RVT)                     0.055     0.000      0.915 f
-  u_dp/U1162/Y (XOR3X2_RVT)            1.851     0.046     0.164      1.078 r
-  u_dp/U1161/A2 (NOR2X0_RVT)                     0.046     0.000      1.078 r
-  u_dp/U1161/Y (NOR2X0_RVT)            1.931     0.030     0.084      1.163 f
-  u_dp/U450/A1 (OR2X1_RVT)                       0.030     0.000      1.163 f
-  u_dp/U450/Y (OR2X1_RVT)              3.003     0.040     0.073      1.235 f
-  u_dp/U1160/A2 (OR2X1_RVT)                      0.040     0.000      1.235 f
-  u_dp/U1160/Y (OR2X1_RVT)             1.823     0.031     0.060      1.296 f
-  u_dp/U416/A (INVX0_RVT)                        0.031     0.000      1.296 f
-  u_dp/U416/Y (INVX0_RVT)              0.736     0.023     0.027      1.323 r
-  u_dp/U1348/A2 (AO21X1_RVT)                     0.023     0.000      1.323 r
-  u_dp/U1348/Y (AO21X1_RVT)            0.783     0.032     0.075      1.397 r
-  u_dp/U4612/A3 (AO21X1_RVT)                     0.032     0.000      1.397 r
-  u_dp/U4612/Y (AO21X1_RVT)            2.984     0.049     0.064      1.461 r
-  u_dp/U4613/A (INVX4_RVT)                       0.049     0.000      1.461 r
-  u_dp/U4613/Y (INVX4_RVT)            10.831     0.042     0.037      1.498 f
-  u_dp/U4660/A2 (OAI21X2_RVT)                    0.042     0.000      1.498 f
-  u_dp/U4660/Y (OAI21X2_RVT)           1.931     0.033     0.113      1.611 r
-  u_dp/U4662/A1 (XNOR2X2_RVT)                    0.033     0.000      1.611 r
-  u_dp/U4662/Y (XNOR2X2_RVT)           0.791     0.033     0.090      1.701 r
-  u_dp/p_yc_reg_28_/D (DFFX1_RVT)                0.033     0.000      1.701 r
-  data arrival time                                                   1.701
+  Point                                    Cap     Trans      Incr       Path
+  ------------------------------------------------------------------------------
+  clock clk (rise edge)                                      0.000      0.000
+  clock network delay (ideal)                                0.000      0.000
+  g_lut_u_trig/out_y_reg_7_/CLK (DFFSSRX2_RVT)     0.050     0.000      0.000 r
+  g_lut_u_trig/out_y_reg_7_/QN (DFFSSRX2_RVT)    8.126    0.085    0.173    0.173 f
+  g_lut_u_trig/out_y[7] (trig_lut_LUT_BITS8)                 0.000      0.173 f
+  u_dp/in_y[7] (park_datapath)                               0.000      0.173 f
+  u_dp/U1537/A2 (XNOR2X2_RVT)                      0.085     0.000      0.173 f
+  u_dp/U1537/Y (XNOR2X2_RVT)             0.854     0.033     0.116      0.289 r
+  u_dp/U271/A1 (OR2X2_RVT)                         0.033     0.000      0.289 r
+  u_dp/U271/Y (OR2X2_RVT)                2.984     0.033     0.069      0.358 r
+  u_dp/U184/A (INVX4_RVT)                          0.033     0.000      0.358 r
+  u_dp/U184/Y (INVX4_RVT)                3.777     0.023     0.021      0.379 f
+  u_dp/U361/A (INVX4_RVT)                          0.023     0.000      0.379 f
+  u_dp/U361/Y (INVX4_RVT)               14.251     0.038     0.035      0.414 r
+  u_dp/U336/A (NBUFFX8_RVT)                        0.038     0.000      0.414 r
+  u_dp/U336/Y (NBUFFX8_RVT)             28.790     0.045     0.069      0.483 r
+  u_dp/U725/A4 (OAI22X1_RVT)                       0.045     0.000      0.483 r
+  u_dp/U725/Y (OAI22X1_RVT)              3.226     0.040     0.094      0.576 f
+  u_dp/U3090/A (FADDX1_RVT)                        0.040     0.000      0.576 f
+  u_dp/U3090/S (FADDX1_RVT)              1.692     0.045     0.156      0.732 r
+  u_dp/U3098/CI (FADDX1_RVT)                       0.045     0.000      0.732 r
+  u_dp/U3098/CO (FADDX1_RVT)             2.172     0.052     0.102      0.835 r
+  u_dp/U3100/B (FADDX1_RVT)                        0.052     0.000      0.835 r
+  u_dp/U3100/S (FADDX1_RVT)              1.697     0.045     0.155      0.990 f
+  u_dp/U3341/A2 (NAND2X0_RVT)                      0.045     0.000      0.990 f
+  u_dp/U3341/Y (NAND2X0_RVT)             1.787     0.065     0.066      1.056 r
+  u_dp/U3342/A (INVX1_RVT)                         0.065     0.000      1.056 r
+  u_dp/U3342/Y (INVX1_RVT)               1.575     0.041     0.033      1.088 f
+  u_dp/U1769/A2 (AOI21X1_RVT)                      0.041     0.000      1.088 f
+  u_dp/U1769/Y (AOI21X1_RVT)             1.868     0.031     0.109      1.198 r
+  u_dp/U3376/A (INVX1_RVT)                         0.031     0.000      1.198 r
+  u_dp/U3376/Y (INVX1_RVT)               1.653     0.028     0.027      1.225 f
+  u_dp/U3377/A1 (AOI21X1_RVT)                      0.028     0.000      1.225 f
+  u_dp/U3377/Y (AOI21X1_RVT)             0.721     0.022     0.092      1.317 r
+  u_dp/U42/A3 (OAI21X1_RVT)                        0.022     0.000      1.317 r
+  u_dp/U42/Y (OAI21X1_RVT)               1.705     0.037     0.103      1.420 f
+  u_dp/U3379/A1 (AOI21X1_RVT)                      0.037     0.000      1.420 f
+  u_dp/U3379/Y (AOI21X1_RVT)             0.745     0.022     0.096      1.516 r
+  u_dp/U3380/A3 (OAI21X2_RVT)                      0.022     0.000      1.516 r
+  u_dp/U3380/Y (OAI21X2_RVT)             1.918     0.034     0.094      1.611 f
+  u_dp/U3383/A1 (XNOR2X2_RVT)                      0.034     0.000      1.611 f
+  u_dp/U3383/Y (XNOR2X2_RVT)             0.791     0.033     0.090      1.701 r
+  u_dp/p_ys_reg_29_/D (DFFX1_RVT)                  0.033     0.000      1.701 r
+  data arrival time                                                     1.701
 
-  clock clk (rise edge)                                    1.800      1.800
-  clock network delay (ideal)                              0.000      1.800
-  clock uncertainty                                       -0.050      1.750
-  u_dp/p_yc_reg_28_/CLK (DFFX1_RVT)                        0.000      1.750 r
-  library setup time                                      -0.049      1.701
-  data required time                                                  1.701
-  ----------------------------------------------------------------------------
-  data required time                                                  1.701
-  data arrival time                                                  -1.701
-  ----------------------------------------------------------------------------
-  slack (MET)                                                         0.000
+  clock clk (rise edge)                                      1.800      1.800
+  clock network delay (ideal)                                0.000      1.800
+  clock uncertainty                                         -0.050      1.750
+  u_dp/p_ys_reg_29_/CLK (DFFX1_RVT)                          0.000      1.750 r
+  library setup time                                        -0.049      1.701
+  data required time                                                    1.701
+  ------------------------------------------------------------------------------
+  data required time                                                    1.701
+  data arrival time                                                    -1.701
+  ------------------------------------------------------------------------------
+  slack (MET)                                                           0.000
 
 [the other paths of the tool report are left out; the worst path above is the one every CSV column is read from]

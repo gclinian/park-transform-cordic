@@ -13,7 +13,8 @@ Two more columns place the measurement:
   tested;
 * where the derivation predicts the axis-sweep peak at its lower bound
   (``Bounds.peak_at_lb``), whether it sits within ``EDGE_FRACTION`` of the
-  window from LB.
+  window from LB;
+* the tightness of UB: the peak over every tested vector divided by UB.
 """
 from __future__ import annotations
 
@@ -25,6 +26,7 @@ from experiments.accuracy_metrics import e
 FLOAT_TOLERANCE = 1e-12
 EDGE_FRACTION = 0.1          # "at the lower edge": within this fraction of [LB, UB] from LB
 SETS = {"axis": "axis_sweep", "disk": "unit_disk", "aimed": "aimed", "combined": "combined"}
+OPTIONAL_SETS = {"aimed_cross": "aimed_cross"}     # blank where the configuration has none
 
 
 def _yes_no(flag: bool) -> str:
@@ -59,10 +61,13 @@ def verdict(upper: float, measured: float, target: float) -> str:
 def prediction_row(cfg: Config, role: str, measured: dict[str, float], target: float,
                    computed: float) -> dict:
     """``measured``: peak (p.u.) per stimulus set ``axis_sweep``, ``unit_disk``,
-    ``aimed`` and ``combined``; ``computed``: the computed bound of ``cfg``."""
+    ``aimed``, ``combined`` and, where run, ``aimed_cross``; ``computed``: the
+    computed bound of ``cfg``."""
     axis, combined = measured[SETS["axis"]], measured[SETS["combined"]]
     row = {"config": cfg.name, "arch": cfg.arch, "role": role, "engine": engine_of(cfg) or "",
            **{f"measured_peak_{key}_pu": e(measured[name]) for key, name in SETS.items()},
+           **{f"measured_peak_{key}_pu": e(measured[name]) if name in measured else ""
+              for key, name in OPTIONAL_SETS.items()},
            "measured_verdict": "pass" if combined <= target else "fail",
            "computed_bound_pu": e(computed),
            "computed_bound_verdict": verdict(computed, combined, target),
@@ -82,4 +87,5 @@ def prediction_row(cfg: Config, role: str, measured: dict[str, float], target: f
             "axis_peak_at_lb_edge": _yes_no(position(axis, bounds) <= EDGE_FRACTION)
             if bounds.peak_at_lb else "",
             "verdict_agrees": _yes_no(predicted == row["measured_verdict"])
-            if predicted != "undecided" else "n/a (undecided)"}
+            if predicted != "undecided" else "n/a (undecided)",
+            "combined_peak_over_ub": f"{combined / bounds.ub:.3f}"}

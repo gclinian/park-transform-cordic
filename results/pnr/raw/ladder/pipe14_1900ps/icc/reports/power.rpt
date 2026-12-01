@@ -11,7 +11,7 @@ Report : power
         -analysis_effort low
 Design : park_core
 Version: V-2023.12
-Date   : Tue Dec  1 01:52:41 2026
+Date   : Tue Dec  1 19:39:55 2026
 ****************************************
 
 
@@ -27,7 +27,7 @@ Design        Wire Load Model            Library
 ------------------------------------------------
 park_core              70000             saed32rvt_ss0p95v125c
 park_datapath          16000             saed32rvt_ss0p95v125c
-trig_cordic_pipe_N_ITER14 35000          saed32rvt_ss0p95v125c
+trig_cordic_pipe_N_ITER14_UNROLL1 35000  saed32rvt_ss0p95v125c
 
 
 Global Operating Voltage = 0.95 
@@ -44,12 +44,12 @@ Attributes
 i - Including register clock pin internal power
 
 
-  Cell Internal Power  =  10.8757 mW   (76%)
-  Net Switching Power  =   3.3639 mW   (24%)
+  Cell Internal Power  =  10.2311 mW   (78%)
+  Net Switching Power  =   2.9079 mW   (22%)
                          ---------
-Total Dynamic Power    =  14.2396 mW  (100%)
+Total Dynamic Power    =  13.1390 mW  (100%)
 
-Cell Leakage Power     =   2.6078 mW
+Cell Leakage Power     =   2.2451 mW
 
 
                  Internal         Switching           Leakage            Total
@@ -58,10 +58,10 @@ Power Group      Power            Power               Power              Power  
 io_pad             0.0000            0.0000            0.0000            0.0000  (   0.00%)
 memory             0.0000            0.0000            0.0000            0.0000  (   0.00%)
 black_box          0.0000            0.0000            0.0000            0.0000  (   0.00%)
-clock_network  6.3455e+03          841.7532        5.7096e+07        7.2443e+03  (  43.00%)  i
-register         889.1499          345.2715        8.7341e+08        2.1078e+03  (  12.51%)
+clock_network  6.3176e+03          820.8982        5.3151e+07        7.1917e+03  (  46.75%)  i
+register         604.8896          259.0229        8.7129e+08        1.7352e+03  (  11.28%)
 sequential         0.0000            0.0000            0.0000            0.0000  (   0.00%)
-combinational  3.6410e+03        2.1769e+03        1.6773e+09        7.4952e+03  (  44.49%)
+combinational  3.3085e+03        1.8280e+03        1.3206e+09        6.4572e+03  (  41.97%)
 --------------------------------------------------------------------------------------------------
-Total          1.0876e+04 uW     3.3639e+03 uW     2.6078e+09 pW     1.6847e+04 uW
+Total          1.0231e+04 uW     2.9079e+03 uW     2.2451e+09 pW     1.5384e+04 uW
 1

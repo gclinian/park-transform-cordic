@@ -1,0 +1,205 @@
+GROUP reg2reg: worst setup path from a register to a register
+****************************************
+Report : timing
+	-path_type full
+	-delay_type max
+	-input_pins
+	-nets
+	-max_paths 1
+	-sort_by slack
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 19:40:31 2026
+****************************************
+
+Warning: There are 18 invalid end points for constrained paths. (UITE-416)
+
+  Startpoint: g_pipe_u_trig/out_y_reg_2_
+               (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: u_dp/p_ys_reg_30_
+               (rising edge-triggered flip-flop clocked by clk)
+  Last common pin: clk
+  Path Group: clk
+  Path Type: max
+
+  Point                                         Fanout       Incr       Path
+  ---------------------------------------------------------------------------------
+  clock clk (rise edge)                                     0.000      0.000
+  clock network delay (propagated)                          0.116      0.116
+  g_pipe_u_trig/out_y_reg_2_/CLK (DFFX1_RVT)                0.000      0.116 r
+  g_pipe_u_trig/out_y_reg_2_/Q (DFFX1_RVT)                  0.193 &    0.309 f
+  g_pipe_u_trig/out_y[2] (net)                     4 
+  u_dp/U1932/A2 (XOR2X2_RVT)                                0.000 &    0.309 f
+  u_dp/U1932/Y (XOR2X2_RVT)                                 0.111 &    0.420 r
+  u_dp/n1181 (net)                                 1 
+  u_dp/U916/A2 (AND2X4_RVT)                                 0.000 &    0.420 r
+  u_dp/U916/Y (AND2X4_RVT)                                  0.099 &    0.518 r
+  u_dp/n2205 (net)                                 1 
+  u_dp/U1260/A (INVX16_RVT)                                 0.000 &    0.519 r
+  u_dp/U1260/Y (INVX16_RVT)                                 0.034 &    0.553 f
+  u_dp/n4389 (net)                                27 
+  u_dp/U2516/A4 (OAI22X1_RVT)                               0.006 &    0.559 f
+  u_dp/U2516/Y (OAI22X1_RVT)                                0.097 &    0.656 r
+  u_dp/n1923 (net)                                 1 
+  u_dp/U2520/A (FADDX1_RVT)                                 0.000 &    0.656 r
+  u_dp/U2520/CO (FADDX1_RVT)                                0.127 &    0.783 r
+  u_dp/n1933 (net)                                 3 
+  u_dp/U4267/A2 (NAND2X0_RVT)                               0.000 &    0.783 r
+  u_dp/U4267/Y (NAND2X0_RVT)                                0.048 &    0.831 f
+  u_dp/n4685 (net)                                 1 
+  u_dp/U3874/A2 (AND3X1_RVT)                                0.000 &    0.831 f
+  u_dp/U3874/Y (AND3X1_RVT)                                 0.081 &    0.912 f
+  u_dp/n1977 (net)                                 1 
+  u_dp/U576/A (INVX2_RVT)                                   0.000 &    0.912 f
+  u_dp/U576/Y (INVX2_RVT)                                   0.029 &    0.941 r
+  u_dp/n4548 (net)                                 1 
+  u_dp/U2548/A (FADDX1_RVT)                                 0.000 &    0.941 r
+  u_dp/U2548/S (FADDX1_RVT)                                 0.164 &    1.105 f
+  u_dp/n1984 (net)                                 3 
+  u_dp/U4537/A1 (NAND2X0_RVT)                               0.000 &    1.105 f
+  u_dp/U4537/Y (NAND2X0_RVT)                                0.067 &    1.172 r
+  u_dp/n4891 (net)                                 2 
+  u_dp/U4256/A2 (AND3X1_RVT)                                0.000 &    1.172 r
+  u_dp/U4256/Y (AND3X1_RVT)                                 0.078 &    1.250 r
+  u_dp/n4676 (net)                                 1 
+  u_dp/U4254/A1 (AND2X1_RVT)                                0.000 &    1.250 r
+  u_dp/U4254/Y (AND2X1_RVT)                                 0.070 &    1.319 r
+  u_dp/n3206 (net)                                 4 
+  u_dp/U4582/A2 (OR2X1_RVT)                                 0.000 &    1.319 r
+  u_dp/U4582/Y (OR2X1_RVT)                                  0.063 &    1.383 r
+  u_dp/n2293 (net)                                 1 
+  u_dp/U4583/A (INVX2_RVT)                                  0.000 &    1.383 r
+  u_dp/U4583/Y (INVX2_RVT)                                  0.027 &    1.410 f
+  u_dp/n144 (net)                                  3 
+  u_dp/U4449/A2 (NAND2X0_RVT)                               0.000 &    1.410 f
+  u_dp/U4449/Y (NAND2X0_RVT)                                0.046 &    1.457 r
+  u_dp/n4828 (net)                                 1 
+  u_dp/U4451/A1 (AND2X1_RVT)                                0.000 &    1.457 r
+  u_dp/U4451/Y (AND2X1_RVT)                                 0.056 &    1.513 r
+  u_dp/n2294 (net)                                 1 
+  u_dp/U4142/A3 (OA21X1_RVT)                                0.000 &    1.513 r
+  u_dp/U4142/Y (OA21X1_RVT)                                 0.068 &    1.581 r
+  u_dp/n4592 (net)                                 2 
+  u_dp/U168/A3 (OA21X1_RVT)                                 0.000 &    1.581 r
+  u_dp/U168/Y (OA21X1_RVT)                                  0.081 &    1.663 r
+  u_dp/n209 (net)                                  2 
+  u_dp/U4365/A2 (OA21X1_RVT)                                0.000 &    1.663 r
+  u_dp/U4365/Y (OA21X1_RVT)                                 0.080 &    1.743 r
+  u_dp/n4768 (net)                                 1 
+  u_dp/U4364/A1 (XOR2X2_RVT)                                0.000 &    1.743 r
+  u_dp/U4364/Y (XOR2X2_RVT)                                 0.135 &    1.878 f
+  u_dp/N66 (net)                                   1 
+  u_dp/p_ys_reg_30_/D (DFFX1_RVT)                           0.001 &    1.878 f
+  data arrival time                                                    1.878
+
+  clock clk (rise edge)                                     1.900      1.900
+  clock network delay (propagated)                          0.106      2.006
+  clock reconvergence pessimism                             0.000      2.006
+  clock uncertainty                                        -0.050      1.956
+  u_dp/p_ys_reg_30_/CLK (DFFX1_RVT)                                    1.956 r
+  library setup time                                       -0.052      1.903
+  data required time                                                   1.903
+  ---------------------------------------------------------------------------------
+  data required time                                                   1.903
+  data arrival time                                                   -1.878
+  ---------------------------------------------------------------------------------
+  slack (MET)                                                          0.025
+
+
+GROUP in2reg: worst setup path from a data input port to a register
+****************************************
+Report : timing
+	-path_type full
+	-delay_type max
+	-input_pins
+	-nets
+	-max_paths 1
+	-sort_by slack
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 19:40:31 2026
+****************************************
+
+Warning: There are 18 invalid end points for constrained paths. (UITE-416)
+
+  Startpoint: rst (input port clocked by clk)
+  Endpoint: g_pipe_u_trig/vld_reg_4_
+               (rising edge-triggered flip-flop clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Point                                           Fanout       Incr       Path
+  -----------------------------------------------------------------------------------
+  clock clk (rise edge)                                       0.000      0.000
+  clock network delay (propagated)                            0.000      0.000
+  input external delay                                        0.380      0.380 f
+  rst (in)                                                    0.020 &    0.400 f
+  rst (net)                                          1 
+  U1/A (INVX4_RVT)                                            0.000 &    0.400 f
+  U1/Y (INVX4_RVT)                                            0.050 &    0.451 r
+  n1 (net)                                          18 
+  g_pipe_u_trig/vld_reg_4_/RSTB (DFFSSRX1_RVT)                0.001 &    0.452 r
+  data arrival time                                                      0.452
+
+  clock clk (rise edge)                                       1.900      1.900
+  clock network delay (propagated)                            0.057      1.957
+  clock reconvergence pessimism                               0.000      1.957
+  clock uncertainty                                          -0.050      1.907
+  g_pipe_u_trig/vld_reg_4_/CLK (DFFSSRX1_RVT)                            1.907 r
+  library setup time                                         -0.124      1.783
+  data required time                                                     1.783
+  -----------------------------------------------------------------------------------
+  data required time                                                     1.783
+  data arrival time                                                     -0.452
+  -----------------------------------------------------------------------------------
+  slack (MET)                                                            1.331
+
+
+GROUP reg2out: worst setup path from a register to an output port
+****************************************
+Report : timing
+	-path_type full
+	-delay_type max
+	-input_pins
+	-nets
+	-max_paths 1
+	-sort_by slack
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 19:40:31 2026
+****************************************
+
+
+  Startpoint: u_dp/u_reg_4_
+               (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: u[4] (output port clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Point                              Fanout       Incr       Path
+  ----------------------------------------------------------------------
+  clock clk (rise edge)                          0.000      0.000
+  clock network delay (propagated)               0.120      0.120
+  u_dp/u_reg_4_/CLK (DFFX1_RVT)                  0.000      0.120 r
+  u_dp/u_reg_4_/Q (DFFX1_RVT)                    0.184 &    0.304 f
+  u_dp/u[4] (net)                       1 
+  U7/A (NBUFFX2_RVT)                             0.000 &    0.304 f
+  U7/Y (NBUFFX2_RVT)                             0.071 &    0.375 f
+  u[4] (net)                            1 
+  u[4] (out)                                     0.000 &    0.375 f
+  data arrival time                                         0.375
+
+  clock clk (rise edge)                          1.900      1.900
+  clock network delay (propagated)               0.000      1.900
+  clock reconvergence pessimism                  0.000      1.900
+  clock uncertainty                             -0.050      1.850
+  output external delay                         -0.380      1.470
+  data required time                                        1.470
+  ----------------------------------------------------------------------
+  data required time                                        1.470
+  data arrival time                                        -0.375
+  ----------------------------------------------------------------------
+  slack (MET)                                               1.095
+
+
+1

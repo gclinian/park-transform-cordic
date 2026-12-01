@@ -24,6 +24,11 @@ f * transform_budget_ticks`` (``fs = 1 / Ts``) so that a clock exactly at the
 limit is not misjudged by rounding; the slowest clock that meets the budget on
 every tick is ``max(cycles) * fs / transform_budget_ticks``.
 
+Achieved clock.  Read from the synthesis summary when the report runs
+(``params/robot.json`` clocks); given the hashes of the simulated RTL, only
+rows of a synthesis campaign of that same RTL count (:mod:`robot.synth_inputs`),
+and the SHA-256 of the file read is recorded with the clock.
+
 RTL against ModelPark.  :func:`compare_traces` requires every value column and
 both sequence ids to be bit-identical and every cycle stamp to be identical
 after subtracting one constant, the start offset of the first forward accept
@@ -37,6 +42,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import synth_inputs
 from .params import REPO_ROOT, ClockAssumption, RobotParams
 from .trace import FLOAT_COLUMNS, ROW_COLUMNS, Trace
 
@@ -144,20 +150,44 @@ def cycles_per_tick(trace: Trace) -> np.ndarray:
             (trace["inv_output_cycle"] - trace["inv_accept_cycle"]))
 
 
+def tick_span(trace: Trace) -> np.ndarray:
+    """Edges from the forward input transfer to the inverse output transfer of
+    each tick: both latencies plus the hand-off between the forward result and
+    the dependent inverse request.  This is what one tick's transform pair
+    occupies, so the budget is checked against it."""
+    return trace["inv_output_cycle"] - trace["fwd_accept_cycle"]
+
+
+BUDGET_BASIS = ("tick span: forward input transfer edge to inverse output transfer edge, both "
+                "latencies plus the hand-off between the dependent transactions; the controller's "
+                "software time and transfers to and from the core are excluded")
+
+
 def cycle_metrics(trace: Trace) -> dict:
+    """Latencies, their sum per tick, and the span of a tick's two transactions
+    (forward input transfer to inverse output transfer, which adds the hand-off
+    edges between the forward result and the inverse request)."""
     cycles = cycles_per_tick(trace)
     lat_f = trace["fwd_output_cycle"] - trace["fwd_accept_cycle"]
     lat_i = trace["inv_output_cycle"] - trace["inv_accept_cycle"]
+    span = tick_span(trace)
     return {"cycles_per_tick_min": int(cycles.min()), "cycles_per_tick_max": int(cycles.max()),
             "forward_latency_min": int(lat_f.min()), "forward_latency_max": int(lat_f.max()),
-            "inverse_latency_min": int(lat_i.min()), "inverse_latency_max": int(lat_i.max())}
+            "inverse_latency_min": int(lat_i.min()), "inverse_latency_max": int(lat_i.max()),
+            "tick_span_cycles_min": int(span.min()), "tick_span_cycles_max": int(span.max())}
 
 
-def resolve_clock(clock: ClockAssumption, config: str, root: Path = REPO_ROOT) -> dict:
+def resolve_clock(clock: ClockAssumption, config: str, root: Path = REPO_ROOT,
+                  rtl: dict[str, str] | None = None) -> dict:
     """Frequency of one declared clock for ``config``, or why it is not available.
 
     An achieved clock is the highest frequency among the configuration's rows of
-    the synthesis summary that met timing; violating rows are never used.
+    the synthesis summary that met timing; violating rows are never used.  With
+    ``rtl`` (SHA-256 per RTL file of the simulated core) only rows whose
+    synthesis campaign recorded that same RTL are used.  ``period_ns`` is the
+    period constraint of the selected rows (None without that column); the
+    budget arithmetic of :func:`budget_metrics` uses it instead of the
+    frequency column, which is rounded to 0.1 MHz.
     """
     entry = {"clock": clock.name, "kind": clock.kind}
     if clock.kind == "assumed":
@@ -176,7 +206,11 @@ def resolve_clock(clock: ClockAssumption, config: str, root: Path = REPO_ROOT) -
         if missing:
             return unavailable(f"{clock.source} has no column {', '.join(map(repr, missing))}")
         rows = [r for r in reader if r[clock.config_column] == config]
+    entry["source_sha256"] = synth_inputs.sha256_file(path)
     met = [r for r in rows if r[clock.timing_met_column] == clock.timing_met_value]
+    met, revision_reason = synth_inputs.usable_rows(met, rtl, root)
+    if revision_reason:
+        return unavailable(revision_reason)
     freqs = []
     for row in met:
         try:
@@ -184,31 +218,56 @@ def resolve_clock(clock: ClockAssumption, config: str, root: Path = REPO_ROOT) -
         except ValueError:
             continue
         if math.isfinite(freq) and freq > 0:
-            freqs.append(freq)
+            freqs.append((freq, row))
     if not freqs:
         return unavailable(f"no row for {config!r} in {clock.source} met timing "
                            f"({len(rows)} rows for the configuration)")
-    return entry | {"available": True, "frequency_hz": max(freqs), "source": clock.source,
+    best = max(f for f, _ in freqs)
+    # The frequency column is rounded (0.1 MHz); the period of the same rows is
+    # the constraint as synthesised, so times are computed from it when present.
+    periods = sorted({synth_inputs.SynthNumber(r[synth_inputs.PERIOD_COLUMN]) for f, r in freqs
+                      if f == best and r.get(synth_inputs.PERIOD_COLUMN, "") != ""})
+    return entry | {"available": True, "frequency_hz": best,
+                    "period_ns": periods[0] if periods else None, "source": clock.source,
                     "selection": "highest frequency among the configuration's rows that met timing",
-                    "rows_for_config": len(rows), "rows_met_timing": len(met)}
+                    "rows_for_config": len(rows), "rows_met_timing": len(met),
+                    "campaigns": sorted({r.get("campaign", "") for r in met}),
+                    "same_rtl_as_simulated": None if rtl is None else True}
 
 
-def budget_metrics(params: RobotParams, trace: Trace, root: Path = REPO_ROOT) -> dict:
-    cycles = cycles_per_tick(trace)
+def budget_metrics(params: RobotParams, trace: Trace, root: Path = REPO_ROOT,
+                   rtl: dict[str, str] | None = None) -> dict:
+    """Per declared clock: the budget in cycles, the ticks whose span
+    (:func:`tick_span`) exceeds it, and the time and budget share of the
+    cycles per tick (both latencies, without the hand-off); and the slowest
+    clock at which the longest measured span still fits the budget."""
+    cycles, span = cycles_per_tick(trace), tick_span(trace)
     fs, budget_ticks = params.timing.sample_rate_hz, params.timing.budget_ticks
     clocks = []
     for clock in params.clocks:
-        entry = resolve_clock(clock, trace.config, root)
-        if entry["available"]:
+        entry = resolve_clock(clock, trace.config, root, rtl)
+        if entry["available"] and entry.get("period_ns"):
+            # The synthesised period (exact) rather than its rounded frequency.
+            period_s, budget_s = entry["period_ns"] * 1e-9, budget_ticks / fs
+            entry["budget_cycles"] = budget_s / period_s
+            entry["missed_ticks"] = int(np.sum(span * period_s > budget_s))
+            entry["transform_time_per_tick_max_s"] = float(cycles.max()) * period_s
+            entry["budget_share_max_pct"] = 100.0 * float(cycles.max()) * period_s / budget_s
+        elif entry["available"]:
             f = entry["frequency_hz"]
             entry["budget_cycles"] = f * budget_ticks / fs
-            entry["missed_ticks"] = int(np.sum(cycles * fs > f * budget_ticks))
+            entry["missed_ticks"] = int(np.sum(span * fs > f * budget_ticks))
+            entry["transform_time_per_tick_max_s"] = float(cycles.max()) / f
+            entry["budget_share_max_pct"] = 100.0 * float(cycles.max()) * fs / (f * budget_ticks)
         else:
             entry["budget_cycles"] = None
             entry["missed_ticks"] = None
         clocks.append(entry)
     return {"transform_budget_s": params.timing.budget_s, "clocks": clocks,
-            "slowest_clock_meeting_budget_hz": float(cycles.max()) * fs / budget_ticks}
+            "missed_ticks_basis": BUDGET_BASIS,
+            # At this clock the longest span fills the tick exactly (zero margin).
+            "slowest_clock_meeting_budget_hz": float(span.max()) * fs / budget_ticks,
+            "slowest_clock_basis_cycles": int(span.max())}
 
 
 STAMP_COLUMNS = ("fwd_accept_cycle", "fwd_output_cycle", "inv_accept_cycle", "inv_output_cycle")

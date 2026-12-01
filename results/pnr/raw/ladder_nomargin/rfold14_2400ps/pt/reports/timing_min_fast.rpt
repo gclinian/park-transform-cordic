@@ -1,0 +1,56 @@
+****************************************
+Report : timing
+	-path_type full_clock_expanded
+	-delay_type min
+	-input_pins
+	-nets
+	-slack_lesser_than 100.000
+	-max_paths 1
+	-transition_time
+	-capacitance
+	-sort_by slack
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 20:07:30 2026
+****************************************
+
+
+  Startpoint: g_rfold_u_rot/u_reg_15_
+               (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: g_rfold_u_rot/u_reg_15_
+               (rising edge-triggered flip-flop clocked by clk)
+  Last common pin: clk
+  Path Group: clk
+  Path Type: min
+
+  Point                                  Fanout    Cap      Trans       Incr       Path
+  ----------------------------------------------------------------------------------------
+  clock clk (rise edge)                                                0.000      0.000
+  clock source latency                                                 0.000      0.000
+  clk (in)                                                  0.000      0.000 &    0.000 r
+  clk (net)                               113  126.786 
+  g_rfold_u_rot/u_reg_15_/CLK (DFFX1_RVT)                   0.030      0.019 &    0.019 r
+  g_rfold_u_rot/u_reg_15_/QN (DFFX1_RVT)                    0.016      0.039 &    0.058 f
+  g_rfold_u_rot/n3253 (net)                 1    1.044 
+  g_rfold_u_rot/U2921/A2 (OAI22X1_RVT)                      0.016      0.000 &    0.058 f
+  g_rfold_u_rot/U2921/Y (OAI22X1_RVT)                       0.007      0.026 &    0.084 r
+  g_rfold_u_rot/n528 (net)                  1    0.705 
+  g_rfold_u_rot/u_reg_15_/D (DFFX1_RVT)                     0.007      0.000 &    0.084 r
+  data arrival time                                                               0.084
+
+  clock clk (rise edge)                                                0.000      0.000
+  clock source latency                                                 0.000      0.000
+  clk (in)                                                  0.000      0.000 &    0.000 r
+  clk (net)                               113  141.037 
+  g_rfold_u_rot/u_reg_15_/CLK (DFFX1_RVT)                   0.034      0.021 &    0.021 r
+  clock reconvergence pessimism                                        0.000      0.021
+  library hold time                                                    0.002      0.023
+  data required time                                                              0.023
+  ----------------------------------------------------------------------------------------
+  data required time                                                              0.023
+  data arrival time                                                              -0.084
+  ----------------------------------------------------------------------------------------
+  slack (MET)                                                                     0.061
+
+
+1

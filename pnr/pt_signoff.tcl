@@ -8,6 +8,12 @@
 #                capacitance, max transition, with the library limits)
 #   fast corner  NLDM ff1p16vn40c, Cmin SPEF: hold
 #
+# The slow corner also reports the worst setup path of each path group
+# (reg2reg, in2reg, reg2out: timing_groups.rpt).
+# It also records the clock root net (from the clk port, which the SDC leaves
+# without a driving cell, i.e. an ideal source, to the first clock-tree
+# buffers or flip-flops): capacitance, loads, flip-flops among them.
+#
 # After the slow-corner reports, the worst setup path is timed a second time
 # with every wire's resistance and capacitance removed (interconnect.rpt), to
 # measure what the interconnect costs on that path; this is for reading only.
@@ -101,6 +107,39 @@ redirect [file join $rpt_dir timing_blocks.rpt] {
     puts "BLOCK outputs: worst setup path ending at an output port"
     report_timing -to [all_outputs] -delay_type max -max_paths 1 -significant_digits 3 -nosplit
 }
+
+# Worst setup path per path group, for reading only: register to register,
+# input port to register, register to output port.  The rotator cores (ARCH 3,
+# 4) scale their inputs by a constant between the input pins and their first
+# register, so their clock is compared with the other cores only with this
+# split (docs/DESIGN.md 9.2).
+set reg_clock_pins [all_registers -clock_pins]
+set reg_data_pins  [all_registers -data_pins]
+set data_inputs    [remove_from_collection [all_inputs] [get_ports clk]]
+set data_outputs   [all_outputs]
+redirect [file join $rpt_dir timing_groups.rpt] {
+    puts "GROUP reg2reg: worst setup path from a register to a register"
+    report_timing -from $reg_clock_pins -to $reg_data_pins -delay_type max -max_paths 1 \
+        -input_pins -nets -significant_digits 3 -nosplit
+    puts "GROUP in2reg: worst setup path from a data input port to a register"
+    report_timing -from $data_inputs -to $reg_data_pins -delay_type max -max_paths 1 \
+        -input_pins -nets -significant_digits 3 -nosplit
+    puts "GROUP reg2out: worst setup path from a register to an output port"
+    report_timing -from $reg_clock_pins -to $data_outputs -delay_type max -max_paths 1 \
+        -input_pins -nets -significant_digits 3 -nosplit
+}
+
+# The clock root: the net from the clk port to the first clock-tree buffers
+# (or straight to the flip-flops).  The SDC gives the data inputs a driving
+# cell but not clk, so the clock enters from an ideal source.
+set clk_net [get_nets -of_objects [get_ports clk]]
+set clk_loads [get_pins -leaf -of_objects $clk_net -filter "direction==in"]
+set clk_load_cells [get_cells -of_objects $clk_loads]
+set clock_root_cap [get_attribute $clk_net total_capacitance_max]
+set clock_root_wire_cap [get_attribute $clk_net wire_capacitance_max]
+set clock_root_loads [sizeof_collection $clk_loads]
+set clock_root_seq [sizeof_collection [filter_collection $clk_load_cells "is_sequential==true"]]
+set clock_port_driver [get_attribute -quiet [get_ports clk] driving_cell_rise]
 
 set wns_max [get_attribute [get_timing_paths -delay_type max] slack]
 set wns_min [get_attribute [get_timing_paths -delay_type min] slack]
@@ -209,6 +248,11 @@ puts $fh "fast_library=$FAST_LIB"
 puts $fh "setup_wns_ns=$wns_max"
 puts $fh "hold_wns_ns=$wns_min"
 puts $fh "hold_fast_wns_ns=$wns_min_fast"
+puts $fh "clock_root_net_cap_ff=$clock_root_cap"
+puts $fh "clock_root_net_wire_cap_ff=$clock_root_wire_cap"
+puts $fh "clock_root_net_loads=$clock_root_loads"
+puts $fh "clock_root_net_flip_flops=$clock_root_seq"
+puts $fh "clock_port_driving_cell=$clock_port_driver"
 puts $fh "crit_nets_driven=$nets"
 puts $fh "crit_wire_cap_ff=$wire_cap"
 puts $fh "crit_pin_cap_ff=$pin_cap"

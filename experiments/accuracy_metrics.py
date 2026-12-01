@@ -22,7 +22,8 @@ from parkfx import Config, park_float_vec, park_int_vec
 from parkfx.fixed import F, PHASE_CODES
 
 from experiments.accuracy_bounds import E_OUT, Bounds
-from experiments.accuracy_stimulus import CODE_MAX, CODE_MIN, Stimulus
+from experiments.accuracy_stimulus import (CODE_MAX, CODE_MIN, Stimulus, joined, stimulus_sha256,
+                                           union_sha256)
 
 SCALE = float(1 << F)
 TIE_TOLERANCE = 1e-12        # relative; float64 evaluation noise is about 1e-16
@@ -41,19 +42,20 @@ class SetResult:
     latencies: tuple[int, ...]    # distinct observed latencies
     intervals: tuple[int, ...]    # distinct accept intervals (a request on every cycle)
     parts: tuple[tuple[str, int], ...] = ()   # (set name, transactions) of a union of sets
+    parts_sha256: tuple[str, ...] = ()        # stimulus_sha256 of each part of a union
 
 
 def concatenate(name: str, parts: list[SetResult]) -> SetResult:
     """Several sets of one configuration as one (the ``combined`` row)."""
     first = parts[0]
-    stim = Stimulus(name, *(np.concatenate([getattr(p.stimulus, f) for p in parts])
-                            for f in ("mode", "theta", "x", "y")))
+    stim = joined(name, [p.stimulus for p in parts])
     return SetResult(first.cfg, first.role, stim,
                      np.concatenate([p.u for p in parts]), np.concatenate([p.v for p in parts]),
                      sum(p.mismatches for p in parts), sum(p.latency_errors for p in parts),
                      tuple(sorted(set().union(*(p.latencies for p in parts)))),
                      tuple(sorted(set().union(*(p.intervals for p in parts)))),
-                     tuple((p.stimulus.name, len(p.stimulus)) for p in parts))
+                     tuple((p.stimulus.name, len(p.stimulus)) for p in parts),
+                     tuple(stimulus_sha256(p.stimulus) for p in parts))
 
 
 def set_of(result: SetResult, index: int) -> str:
@@ -173,6 +175,8 @@ def error_row(result: SetResult, target: float) -> dict:
         "worst_rtl_u_code": int(result.u[i]), "worst_rtl_v_code": int(result.v[i]),
         "worst_float_u_pu": f"{fu[i]:.10f}", "worst_float_v_pu": f"{fv[i]:.10f}",
         "worst_err_pu": e(float((eu if comp == "u" else ev)[i])),
+        "stimulus_sha256": (union_sha256(result.parts_sha256) if result.parts
+                            else stimulus_sha256(s)),
     }
 
 

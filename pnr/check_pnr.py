@@ -7,6 +7,9 @@ Works from the committed files alone (no build/ directory needed):
                raw reports under raw/ with the same parsers and must match
                exactly; achieved_clock.csv is recomputed from the summary and
                the committed campaign record
+  1b. noise    sensitivity.csv is recomputed from the summary; every rerun
+               of a common-period run (repeat, perturb_*) placed the same
+               netlist as campaign ladder
   2. settings  every run of the current flow used the committed scripts of
                this track (pnr/icc_flow.tcl, pnr/pt_signoff.tcl; SHA-256 in
                runner.json), the same tool versions, libraries, technology
@@ -21,23 +24,37 @@ Works from the committed files alone (no build/ directory needed):
   3. met rows  a row marked met has non-negative setup and hold slack (hold
                on both corners), no PrimeTime design-rule violation, zero
                routing DRCs and open nets, no floating power shape or pin and
-               a clean verify_lvs; a row marked not met says why
+               no open, short or minimum-area error in verify_lvs; a row marked
+               not met says why
   3b. rtl      every campaign records the SHA-256 of the RTL it implemented,
-               equal to the RTL of the synthesis track (results/synth/
-               rtl_sources.csv, campaign common)
-  3c. synthesis every run of a current campaign whose synthesis period the
-               synthesis track also ran has that run's cell area and worst
-               slack (results/synth/synth_summary.csv), and every current
-               campaign has such a run: the netlists placed are the ones the
-               synthesis results describe, whichever committed version of
-               syn/dc_synth.tcl made both
+               all equal, and equal to the RTL of this checkout (rtl/files.f
+               and the files it lists): the results describe the current RTL
+  3c. synthesis when results/synth describes the same RTL (rtl_sources.csv,
+               campaign common): every run of a current campaign whose
+               synthesis period the synthesis track also ran has that run's
+               cell area and worst slack (synth_summary.csv), and where
+               the synthesis track recorded a netlist hash for that period
+               (netlist_sha256), the same netlist hash (the placed netlist
+               without its date line, raw/<campaign>/syn/<run>/
+               netlist_sha256.txt), so the netlists placed are the ones the
+               synthesis results describe (at least one run must be
+               comparable; a campaign whose periods results/synth did not
+               synthesise is listed with 0).  When
+               results/synth describes other RTL, the comparison is not made
+               and this says so; achieved_clock.csv then holds no
+               post-synthesis number (check 1 recomputes it by the same rule)
+  3d. power    power.csv is recomputed from the committed PrimePower reports
+               and the window record; every figure run has a row, its stream
+               passed the oracle, the SAIF run's events equal the checked
+               run's, and every net is annotated from the SAIF
   4. figures   the layout PNGs are re-rendered from the committed placement
                extracts into a temporary directory and must be byte-identical;
                each extract belongs to a met run of the summary at the common
                period and holds exactly that run's cell count
   5. gls       when gls.csv exists: every post-route simulation passed and
-               every figure run was simulated with both scenarios on both SDF
-               corners
+               every figure run and every achieved-period run of campaign
+               ladder was simulated at its own period with both scenarios on
+               both SDF corners
   6. scrub     no committed text under results/pnr/ names a site path, host,
                user or license server
 
@@ -87,6 +104,11 @@ def check_numbers(rows: list[dict], manifest: dict) -> None:
     print(f"numbers: {len(rows)} summary rows recomputed from raw/")
 
 
+def campaign_rtl(camp: str) -> dict:
+    path = RESULTS_DIR / "raw" / camp / "rtl_hashes.json"
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
 def check_achieved(rows: list[dict], manifest: dict) -> None:
     path = RESULTS_DIR / "achieved_clock.csv"
     if not path.exists():
@@ -101,7 +123,7 @@ def check_achieved(rows: list[dict], manifest: dict) -> None:
         saved = parse_pnr.ladder_record
         parse_pnr.ladder_record = lambda campaign="ladder", _r=record: json.loads(_r.read_text())
         try:
-            again = parse_pnr.achieved_rows([dict(r) for r in rows], manifest, camp)
+            again = parse_pnr.achieved_rows([dict(r) for r in rows], manifest, camp, rtl=campaign_rtl(camp))
         finally:
             parse_pnr.ladder_record = saved
         if [{k: str(v) for k, v in r.items()} for r in again] != committed:
@@ -125,6 +147,33 @@ def check_achieved(rows: list[dict], manifest: dict) -> None:
     print("achieved: achieved_clock.csv matches the summary and the campaign record")
 
 
+def check_sensitivity(rows: list[dict]) -> None:
+    """1b. sensitivity.csv follows from the summary; every rerun placed the
+    ladder run's netlist (same SHA-256), and the identical-input repeat is
+    identical in every compared column."""
+    path = RESULTS_DIR / "sensitivity.csv"
+    again = parse_pnr.sensitivity_rows([dict(r) for r in rows])
+    if not path.exists():
+        if again:
+            fail("sensitivity.csv missing although the summary holds reruns of the common-period runs")
+        return
+    committed = parse_pnr.read_csv(path)
+    if [{k: str(v) for k, v in r.items()} for r in again] != committed:
+        fail("sensitivity.csv differs from what the summary gives")
+    for s in committed:
+        if s["same_netlist"] != "yes":
+            fail(f"sensitivity {s['campaign']}/{s['config']}: not the ladder run's netlist")
+        if s["campaign"] == parse_pnr.REPEAT_CAMPAIGN:
+            n, of = s["columns_identical"].split(" of ")
+            if n != of:
+                print(f"sensitivity: {s['config']} repeat differs in {int(of) - int(n)} of {of} columns "
+                      "(reported, not a failure)")
+    noise = parse_pnr.tool_noise(committed)
+    print(f"sensitivity: {len(committed)} reruns recomputed"
+          + (f"; tool noise {1000 * noise['setup_ns']:.1f} ps setup, {1000 * noise['hold_ns']:.1f} ps hold "
+             f"over {noise['runs']} perturbed runs" if noise else "; no perturbation campaign"))
+
+
 def campaign_record(camp: str) -> dict:
     path = RESULTS_DIR / "raw" / camp / "campaign.json"
     return json.loads(path.read_text()) if path.exists() else {}
@@ -134,7 +183,7 @@ def check_settings(rows: list[dict]) -> None:
     raw = RESULTS_DIR / "raw"
     keys_icc = ("icc_version", "library", "min_library", "tech_file", "mw_reference_library", "tluplus_max",
                 "tluplus_min", "drv_cap_scale", "drv_tran_scale", "impl_hold_margin_ns", "power_plan", "util_target",
-                "aspect_target",
+                "aspect_target", "pin_layer", "pin_width_um", "pin_depth_um",
                 "sdc_setup_uncertainty_ns")
     current = parse_pnr.current_scripts()
     # runs grouped by flow version (the set of script hashes in runner.json)
@@ -216,12 +265,18 @@ def check_settings(rows: list[dict]) -> None:
           f"current flow, {len(rows) - n_current} of retired campaigns")
     for commit, n in sorted(earlier_synthesis.items()):
         print(f"settings: {n} runs of current campaigns synthesised with {parse_pnr.SYNTH_SCRIPT} as committed "
-              f"in {commit}, not the current version; they describe what results/synth describes (3c) until "
-              "both tracks are rerun")
+              f"in {commit}, not the current version; check 3c says whether their netlists are the ones "
+              "results/synth describes")
 
 
 def check_synthesis(rows: list[dict]) -> None:
-    """3c. Netlists of current campaigns equal the synthesis track's at the same period."""
+    """3c. Netlists of current campaigns equal the synthesis track's at the same
+    period, when results/synth describes the RTL they implemented."""
+    camps = list(dict.fromkeys(r["campaign"] for r in rows))
+    reference = parse_pnr.synth_reference(campaign_rtl(camps[0]))
+    if not reference["same_rtl"]:
+        print(f"synthesis: not compared: {reference['note']}")
+        return
     synth = RESULTS_DIR.parent / "synth" / "synth_summary.csv"
     if not synth.exists():
         fail("results/synth/synth_summary.csv missing; cannot compare the synthesised netlists")
@@ -230,6 +285,7 @@ def check_synthesis(rows: list[dict]) -> None:
     for s in parse_pnr.read_csv(synth):
         track.setdefault((s["config"], s["period_constraint_ns"]), []).append(s)
     compared: dict[str, int] = {}
+    hashed: list[str] = []
     for r in rows:
         if campaign_record(r["campaign"]).get("retired"):
             continue
@@ -238,16 +294,38 @@ def check_synthesis(rows: list[dict]) -> None:
         if not refs:
             continue
         compared[r["campaign"]] += 1
+        name = f"{r['campaign']}/{r['config']} {r['period_constraint_ns']} ns"
         if not any(s["area_total_cell_um2"] == r["syn_area_total_cell_um2"]
                    and s["worst_slack_ns"] == r["syn_worst_slack_ns"] for s in refs):
-            fail(f"{r['campaign']}/{r['config']} {r['period_constraint_ns']} ns: synthesised at "
+            fail(f"{name}: synthesised at "
                  f"{r['syn_period_ns']} ns to {r['syn_area_total_cell_um2']} um2, slack "
                  f"{r['syn_worst_slack_ns']} ns, which no run of results/synth at that period gave")
-    for camp, n in compared.items():
-        if n == 0:
-            fail(f"campaign {camp}: no run at a period results/synth also synthesised, nothing to compare")
+        problem = netlist_hash_problem(r, refs)
+        if problem:
+            fail(f"{name}: {problem}")
+        elif any(s.get("netlist_sha256") for s in refs):
+            hashed.append(name)
+    if not sum(compared.values()):
+        fail("no run at a period results/synth also synthesised, nothing to compare")
     print(f"synthesis: {sum(compared.values())} runs of {len(compared)} current campaigns synthesised to the "
-          "area and slack of results/synth at the same period")
+          "area and slack of results/synth at the same period ("
+          + ", ".join(f"{camp} {n}" for camp, n in compared.items()) + "); "
+          + f"{len(hashed)} of them to the netlist hash results/synth records at that period")
+
+
+def netlist_hash_problem(row: dict, refs: list[dict]) -> str:
+    """Why a placed netlist is not the one results/synth hashed at the same
+    configuration and period ('' when it is, or when results/synth recorded
+    no hash there)."""
+    hashes = {s["netlist_sha256"] for s in refs if s.get("netlist_sha256")}
+    if not hashes:
+        return ""
+    if not row.get("syn_netlist_sha256"):
+        return "results/synth records a netlist hash at this period, this run none"
+    if row["syn_netlist_sha256"] not in hashes:
+        return (f"netlist SHA-256 {row['syn_netlist_sha256'][:12]} differs from results/synth's "
+                f"{', '.join(sorted(h[:12] for h in hashes))} at the same period")
+    return ""
 
 
 def check_met(rows: list[dict]) -> None:
@@ -260,7 +338,7 @@ def check_met(rows: list[dict]) -> None:
                     problems.append(f"{col} {r.get(col)!r}")
             for col in ("pt_max_cap_violations", "pt_max_tran_violations", "pt_other_violations",
                         "route_drc_violations", "route_open_nets", "pg_floating_shapes", "pg_floating_pins",
-                        "lvs_open_nets", "lvs_short_nets"):
+                        "lvs_open_nets", "lvs_short_nets", "lvs_area_errors"):
                 if r.get(col) != "0":
                     problems.append(f"{col} {r.get(col)!r}")
             if r["outcome"] != "met":
@@ -274,26 +352,25 @@ def check_met(rows: list[dict]) -> None:
                     and all(r.get(c) == "0" for c in ("pt_max_cap_violations", "pt_max_tran_violations",
                                                       "pt_other_violations", "route_drc_violations",
                                                       "route_open_nets", "pg_floating_shapes", "pg_floating_pins",
-                                                      "lvs_open_nets", "lvs_short_nets")):
+                                                      "lvs_open_nets", "lvs_short_nets",
+                                                      "lvs_area_errors")):
                 fail(f"{name} is marked not met although every criterion in the CSV passes")
     print(f"met rows: {sum(r['met'] == 'yes' for r in rows)} met, {sum(r['met'] != 'yes' for r in rows)} not met")
 
 
 def check_rtl(rows: list[dict]) -> None:
-    """Every campaign's RTL hashes equal the synthesis track's (campaign common)."""
-    synth = RESULTS_DIR.parent / "synth" / "rtl_sources.csv"
-    if not synth.exists():
-        fail("results/synth/rtl_sources.csv missing; cannot check the RTL")
-        return
-    ref = {r["file"]: r["sha256"] for r in parse_pnr.read_csv(synth) if r["campaign"] == "common"}
-    for camp in dict.fromkeys(r["campaign"] for r in rows):
-        path = RESULTS_DIR / "raw" / camp / "rtl_hashes.json"
-        if not path.exists():
+    """3b. Every campaign implemented the RTL of this checkout."""
+    ref = parse_pnr.checkout_rtl()
+    camps = list(dict.fromkeys(r["campaign"] for r in rows))
+    for camp in camps:
+        mine = campaign_rtl(camp)
+        if not mine:
             fail(f"raw/{camp}/rtl_hashes.json missing: the campaign's RTL is not recorded")
-            continue
-        if json.loads(path.read_text()) != ref:
-            fail(f"campaign {camp} implemented other RTL than results/synth (campaign common)")
-    print(f"rtl: {len(dict.fromkeys(r['campaign'] for r in rows))} campaigns, RTL equal to results/synth/rtl_sources.csv")
+        elif mine != ref:
+            differ = sorted(k for k in set(mine) | set(ref) if mine.get(k) != ref.get(k))
+            fail(f"campaign {camp} implemented other RTL than this checkout ({', '.join(differ)}); "
+                 "rerun the place-and-route campaigns (make pnr)")
+    print(f"rtl: {len(camps)} campaigns, RTL equal to this checkout's rtl/files.f and its files")
 
 
 def check_figures(rows: list[dict]) -> None:
@@ -345,17 +422,67 @@ def check_gls() -> None:
                     "protocol_errors", "timing_check_violations", "sdf_other_errors"):
             if r.get(col, "0") not in ("0", ""):
                 fail(f"gls {r['config']} {r['scenario']}: {col} = {r[col]}")
-    figs = {(layout.read_json_gz(p)["config"]) for p in (RESULTS_DIR / "placement").glob("*.json.gz")}
-    # every figure run, both SDF corners (slow: max delays, fast: min delays), both scenarios
+    # every figure run (common period) and every achieved-period run of
+    # campaign ladder, at its own period, on both SDF corners (slow: max
+    # delays, fast: min delays), with both scenarios
+    targets = {(e["config"], e["period_ns"]) for e in
+               (layout.read_json_gz(p) for p in (RESULTS_DIR / "placement").glob("*.json.gz"))}
+    ach = RESULTS_DIR / "achieved_clock.csv"
+    if ach.exists():
+        targets |= {(a["config"], a["achieved_period_ns"]) for a in parse_pnr.read_csv(ach)
+                    if a["campaign"] == "ladder" and a["achieved_period_ns"]}
     simulated = {}
     for r in rows:
-        if r["ok"] == "yes":
-            simulated.setdefault(r["config"], set()).add((r.get("sdf_corner", "max"), r["scenario"].split(" ")[0]))
+        if r["ok"] == "yes" and r.get("campaign", "ladder") == "ladder":
+            simulated.setdefault((r["config"], r["period_constraint_ns"]), set()).add(
+                (r.get("sdf_corner", "max"), r["scenario"].split(" ")[0]))
     want = {(c, s) for c in ("max", "min") for s in ("protocol", "random")}
-    missing = {f for f in figs if not want <= simulated.get(f, set())}
+    missing = {f for f in targets if not want <= simulated.get(f, set())}
     if missing:
         fail(f"gls: no passing post-route simulation for {sorted(missing)}")
-    print(f"gls: {len(rows)} simulations, all passing" if not missing else "gls: incomplete")
+    print(f"gls: {len(rows)} simulations of {len(targets)} layouts (common and achieved periods), all passing"
+          if not missing else "gls: incomplete")
+
+
+def check_power(rows: list[dict]) -> None:
+    """3d. power.csv follows from the committed PrimePower reports."""
+    path = RESULTS_DIR / "power.csv"
+    figs = {layout.read_json_gz(p)["run"] for p in (RESULTS_DIR / "placement").glob("*.json.gz")}
+    if not path.exists():
+        if figs:
+            fail("power.csv missing: no post-route power of the figure runs")
+        return
+    committed = parse_pnr.read_csv(path)
+    by_run = {(r["campaign"], r["config"], r["period_constraint_ns"]): r for r in rows}
+    seen = set()
+    for c in committed:
+        key = (c["campaign"], c["config"], c["period_constraint_ns"])
+        run_dir = RESULTS_DIR / "raw" / c["campaign"] / f"{c['config']}_{round(float(c['period_constraint_ns']) * 1000)}ps"
+        seen.add(f"{c['campaign']}/{run_dir.name}")
+        try:
+            again = parse_pnr.power_row(run_dir, c["campaign"], by_run.get(key))
+        except Exception as exc:  # noqa: BLE001 - any parser failure is a check failure
+            fail(f"power {run_dir.name}: raw reports do not parse ({exc})")
+            continue
+        if again is None:
+            fail(f"power {run_dir.name}: no committed PrimePower reports")
+            continue
+        for k, v in c.items():
+            if str(again.get(k, "")) != v:
+                fail(f"power {run_dir.name}: {k} = {v!r} in power.csv, {again.get(k)!r} from the raw reports")
+        if c["stream_ok"] != "yes" or c["saif_run_events_equal"] != "yes" or c["sdf_annotated"] != "yes" \
+                or c["timing_check_violations"] != "0":
+            fail(f"power {run_dir.name}: the stream or its SAIF run failed")
+        if c["saif_nets_not_annotated"] != "0":
+            fail(f"power {run_dir.name}: {c['saif_nets_not_annotated']} nets without switching activity from the SAIF")
+        recorded = json.loads((run_dir / "power" / "window.json").read_text()).get("scripts_sha256", {})
+        for rel in ("pnr/pt_power.tcl", "pnr/power_pnr.py", "pnr/gls_pnr.py"):
+            if recorded.get(rel) != parse_pnr.file_sha256(REPO_ROOT / rel):
+                fail(f"power {run_dir.name}: made with another {rel} than the committed one; rerun pnr/power_pnr.py")
+    missing = figs - seen
+    if missing:
+        fail(f"power: no row for the figure runs {sorted(missing)}")
+    print(f"power: {len(committed)} PrimePower rows recomputed from raw/")
 
 
 def check_scrub() -> None:
@@ -375,11 +502,13 @@ def main() -> None:
     manifest = parse_pnr.load_manifest()
     check_numbers(rows, manifest)
     check_achieved(rows, manifest)
+    check_sensitivity(rows)
     check_settings(rows)
     check_met(rows)
     check_rtl(rows)
     check_synthesis(rows)
     check_figures(rows)
+    check_power(rows)
     check_gls()
     check_scrub()
     if failures:

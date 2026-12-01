@@ -70,7 +70,9 @@ class ClosedLoop:
                 id_true, iq_true, vd, vq, inv.out0, inv.out1, iq_limited, v_limited,
                 fwd.theta_code, fwd.input_clipped, inv.input_clipped,
                 fwd.seq, fwd.accept_cycle, fwd.output_cycle,
-                inv.seq, inv.accept_cycle, inv.output_cycle)
+                inv.seq, inv.accept_cycle, inv.output_cycle,
+                fwd.x_code, fwd.y_code, fwd.u_code, fwd.v_code,
+                inv.x_code, inv.y_code, inv.u_code, inv.v_code)
 
 
 def run_closed_loop(params: RobotParams, backend, run: str,

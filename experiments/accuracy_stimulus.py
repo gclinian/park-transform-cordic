@@ -14,11 +14,17 @@ Three sets, identical for every configuration:
 
 The first two are the "ordinary vectors of norm at most 1" of the brief.  A
 fourth set of norm <= 1, aimed at the largest error of each output, depends on
-the configuration and lives in ``experiments/accuracy_aimed.py``; the accuracy
-target applies to all three norm <= 1 sets together.
+the configuration and lives in ``experiments/accuracy_aimed.py`` (with the
+cross-family set ``aimed_cross``); the accuracy target applies to all norm <= 1
+sets of a configuration together.
+
+Every set is identified by :func:`stimulus_sha256` of its transactions, and a
+union of sets by :func:`union_sha256` of its parts, so that two
+configurations can be shown to have run the same vectors.
 """
 from __future__ import annotations
 
+import hashlib
 import math
 from dataclasses import dataclass
 
@@ -55,6 +61,29 @@ class Stimulus:
     def norm_pu(self) -> np.ndarray:
         """Input vector norm in p.u. of every transaction."""
         return np.hypot(self.x, self.y) / ONE
+
+
+STIMULUS_FIELDS = ("mode", "theta", "x", "y")
+STIMULUS_ENCODING = ("SHA-256 of mode, theta, x and y as little-endian int32, all of one field "
+                     "after the other; a union of sets: SHA-256 of the sorted hashes of its "
+                     "parts, one per line")
+
+
+def stimulus_sha256(stim: Stimulus) -> str:
+    """See ``STIMULUS_ENCODING``: the identity of a set's transactions, in order."""
+    return hashlib.sha256(b"".join(np.asarray(getattr(stim, f)).astype("<i4").tobytes()
+                                   for f in STIMULUS_FIELDS)).hexdigest()
+
+
+def union_sha256(hashes) -> str:
+    """The identity of a union of sets from the hashes of its parts, whatever their order."""
+    return hashlib.sha256("\n".join(sorted(hashes)).encode()).hexdigest()
+
+
+def joined(name: str, parts: list[Stimulus]) -> Stimulus:
+    """``parts`` one after the other as one set called ``name``."""
+    return Stimulus(name, *(np.concatenate([getattr(p, f) for p in parts])
+                            for f in STIMULUS_FIELDS))
 
 
 def _stimulus(name: str, mode, theta, x, y) -> Stimulus:

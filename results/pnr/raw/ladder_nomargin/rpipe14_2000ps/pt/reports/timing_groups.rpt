@@ -1,0 +1,259 @@
+GROUP reg2reg: worst setup path from a register to a register
+****************************************
+Report : timing
+	-path_type full
+	-delay_type max
+	-input_pins
+	-nets
+	-max_paths 1
+	-sort_by slack
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 19:46:35 2026
+****************************************
+
+Warning: There are 16 invalid end points for constrained paths. (UITE-416)
+
+  Startpoint: g_rpipe_u_rot/rot_z_reg_12__23_
+               (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: g_rpipe_u_rot/rot_x_reg_13__24_
+               (rising edge-triggered flip-flop clocked by clk)
+  Last common pin: clk
+  Path Group: clk
+  Path Type: max
+
+  Point                                              Fanout       Incr       Path
+  --------------------------------------------------------------------------------------
+  clock clk (rise edge)                                          0.000      0.000
+  clock network delay (propagated)                               0.103      0.103
+  g_rpipe_u_rot/rot_z_reg_12__23_/CLK (DFFX2_RVT)                0.000      0.103 r
+  g_rpipe_u_rot/rot_z_reg_12__23_/QN (DFFX2_RVT)                 0.141 &    0.244 r
+  g_rpipe_u_rot/n7176 (net)                             1 
+  g_rpipe_u_rot/U1171/A (NBUFFX8_RVT)                            0.000 &    0.244 r
+  g_rpipe_u_rot/U1171/Y (NBUFFX8_RVT)                            0.066 &    0.311 r
+  g_rpipe_u_rot/n1886 (net)                            16 
+  g_rpipe_u_rot/U1172/A (INVX8_RVT)                              0.001 &    0.311 r
+  g_rpipe_u_rot/U1172/Y (INVX8_RVT)                              0.054 &    0.365 f
+  g_rpipe_u_rot/n1931 (net)                            34 
+  g_rpipe_u_rot/U3395/A2 (XNOR2X2_RVT)                           0.009 &    0.374 f
+  g_rpipe_u_rot/U3395/Y (XNOR2X2_RVT)                            0.146 &    0.520 r
+  g_rpipe_u_rot/n2280 (net)                             9 
+  g_rpipe_u_rot/U3440/A1 (NAND2X0_RVT)                           0.000 &    0.520 r
+  g_rpipe_u_rot/U3440/Y (NAND2X0_RVT)                            0.070 &    0.590 f
+  g_rpipe_u_rot/n2349 (net)                             3 
+  g_rpipe_u_rot/U3441/A (INVX0_RVT)                              0.000 &    0.590 f
+  g_rpipe_u_rot/U3441/Y (INVX0_RVT)                              0.042 &    0.633 r
+  g_rpipe_u_rot/n2302 (net)                             1 
+  g_rpipe_u_rot/U3444/A1 (NOR2X0_RVT)                            0.000 &    0.633 r
+  g_rpipe_u_rot/U3444/Y (NOR2X0_RVT)                             0.083 &    0.715 f
+  g_rpipe_u_rot/n2303 (net)                             1 
+  g_rpipe_u_rot/U111/A3 (OAI21X1_RVT)                            0.000 &    0.715 f
+  g_rpipe_u_rot/U111/Y (OAI21X1_RVT)                             0.096 &    0.812 r
+  g_rpipe_u_rot/n2327 (net)                             2 
+  g_rpipe_u_rot/U3448/A1 (AOI21X1_RVT)                           0.000 &    0.812 r
+  g_rpipe_u_rot/U3448/Y (AOI21X1_RVT)                            0.091 &    0.903 f
+  g_rpipe_u_rot/n2307 (net)                             1 
+  g_rpipe_u_rot/U3449/A3 (OAI21X1_RVT)                           0.000 &    0.903 f
+  g_rpipe_u_rot/U3449/Y (OAI21X1_RVT)                            0.094 &    0.998 r
+  g_rpipe_u_rot/n2309 (net)                             1 
+  g_rpipe_u_rot/U3450/A3 (AO21X1_RVT)                            0.000 &    0.998 r
+  g_rpipe_u_rot/U3450/Y (AO21X1_RVT)                             0.061 &    1.058 r
+  g_rpipe_u_rot/n2316 (net)                             1 
+  g_rpipe_u_rot/U3456/CI (FADDX1_RVT)                            0.000 &    1.058 r
+  g_rpipe_u_rot/U3456/CO (FADDX1_RVT)                            0.097 &    1.155 r
+  g_rpipe_u_rot/n2315 (net)                             1 
+  g_rpipe_u_rot/U3455/CI (FADDX1_RVT)                            0.000 &    1.155 r
+  g_rpipe_u_rot/U3455/CO (FADDX1_RVT)                            0.100 &    1.255 r
+  g_rpipe_u_rot/n2314 (net)                             1 
+  g_rpipe_u_rot/U3454/CI (FADDX1_RVT)                            0.000 &    1.255 r
+  g_rpipe_u_rot/U3454/CO (FADDX1_RVT)                            0.101 &    1.356 r
+  g_rpipe_u_rot/n2313 (net)                             1 
+  g_rpipe_u_rot/U3453/CI (FADDX1_RVT)                            0.000 &    1.356 r
+  g_rpipe_u_rot/U3453/CO (FADDX1_RVT)                            0.107 &    1.463 r
+  g_rpipe_u_rot/n2312 (net)                             1 
+  g_rpipe_u_rot/U3452/CI (FADDX1_RVT)                            0.000 &    1.463 r
+  g_rpipe_u_rot/U3452/CO (FADDX1_RVT)                            0.118 &    1.581 r
+  g_rpipe_u_rot/n2311 (net)                             1 
+  g_rpipe_u_rot/U3451/CI (FADDX1_RVT)                            0.000 &    1.581 r
+  g_rpipe_u_rot/U3451/CO (FADDX1_RVT)                            0.105 &    1.686 r
+  g_rpipe_u_rot/n2317 (net)                             1 
+  g_rpipe_u_rot/U3457/CI (FADDX1_RVT)                            0.000 &    1.686 r
+  g_rpipe_u_rot/U3457/CO (FADDX1_RVT)                            0.102 &    1.789 r
+  g_rpipe_u_rot/n2318 (net)                             1 
+  g_rpipe_u_rot/U3458/CI (FADDX1_RVT)                            0.000 &    1.789 r
+  g_rpipe_u_rot/U3458/CO (FADDX1_RVT)                            0.095 &    1.884 r
+  g_rpipe_u_rot/n2322 (net)                             1 
+  g_rpipe_u_rot/U316/A1 (XOR2X1_RVT)                             0.000 &    1.884 r
+  g_rpipe_u_rot/U316/Y (XOR2X1_RVT)                              0.117 &    2.001 f
+  g_rpipe_u_rot/g_stage_12__chain_1__x__24_ (net)       1 
+  g_rpipe_u_rot/rot_x_reg_13__24_/D (DFFX1_RVT)                  0.000 &    2.001 f
+  data arrival time                                                         2.001
+
+  clock clk (rise edge)                                          2.000      2.000
+  clock network delay (propagated)                               0.094      2.094
+  clock reconvergence pessimism                                  0.000      2.094
+  clock uncertainty                                             -0.050      2.044
+  g_rpipe_u_rot/rot_x_reg_13__24_/CLK (DFFX1_RVT)                           2.044 r
+  library setup time                                            -0.039      2.005
+  data required time                                                        2.005
+  --------------------------------------------------------------------------------------
+  data required time                                                        2.005
+  data arrival time                                                        -2.001
+  --------------------------------------------------------------------------------------
+  slack (MET)                                                               0.004
+
+
+GROUP in2reg: worst setup path from a data input port to a register
+****************************************
+Report : timing
+	-path_type full
+	-delay_type max
+	-input_pins
+	-nets
+	-max_paths 1
+	-sort_by slack
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 19:46:35 2026
+****************************************
+
+Warning: There are 16 invalid end points for constrained paths. (UITE-416)
+
+  Startpoint: x[5] (input port clocked by clk)
+  Endpoint: g_rpipe_u_rot/rot_y_reg_0__13_
+               (rising edge-triggered flip-flop clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Point                                           Fanout       Incr       Path
+  -----------------------------------------------------------------------------------
+  clock clk (rise edge)                                       0.000      0.000
+  clock network delay (propagated)                            0.000      0.000
+  input external delay                                        0.400      0.400 f
+  x[5] (in)                                                   0.021 &    0.421 f
+  x[5] (net)                                         1 
+  U9/A (INVX8_RVT)                                            0.000 &    0.421 f
+  U9/Y (INVX8_RVT)                                            0.028 &    0.449 r
+  n7 (net)                                           1 
+  U10/A (INVX16_RVT)                                          0.000 &    0.449 r
+  U10/Y (INVX16_RVT)                                          0.020 &    0.469 f
+  n8 (net)                                           9 
+  g_rpipe_u_rot/U675/A (INVX4_RVT)                            0.000 &    0.469 f
+  g_rpipe_u_rot/U675/Y (INVX4_RVT)                            0.033 &    0.502 r
+  g_rpipe_u_rot/n1526 (net)                          6 
+  g_rpipe_u_rot/U1844/B (FADDX1_RVT)                          0.001 &    0.503 r
+  g_rpipe_u_rot/U1844/CO (FADDX1_RVT)                         0.103 &    0.606 r
+  g_rpipe_u_rot/n218 (net)                           1 
+  g_rpipe_u_rot/U1853/CI (FADDX2_RVT)                         0.000 &    0.606 r
+  g_rpipe_u_rot/U1853/CO (FADDX2_RVT)                         0.113 &    0.718 r
+  g_rpipe_u_rot/n409 (net)                           3 
+  g_rpipe_u_rot/U7774/A2 (NAND2X0_RVT)                        0.000 &    0.718 r
+  g_rpipe_u_rot/U7774/Y (NAND2X0_RVT)                         0.049 &    0.767 f
+  g_rpipe_u_rot/n7514 (net)                          1 
+  g_rpipe_u_rot/U7777/A3 (NAND3X0_RVT)                        0.000 &    0.767 f
+  g_rpipe_u_rot/U7777/Y (NAND3X0_RVT)                         0.067 &    0.834 r
+  g_rpipe_u_rot/n419 (net)                           1 
+  g_rpipe_u_rot/U1996/B (FADDX1_RVT)                          0.000 &    0.834 r
+  g_rpipe_u_rot/U1996/S (FADDX1_RVT)                          0.172 &    1.007 f
+  g_rpipe_u_rot/n961 (net)                           3 
+  g_rpipe_u_rot/U1994/A (INVX1_RVT)                           0.000 &    1.007 f
+  g_rpipe_u_rot/U1994/Y (INVX1_RVT)                           0.038 &    1.045 r
+  g_rpipe_u_rot/n416 (net)                           1 
+  g_rpipe_u_rot/U1995/B0 (HADDX1_RVT)                         0.000 &    1.045 r
+  g_rpipe_u_rot/U1995/SO (HADDX1_RVT)                         0.109 &    1.154 f
+  g_rpipe_u_rot/n440 (net)                           2 
+  g_rpipe_u_rot/U683/A2 (NOR2X2_RVT)                          0.000 &    1.154 f
+  g_rpipe_u_rot/U683/Y (NOR2X2_RVT)                           0.088 &    1.242 r
+  g_rpipe_u_rot/n6797 (net)                          4 
+  g_rpipe_u_rot/U586/A1 (NOR2X0_RVT)                          0.000 &    1.242 r
+  g_rpipe_u_rot/U586/Y (NOR2X0_RVT)                           0.082 &    1.324 f
+  g_rpipe_u_rot/n1199 (net)                          2 
+  g_rpipe_u_rot/U2007/A1 (NAND2X0_RVT)                        0.000 &    1.324 f
+  g_rpipe_u_rot/U2007/Y (NAND2X0_RVT)                         0.074 &    1.398 r
+  g_rpipe_u_rot/n1383 (net)                          3 
+  g_rpipe_u_rot/U2703/A (INVX1_RVT)                           0.000 &    1.398 r
+  g_rpipe_u_rot/U2703/Y (INVX1_RVT)                           0.068 &    1.467 f
+  g_rpipe_u_rot/n1692 (net)                          6 
+  g_rpipe_u_rot/U473/A1 (AND2X1_RVT)                          0.000 &    1.467 f
+  g_rpipe_u_rot/U473/Y (AND2X1_RVT)                           0.074 &    1.541 f
+  g_rpipe_u_rot/n1671 (net)                          1 
+  g_rpipe_u_rot/U3017/A2 (AND2X1_RVT)                         0.000 &    1.541 f
+  g_rpipe_u_rot/U3017/Y (AND2X1_RVT)                          0.058 &    1.599 f
+  g_rpipe_u_rot/n7480 (net)                          1 
+  g_rpipe_u_rot/U3018/A1 (OR2X1_RVT)                          0.000 &    1.599 f
+  g_rpipe_u_rot/U3018/Y (OR2X1_RVT)                           0.067 &    1.666 f
+  g_rpipe_u_rot/n1680 (net)                          1 
+  g_rpipe_u_rot/U8/A1 (XNOR2X2_RVT)                           0.000 &    1.666 f
+  g_rpipe_u_rot/U8/Y (XNOR2X2_RVT)                            0.092 &    1.758 f
+  g_rpipe_u_rot/n6873 (net)                          2 
+  g_rpipe_u_rot/U1335/A1 (OAI22X2_RVT)                        0.000 &    1.758 f
+  g_rpipe_u_rot/U1335/Y (OAI22X2_RVT)                         0.126 &    1.884 r
+  g_rpipe_u_rot/n132 (net)                           1 
+  g_rpipe_u_rot/U2967/A2 (OR2X1_RVT)                          0.000 &    1.885 r
+  g_rpipe_u_rot/U2967/Y (OR2X1_RVT)                           0.067 &    1.952 r
+  g_rpipe_u_rot/n601 (net)                           1 
+  g_rpipe_u_rot/rot_y_reg_0__13_/D (DFFX1_RVT)                0.000 &    1.952 r
+  data arrival time                                                      1.952
+
+  clock clk (rise edge)                                       2.000      2.000
+  clock network delay (propagated)                            0.058      2.058
+  clock reconvergence pessimism                               0.000      2.058
+  clock uncertainty                                          -0.050      2.008
+  g_rpipe_u_rot/rot_y_reg_0__13_/CLK (DFFX1_RVT)                         2.008 r
+  library setup time                                         -0.051      1.957
+  data required time                                                     1.957
+  -----------------------------------------------------------------------------------
+  data required time                                                     1.957
+  data arrival time                                                     -1.952
+  -----------------------------------------------------------------------------------
+  slack (MET)                                                            0.005
+
+
+GROUP reg2out: worst setup path from a register to an output port
+****************************************
+Report : timing
+	-path_type full
+	-delay_type max
+	-input_pins
+	-nets
+	-max_paths 1
+	-sort_by slack
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 19:46:35 2026
+****************************************
+
+
+  Startpoint: g_rpipe_u_rot/out_valid_reg
+               (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: out_valid (output port clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Point                                             Fanout       Incr       Path
+  -------------------------------------------------------------------------------------
+  clock clk (rise edge)                                         0.000      0.000
+  clock network delay (propagated)                              0.061      0.061
+  g_rpipe_u_rot/out_valid_reg/CLK (DFFSSRX1_RVT)                0.000      0.061 r
+  g_rpipe_u_rot/out_valid_reg/Q (DFFSSRX1_RVT)                  0.184 &    0.245 f
+  g_rpipe_u_rot/out_valid (net)                        1 
+  U13/A (NBUFFX4_RVT)                                           0.000 &    0.245 f
+  U13/Y (NBUFFX4_RVT)                                           0.077 &    0.322 f
+  out_valid (net)                                      1 
+  out_valid (out)                                               0.004 &    0.326 f
+  data arrival time                                                        0.326
+
+  clock clk (rise edge)                                         2.000      2.000
+  clock network delay (propagated)                              0.000      2.000
+  clock reconvergence pessimism                                 0.000      2.000
+  clock uncertainty                                            -0.050      1.950
+  output external delay                                        -0.400      1.550
+  data required time                                                       1.550
+  -------------------------------------------------------------------------------------
+  data required time                                                       1.550
+  data arrival time                                                       -0.326
+  -------------------------------------------------------------------------------------
+  slack (MET)                                                              1.224
+
+
+1

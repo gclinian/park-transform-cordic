@@ -509,16 +509,26 @@ def test_regeneration_check_detects_one_ulp(model_traces):
 
 
 def test_budget_counts_missed_ticks_at_the_boundary(model_traces):
+    """The budget holds a tick's whole span, forward input to inverse output:
+    both latencies plus the one-edge hand-off between the dependent
+    transactions.  At the clock that only the latencies would fill (36 x 10 kHz
+    for fold14) every tick misses it."""
     trace = model_traces["fold14"]
     cycles = 2 * Config.from_name("fold14").latency
-    slowest = checks.budget_metrics(PARAMS, trace)["slowest_clock_meeting_budget_hz"]
-    assert slowest == cycles * PARAMS.timing.sample_rate_hz / PARAMS.timing.budget_ticks
+    span = cycles + 1
+    budget = checks.budget_metrics(PARAMS, trace)
+    slowest = budget["slowest_clock_meeting_budget_hz"]
+    assert slowest == span * PARAMS.timing.sample_rate_hz / PARAMS.timing.budget_ticks
+    assert budget["slowest_clock_basis_cycles"] == span
+    latencies_only = cycles * PARAMS.timing.sample_rate_hz / PARAMS.timing.budget_ticks
     clocks = (ClockAssumption("at_limit", "assumed", frequency_hz=slowest),
               ClockAssumption("just_below", "assumed", frequency_hz=slowest - 1.0),
+              ClockAssumption("latencies_only", "assumed", frequency_hz=latencies_only),
               ClockAssumption("fast", "assumed", frequency_hz=100e6))
-    at_limit, below, fast = checks.budget_metrics(replace(PARAMS, clocks=clocks), trace)["clocks"]
-    assert at_limit["missed_ticks"] == 0 and at_limit["budget_cycles"] == cycles
+    at_limit, below, short, fast = checks.budget_metrics(replace(PARAMS, clocks=clocks), trace)["clocks"]
+    assert at_limit["missed_ticks"] == 0 and at_limit["budget_cycles"] == span
     assert below["missed_ticks"] == len(trace)
+    assert short["missed_ticks"] == len(trace)
     assert fast["missed_ticks"] == 0
 
 

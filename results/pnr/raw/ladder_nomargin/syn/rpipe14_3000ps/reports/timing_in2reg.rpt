@@ -1,0 +1,72 @@
+ 
+****************************************
+Report : timing
+        -path full
+        -delay max
+        -max_paths 1
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 21:47:14 2026
+****************************************
+
+ # A fanout number of 1000 was used for high fanout net computations.
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+  Startpoint: x[6] (input port clocked by clk)
+  Endpoint: g_rpipe_u_rot/rot_y_reg_0__17_
+            (rising edge-triggered flip-flop clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Des/Clust/Port     Wire Load Model       Library
+  ------------------------------------------------
+  park_core          ForQA                 saed32rvt_ss0p95v125c
+
+  Point                                                    Incr       Path
+  ---------------------------------------------------------------------------
+  clock clk (rise edge)                                   0.000      0.000
+  clock network delay (ideal)                             0.000      0.000
+  input external delay                                    0.600      0.600 r
+  x[6] (in)                                               0.031      0.631 r
+  g_rpipe_u_rot/x[6] (park_rot_pipe_N_ITER14_UNROLL1)     0.000      0.631 r
+  g_rpipe_u_rot/U646/Y (INVX1_RVT)                        0.069      0.699 f
+  g_rpipe_u_rot/U2507/SO (HADDX1_RVT)                     0.129      0.828 r
+  g_rpipe_u_rot/U2506/S (FADDX1_RVT)                      0.147      0.976 f
+  g_rpipe_u_rot/U2504/Y (NOR2X0_RVT)                      0.082      1.058 r
+  g_rpipe_u_rot/U2513/Y (OAI21X1_RVT)                     0.103      1.161 f
+  g_rpipe_u_rot/U2515/Y (AOI21X1_RVT)                     0.093      1.254 r
+  g_rpipe_u_rot/U2516/Y (OAI21X1_RVT)                     0.096      1.350 f
+  g_rpipe_u_rot/U2537/Y (AOI21X1_RVT)                     0.099      1.450 r
+  g_rpipe_u_rot/U450/Y (INVX0_RVT)                        0.033      1.482 f
+  g_rpipe_u_rot/U430/Y (AOI21X1_RVT)                      0.116      1.598 r
+  g_rpipe_u_rot/U2770/Y (AOI21X1_RVT)                     0.102      1.700 f
+  g_rpipe_u_rot/U401/Y (OAI21X1_RVT)                      0.118      1.818 r
+  g_rpipe_u_rot/U374/Y (INVX1_RVT)                        0.044      1.861 f
+  g_rpipe_u_rot/U354/Y (OAI21X1_RVT)                      0.125      1.987 r
+  g_rpipe_u_rot/U342/Y (INVX1_RVT)                        0.033      2.020 f
+  g_rpipe_u_rot/U313/Y (OAI21X1_RVT)                      0.120      2.140 r
+  g_rpipe_u_rot/U300/Y (INVX1_RVT)                        0.033      2.173 f
+  g_rpipe_u_rot/U287/Y (OAI21X1_RVT)                      0.122      2.295 r
+  g_rpipe_u_rot/U3396/Y (AOI21X1_RVT)                     0.098      2.393 f
+  g_rpipe_u_rot/U263/Y (XNOR2X1_RVT)                      0.104      2.497 f
+  g_rpipe_u_rot/U3418/Y (OAI22X1_RVT)                     0.092      2.589 r
+  g_rpipe_u_rot/U3419/Y (OR2X1_RVT)                       0.049      2.637 r
+  g_rpipe_u_rot/rot_y_reg_0__17_/D (DFFX1_RVT)            0.000      2.637 r
+  data arrival time                                                  2.637
+
+  clock clk (rise edge)                                   3.000      3.000
+  clock network delay (ideal)                             0.000      3.000
+  clock uncertainty                                      -0.050      2.950
+  g_rpipe_u_rot/rot_y_reg_0__17_/CLK (DFFX1_RVT)          0.000      2.950 r
+  library setup time                                     -0.045      2.905
+  data required time                                                 2.905
+  ---------------------------------------------------------------------------
+  data required time                                                 2.905
+  data arrival time                                                 -2.637
+  ---------------------------------------------------------------------------
+  slack (MET)                                                        0.267
+
+
+1

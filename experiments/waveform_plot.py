@@ -8,14 +8,21 @@ each tagged with the transaction number (adjacent tags that would overlap
 share one tag ``#first–#last``).  Brackets above the rows give the latency of
 the isolated request, the II of the first two burst requests (a start-up
 interval: it begins before the first burst output) and the first-to-last burst
-duration, all read from the event log.  A valid bus segment shows its value
-where the value fits and otherwise its transaction number; a new segment
-starts after every transfer, and the bus is grey where it is not valid.  The
-table under the diagram lists every transaction in full.
+duration, all read from the event log.  A shaded band marks the rotation
+cycles of every transaction of a CORDIC or rotator core, measured in the
+waveform (:func:`rotation_cycles`), and a bracket gives their number for the
+isolated request.  A valid bus segment shows its value where the value fits
+and otherwise its transaction number; a new segment starts after every
+transfer, and the bus is grey where it is not valid.  A folded core that
+applies several micro-rotations per clock (``UNROLL`` > 1) gets one derived
+row under its counter, ``UNROLL * cnt``: the first micro-rotation of the
+cycle (docs/DESIGN.md 9.1); it is computed from ``cnt`` and is not an RTL
+signal.  The table under the diagram lists every transaction in full.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, replace
 from typing import Sequence
 
 from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -95,6 +102,73 @@ def transactions(events: Sequence[Event]) -> list[Transaction]:
 
 def edges(n: int) -> str:
     return f"{n} edge" if n == 1 else f"{n} edges"
+
+
+# --------------------------------------------------------------------------
+# Rotation cycles, measured in the waveform
+# --------------------------------------------------------------------------
+
+_STAGE_VALID = re.compile(r".*\.vld\[(\d+)\]")
+
+
+def _internal(wave: Wave, name: str) -> list[SignalSpec]:
+    return [s for s in wave.signals if s.group == "internal" and s.label.rsplit(".", 1)[-1] == name]
+
+
+def _last_stage_valid(wave: Wave) -> SignalSpec | None:
+    """The valid bit of the last rotation stage: the highest ``vld[k]`` (stage
+    ``P0``/``R0`` is ``vld[0]``, stage ``Pk``/``Rk`` registers rotation cycle k)."""
+    stages = [(int(m.group(1)), s) for s in wave.signals if s.group == "internal"
+              and (m := _STAGE_VALID.fullmatch(s.label))]
+    return max(stages, key=lambda t: t[0])[1] if stages else None
+
+
+def rotation_cycles(wave: Wave) -> list[int] | None:
+    """Rotation cycles of every transaction, from the waveform alone:
+
+    * folded core: the edges after its acceptance at which ``busy`` is sampled
+      high (micro-rotations registered at each of them);
+    * pipelined core: the k-th edge at which the last rotation stage's valid is
+      sampled high belongs to the k-th accepted request (the stages are in
+      order), and that stage registered the request's last rotation cycle one
+      edge earlier: edge - acceptance - 1;
+    * ``None`` for a core with neither signal (the LUT: no rotation).
+    """
+    busy = _internal(wave, "busy")
+    if busy:
+        values = wave.values[busy[0].label]
+        out = []
+        for t in wave.transactions:
+            k = t.accept + 1
+            while k <= wave.last_edge and values[k] == 1:
+                k += 1
+            out.append(k - t.accept - 1)
+        return out
+    last = _last_stage_valid(wave)
+    if last is None:
+        return None
+    high = [k for k, v in enumerate(wave.values[last.label]) if v == 1]
+    if len(high) != len(wave.transactions):
+        raise ValueError(f"{last.label} is high at {len(high)} edges for "
+                         f"{len(wave.transactions)} transactions")
+    return [k - t.accept - 1 for k, t in zip(high, wave.transactions)]
+
+
+def with_derived_rows(wave: Wave) -> Wave:
+    """``wave`` with the row ``UNROLL * cnt`` under the counter of a folded core
+    with ``UNROLL`` > 1 (the first micro-rotation the chain applies in that
+    cycle; valid while ``busy``)."""
+    u = wave.cfg.unroll
+    counter, busy = _internal(wave, "cnt"), _internal(wave, "busy")
+    if u == 1 or not counter or not busy:
+        return wave
+    cnt = counter[0]
+    label = f"{u}\u00b7cnt (derived)"
+    spec = SignalSpec(label, "", max(cnt.width, (u * (2 ** cnt.width - 1)).bit_length()),
+                      qualifier=busy[0].label, group="derived")
+    values = {**wave.values, label: [None if c is None else u * c for c in wave.values[cnt.label]]}
+    at = wave.signals.index(cnt) + 1
+    return replace(wave, signals=[*wave.signals[:at], spec, *wave.signals[at:]], values=values)
 
 
 def cycle_numbers(txns: list[Transaction]) -> dict[str, int]:
@@ -298,6 +372,27 @@ def bracket(ax, x0: float, x1: float, y: float, text: str) -> None:
             color=st.INK)
 
 
+ROTATION_COLOR = "#3d4a5c"     # neutral slate: distinct from every family colour
+ROTATION_ALPHA = 0.09
+
+
+def draw_rotation(ax, txns: list[Transaction], cycles: list[int] | None, bottom: float) -> None:
+    """A band over the rotation cycles ``[accept, accept + C]`` of every
+    transaction (the clock periods whose ends register its micro-rotations) and
+    a bracket with their number over the isolated request."""
+    if not cycles:
+        return
+    for t, c in zip(txns, cycles):
+        if c > 0:
+            ax.add_patch(Rectangle((t.accept, 0), c, bottom, facecolor=ROTATION_COLOR,
+                                   alpha=ROTATION_ALPHA, lw=0, zorder=0))
+            ax.plot([t.accept + c] * 2, [0, bottom], color=ROTATION_COLOR, lw=0.8,
+                    ls=":", alpha=0.6, zorder=1)
+    if cycles[0] > 0:
+        bracket(ax, txns[0].accept, txns[0].accept + cycles[0], II_Y,
+                f"{cycles[0]} rotation cycle{'s' if cycles[0] != 1 else ''}")
+
+
 def draw_brackets(ax, txns: list[Transaction], compact: bool) -> None:
     """Latency of the isolated request and II of the first two burst requests;
     unless ``compact``, also the first-to-last burst duration."""
@@ -340,6 +435,7 @@ def _diagram(ax, wave: Wave, labels: Sequence[str], x_max: float, compact: bool,
     ax.set_xlim(-0.8, x_max)
     ax.set_ylim(len(labels) + 1.05, TOP_Y)
     ticks = draw_rows(ax, wave, labels, color)
+    draw_rotation(ax, wave.transactions, rotation_cycles(wave), len(ticks))
     draw_transfers(ax, wave.transactions, len(ticks), color)
     draw_brackets(ax, wave.transactions, compact)
     _x_axis(ax, x_max, x_label)
@@ -350,9 +446,12 @@ def _diagram(ax, wave: Wave, labels: Sequence[str], x_max: float, compact: bool,
 # Figures
 # --------------------------------------------------------------------------
 
-LEGEND = ("Solid line: input transfer (in_valid and in_ready sampled high, rst low).  "
-          "Dashed line: output transfer (out_valid sampled high).\n"
-          "Each value is drawn over the clock cycle that ends at the edge which samples it.  "
+LEGEND = ("Solid line: input transfer, the accept edge (in_valid and in_ready sampled high, "
+          "rst low).  Dashed line: output transfer, the result edge (out_valid sampled high).\n"
+          "Slate band, ending at a dotted line: rotation cycles, measured (folded: busy high; "
+          "pipelined: the last rotation stage's valid); darker where several requests rotate "
+          "at once.\nOne isolated request, then a burst offered on every cycle.  Each value is "
+          "drawn over the clock cycle that ends at the edge which samples it.\n"
           "Grey bus: not valid.  Hatched: unknown (x).")
 
 
@@ -399,32 +498,62 @@ def after_startup_text(wave: Wave) -> str:
     return f"{a.ii} {unit} over the burst of {a.burst:,} ({a.source})"
 
 
+def rotation_text(wave: Wave) -> str:
+    """Measured rotation cycles against the design's C, or why there are none."""
+    cycles = rotation_cycles(wave)
+    if cycles is None:
+        return "Rotation cycles: none (ROM lookup)."
+    lo, hi = min(cycles), max(cycles)
+    measured = str(lo) if lo == hi else f"{lo}..{hi}"
+    return (f"Rotation cycles, measured: {measured} per request; design C = "
+            f"ceil({wave.cfg.n_iter} / {wave.cfg.unroll}) = {wave.cfg.rotation_cycles}.")
+
+
+def derived_note(wave: Wave) -> str:
+    derived = [s for s in wave.signals if s.group == "derived"]
+    if not derived:
+        return ""
+    u = wave.cfg.unroll
+    return (f"Row {derived[0].label} is computed from the counter, not an RTL signal: in a "
+            f"cycle with counter value cnt the {u} chained copies apply micro-rotations "
+            f"{u}\u00b7cnt .. {u}\u00b7cnt + {u - 1}.")
+
+
+LINE_IN = 0.21               # one line of the subtitle
+LEGEND_IN = 0.75             # the four legend lines
+
+
 def single_figure(wave: Wave) -> Figure:
-    """One configuration: every selected signal, transfers, brackets and a table."""
+    """One configuration: every selected signal (and a derived counter row),
+    transfers, rotation cycles, brackets and a table."""
+    wave = with_derived_rows(wave)
+    n = cycle_numbers(wave.transactions)
+    cfg = wave.cfg
+    lines = [f"Measured in RTL simulation ({wave.simulator}): latency {edges(n['latency'])}; II "
+             f"{edges(n['ii'])} between the first two burst requests (a start-up interval).",
+             f"II after start-up, measured in the long run: {after_startup_text(wave)}. "
+             f"Design intent: latency {cfg.latency}, II {cfg.ii}.",
+             rotation_text(wave)]
+    lines += [derived_note(wave)] if derived_note(wave) else []
+    legend_top = 0.5 + LINE_IN * len(lines) + 0.08
     labels = [s.label for s in wave.signals]
     diagram_h = _rows_height(len(labels))
     table_h = 0.26 * (len(wave.transactions) + 1)
-    title_h, axis_h, gap = 1.4, 0.55, 0.15
+    title_h, axis_h, gap = legend_top + LEGEND_IN, 0.55, 0.15
     fig = _canvas(title_h + diagram_h + axis_h + table_h + gap)
     ax = _axes(fig, title_h, diagram_h)
     _diagram(ax, wave, labels, wave.last_edge + 0.6, compact=False)
     _table(_axes(fig, title_h + diagram_h + axis_h, table_h), wave.transactions)
 
-    n = cycle_numbers(wave.transactions)
-    cfg = wave.cfg
     h = fig.get_size_inches()[1]
     fig.text(0.012, 1 - 0.2 / h,
              f"{cfg.name} ({st.family_title(cfg.arch)}): one isolated request, then a burst of "
              f"{len(wave.transactions) - 1} offered on every cycle", fontsize=12, color=st.INK,
              va="top")
-    fig.text(0.012, 1 - 0.5 / h,
-             f"Measured in RTL simulation ({wave.simulator}): latency {edges(n['latency'])}; II "
-             f"{edges(n['ii'])} between the first two burst requests (a start-up interval).\n"
-             f"II after start-up, measured in the long run: {after_startup_text(wave)}. "
-             f"Design intent: latency {cfg.latency}, II {cfg.ii}.",
-             fontsize=FONT + 0.5, color=st.INK, va="top", linespacing=1.5)
-    fig.text(0.012, 1 - 0.97 / h, LEGEND, fontsize=SMALL, color=st.INK_SECONDARY, va="top",
-             linespacing=1.5)
+    fig.text(0.012, 1 - 0.5 / h, "\n".join(lines), fontsize=FONT + 0.5, color=st.INK,
+             va="top", linespacing=1.5)
+    fig.text(0.012, 1 - legend_top / h, LEGEND, fontsize=SMALL, color=st.INK_SECONDARY,
+             va="top", linespacing=1.5)
     return fig
 
 
@@ -435,7 +564,7 @@ def comparison_figure(waves: list[Wave]) -> Figure:
     """The same scenario on several configurations, one panel each, common edge axis."""
     x_max = max(w.last_edge for w in waves) + 0.6
     panel_h = _rows_height(len(COMPARE_ROWS))
-    title_h, tick_h, head_h, label_h = 0.95, 0.3, 0.3, 0.3
+    title_h, tick_h, head_h, label_h = 0.5 + LEGEND_IN + 0.1, 0.3, 0.3, 0.3
     fig = _canvas(title_h + len(waves) * (head_h + panel_h + tick_h) + label_h)
     top = title_h
     for i, wave in enumerate(waves):
@@ -443,18 +572,20 @@ def comparison_figure(waves: list[Wave]) -> Figure:
         ax = _axes(fig, top + head_h, panel_h)
         _diagram(ax, wave, COMPARE_ROWS, x_max, compact=True, x_label=i == len(waves) - 1)
         h = fig.get_size_inches()[1]
+        cycles = rotation_cycles(wave)
+        rotation = "no rotation" if cycles is None else f"{cycles[0]} rotation cycles"
         fig.text(LEFT_IN / WIDTH_IN, 1 - (top + 0.12) / h,
-                 f"{wave.cfg.name} ({st.family_title(wave.cfg.arch)}): latency "
-                 f"{edges(n['latency'])}, II {edges(n['ii'])} at start-up, burst of "
-                 f"{len(wave.transactions) - 1} from first input to last output "
+                 f"{wave.cfg.name} ({st.family_title(wave.cfg.arch)}): latency {n['latency']}, "
+                 f"{rotation}, II {n['ii']} at start-up; burst of "
+                 f"{len(wave.transactions) - 1}: first input to last output "
                  f"{edges(n['duration'])}", fontsize=FONT + 1,
                  color=st.family_color(wave.cfg.arch), fontweight="bold", va="top")
         top += head_h + panel_h + tick_h
     h = fig.get_size_inches()[1]
     sims = ", ".join(sorted({w.simulator for w in waves}))
     fig.text(0.012, 1 - 0.18 / h,
-             "Same requests on every core: one isolated request, then a burst offered on every "
-             f"cycle (measured, RTL simulation, {sims})", fontsize=12, color=st.INK, va="top")
+             "Same requests on every core, one time axis in clock cycles (measured, RTL "
+             f"simulation, {sims})", fontsize=12, color=st.INK, va="top")
     fig.text(0.012, 1 - 0.46 / h, LEGEND, fontsize=SMALL, color=st.INK_SECONDARY, va="top",
              linespacing=1.5)
     return fig

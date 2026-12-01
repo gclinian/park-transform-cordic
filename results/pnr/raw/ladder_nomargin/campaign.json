@@ -1,52 +1,67 @@
 {
  "achieved_ps": {
-  "fold14": 2100,
-  "lut256": 2100,
-  "pipe14": 2200
+  "fold14": 2400,
+  "lut256": 2400,
+  "pipe14": 2400,
+  "rfold14": 2100,
+  "rpipe14": 2000
  },
  "campaign": "ladder_nomargin",
  "common_attempts": [
   {
    "failing": [
-    "lut256",
-    "fold14"
-   ],
-   "period_ps": 2200
-  },
-  {
-   "failing": [
-    "pipe14"
+    "rpipe14"
    ],
    "period_ps": 2400
   },
   {
    "failing": [
-    "fold14",
     "pipe14"
    ],
    "period_ps": 2600
   },
   {
-   "failing": [],
+   "failing": [
+    "pipe14",
+    "rpipe14"
+   ],
    "period_ps": 2800
+  },
+  {
+   "failing": [
+    "pipe14",
+    "rpipe14"
+   ],
+   "period_ps": 3000
   }
  ],
- "common_ps": 2800,
+ "common_ps": null,
  "configs": [
   "lut256",
   "fold14",
-  "pipe14"
+  "pipe14",
+  "rfold14",
+  "rpipe14"
  ],
  "impl_margin_ns": "0.000",
  "invocations": [
   {
    "jobs_limit": 4,
    "license_retries": 0,
-   "peak_concurrency": 3,
-   "wall_s": 2524.1
+   "peak_concurrency": 4,
+   "wall_s": 1897.5
   }
  ],
  "ladder_ps": [
+  800,
+  900,
+  1000,
+  1100,
+  1200,
+  1300,
+  1400,
+  1500,
+  1600,
   1700,
   1800,
   1900,
@@ -62,29 +77,49 @@
   "fold14": {
    "1900": false,
    "2000": false,
-   "2100": true,
+   "2100": false,
    "2200": false,
    "2400": true,
-   "2600": false,
-   "2800": true
+   "2600": true,
+   "2800": true,
+   "3000": true
   },
   "lut256": {
    "1900": false,
    "2000": false,
-   "2100": true,
+   "2100": false,
    "2200": false,
    "2400": true,
    "2600": true,
-   "2800": true
+   "2800": true,
+   "3000": true
   },
   "pipe14": {
    "1900": false,
    "2000": false,
    "2100": false,
-   "2200": true,
-   "2400": false,
+   "2200": false,
+   "2400": true,
    "2600": false,
-   "2800": true
+   "2800": false,
+   "3000": false
+  },
+  "rfold14": {
+   "1900": false,
+   "2000": false,
+   "2100": true,
+   "2400": true,
+   "2600": true,
+   "2800": true,
+   "3000": true
+  },
+  "rpipe14": {
+   "1900": false,
+   "2000": true,
+   "2400": false,
+   "2600": true,
+   "2800": false,
+   "3000": false
   }
  },
  "start_ps": 1900,

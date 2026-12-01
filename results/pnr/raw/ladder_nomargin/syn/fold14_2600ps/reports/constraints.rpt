@@ -1,0 +1,42 @@
+ 
+****************************************
+Report : constraint
+        -all_violators
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 20:10:25 2026
+****************************************
+
+
+   max_transition
+
+                             Required        Actual
+   Net                      Transition     Transition        Slack
+   -----------------------------------------------------------------
+   g_fold_u_trig/n1443         0.100          0.116         -0.016  (VIOLATED)
+       PIN :   g_fold_u_trig/U449/Y    0.100    0.116       -0.016  (VIOLATED)
+   g_fold_u_trig/busy          0.087          0.090         -0.003  (VIOLATED)
+       PIN :   g_fold_u_trig/busy_reg/Q    0.087    0.090   -0.003  (VIOLATED)
+
+   -----------------------------------------------------------------
+   Total                      2                 -0.019  
+
+   max_capacitance
+
+                             Required        Actual
+   Net                      Capacitance    Capacitance       Slack
+   -----------------------------------------------------------------
+   g_fold_u_trig/n1443         8.000         10.485         -2.485  (VIOLATED)
+
+   -----------------------------------------------------------------
+   Total                      1                 -2.485  
+
+   max_leakage_power
+
+                             Required        Actual
+   Design                   Leakage Power  Leakage Power     Slack
+   -----------------------------------------------------------------
+   park_core                   0.000       1023218176.000 -1023218176.000 (VIOLATED)
+
+
+1

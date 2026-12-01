@@ -1,0 +1,43 @@
+{
+ "config": {
+  "name": "rpipe14",
+  "arch": "rpipe",
+  "arch_code": 4,
+  "lut_bits": 8,
+  "n_iter": 14,
+  "unroll": 1,
+  "role": "arch-extension"
+ },
+ "period_ps": 2000,
+ "syn_run": "syn/rpipe14_2000ps",
+ "syn_period_ps": 2000,
+ "impl_margin_override": "0.000",
+ "sdc": {
+  "syn_period_ns": 2.0,
+  "period_ns": 2.0,
+  "io_delay_ns": 0.4,
+  "io_constraints": 85
+ },
+ "stages": [
+  {
+   "stage": "icc",
+   "wall_s": 178.7,
+   "exit": 0,
+   "license_retries": 0,
+   "status": "done"
+  },
+  {
+   "stage": "pt",
+   "wall_s": 13.7,
+   "exit": 0,
+   "license_retries": 0,
+   "status": "done"
+  }
+ ],
+ "wall_s": 266.0,
+ "scripts_sha256": {
+  "pnr/icc_flow.tcl": "126d61628e7c30b40c4efa124a91dc61fdefcb3fdb7d95cf1983fff5f8e98fdd",
+  "pnr/pt_signoff.tcl": "4495430b532478d6cba4cc9e1278410a9ce48bc5e6c3caf3cea7a45f41ed0e2b",
+  "syn/dc_synth.tcl": "c48e85e556019c50ebd3b6d9cfce55cfad82c970f5d7f55430ce8e4a38f4f564"
+ }
+}

@@ -1,0 +1,40 @@
+ 
+****************************************
+Report : constraint
+        -all_violators
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 19:53:11 2026
+****************************************
+
+
+   max_transition
+
+                             Required        Actual
+   Net                      Transition     Transition        Slack
+   -----------------------------------------------------------------
+   g_rpipe_u_rot/n7177         0.115          0.163         -0.048  (VIOLATED)
+       PIN :   g_rpipe_u_rot/rot_z_reg_4__21_/QN    0.115    0.163   -0.048 (VIOLATED)
+
+   -----------------------------------------------------------------
+   Total                      1                 -0.048  
+
+   max_capacitance
+
+                             Required        Actual
+   Net                      Capacitance    Capacitance       Slack
+   -----------------------------------------------------------------
+   g_rpipe_u_rot/n7177         8.000         15.404         -7.404  (VIOLATED)
+
+   -----------------------------------------------------------------
+   Total                      1                 -7.404  
+
+   max_leakage_power
+
+                             Required        Actual
+   Design                   Leakage Power  Leakage Power     Slack
+   -----------------------------------------------------------------
+   park_core                   0.000       1610069888.000 -1610069888.000 (VIOLATED)
+
+
+1

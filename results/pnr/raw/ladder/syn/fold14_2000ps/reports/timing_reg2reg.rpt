@@ -1,0 +1,68 @@
+ 
+****************************************
+Report : timing
+        -path full
+        -delay max
+        -max_paths 1
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 19:53:22 2026
+****************************************
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+  Startpoint: g_fold_u_trig/cnt_reg_2_
+              (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: g_fold_u_trig/rot_reg_x__23_
+            (rising edge-triggered flip-flop clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Des/Clust/Port     Wire Load Model       Library
+  ------------------------------------------------
+  park_core          ForQA                 saed32rvt_ss0p95v125c
+
+  Point                                            Incr       Path
+  -------------------------------------------------------------------
+  clock clk (rise edge)                           0.000      0.000
+  clock network delay (ideal)                     0.000      0.000
+  g_fold_u_trig/cnt_reg_2_/CLK (DFFSSRX1_RVT)     0.000      0.000 r
+  g_fold_u_trig/cnt_reg_2_/Q (DFFSSRX1_RVT)       0.205      0.205 f
+  g_fold_u_trig/U20/Y (NOR2X0_RVT)                0.106      0.310 r
+  g_fold_u_trig/U34/Y (NBUFFX4_RVT)               0.078      0.389 r
+  g_fold_u_trig/U18/Y (INVX4_RVT)                 0.043      0.432 f
+  g_fold_u_trig/U222/Y (NOR2X2_RVT)               0.121      0.553 r
+  g_fold_u_trig/U529/Y (AO22X1_RVT)               0.073      0.625 r
+  g_fold_u_trig/U530/Y (OR2X1_RVT)                0.053      0.678 r
+  g_fold_u_trig/U531/Y (AO21X1_RVT)               0.048      0.727 r
+  g_fold_u_trig/U74/Y (OR2X1_RVT)                 0.058      0.784 r
+  g_fold_u_trig/U532/Y (XNOR2X1_RVT)              0.118      0.903 r
+  g_fold_u_trig/U52/Y (INVX0_RVT)                 0.027      0.930 f
+  g_fold_u_trig/U534/Y (OAI21X1_RVT)              0.117      1.047 r
+  g_fold_u_trig/U44/Y (AOI21X1_RVT)               0.102      1.149 f
+  g_fold_u_trig/U544/Y (OAI21X2_RVT)              0.108      1.257 r
+  g_fold_u_trig/U609/Y (AOI21X1_RVT)              0.098      1.355 f
+  g_fold_u_trig/U208/Y (OAI21X1_RVT)              0.117      1.472 r
+  g_fold_u_trig/U1203/CO (FADDX1_RVT)             0.103      1.575 r
+  g_fold_u_trig/U620/Y (AO22X1_RVT)               0.078      1.653 r
+  g_fold_u_trig/U1201/CO (FADDX1_RVT)             0.092      1.744 r
+  g_fold_u_trig/U13/Y (XOR2X1_RVT)                0.116      1.860 f
+  g_fold_u_trig/U622/Y (AO22X1_RVT)               0.056      1.916 f
+  g_fold_u_trig/rot_reg_x__23_/D (DFFX2_RVT)      0.000      1.916 f
+  data arrival time                                          1.916
+
+  clock clk (rise edge)                           2.000      2.000
+  clock network delay (ideal)                     0.000      2.000
+  clock uncertainty                              -0.050      1.950
+  g_fold_u_trig/rot_reg_x__23_/CLK (DFFX2_RVT)    0.000      1.950 r
+  library setup time                             -0.033      1.917
+  data required time                                         1.917
+  -------------------------------------------------------------------
+  data required time                                         1.917
+  data arrival time                                         -1.916
+  -------------------------------------------------------------------
+  slack (MET)                                                0.001
+
+
+1

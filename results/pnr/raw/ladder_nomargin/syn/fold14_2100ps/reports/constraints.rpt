@@ -1,0 +1,41 @@
+ 
+****************************************
+Report : constraint
+        -all_violators
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 19:46:23 2026
+****************************************
+
+
+   max_transition
+
+                             Required        Actual
+   Net                      Transition     Transition        Slack
+   -----------------------------------------------------------------
+   g_fold_u_trig/chain_0__y__9_    0.086      0.092         -0.006  (VIOLATED)
+       PIN :   g_fold_u_trig/rot_reg_y__9_/Q    0.086    0.092   -0.006 (VIOLATED)
+   g_fold_u_trig/chain_0__y__10_    0.086     0.092         -0.006  (VIOLATED)
+       PIN :   g_fold_u_trig/rot_reg_y__10_/Q    0.086    0.092   -0.006 (VIOLATED)
+   g_fold_u_trig/chain_0__x__7_    0.086      0.092         -0.006  (VIOLATED)
+       PIN :   g_fold_u_trig/rot_reg_x__7_/Q    0.086    0.092   -0.006 (VIOLATED)
+   g_fold_u_trig/chain_0__y__7_    0.086      0.091         -0.006  (VIOLATED)
+       PIN :   g_fold_u_trig/rot_reg_y__7_/Q    0.086    0.091   -0.006 (VIOLATED)
+   g_fold_u_trig/done          0.087          0.092         -0.005  (VIOLATED)
+       PIN :   g_fold_u_trig/done_reg/Q    0.087    0.092   -0.005  (VIOLATED)
+   g_fold_u_trig/busy          0.087          0.091         -0.004  (VIOLATED)
+       PIN :   g_fold_u_trig/busy_reg/Q    0.087    0.091   -0.004  (VIOLATED)
+   g_fold_u_trig/chain_0__y__21_    0.086     0.086          0.000  (VIOLATED: increase significant digits)
+
+   -----------------------------------------------------------------
+   Total                      7                 -0.033  
+
+   max_leakage_power
+
+                             Required        Actual
+   Design                   Leakage Power  Leakage Power     Slack
+   -----------------------------------------------------------------
+   park_core                   0.000       1058884352.000 -1058884352.000 (VIOLATED)
+
+
+1

@@ -2,31 +2,44 @@
  "achieved_ps": {
   "fold14": 1900,
   "lut256": 1900,
-  "pipe14": 1900
+  "pipe14": 1900,
+  "rfold14": 2000,
+  "rpipe14": 1900
  },
  "campaign": "ladder",
  "common_attempts": [
   {
    "failing": [],
-   "period_ps": 1900
+   "period_ps": 2000
   }
  ],
- "common_ps": 1900,
+ "common_ps": 2000,
  "configs": [
   "lut256",
   "fold14",
-  "pipe14"
+  "pipe14",
+  "rfold14",
+  "rpipe14"
  ],
  "impl_margin_ns": "script default",
  "invocations": [
   {
    "jobs_limit": 4,
    "license_retries": 0,
-   "peak_concurrency": 3,
-   "wall_s": 898.3
+   "peak_concurrency": 4,
+   "wall_s": 1610.1
   }
  ],
  "ladder_ps": [
+  800,
+  900,
+  1000,
+  1100,
+  1200,
+  1300,
+  1400,
+  1500,
+  1600,
   1700,
   1800,
   1900,
@@ -41,15 +54,27 @@
  "outcomes": {
   "fold14": {
    "1800": false,
-   "1900": true
+   "1900": true,
+   "2000": true
   },
   "lut256": {
    "1800": false,
-   "1900": true
+   "1900": true,
+   "2000": true
   },
   "pipe14": {
    "1800": false,
-   "1900": true
+   "1900": true,
+   "2000": true
+  },
+  "rfold14": {
+   "1900": false,
+   "2000": true
+  },
+  "rpipe14": {
+   "1800": false,
+   "1900": true,
+   "2000": true
   }
  },
  "start_ps": 1900,

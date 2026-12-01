@@ -1,0 +1,492 @@
+{
+  "description": "Written by the simulation step of the robot demonstration (robot.run_demo). The report step (robot.report) builds every metric, table, figure and animation of this directory from this record, the traces it names and results/synth, without simulating.",
+  "command": "python -m robot.run_demo --backend rtl --configs lut256 fold14 pipe14 rfold14 rpipe14 --animate lut256 rfold14 --fault-configs lut256 fold14 pipe14 rfold14 rpipe14",
+  "backend": "rtl",
+  "configs": [
+    "lut256",
+    "fold14",
+    "pipe14",
+    "rfold14",
+    "rpipe14"
+  ],
+  "animate": [
+    "lut256",
+    "rfold14"
+  ],
+  "fault_configs": [
+    "lut256",
+    "fold14",
+    "pipe14",
+    "rfold14",
+    "rpipe14"
+  ],
+  "params_file": "params/robot.json",
+  "params_sha256": "b466c38667195cb2226d013e85dc4cdb9e514947fb3b8fce9d1b82923122770b",
+  "versions": {
+    "python": "3.12.13",
+    "numpy": "2.2.6",
+    "matplotlib": "3.11.2",
+    "pillow": "12.2.0",
+    "imageio-ffmpeg": "0.7.0",
+    "simulator": "Synopsys VCS Q-2020.03"
+  },
+  "model_sha256": {
+    "model/parkfx/__init__.py": "fbb47b18fc4d8d323516f702f4ba425aa9d04cf8d62498be597c5817bf3d7ab5",
+    "model/parkfx/config.py": "8b79bd1c9954b3279a62b5acd894f8148805fbb027b790cde558816aacc56e47",
+    "model/parkfx/constants.py": "4fa6b4886272208bc2b0c6ec34e2ce778c9b4dc3207f8ff91e1235f15aea3b02",
+    "model/parkfx/core.py": "8934e4f5f19b2f0f6cd3f725ae5c7e00963edb647899e96e02f9a7fdacef62a9",
+    "model/parkfx/datapath.py": "a3d388aa6a5c2343d9faed09ac103e8dafc2281294fca8e716ae6c2fa0565d51",
+    "model/parkfx/engines.py": "f2a1476c2a1d8b31a04f3f4d034d22f2a5aaa136abe3b0301e24cdc6334ad481",
+    "model/parkfx/fixed.py": "fc87e20c1997172e85758d681448f2b6fa916004a2407479bf5527b68278fa92",
+    "model/parkfx/float_oracle.py": "928b08102a0731d82cd863bda18e4a172433c947249292789024780f5bb6ea0b",
+    "model/parkfx/rotator.py": "3ead530e5933c95f8fad3b6a0a88e3f2ff403b889c078a01ee790e76fae931b8"
+  },
+  "rtl_sha256": {
+    "rtl/files.f": "78bdac9d4c085c86fb9dbb54684e27a4d8b2cdd4ac50a8d0344022841796fb13",
+    "rtl/gen/park_const_pkg.sv": "7c31e6f1d9a240d97f1e6a17452a589c267fef9ae0b6ccea8315f329861b2f06",
+    "rtl/park_pkg.sv": "a97bee79f469418e279fb745510e106f5687a57274b88c5884e579a95091c49d",
+    "rtl/cordic_common.sv": "4759b8499df8dcc66a7434996e9d72f25572307f66382bc4c0ac57c04c371522",
+    "rtl/rot_common.sv": "ca9c76aaabacdedadf991445057a11a5c791e41a2888376cc2e1b8cca20dd615",
+    "rtl/sin_rom.sv": "afd9b09ba58e96939a52a63aec49d35dc7416dff90103f593fb6a976663e6b11",
+    "rtl/trig_lut.sv": "a980f55f5449e85a3f5c69843e32a2fb86342bf594754f8a02fac781ec664099",
+    "rtl/trig_cordic_folded.sv": "b70a75d734e7b456477a639aab09c8a82e9ffe5e79bcde8c697d810d3369b232",
+    "rtl/trig_cordic_pipe.sv": "9e7d0f81b639eb553f5d227c2df75bbbd92aa51c29e652dfc02544ee152b49e8",
+    "rtl/park_datapath.sv": "1868076667bc06ac3958139c8fbd0db44c0dd2a64a09efe8bd990977db4d3cab",
+    "rtl/park_rot_folded.sv": "bdbdc5c0ff37038c56f3b16db5be955810675a555abfb2f88954001e31b39ec8",
+    "rtl/park_rot_pipe.sv": "8c784139d1265734575313e6017ca1b1b3c2929c9637eb6f731875a523a22b51",
+    "rtl/park_core.sv": "0cadb5183f9bfed6de51ac22a9d3a4c20fb1bab6f5728be227a0d9b5ab1444df"
+  },
+  "testbench_sha256": {
+    "tb/tb_park_core.sv": "e64ea4650cda147f6e07af4389a34a996ed20d87312ec5101c60aacc5f981fb3"
+  },
+  "runs": [
+    {
+      "run": "float",
+      "config": "float",
+      "backend": "float",
+      "trace_file": "trace_float.csv",
+      "trace_csv": "results/robot/trace_float.csv",
+      "trace_sha256": "4a7344c619367ac1cecb7d8e66c942c99740c6ae67f527c698d2093682893a5a",
+      "ticks": 20000,
+      "seq_source": null,
+      "regenerates_identically": {
+        "passed": true,
+        "arrays_bit_identical": true,
+        "csv_identical": true
+      },
+      "scoreboard": null,
+      "wall_s": 1.9
+    },
+    {
+      "run": "lut256_rtl",
+      "config": "lut256",
+      "backend": "rtl",
+      "trace_file": "trace_lut256_rtl.csv",
+      "trace_csv": "results/robot/trace_lut256_rtl.csv",
+      "trace_sha256": "1c4582ff4a94d901e5126a4a4c7881306d870c62198d7911a5e0b7445bf6ab52",
+      "ticks": 20000,
+      "seq_source": "returned by the RTL harness (testbench accepted-transaction index)",
+      "regenerates_identically": {
+        "passed": true,
+        "arrays_bit_identical": true,
+        "csv_identical": true
+      },
+      "scoreboard": {
+        "ok": true,
+        "accepted": 40000,
+        "delivered": 40000,
+        "flushed_by_reset": 0,
+        "latency_min": 4,
+        "latency_max": 4,
+        "failures": {
+          "mismatches": 0,
+          "latency_errors": 0,
+          "lost": 0,
+          "stale": 0,
+          "unexpected": 0,
+          "tb_errors": 0,
+          "protocol_errors": 0
+        }
+      },
+      "wall_s": 6.3
+    },
+    {
+      "run": "fold14_rtl",
+      "config": "fold14",
+      "backend": "rtl",
+      "trace_file": "trace_fold14_rtl.csv",
+      "trace_csv": "results/robot/trace_fold14_rtl.csv",
+      "trace_sha256": "b5318e3baf5844a2fded343536bf1d5768dfda1b5bd5d46df7322f466d9dc79b",
+      "ticks": 20000,
+      "seq_source": "returned by the RTL harness (testbench accepted-transaction index)",
+      "regenerates_identically": {
+        "passed": true,
+        "arrays_bit_identical": true,
+        "csv_identical": true
+      },
+      "scoreboard": {
+        "ok": true,
+        "accepted": 40000,
+        "delivered": 40000,
+        "flushed_by_reset": 0,
+        "latency_min": 18,
+        "latency_max": 18,
+        "failures": {
+          "mismatches": 0,
+          "latency_errors": 0,
+          "lost": 0,
+          "stale": 0,
+          "unexpected": 0,
+          "tb_errors": 0,
+          "protocol_errors": 0
+        }
+      },
+      "wall_s": 7.0
+    },
+    {
+      "run": "pipe14_rtl",
+      "config": "pipe14",
+      "backend": "rtl",
+      "trace_file": "trace_pipe14_rtl.csv",
+      "trace_csv": "results/robot/trace_pipe14_rtl.csv",
+      "trace_sha256": "1228cdac015083cd196ee477df3f52bdc3815578bb6f19be8de32db6fc287368",
+      "ticks": 20000,
+      "seq_source": "returned by the RTL harness (testbench accepted-transaction index)",
+      "regenerates_identically": {
+        "passed": true,
+        "arrays_bit_identical": true,
+        "csv_identical": true
+      },
+      "scoreboard": {
+        "ok": true,
+        "accepted": 40000,
+        "delivered": 40000,
+        "flushed_by_reset": 0,
+        "latency_min": 18,
+        "latency_max": 18,
+        "failures": {
+          "mismatches": 0,
+          "latency_errors": 0,
+          "lost": 0,
+          "stale": 0,
+          "unexpected": 0,
+          "tb_errors": 0,
+          "protocol_errors": 0
+        }
+      },
+      "wall_s": 8.3
+    },
+    {
+      "run": "rfold14_rtl",
+      "config": "rfold14",
+      "backend": "rtl",
+      "trace_file": "trace_rfold14_rtl.csv",
+      "trace_csv": "results/robot/trace_rfold14_rtl.csv",
+      "trace_sha256": "d7f8d47a41e314bf445bbbc9da2acea348f934572dd5169194f24908e9920ee6",
+      "ticks": 20000,
+      "seq_source": "returned by the RTL harness (testbench accepted-transaction index)",
+      "regenerates_identically": {
+        "passed": true,
+        "arrays_bit_identical": true,
+        "csv_identical": true
+      },
+      "scoreboard": {
+        "ok": true,
+        "accepted": 40000,
+        "delivered": 40000,
+        "flushed_by_reset": 0,
+        "latency_min": 16,
+        "latency_max": 16,
+        "failures": {
+          "mismatches": 0,
+          "latency_errors": 0,
+          "lost": 0,
+          "stale": 0,
+          "unexpected": 0,
+          "tb_errors": 0,
+          "protocol_errors": 0
+        }
+      },
+      "wall_s": 7.0
+    },
+    {
+      "run": "rpipe14_rtl",
+      "config": "rpipe14",
+      "backend": "rtl",
+      "trace_file": "trace_rpipe14_rtl.csv",
+      "trace_csv": "results/robot/trace_rpipe14_rtl.csv",
+      "trace_sha256": "496c2998187552a2cda8cef434827467dcd350acf919c82af268a1292d290055",
+      "ticks": 20000,
+      "seq_source": "returned by the RTL harness (testbench accepted-transaction index)",
+      "regenerates_identically": {
+        "passed": true,
+        "arrays_bit_identical": true,
+        "csv_identical": true
+      },
+      "scoreboard": {
+        "ok": true,
+        "accepted": 40000,
+        "delivered": 40000,
+        "flushed_by_reset": 0,
+        "latency_min": 16,
+        "latency_max": 16,
+        "failures": {
+          "mismatches": 0,
+          "latency_errors": 0,
+          "lost": 0,
+          "stale": 0,
+          "unexpected": 0,
+          "tb_errors": 0,
+          "protocol_errors": 0
+        }
+      },
+      "wall_s": 7.6
+    }
+  ],
+  "rtl_vs_model": [
+    {
+      "config": "lut256",
+      "passed": true,
+      "value_columns_identical": true,
+      "first_value_mismatch_tick": {},
+      "start_offset_cycles": 2,
+      "stamps_identical_after_start_offset": true,
+      "first_stamp_mismatch_tick": {},
+      "latencies_identical": true,
+      "absolute_stamps_identical": false
+    },
+    {
+      "config": "fold14",
+      "passed": true,
+      "value_columns_identical": true,
+      "first_value_mismatch_tick": {},
+      "start_offset_cycles": 2,
+      "stamps_identical_after_start_offset": true,
+      "first_stamp_mismatch_tick": {},
+      "latencies_identical": true,
+      "absolute_stamps_identical": false
+    },
+    {
+      "config": "pipe14",
+      "passed": true,
+      "value_columns_identical": true,
+      "first_value_mismatch_tick": {},
+      "start_offset_cycles": 2,
+      "stamps_identical_after_start_offset": true,
+      "first_stamp_mismatch_tick": {},
+      "latencies_identical": true,
+      "absolute_stamps_identical": false
+    },
+    {
+      "config": "rfold14",
+      "passed": true,
+      "value_columns_identical": true,
+      "first_value_mismatch_tick": {},
+      "start_offset_cycles": 2,
+      "stamps_identical_after_start_offset": true,
+      "first_stamp_mismatch_tick": {},
+      "latencies_identical": true,
+      "absolute_stamps_identical": false
+    },
+    {
+      "config": "rpipe14",
+      "passed": true,
+      "value_columns_identical": true,
+      "first_value_mismatch_tick": {},
+      "start_offset_cycles": 2,
+      "stamps_identical_after_start_offset": true,
+      "first_stamp_mismatch_tick": {},
+      "latencies_identical": true,
+      "absolute_stamps_identical": false
+    }
+  ],
+  "fault_runs": [
+    {
+      "run": "fault_lut256_rtl",
+      "config": "lut256",
+      "backend": "rtl",
+      "trace_file": "trace_fault_lut256_rtl.csv",
+      "trace_csv": "results/robot/trace_fault_lut256_rtl.csv",
+      "trace_sha256": "021247c0b25b5cdbb3b1a3c6e6d33be936d07abc8f4f16776fdafad428c3eeb5",
+      "ticks": 12000,
+      "seq_source": "returned by the RTL harness (testbench accepted-transaction index)",
+      "duration_s": 1.2,
+      "scoreboard": {
+        "ok": true,
+        "accepted": 24000,
+        "delivered": 24000,
+        "flushed_by_reset": 0,
+        "latency_min": 4,
+        "latency_max": 4,
+        "failures": {
+          "mismatches": 0,
+          "latency_errors": 0,
+          "lost": 0,
+          "stale": 0,
+          "unexpected": 0,
+          "tb_errors": 0,
+          "protocol_errors": 0
+        }
+      },
+      "wall_s": 3.8
+    },
+    {
+      "run": "fault_fold14_rtl",
+      "config": "fold14",
+      "backend": "rtl",
+      "trace_file": "trace_fault_fold14_rtl.csv",
+      "trace_csv": "results/robot/trace_fault_fold14_rtl.csv",
+      "trace_sha256": "5342fbaabe639415f60ea91d75e18f57f9f2dd842e46cce14935e15825fba231",
+      "ticks": 12000,
+      "seq_source": "returned by the RTL harness (testbench accepted-transaction index)",
+      "duration_s": 1.2,
+      "scoreboard": {
+        "ok": true,
+        "accepted": 24000,
+        "delivered": 24000,
+        "flushed_by_reset": 0,
+        "latency_min": 18,
+        "latency_max": 18,
+        "failures": {
+          "mismatches": 0,
+          "latency_errors": 0,
+          "lost": 0,
+          "stale": 0,
+          "unexpected": 0,
+          "tb_errors": 0,
+          "protocol_errors": 0
+        }
+      },
+      "wall_s": 4.9
+    },
+    {
+      "run": "fault_pipe14_rtl",
+      "config": "pipe14",
+      "backend": "rtl",
+      "trace_file": "trace_fault_pipe14_rtl.csv",
+      "trace_csv": "results/robot/trace_fault_pipe14_rtl.csv",
+      "trace_sha256": "b3a35db77ae0d5625f685f19081b7a3fb6d3cdacdcb8b205a0f30d22e3231aff",
+      "ticks": 12000,
+      "seq_source": "returned by the RTL harness (testbench accepted-transaction index)",
+      "duration_s": 1.2,
+      "scoreboard": {
+        "ok": true,
+        "accepted": 24000,
+        "delivered": 24000,
+        "flushed_by_reset": 0,
+        "latency_min": 18,
+        "latency_max": 18,
+        "failures": {
+          "mismatches": 0,
+          "latency_errors": 0,
+          "lost": 0,
+          "stale": 0,
+          "unexpected": 0,
+          "tb_errors": 0,
+          "protocol_errors": 0
+        }
+      },
+      "wall_s": 5.4
+    },
+    {
+      "run": "fault_rfold14_rtl",
+      "config": "rfold14",
+      "backend": "rtl",
+      "trace_file": "trace_fault_rfold14_rtl.csv",
+      "trace_csv": "results/robot/trace_fault_rfold14_rtl.csv",
+      "trace_sha256": "e6d239909666916c01fc97aaa3f0f4ab87b8dba0e6c33261fe54db4b21bbbac6",
+      "ticks": 12000,
+      "seq_source": "returned by the RTL harness (testbench accepted-transaction index)",
+      "duration_s": 1.2,
+      "scoreboard": {
+        "ok": true,
+        "accepted": 24000,
+        "delivered": 24000,
+        "flushed_by_reset": 0,
+        "latency_min": 16,
+        "latency_max": 16,
+        "failures": {
+          "mismatches": 0,
+          "latency_errors": 0,
+          "lost": 0,
+          "stale": 0,
+          "unexpected": 0,
+          "tb_errors": 0,
+          "protocol_errors": 0
+        }
+      },
+      "wall_s": 4.2
+    },
+    {
+      "run": "fault_rpipe14_rtl",
+      "config": "rpipe14",
+      "backend": "rtl",
+      "trace_file": "trace_fault_rpipe14_rtl.csv",
+      "trace_csv": "results/robot/trace_fault_rpipe14_rtl.csv",
+      "trace_sha256": "b8984c0060275da438e7f5feb6aaf14fb24970304ccdf48ca52b84a65a0d670d",
+      "ticks": 12000,
+      "seq_source": "returned by the RTL harness (testbench accepted-transaction index)",
+      "duration_s": 1.2,
+      "scoreboard": {
+        "ok": true,
+        "accepted": 24000,
+        "delivered": 24000,
+        "flushed_by_reset": 0,
+        "latency_min": 16,
+        "latency_max": 16,
+        "failures": {
+          "mismatches": 0,
+          "latency_errors": 0,
+          "lost": 0,
+          "stale": 0,
+          "unexpected": 0,
+          "tb_errors": 0,
+          "protocol_errors": 0
+        }
+      },
+      "wall_s": 4.5
+    }
+  ],
+  "convergence": {
+    "substeps_used": 10,
+    "rk4_step_s": 1e-05,
+    "step_halving": [
+      {
+        "substeps": 1,
+        "rk4_step_s": 0.0001,
+        "compared_with_substeps": 2,
+        "theta_peak_diff_deg": 1.8295822749650733e-10,
+        "omega_peak_diff_rad_s": 3.147917482237972e-10,
+        "iq_peak_diff_a": 1.0611768130885935e-09
+      },
+      {
+        "substeps": 2,
+        "rk4_step_s": 5e-05,
+        "compared_with_substeps": 4,
+        "theta_peak_diff_deg": 1.1551774603075493e-11,
+        "omega_peak_diff_rad_s": 1.940501925812299e-11,
+        "iq_peak_diff_a": 6.541467367782161e-11
+      },
+      {
+        "substeps": 5,
+        "rk4_step_s": 2e-05,
+        "compared_with_substeps": 10,
+        "theta_peak_diff_deg": 2.1118883084917752e-12,
+        "omega_peak_diff_rad_s": 1.1622527959237402e-12,
+        "iq_peak_diff_a": 3.1700753133634407e-12
+      },
+      {
+        "substeps": 10,
+        "rk4_step_s": 1e-05,
+        "compared_with_substeps": 20,
+        "theta_peak_diff_deg": 4.230137726346477e-12,
+        "omega_peak_diff_rad_s": 2.3280161907608157e-12,
+        "iq_peak_diff_a": 6.3457572530012385e-12
+      }
+    ],
+    "criterion_theta_peak_diff_deg": 1e-06,
+    "passed": true
+  },
+  "tuning_json": "results/robot/tuning.json",
+  "tuning_sha256": "ff1b9ce8adf715a3d00beb2010b188a1e703667e3547474531cc6a4178731c91"
+}

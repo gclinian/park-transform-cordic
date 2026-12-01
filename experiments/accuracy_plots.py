@@ -5,12 +5,14 @@
     error_decomposition.png     peak of each error term against the precision parameter
     error_vs_phase.png          per-phase error of one configuration per family
     cost_vs_accuracy.png        cell area at the common clock against measured peak error
+    word_length.png            model study: peak error against word length, knee and contract
 
 Colours follow the architecture family as in results/synth and results/robot:
 slot ``Config.arch_code`` of the categorical palette (LUT blue, folded CORDIC
-orange, pipelined CORDIC aqua).  Lines that coincide (folded and pipelined
-outputs are bit-identical) are drawn solid and dashed on top of each other,
-markers as dot and ring, so both families stay visible.  Axis limits and panel
+orange, pipelined CORDIC aqua, folded rotator amber, pipelined rotator pink).
+Lines that coincide (folded and pipelined outputs are bit-identical) are drawn
+solid and dashed on top of each other, markers as dot and ring, so both
+families stay visible.  Axis limits and panel
 titles follow the data, so configurations added later are never cut off.
 """
 from __future__ import annotations
@@ -42,9 +44,10 @@ SURFACE = "#ffffff"
 REFERENCE = "#8c8c8c"
 DPI = 150
 
-ENGINE_NAME = {"lut": "Quarter-wave LUT", "cordic": "CORDIC"}
+ENGINE_NAME = {"lut": "Quarter-wave LUT", "cordic": "CORDIC", "rotator": "Rotator"}
 ENGINE_AXIS = {"lut": "Quarter-wave ROM intervals 2^LUT_BITS (log scale)",
-               "cordic": "CORDIC micro-rotations N_ITER"}
+               "cordic": "CORDIC micro-rotations N_ITER",
+               "rotator": "Rotator micro-rotations N_ITER"}
 TERM_STYLE = {"phase": "--", "word": ":", "output": "-."}
 BIN_CODES = 256                      # phase codes per bin of the full-turn view
 ZOOM_CODES = 192                     # phase codes of the zoomed view (3 lut256 intervals)
@@ -164,6 +167,13 @@ def _legend(ax, **kwargs) -> None:
 def _note(ax, text: str) -> None:
     ax.text(0.5, 0.5, text, transform=ax.transAxes, ha="center", va="center", fontsize=9.5,
             color=TEXT_MUTED)
+
+
+def _absent(out: Path, name: str) -> None:
+    """A figure with nothing to draw: remove the file an earlier report may have
+    left, so the directory never shows a figure of other data."""
+    (out / name).unlink(missing_ok=True)
+    return None
 
 
 def _save(fig, out: Path, name: str) -> str:
@@ -320,15 +330,17 @@ def _distinct_archs(members: dict[str, list[dict]]) -> list[tuple[str, list[str]
 
 SHORT_TERM = {"lut": {"phase": "phase truncation", "word": "ROM word rounding",
                       "output": "output rounding"},
-              "cordic": {"phase": "residual angle", "word": "internal word length",
-                         "output": "output rounding"}}
+              "cordic": {"phase": "residual angle", "word": "Q2.22 arithmetic + Q2.16 rounding",
+                         "output": "output rounding"},
+              "rotator": {"phase": "residual angle", "word": "word arithmetic (Q3.22)",
+                          "output": "output rounding"}}
 TERM_MARKER = {"phase": "s", "word": "^", "output": "D"}
 
 
 def plot_decomposition(out: Path, decomposition: list[dict], target: float) -> str:
     rows = {r["config"]: r for r in decomposition}
     groups = panels([Config.from_name(n) for n in rows])
-    fig, axes = plt.subplots(1, len(groups), figsize=(6.4 * len(groups), 5.6), squeeze=False,
+    fig, axes = plt.subplots(1, len(groups), figsize=(6.4 * len(groups), 7.0), squeeze=False,
                              facecolor=SURFACE)
     for ax, (key, cfgs) in zip(axes[0], groups):
         style_axes(ax)
@@ -356,7 +368,8 @@ def plot_decomposition(out: Path, decomposition: list[dict], target: float) -> s
         set_precision_axis(ax, key, sorted({precision(c) for c in cfgs}))
         _log_error_axis(ax, "Peak absolute component error (p.u.)", drawn)
         ax.set_title(panel_title(key, cfgs), loc="left", color=TEXT, fontsize=11)
-        _legend(ax, loc="lower left", title=names, title_fontsize=8.5)
+        _legend(ax, loc="upper center", bbox_to_anchor=(0.5, -0.13), title=names,
+                title_fontsize=8.5)
     fig.suptitle("Error decomposition of the measured axis-sweep error: peak of each term vs "
                  "precision\n(per transaction, measured error = phase term + word term + output "
                  "term; each term's peak falls on its own input; error_decomposition.csv)",
@@ -370,16 +383,21 @@ def plot_decomposition(out: Path, decomposition: list[dict], target: float) -> s
 # --------------------------------------------------------------------------
 
 def representatives(axis: list, defaults: list[str], verdicts: dict[str, str]) -> list:
-    """One axis result per family: its manifest default when selected, else its least
-    precise configuration that meets the target, else its most precise one."""
+    """One axis result per family: its manifest default when selected; else its
+    configuration at the precision of a default that has the same precision
+    parameter (rfold14 for the default fold14); else its least precise
+    configuration that meets the target; else its most precise one."""
     families: dict[str, list] = {}
     for item in sorted(axis, key=lambda it: (it[0].arch_code, precision(it[0]))):
         families.setdefault(item[0].arch, []).append(item)
+    default_cfgs = [Config.from_name(name) for name in defaults]
     chosen = []
     for items in families.values():
         default = [it for it in items if it[0].name in defaults]
+        matching = [it for it in items for d in default_cfgs
+                    if d.family != "lut" and it[0].family != "lut" and it[0].n_iter == d.n_iter]
         passing = [it for it in items if verdicts.get(it[0].name) == "pass"]
-        chosen.append((default or passing or items[-1:])[0])
+        chosen.append((default or matching or passing or items[-1:])[0])
     return chosen
 
 
@@ -412,8 +430,7 @@ def plot_error_vs_phase(out: Path, axis: list, defaults: list[str], verdicts: di
     and the first phase codes (every code)."""
     chosen = representatives(axis, defaults, verdicts)
     which = ("default configurations" if all(it[0].name in defaults for it in chosen) else
-             "one configuration per family: the default where selected, else the least precise "
-             "one meeting the target")
+             "one configuration per family: the default, or the rotator at the defaults' N")
     groups = identical_groups(chosen)
     peaks = [per_phase_peak(it[0], it[2], it[3], it[4], len(AXIS_VECTORS)) for it, _ in groups]
     # Values below ERROR_FLOOR are drawn at it, so only the top follows the data.
@@ -483,10 +500,13 @@ def _segment_samples(xy: np.ndarray, per_segment: int = 24) -> np.ndarray:
 
 
 def _is_clear(box, taken: list, samples: list[np.ndarray],
-              markers: list[tuple[np.ndarray, float]]) -> bool:
-    """True when a text box overlaps no earlier label, line sample or marker disc."""
+              markers: list[tuple[np.ndarray, float]], inside=None) -> bool:
+    """True when a text box overlaps no earlier label, line sample or marker disc,
+    and lies within ``inside`` (the axes box) when one is given."""
     cx, cy = (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2
-    return (not any(box.overlaps(other) for other in taken)
+    within = inside is None or (box.x0 >= inside.x0 and box.x1 <= inside.x1
+                                and box.y0 >= inside.y0 and box.y1 <= inside.y1)
+    return (within and not any(box.overlaps(other) for other in taken)
             and not any(np.any((s[:, 0] >= box.x0) & (s[:, 0] <= box.x1)
                                & (s[:, 1] >= box.y0) & (s[:, 1] <= box.y1)) for s in samples)
             and not any(abs(cx - c[0]) < box.width / 2 + r and abs(cy - c[1]) < box.height / 2 + r
@@ -496,9 +516,10 @@ def _is_clear(box, taken: list, samples: list[np.ndarray],
 def place_labels(fig, ax, labels: list[tuple[str, float, float]], lines: list[np.ndarray],
                  rings: list[tuple[float, float]]) -> None:
     """Annotate each (text, x, y) at the first candidate position whose text box
-    overlaps no marker, ring, line or earlier label; at the first candidate when
-    none is clear."""
+    stays inside the axes and overlaps no marker, ring, line or earlier label; at
+    the first candidate inside the axes when none is clear, else the first."""
     renderer = fig.canvas.get_renderer()
+    frame = ax.get_window_extent(renderer)
     points_px = fig.dpi / 72
     to_px = ax.transData.transform
     samples = [_segment_samples(to_px(xy)) for xy in lines]
@@ -513,13 +534,16 @@ def place_labels(fig, ax, labels: list[tuple[str, float, float]], lines: list[np
         return note, note.get_window_extent(renderer).padded(2)
 
     for text, x, y in labels:
+        fallback = None
         for candidate in LABEL_CANDIDATES:
             note, box = annotate(text, x, y, candidate)
-            if _is_clear(box, taken, samples, markers):
+            if _is_clear(box, taken, samples, markers, frame):
                 break
+            if fallback is None and _is_clear(box, [], [], [], frame):
+                fallback = candidate
             note.remove()
         else:
-            note, box = annotate(text, x, y, LABEL_CANDIDATES[0])
+            note, box = annotate(text, x, y, fallback or LABEL_CANDIDATES[0])
         taken.append(box)
 
 
@@ -531,30 +555,50 @@ def cost_error_range(peaks: list[float]) -> tuple[float, float]:
 
 def plot_cost_vs_accuracy(out: Path, costs: list[dict], lowest: list[dict],
                           target: float) -> str | None:
-    """None when no configuration has a synthesis row."""
+    """None, and no file left from an earlier report, when no configuration has an area."""
     rows = [r for r in costs if r.get("area_total_cell_um2")]
     if not rows:
-        return None
+        return _absent(out, "cost_vs_accuracy.png")
     fig, ax = plt.subplots(figsize=(10, 6.4), facecolor=SURFACE)
     style_axes(ax)
     reference_lines(ax, target, horizontal=False)
     lines, labels = [], []
+    unrolled = False
     for arch in sorted({r["arch"] for r in rows}, key=ARCH_CODES.get):
         members = sorted((r for r in rows if r["arch"] == arch),
                          key=lambda r: precision(Config.from_name(r["config"])))
-        xy = np.array([(float(r["measured_peak_pu"]), float(r["area_total_cell_um2"]))
-                       for r in members])
-        ax.plot(xy[:, 0], xy[:, 1], color=color(arch), linewidth=1.5, marker="o", markersize=7,
-                markeredgecolor=SURFACE, markeredgewidth=1.5, label=arch, zorder=3)
-        lines.append(xy)
-        labels += [(r["config"], x, y) for r, (x, y) in zip(members, xy)]
+        single = [r for r in members if Config.from_name(r["config"]).unroll == 1]
+        if single:
+            xy = np.array([(float(r["measured_peak_pu"]), float(r["area_total_cell_um2"]))
+                           for r in single])
+            ax.plot(xy[:, 0], xy[:, 1], color=color(arch), linewidth=1.5, marker="o",
+                    markersize=7, markeredgecolor=SURFACE, markeredgewidth=1.5, label=arch,
+                    zorder=3)
+            lines.append(xy)
+            labels += [(r["config"], x, y) for r, (x, y) in zip(single, xy)]
+        for r in members:
+            if Config.from_name(r["config"]).unroll == 1:
+                continue
+            x, y = float(r["measured_peak_pu"]), float(r["area_total_cell_um2"])
+            ax.scatter([x], [y], s=46, facecolor="none", edgecolor=color(arch), linewidth=1.4,
+                       zorder=3, label=None if unrolled else "UNROLL > 1 (accuracy of its "
+                       "UNROLL = 1 row)")
+            unrolled = True
+            labels.append((r["config"], x, y))
     by_name = {r["config"]: r for r in rows}
-    best = [(float(by_name[r["cheapest_qualifying"]]["measured_peak_pu"]),
-             float(by_name[r["cheapest_qualifying"]]["area_total_cell_um2"]))
-            for r in lowest if r.get("cheapest_qualifying")]
-    ax.scatter([x for x, _ in best], [y for _, y in best], s=260, facecolor="none",
-               edgecolor=TEXT, linewidth=1.4, zorder=4,
-               label="ring: lowest-area configuration meeting the target, per family")
+    best = []
+    for resolved, style, text in (
+            ("yes", "-", "ring: lowest-area configuration meeting the target, per family"),
+            ("no", "--", "dashed ring: lowest by single-run area only (not resolved from the "
+                         "runner-up)")):
+        ring = [(float(by_name[r["cheapest_qualifying"]]["measured_peak_pu"]),
+                 float(by_name[r["cheapest_qualifying"]]["area_total_cell_um2"]))
+                for r in lowest if r.get("cheapest_qualifying")
+                and (r.get("cheapest_resolved") or "no") == resolved]
+        if ring:
+            ax.scatter([x for x, _ in ring], [y for _, y in ring], s=260, facecolor="none",
+                       edgecolor=TEXT, linewidth=1.4, linestyle=style, zorder=4, label=text)
+        best += ring
     ax.set_xscale("log")
     left, right = cost_error_range([float(r["measured_peak_pu"]) for r in rows])
     ax.axvspan(right, target, color="#f4f4f4", zorder=0)
@@ -563,21 +607,80 @@ def plot_cost_vs_accuracy(out: Path, costs: list[dict], lowest: list[dict],
                   color=TEXT, fontsize=10)
     ax.set_ylabel("Total cell area (um$^2$)", color=TEXT, fontsize=10)
     ax.yaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
-    period = rows[0]["common_period_ns"]
-    ax.set_title(f"Cost against accuracy: cell area at the common {period} ns clock (DC, SAED32 "
-                 "RVT ss0p95v125c, post-synthesis)\nagainst the measured RTL peak error over the "
-                 "tested norm <= 1 vectors; shaded = meets the target", loc="left", color=TEXT,
+    period, library = rows[0]["common_period_ns"], rows[0].get("library") or "library unknown"
+    areas = [float(r["area_total_cell_um2"]) for r in rows]
+    pad = 0.08 * (max(areas) - min(areas) or max(areas))
+    ax.set_ylim(min(areas) - pad, max(areas) + pad)
+    ax.set_title(f"Cost against accuracy: cell area at the common {period} ns clock (Design "
+                 f"Compiler, {library}, post-synthesis)\nagainst the measured RTL peak error over "
+                 "the tested norm <= 1 vectors; shaded = meets the target", loc="left", color=TEXT,
                  fontsize=10.5)
-    _legend(ax, loc="upper center", bbox_to_anchor=(0.5, -0.13), ncol=4)
+    _legend(ax, loc="upper center", bbox_to_anchor=(0.5, -0.13), ncol=3)
     fig.tight_layout()
     ylim = ax.get_ylim()
     place_labels(fig, ax, labels, [*lines, np.array([(target, ylim[0]), (target, ylim[1])])], best)
     return _save(fig, out, "cost_vs_accuracy.png")
 
 
+# --------------------------------------------------------------------------
+# word_length.png
+# --------------------------------------------------------------------------
+
+def plot_word_length(out: Path, rows: list[dict], target: float) -> str | None:
+    """One panel per study (what is swept); one line per configuration, the knee and
+    the contract's word length marked.  None without rows."""
+    if not rows:
+        return _absent(out, "word_length.png")
+    studies: dict[str, list[dict]] = {}
+    for r in rows:
+        studies.setdefault(r["study"], []).append(r)
+    fig, axes = plt.subplots(1, len(studies), figsize=(5.8 * len(studies), 6.6), squeeze=False,
+                             facecolor=SURFACE)
+    for ax, members in zip(axes[0], studies.values()):
+        style_axes(ax)
+        drawn: list[float] = []
+        series: dict[str, list[dict]] = {}
+        for r in members:
+            series.setdefault(r["config"], []).append(r)
+        for name, points in series.items():
+            arch = points[0]["arch"]
+            bits = [int(r["bits"]) for r in points]
+            peak = [float(r["peak_combined_pu"]) for r in points]
+            drawn += peak
+            ax.plot(bits, peak, color=color(arch), linewidth=1.8, marker="o", markersize=4.5,
+                    zorder=3, label=f"{name}: peak (model)")
+            knee = int(points[0]["knee_bits"])
+            contract = int(points[0]["contract_bits"])
+            ax.plot([knee], [peak[bits.index(knee)]], marker="v", markersize=11, color=color(arch),
+                    markeredgecolor=TEXT, linestyle="none", zorder=4,
+                    label=f"{name}: knee, {knee} bits")
+            ax.plot([contract], [peak[bits.index(contract)]], marker="s", markersize=10,
+                    markerfacecolor="none", markeredgecolor=TEXT, markeredgewidth=1.6,
+                    linestyle="none", zorder=5,
+                    label=f"{name}: contract, {contract} bits (+{contract - knee} beyond the knee)")
+            ax.axhline(float(points[0]["floor_pu"]), color=color(arch), linewidth=0.9,
+                       linestyle=(0, (1, 2)), zorder=2)
+        reference_lines(ax, target, inline=False)
+        ax.set_yscale("log")
+        ax.set_ylim(0.5 * min([E_OUT, *drawn]), 1.8 * max([target, *drawn]))
+        ax.set_ylabel("Peak absolute component error (p.u.)", color=TEXT, fontsize=10)
+        ax.set_xlabel(members[0]["title"], color=TEXT, fontsize=10)
+        ax.xaxis.set_major_locator(matplotlib.ticker.MultipleLocator(2))
+        title = members[0]["title"].split(" (")[0]
+        ax.set_title(title[0].upper() + title[1:], loc="left", color=TEXT, fontsize=11)
+        _legend(ax, loc="upper center", bbox_to_anchor=(0.5, -0.13), ncol=1)
+    fig.suptitle("Word length against error: MODEL STUDY, not RTL (parameterised integer model, "
+                 "bit-exact with parkfx at the contract's word lengths)\npeak over the axis sweep, "
+                 "unit-disk and aimed vectors of norm <= 1; dotted: floor (smallest peak); knee: "
+                 "first word length from which every peak is within 2^-15 of the floor",
+                 x=0.01, ha="left", color=TEXT, fontsize=10.5)
+    fig.tight_layout()
+    return _save(fig, out, "word_length.png")
+
+
 def draw_all(out: Path, summary: list[dict], predictions: list[dict], decomposition: list[dict],
              costs: list[dict], lowest: list[dict], axis: list, defaults: list[str],
-             target: float) -> dict[str, str | None]:
+             target: float, wordlength: list[dict] | None = None) -> dict[str, str | None]:
     """Draw every figure into ``out``; figure role -> file name (None: nothing to draw)."""
     by_set: dict[str, dict[str, dict]] = {}
     for r in summary:
@@ -587,4 +690,5 @@ def draw_all(out: Path, summary: list[dict], predictions: list[dict], decomposit
                                                     {r["config"]: r for r in predictions}, target),
             "decomposition": plot_decomposition(out, decomposition, target),
             "phase": plot_error_vs_phase(out, axis, defaults, verdicts, target),
-            "cost": plot_cost_vs_accuracy(out, costs, lowest, target)}
+            "cost": plot_cost_vs_accuracy(out, costs, lowest, target),
+            "wordlength": plot_word_length(out, wordlength or [], target)}

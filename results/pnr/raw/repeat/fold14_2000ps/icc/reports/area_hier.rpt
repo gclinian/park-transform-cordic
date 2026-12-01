@@ -1,0 +1,45 @@
+ 
+****************************************
+Report : area
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 20:39:22 2026
+****************************************
+
+Library(s) Used:
+
+    saed32rvt_ss0p95v125c (File: $SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db)
+
+Number of ports:                           86
+Number of nets:                           169
+Number of cells:                           13
+Number of combinational cells:             11
+Number of sequential cells:                 0
+Number of macros/black boxes:               0
+Number of buf/inv:                         11
+Number of references:                       8
+
+Combinational area:              17722.985822
+Buf/Inv area:                     2030.356432
+Noncombinational area:            2367.605576
+Macro/Black Box area:                0.000000
+Net Interconnect area:            5413.331231
+
+Total cell area:                 20090.591398
+Total area:                      25503.922628
+
+Hierarchical area distribution
+------------------------------
+
+                                  Global cell area            Local cell area
+                                  -------------------  ----------------------------- 
+Hierarchical cell                 Absolute    Percent  Combi-      Noncombi-  Black-
+                                  Total       Total    national    national   boxes   Design
+--------------------------------  ----------  -------  ----------  ---------  ------  -------------------------
+park_core                         20090.5914    100.0     63.7901     0.0000  0.0000  park_core
+g_fold_u_trig                      5701.7207     28.4   4469.1222  1232.5984  0.0000  trig_cordic_folded_14_1_1
+u_dp                              14325.0806     71.3  13190.0734  1135.0071  0.0000  park_datapath
+--------------------------------  ----------  -------  ----------  ---------  ------  -------------------------
+Total                                                  17722.9858  2367.6056  0.0000
+
+1

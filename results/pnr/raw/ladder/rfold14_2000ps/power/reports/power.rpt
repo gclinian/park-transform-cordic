@@ -1,0 +1,33 @@
+****************************************
+Report : Averaged Power
+	-nosplit
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 20:11:07 2026
+****************************************
+
+
+
+  Attributes
+  ----------
+      i  -  Including register clock pin internal power
+      u  -  User defined power group
+
+                        Internal             Switching            Leakage              Total
+Power Group             Power                Power                Power                Power               (     %)   Attrs
+----------------------------------------------------------------------------------------------------------------------------
+clock_network           3.96931e-04          0.00000e+00          0.00000e+00          3.96931e-04         (13.16%)   i
+register                2.01238e-04          3.44966e-05          6.02930e-05          2.96028e-04         ( 9.81%)   
+combinational           1.11270e-03          6.39854e-04          5.71493e-04          2.32405e-03         (77.03%)   
+sequential              0.00000e+00          0.00000e+00          0.00000e+00          0.00000e+00         ( 0.00%)   
+memory                  0.00000e+00          0.00000e+00          0.00000e+00          0.00000e+00         ( 0.00%)   
+io_pad                  0.00000e+00          0.00000e+00          0.00000e+00          0.00000e+00         ( 0.00%)   
+black_box               0.00000e+00          0.00000e+00          0.00000e+00          0.00000e+00         ( 0.00%)   
+
+  Net Switching Power  = 6.74351e-04           (22.35%)
+  Cell Internal Power  = 1.71087e-03           (56.71%)
+  Cell Leakage Power   = 6.31786e-04           (20.94%)
+                         -------------------------
+Total Power            = 3.01701e-03          (100.00%)
+
+1

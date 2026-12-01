@@ -1,0 +1,67 @@
+ 
+****************************************
+Report : timing
+        -path full
+        -delay max
+        -max_paths 1
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 20:35:35 2026
+****************************************
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+  Startpoint: theta[8] (input port clocked by clk)
+  Endpoint: g_lut_u_trig/b_l1_reg_3_
+            (rising edge-triggered flip-flop clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Des/Clust/Port     Wire Load Model       Library
+  ------------------------------------------------
+  park_core          ForQA                 saed32rvt_ss0p95v125c
+
+  Point                                                   Incr       Path
+  --------------------------------------------------------------------------
+  clock clk (rise edge)                                  0.000      0.000
+  clock network delay (ideal)                            0.000      0.000
+  input external delay                                   0.400      0.400 r
+  theta[8] (in)                                          0.051      0.451 r
+  g_lut_u_trig/theta[8] (trig_lut_LUT_BITS8)             0.000      0.451 r
+  g_lut_u_trig/U118/Y (OR2X1_RVT)                        0.076      0.527 r
+  g_lut_u_trig/U15/Y (OR3X1_RVT)                         0.076      0.603 r
+  g_lut_u_trig/U13/Y (OR2X1_RVT)                         0.070      0.673 r
+  g_lut_u_trig/U127/Y (OA21X2_RVT)                       0.113      0.786 r
+  g_lut_u_trig/u_rom_b/addr[4] (sin_rom_LUT_BITS8_0)     0.000      0.786 r
+  g_lut_u_trig/u_rom_b/U47/Y (INVX4_RVT)                 0.041      0.827 f
+  g_lut_u_trig/u_rom_b/U124/Y (OR2X2_RVT)                0.090      0.917 f
+  g_lut_u_trig/u_rom_b/U125/Y (OR2X2_RVT)                0.087      1.004 f
+  g_lut_u_trig/u_rom_b/U38/Y (NOR2X0_RVT)                0.092      1.095 r
+  g_lut_u_trig/u_rom_b/U166/Y (NAND2X0_RVT)              0.148      1.243 f
+  g_lut_u_trig/u_rom_b/U167/Y (AND3X1_RVT)               0.185      1.428 f
+  g_lut_u_trig/u_rom_b/U656/Y (AND3X1_RVT)               0.100      1.527 f
+  g_lut_u_trig/u_rom_b/U657/Y (NAND4X0_RVT)              0.051      1.578 r
+  g_lut_u_trig/u_rom_b/U660/Y (AO22X1_RVT)               0.090      1.668 r
+  g_lut_u_trig/u_rom_b/U664/Y (OR2X1_RVT)                0.060      1.728 r
+  g_lut_u_trig/u_rom_b/U75/Y (OR2X1_RVT)                 0.050      1.778 r
+  g_lut_u_trig/u_rom_b/U670/Y (NOR2X0_RVT)               0.076      1.854 f
+  g_lut_u_trig/u_rom_b/U673/Y (NAND4X0_RVT)              0.038      1.892 r
+  g_lut_u_trig/u_rom_b/data[3] (sin_rom_LUT_BITS8_0)     0.000      1.892 r
+  g_lut_u_trig/b_l1_reg_3_/D (DFFX1_RVT)                 0.000      1.892 r
+  data arrival time                                                 1.892
+
+  clock clk (rise edge)                                  2.000      2.000
+  clock network delay (ideal)                            0.000      2.000
+  clock uncertainty                                     -0.050      1.950
+  g_lut_u_trig/b_l1_reg_3_/CLK (DFFX1_RVT)               0.000      1.950 r
+  library setup time                                    -0.055      1.895
+  data required time                                                1.895
+  --------------------------------------------------------------------------
+  data required time                                                1.895
+  data arrival time                                                -1.892
+  --------------------------------------------------------------------------
+  slack (MET)                                                       0.003
+
+
+1

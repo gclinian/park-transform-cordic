@@ -32,7 +32,7 @@ TEST_RESULTS := results/tests
 TEST_STAGE   := build/test_record
 
 .PHONY: help setup gen gen-check test figures figures-check sweep accuracy accuracy-report \
-        cycle cycle-report synth synth-report netlists gls pnr pnr-report demo demo-model clean
+        cycle cycle-report synth synth-report netlists gls pnr pnr-report demo demo-report demo-model clean
 
 help: ## list the targets and variables
 	@echo "targets:"
@@ -69,31 +69,36 @@ test: ## run the regression on SIM and record it in results/tests/*_<SIM>.*
 	fi; \
 	exit $$status
 
-figures: ## redraw the architecture and timing diagrams in docs/figures
+figures: ## redraw docs/figures: diagrams, their CSV records and README (reads results/synth, results/pnr)
 	$(ENV) python docs/figures/make_figures.py
 
-figures-check: ## fail if a committed diagram is stale or breaks the layout rules
+figures-check: ## fail if an SVG, PNG (by pixel), CSV or README in docs/figures is stale or breaks the layout rules
 	$(ENV) python docs/figures/make_figures.py --check
 
 sweep: accuracy ## the brief's name for the accuracy and precision sweep
 
-accuracy: ## accuracy and precision sweep on the RTL (VCS); writes results/accuracy
+accuracy: ## accuracy sweep of all five architectures and schedule variants on the RTL (VCS); writes results/accuracy
 	$(ENV) python -m experiments.accuracy run
 	$(MAKE) accuracy-report
 
-accuracy-report: ## rebuild results/accuracy tables, figures and README (no simulator)
+accuracy-report: ## rebuild results/accuracy: word-length model study, synthesis join, tables, figures, README (no simulator)
+	$(ENV) python -m experiments.accuracy wordlength
 	$(ENV) python -m experiments.accuracy report
 
-cycle: ## cycle behaviour, labelled waveforms and workload; writes results/cycle
+cycle: ## cycle behaviour (continuous, gaps, resets), waveforms, unrolling, workload; writes results/cycle
 	$(ENV) python -m experiments.cycle
+	$(ENV) python -m experiments.cycle_gaps
 	$(ENV) python -m experiments.waveform
 	$(ENV) python -m experiments.workload
+	$(ENV) python -m experiments.cycle_unroll
 	$(ENV) python -m experiments.cycle_readme
 
-cycle-report: ## rebuild results/cycle from the committed logs (no simulator)
+cycle-report: ## rebuild results/cycle from the committed logs and today's results/synth, results/robot (no simulator)
 	$(ENV) python -m experiments.cycle --from-logs
+	$(ENV) python -m experiments.cycle_gaps --from-logs
 	$(ENV) python -m experiments.waveform --from-extract
 	$(ENV) python -m experiments.workload
+	$(ENV) python -m experiments.cycle_unroll
 	$(ENV) python -m experiments.cycle_readme
 
 synth: ## every Design Compiler campaign, the regression netlists and the X-start check (hours), then synth-report
@@ -122,24 +127,36 @@ gls: ## gate-level simulation and activity-based power of five designs and two h
 	$(ENV) python syn/gls/plot.py
 	$(ENV) python syn/gls/report.py
 
-pnr: ## place and route the default cores (IC Compiler, PrimeTime), then pnr-report
+pnr: ## place and route the five default designs (IC Compiler, PrimeTime, PrimePower; hours), then pnr-report
 	$(ENV) python pnr/run_pnr.py ladder --jobs $(PNR_JOBS) --fresh
 	$(ENV) python pnr/run_pnr.py ladder --campaign ladder_nomargin --impl-margin-ns 0 --jobs $(PNR_JOBS) --fresh
-	$(ENV) python pnr/run_pnr.py ladder --campaign repeat --ladder-ns 1.9 --start-ns 1.9 --jobs $(PNR_JOBS) --fresh
+	$(ENV) python pnr/run_pnr.py ladder --campaign repeat --at-common-of ladder --jobs $(PNR_JOBS) --fresh
+	$(ENV) python pnr/run_pnr.py ladder --campaign perturb_m049 --at-common-of ladder --impl-margin-ns 0.049 --jobs $(PNR_JOBS) --fresh
+	$(ENV) python pnr/run_pnr.py ladder --campaign perturb_m051 --at-common-of ladder --impl-margin-ns 0.051 --jobs $(PNR_JOBS) --fresh
+	$(ENV) python pnr/probe_flow.py --jobs $(PNR_JOBS)
 	$(ENV) python pnr/gls_pnr.py --random 4000
+	$(ENV) python pnr/power_pnr.py
 	$(MAKE) pnr-report
 
-pnr-report: ## rebuild results/pnr (tables, layout figures, README, checks) from build/pnr
+pnr-report: ## rebuild results/pnr from build/pnr (without it: only what results/synth feeds), then check it
 	$(ENV) python pnr/parse_pnr.py
 	$(ENV) python pnr/render_layout.py
 	$(ENV) python pnr/write_readme.py
 	$(ENV) python pnr/check_pnr.py
 
-demo: ## closed-loop robot joint with the RTL simulator in the loop; writes results/robot
-	$(ENV) python -m robot.run_demo --backend rtl
+# Cores of `make demo` (each with the RTL simulator in the loop, plus a fault
+# run) and the ones animated; the report step reads them from the record.
+DEMO_CONFIGS := lut256 fold14 pipe14 rfold14 rpipe14
+DEMO_ANIMATE := lut256 rfold14
 
-demo-model: ## the same closed loop with the integer model instead of a simulator
-	$(ENV) python -m robot.run_demo
+demo: ## robot joint with the RTL of every default core in the loop, then demo-report; writes results/robot
+	$(ENV) python -m robot.run_demo --backend rtl --configs $(DEMO_CONFIGS) --animate $(DEMO_ANIMATE)
+
+demo-report: ## rebuild results/robot's metrics, tables, figures and animations from its traces and results/synth (no simulator)
+	$(ENV) python -m robot.report
+
+demo-model: ## the same closed loop with the integer model instead of a simulator; writes build/robot-model, never results/robot
+	$(ENV) python -m robot.run_demo --backend model --configs $(DEMO_CONFIGS) --animate $(DEMO_ANIMATE) --out build/robot-model
 
 clean: ## remove build/ (simulator and synthesis scratch) and Python caches
 	rm -rf build .pytest_cache

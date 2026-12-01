@@ -1,6 +1,9 @@
 {
   "provenance": {
-    "command": "python -m robot.run_demo --backend rtl",
+    "command": "python -m robot.run_demo --backend rtl --configs lut256 fold14 pipe14 rfold14 rpipe14 --animate lut256 rfold14 --fault-configs lut256 fold14 pipe14 rfold14 rpipe14",
+    "report_command": "python -m robot.report",
+    "simulation_record": "results/robot/simulation_record.json",
+    "simulation_record_sha256": "a78ce2a0be8b8bad3709958611d70a05c9dbc89643a60bd8d7248385e3cecaa3",
     "params_file": "params/robot.json",
     "params_sha256": "b466c38667195cb2226d013e85dc4cdb9e514947fb3b8fce9d1b82923122770b",
     "versions": {
@@ -8,7 +11,8 @@
       "numpy": "2.2.6",
       "matplotlib": "3.11.2",
       "pillow": "12.2.0",
-      "imageio-ffmpeg": "0.7.0"
+      "imageio-ffmpeg": "0.7.0",
+      "simulator": "Synopsys VCS Q-2020.03"
     }
   },
   "policy": {
@@ -19,6 +23,7 @@
     "rk4_step_s": 1e-05,
     "transform_budget_s": 0.0001,
     "cycles_per_tick_definition": "forward latency + inverse latency (output transfer edge minus input transfer edge, summed); excludes software controller time, the turnaround between the two dependent transactions and transfer time to and from the core",
+    "budget_check_definition": "missed ticks and the slowest clock meeting the budget use the tick span: forward input transfer edge to inverse output transfer edge, both latencies plus the hand-off between the dependent transactions; the controller's software time and transfers to and from the core are excluded",
     "clock_assumptions": [
       {
         "name": "assumed_100MHz",
@@ -58,7 +63,7 @@
       "config": "float",
       "backend": "float",
       "trace_csv": "results/robot/trace_float.csv",
-      "trace_sha256": "1e7196dcbd637aee3eb56f9d07529112d54cc39eb01fa12f2e04d1e552800327",
+      "trace_sha256": "4a7344c619367ac1cecb7d8e66c942c99740c6ae67f527c698d2093682893a5a",
       "ticks": 20000,
       "measured": {
         "tracking_rmse_deg": 0.16390941039033755,
@@ -100,6 +105,19 @@
           "passed": true,
           "arrays_bit_identical": true,
           "csv_identical": true
+        },
+        "trace_file": {
+          "passed": true,
+          "sha256_matches_simulation_record": true,
+          "loaded_trace_rewrites_identical_bytes": true
+        },
+        "transactions_replay_on_model": {
+          "passed": null,
+          "note": "float reference: no transactions"
+        },
+        "scoreboard": {
+          "passed": null,
+          "note": "no simulator event log (not an RTL run)"
         }
       },
       "checks_passed": true
@@ -109,7 +127,7 @@
       "config": "lut256",
       "backend": "rtl",
       "trace_csv": "results/robot/trace_lut256_rtl.csv",
-      "trace_sha256": "f1f29010651fe63b04b4371aaa6630c947dccaa847c9a008ce8e8d6bd2df844c",
+      "trace_sha256": "1c4582ff4a94d901e5126a4a4c7881306d870c62198d7911a5e0b7445bf6ab52",
       "ticks": 20000,
       "measured": {
         "tracking_rmse_deg": 0.16389836010810724,
@@ -125,6 +143,10 @@
         "quantisation_clip_ticks": {
           "forward_input": 0,
           "inverse_input": 0
+        },
+        "input_peak_code": {
+          "fwd": 3124,
+          "inv": 928
         }
       },
       "checks": {
@@ -170,6 +192,39 @@
           "passed": true,
           "arrays_bit_identical": true,
           "csv_identical": true
+        },
+        "trace_file": {
+          "passed": true,
+          "sha256_matches_simulation_record": true,
+          "loaded_trace_rewrites_identical_bytes": true
+        },
+        "transactions_replay_on_model": {
+          "model": "parkfx.park_int_vec (lut256, family lut)",
+          "transactions": 40000,
+          "fwd_mismatches": 0,
+          "inv_mismatches": 0,
+          "mismatches": 0,
+          "first_mismatch": null,
+          "returned_columns_are_decoded_words": true,
+          "passed": true
+        },
+        "scoreboard": {
+          "passed": true,
+          "ok": true,
+          "accepted": 40000,
+          "delivered": 40000,
+          "flushed_by_reset": 0,
+          "latency_min": 4,
+          "latency_max": 4,
+          "failures": {
+            "mismatches": 0,
+            "latency_errors": 0,
+            "lost": 0,
+            "stale": 0,
+            "unexpected": 0,
+            "tb_errors": 0,
+            "protocol_errors": 0
+          }
         }
       },
       "cycles": {
@@ -179,6 +234,8 @@
         "forward_latency_max": 4,
         "inverse_latency_min": 4,
         "inverse_latency_max": 4,
+        "tick_span_cycles_min": 9,
+        "tick_span_cycles_max": 9,
         "source": "measured in RTL simulation"
       },
       "budget": {
@@ -190,22 +247,36 @@
             "available": true,
             "frequency_hz": 100000000.0,
             "budget_cycles": 10000.0,
-            "missed_ticks": 0
+            "missed_ticks": 0,
+            "transform_time_per_tick_max_s": 8e-08,
+            "budget_share_max_pct": 0.08
           },
           {
             "clock": "achieved_post_synthesis",
             "kind": "achieved",
+            "source_sha256": "61a94c1170a904183096f08e39e71e5ee653363d4339d887957a85acf78c07df",
             "available": true,
-            "frequency_hz": 555600000.0,
+            "frequency_hz": 571400000.0,
+            "period_ns": 1.75,
             "source": "results/synth/synth_summary.csv",
             "selection": "highest frequency among the configuration's rows that met timing",
             "rows_for_config": 17,
-            "rows_met_timing": 10,
-            "budget_cycles": 55560.0,
-            "missed_ticks": 0
+            "rows_met_timing": 11,
+            "campaigns": [
+              "common",
+              "netlists",
+              "sweep"
+            ],
+            "same_rtl_as_simulated": true,
+            "budget_cycles": 57142.85714285714,
+            "missed_ticks": 0,
+            "transform_time_per_tick_max_s": 1.4000000000000001e-08,
+            "budget_share_max_pct": 0.014
           }
         ],
-        "slowest_clock_meeting_budget_hz": 80000.0
+        "missed_ticks_basis": "tick span: forward input transfer edge to inverse output transfer edge, both latencies plus the hand-off between the dependent transactions; the controller's software time and transfers to and from the core are excluded",
+        "slowest_clock_meeting_budget_hz": 90000.0,
+        "slowest_clock_basis_cycles": 9
       },
       "checks_passed": true
     },
@@ -214,7 +285,7 @@
       "config": "fold14",
       "backend": "rtl",
       "trace_csv": "results/robot/trace_fold14_rtl.csv",
-      "trace_sha256": "31c072f875f74b771c4b9556de004c3859f742c7e48a79d5aabaacba7ef49f37",
+      "trace_sha256": "b5318e3baf5844a2fded343536bf1d5768dfda1b5bd5d46df7322f466d9dc79b",
       "ticks": 20000,
       "measured": {
         "tracking_rmse_deg": 0.1639030951326301,
@@ -230,6 +301,10 @@
         "quantisation_clip_ticks": {
           "forward_input": 0,
           "inverse_input": 0
+        },
+        "input_peak_code": {
+          "fwd": 3123,
+          "inv": 928
         }
       },
       "checks": {
@@ -275,6 +350,39 @@
           "passed": true,
           "arrays_bit_identical": true,
           "csv_identical": true
+        },
+        "trace_file": {
+          "passed": true,
+          "sha256_matches_simulation_record": true,
+          "loaded_trace_rewrites_identical_bytes": true
+        },
+        "transactions_replay_on_model": {
+          "model": "parkfx.park_int_vec (fold14, family cordic)",
+          "transactions": 40000,
+          "fwd_mismatches": 0,
+          "inv_mismatches": 0,
+          "mismatches": 0,
+          "first_mismatch": null,
+          "returned_columns_are_decoded_words": true,
+          "passed": true
+        },
+        "scoreboard": {
+          "passed": true,
+          "ok": true,
+          "accepted": 40000,
+          "delivered": 40000,
+          "flushed_by_reset": 0,
+          "latency_min": 18,
+          "latency_max": 18,
+          "failures": {
+            "mismatches": 0,
+            "latency_errors": 0,
+            "lost": 0,
+            "stale": 0,
+            "unexpected": 0,
+            "tb_errors": 0,
+            "protocol_errors": 0
+          }
         }
       },
       "cycles": {
@@ -284,6 +392,8 @@
         "forward_latency_max": 18,
         "inverse_latency_min": 18,
         "inverse_latency_max": 18,
+        "tick_span_cycles_min": 37,
+        "tick_span_cycles_max": 37,
         "source": "measured in RTL simulation"
       },
       "budget": {
@@ -295,22 +405,36 @@
             "available": true,
             "frequency_hz": 100000000.0,
             "budget_cycles": 10000.0,
-            "missed_ticks": 0
+            "missed_ticks": 0,
+            "transform_time_per_tick_max_s": 3.6e-07,
+            "budget_share_max_pct": 0.36
           },
           {
             "clock": "achieved_post_synthesis",
             "kind": "achieved",
+            "source_sha256": "61a94c1170a904183096f08e39e71e5ee653363d4339d887957a85acf78c07df",
             "available": true,
             "frequency_hz": 555600000.0,
+            "period_ns": 1.8,
             "source": "results/synth/synth_summary.csv",
             "selection": "highest frequency among the configuration's rows that met timing",
             "rows_for_config": 17,
             "rows_met_timing": 10,
-            "budget_cycles": 55560.0,
-            "missed_ticks": 0
+            "campaigns": [
+              "common",
+              "netlists",
+              "sweep"
+            ],
+            "same_rtl_as_simulated": true,
+            "budget_cycles": 55555.555555555555,
+            "missed_ticks": 0,
+            "transform_time_per_tick_max_s": 6.480000000000001e-08,
+            "budget_share_max_pct": 0.0648
           }
         ],
-        "slowest_clock_meeting_budget_hz": 360000.0
+        "missed_ticks_basis": "tick span: forward input transfer edge to inverse output transfer edge, both latencies plus the hand-off between the dependent transactions; the controller's software time and transfers to and from the core are excluded",
+        "slowest_clock_meeting_budget_hz": 370000.0,
+        "slowest_clock_basis_cycles": 37
       },
       "checks_passed": true
     },
@@ -319,7 +443,7 @@
       "config": "pipe14",
       "backend": "rtl",
       "trace_csv": "results/robot/trace_pipe14_rtl.csv",
-      "trace_sha256": "079664b1327ddeaecd088166979b8b238afa2262a9daa4916203a387efd4c3b8",
+      "trace_sha256": "1228cdac015083cd196ee477df3f52bdc3815578bb6f19be8de32db6fc287368",
       "ticks": 20000,
       "measured": {
         "tracking_rmse_deg": 0.1639030951326301,
@@ -335,6 +459,10 @@
         "quantisation_clip_ticks": {
           "forward_input": 0,
           "inverse_input": 0
+        },
+        "input_peak_code": {
+          "fwd": 3123,
+          "inv": 928
         }
       },
       "checks": {
@@ -380,6 +508,39 @@
           "passed": true,
           "arrays_bit_identical": true,
           "csv_identical": true
+        },
+        "trace_file": {
+          "passed": true,
+          "sha256_matches_simulation_record": true,
+          "loaded_trace_rewrites_identical_bytes": true
+        },
+        "transactions_replay_on_model": {
+          "model": "parkfx.park_int_vec (pipe14, family cordic)",
+          "transactions": 40000,
+          "fwd_mismatches": 0,
+          "inv_mismatches": 0,
+          "mismatches": 0,
+          "first_mismatch": null,
+          "returned_columns_are_decoded_words": true,
+          "passed": true
+        },
+        "scoreboard": {
+          "passed": true,
+          "ok": true,
+          "accepted": 40000,
+          "delivered": 40000,
+          "flushed_by_reset": 0,
+          "latency_min": 18,
+          "latency_max": 18,
+          "failures": {
+            "mismatches": 0,
+            "latency_errors": 0,
+            "lost": 0,
+            "stale": 0,
+            "unexpected": 0,
+            "tb_errors": 0,
+            "protocol_errors": 0
+          }
         }
       },
       "cycles": {
@@ -389,6 +550,8 @@
         "forward_latency_max": 18,
         "inverse_latency_min": 18,
         "inverse_latency_max": 18,
+        "tick_span_cycles_min": 37,
+        "tick_span_cycles_max": 37,
         "source": "measured in RTL simulation"
       },
       "budget": {
@@ -400,22 +563,352 @@
             "available": true,
             "frequency_hz": 100000000.0,
             "budget_cycles": 10000.0,
-            "missed_ticks": 0
+            "missed_ticks": 0,
+            "transform_time_per_tick_max_s": 3.6e-07,
+            "budget_share_max_pct": 0.36
           },
           {
             "clock": "achieved_post_synthesis",
             "kind": "achieved",
+            "source_sha256": "61a94c1170a904183096f08e39e71e5ee653363d4339d887957a85acf78c07df",
             "available": true,
             "frequency_hz": 555600000.0,
+            "period_ns": 1.8,
             "source": "results/synth/synth_summary.csv",
             "selection": "highest frequency among the configuration's rows that met timing",
             "rows_for_config": 17,
             "rows_met_timing": 10,
-            "budget_cycles": 55560.0,
-            "missed_ticks": 0
+            "campaigns": [
+              "common",
+              "netlists",
+              "sweep"
+            ],
+            "same_rtl_as_simulated": true,
+            "budget_cycles": 55555.555555555555,
+            "missed_ticks": 0,
+            "transform_time_per_tick_max_s": 6.480000000000001e-08,
+            "budget_share_max_pct": 0.0648
           }
         ],
-        "slowest_clock_meeting_budget_hz": 360000.0
+        "missed_ticks_basis": "tick span: forward input transfer edge to inverse output transfer edge, both latencies plus the hand-off between the dependent transactions; the controller's software time and transfers to and from the core are excluded",
+        "slowest_clock_meeting_budget_hz": 370000.0,
+        "slowest_clock_basis_cycles": 37
+      },
+      "checks_passed": true
+    },
+    {
+      "run": "rfold14_rtl",
+      "config": "rfold14",
+      "backend": "rtl",
+      "trace_csv": "results/robot/trace_rfold14_rtl.csv",
+      "trace_sha256": "d7f8d47a41e314bf445bbbc9da2acea348f934572dd5169194f24908e9920ee6",
+      "ticks": 20000,
+      "measured": {
+        "tracking_rmse_deg": 0.1639027981149562,
+        "tracking_peak_deg": 0.3653069259152134,
+        "deviation_from_float": {
+          "theta_rms_deg": 1.1170254468378638e-05,
+          "theta_peak_deg": 2.3994583260412533e-05,
+          "iq_rms_a": 5.017559932617791e-05,
+          "iq_peak_a": 0.0002758755438495575
+        },
+        "current_limit_active_ticks": 0,
+        "voltage_limit_active_ticks": 0,
+        "quantisation_clip_ticks": {
+          "forward_input": 0,
+          "inverse_input": 0
+        },
+        "input_peak_code": {
+          "fwd": 3123,
+          "inv": 928
+        }
+      },
+      "checks": {
+        "two_transactions_per_tick": {
+          "passed": true,
+          "ticks": 20000,
+          "completed_transactions": 40000,
+          "first_seq": 0,
+          "seq_source": "returned by the RTL harness (testbench accepted-transaction index)",
+          "violations": {
+            "fwd_seq_not_consecutive": 0,
+            "inv_seq_not_consecutive": 0,
+            "output_not_after_accept": 0,
+            "inverse_overlaps_forward": 0,
+            "next_tick_overlaps_inverse": 0
+          }
+        },
+        "finite": {
+          "passed": true,
+          "non_finite_columns": []
+        },
+        "follows_command": {
+          "peak_tracking_error_deg": 0.3653069259152134,
+          "peak_tracking_error_limit_deg": 2.0,
+          "peak_ok": true,
+          "lift_window_s": [
+            0.8,
+            1.2
+          ],
+          "lift_window_max_error_deg": 0.18802217162566076,
+          "lift_tolerance_deg": 1.0,
+          "lift_completed": true,
+          "return_window_s": [
+            1.8,
+            2.0
+          ],
+          "return_window_max_error_deg": 1.1207147542463167e-05,
+          "return_tolerance_deg": 1.0,
+          "return_completed": true,
+          "passed": true
+        },
+        "regenerates_identically": {
+          "passed": true,
+          "arrays_bit_identical": true,
+          "csv_identical": true
+        },
+        "trace_file": {
+          "passed": true,
+          "sha256_matches_simulation_record": true,
+          "loaded_trace_rewrites_identical_bytes": true
+        },
+        "transactions_replay_on_model": {
+          "model": "parkfx.park_int_vec (rfold14, family rotator)",
+          "transactions": 40000,
+          "fwd_mismatches": 0,
+          "inv_mismatches": 0,
+          "mismatches": 0,
+          "first_mismatch": null,
+          "returned_columns_are_decoded_words": true,
+          "passed": true
+        },
+        "scoreboard": {
+          "passed": true,
+          "ok": true,
+          "accepted": 40000,
+          "delivered": 40000,
+          "flushed_by_reset": 0,
+          "latency_min": 16,
+          "latency_max": 16,
+          "failures": {
+            "mismatches": 0,
+            "latency_errors": 0,
+            "lost": 0,
+            "stale": 0,
+            "unexpected": 0,
+            "tb_errors": 0,
+            "protocol_errors": 0
+          }
+        }
+      },
+      "cycles": {
+        "cycles_per_tick_min": 32,
+        "cycles_per_tick_max": 32,
+        "forward_latency_min": 16,
+        "forward_latency_max": 16,
+        "inverse_latency_min": 16,
+        "inverse_latency_max": 16,
+        "tick_span_cycles_min": 33,
+        "tick_span_cycles_max": 33,
+        "source": "measured in RTL simulation"
+      },
+      "budget": {
+        "transform_budget_s": 0.0001,
+        "clocks": [
+          {
+            "clock": "assumed_100MHz",
+            "kind": "assumed",
+            "available": true,
+            "frequency_hz": 100000000.0,
+            "budget_cycles": 10000.0,
+            "missed_ticks": 0,
+            "transform_time_per_tick_max_s": 3.2e-07,
+            "budget_share_max_pct": 0.32
+          },
+          {
+            "clock": "achieved_post_synthesis",
+            "kind": "achieved",
+            "source_sha256": "61a94c1170a904183096f08e39e71e5ee653363d4339d887957a85acf78c07df",
+            "available": true,
+            "frequency_hz": 540500000.0,
+            "period_ns": 1.85,
+            "source": "results/synth/synth_summary.csv",
+            "selection": "highest frequency among the configuration's rows that met timing",
+            "rows_for_config": 12,
+            "rows_met_timing": 10,
+            "campaigns": [
+              "common",
+              "extension",
+              "netlists"
+            ],
+            "same_rtl_as_simulated": true,
+            "budget_cycles": 54054.05405405405,
+            "missed_ticks": 0,
+            "transform_time_per_tick_max_s": 5.920000000000001e-08,
+            "budget_share_max_pct": 0.05920000000000001
+          }
+        ],
+        "missed_ticks_basis": "tick span: forward input transfer edge to inverse output transfer edge, both latencies plus the hand-off between the dependent transactions; the controller's software time and transfers to and from the core are excluded",
+        "slowest_clock_meeting_budget_hz": 330000.0,
+        "slowest_clock_basis_cycles": 33
+      },
+      "checks_passed": true
+    },
+    {
+      "run": "rpipe14_rtl",
+      "config": "rpipe14",
+      "backend": "rtl",
+      "trace_csv": "results/robot/trace_rpipe14_rtl.csv",
+      "trace_sha256": "496c2998187552a2cda8cef434827467dcd350acf919c82af268a1292d290055",
+      "ticks": 20000,
+      "measured": {
+        "tracking_rmse_deg": 0.1639027981149562,
+        "tracking_peak_deg": 0.3653069259152134,
+        "deviation_from_float": {
+          "theta_rms_deg": 1.1170254468378638e-05,
+          "theta_peak_deg": 2.3994583260412533e-05,
+          "iq_rms_a": 5.017559932617791e-05,
+          "iq_peak_a": 0.0002758755438495575
+        },
+        "current_limit_active_ticks": 0,
+        "voltage_limit_active_ticks": 0,
+        "quantisation_clip_ticks": {
+          "forward_input": 0,
+          "inverse_input": 0
+        },
+        "input_peak_code": {
+          "fwd": 3123,
+          "inv": 928
+        }
+      },
+      "checks": {
+        "two_transactions_per_tick": {
+          "passed": true,
+          "ticks": 20000,
+          "completed_transactions": 40000,
+          "first_seq": 0,
+          "seq_source": "returned by the RTL harness (testbench accepted-transaction index)",
+          "violations": {
+            "fwd_seq_not_consecutive": 0,
+            "inv_seq_not_consecutive": 0,
+            "output_not_after_accept": 0,
+            "inverse_overlaps_forward": 0,
+            "next_tick_overlaps_inverse": 0
+          }
+        },
+        "finite": {
+          "passed": true,
+          "non_finite_columns": []
+        },
+        "follows_command": {
+          "peak_tracking_error_deg": 0.3653069259152134,
+          "peak_tracking_error_limit_deg": 2.0,
+          "peak_ok": true,
+          "lift_window_s": [
+            0.8,
+            1.2
+          ],
+          "lift_window_max_error_deg": 0.18802217162566076,
+          "lift_tolerance_deg": 1.0,
+          "lift_completed": true,
+          "return_window_s": [
+            1.8,
+            2.0
+          ],
+          "return_window_max_error_deg": 1.1207147542463167e-05,
+          "return_tolerance_deg": 1.0,
+          "return_completed": true,
+          "passed": true
+        },
+        "regenerates_identically": {
+          "passed": true,
+          "arrays_bit_identical": true,
+          "csv_identical": true
+        },
+        "trace_file": {
+          "passed": true,
+          "sha256_matches_simulation_record": true,
+          "loaded_trace_rewrites_identical_bytes": true
+        },
+        "transactions_replay_on_model": {
+          "model": "parkfx.park_int_vec (rpipe14, family rotator)",
+          "transactions": 40000,
+          "fwd_mismatches": 0,
+          "inv_mismatches": 0,
+          "mismatches": 0,
+          "first_mismatch": null,
+          "returned_columns_are_decoded_words": true,
+          "passed": true
+        },
+        "scoreboard": {
+          "passed": true,
+          "ok": true,
+          "accepted": 40000,
+          "delivered": 40000,
+          "flushed_by_reset": 0,
+          "latency_min": 16,
+          "latency_max": 16,
+          "failures": {
+            "mismatches": 0,
+            "latency_errors": 0,
+            "lost": 0,
+            "stale": 0,
+            "unexpected": 0,
+            "tb_errors": 0,
+            "protocol_errors": 0
+          }
+        }
+      },
+      "cycles": {
+        "cycles_per_tick_min": 32,
+        "cycles_per_tick_max": 32,
+        "forward_latency_min": 16,
+        "forward_latency_max": 16,
+        "inverse_latency_min": 16,
+        "inverse_latency_max": 16,
+        "tick_span_cycles_min": 33,
+        "tick_span_cycles_max": 33,
+        "source": "measured in RTL simulation"
+      },
+      "budget": {
+        "transform_budget_s": 0.0001,
+        "clocks": [
+          {
+            "clock": "assumed_100MHz",
+            "kind": "assumed",
+            "available": true,
+            "frequency_hz": 100000000.0,
+            "budget_cycles": 10000.0,
+            "missed_ticks": 0,
+            "transform_time_per_tick_max_s": 3.2e-07,
+            "budget_share_max_pct": 0.32
+          },
+          {
+            "clock": "achieved_post_synthesis",
+            "kind": "achieved",
+            "source_sha256": "61a94c1170a904183096f08e39e71e5ee653363d4339d887957a85acf78c07df",
+            "available": true,
+            "frequency_hz": 540500000.0,
+            "period_ns": 1.85,
+            "source": "results/synth/synth_summary.csv",
+            "selection": "highest frequency among the configuration's rows that met timing",
+            "rows_for_config": 12,
+            "rows_met_timing": 10,
+            "campaigns": [
+              "common",
+              "extension",
+              "netlists"
+            ],
+            "same_rtl_as_simulated": true,
+            "budget_cycles": 54054.05405405405,
+            "missed_ticks": 0,
+            "transform_time_per_tick_max_s": 5.920000000000001e-08,
+            "budget_share_max_pct": 0.05920000000000001
+          }
+        ],
+        "missed_ticks_basis": "tick span: forward input transfer edge to inverse output transfer edge, both latencies plus the hand-off between the dependent transactions; the controller's software time and transfers to and from the core are excluded",
+        "slowest_clock_meeting_budget_hz": 330000.0,
+        "slowest_clock_basis_cycles": 33
       },
       "checks_passed": true
     }
@@ -427,13 +920,21 @@
     "duration_s": 1.2,
     "injection": "stationary voltages returned by the inverse transform replaced by zero",
     "trace_csv": "results/robot/trace_fault_lut256_rtl.csv",
-    "trace_sha256": "daf6de2df5689e4e3e2c58c731ab7007f88a610aa242607988ed198785583179",
+    "trace_sha256": "021247c0b25b5cdbb3b1a3c6e6d33be936d07abc8f4f16776fdafad428c3eeb5",
     "measured": {
       "max_angle_deg": 0.0,
       "lift_window_max_error_deg": 45.0,
       "final_angle_deg": 0.0,
       "current_limit_active_ticks": 9668,
-      "voltage_limit_active_ticks": 9884
+      "voltage_limit_active_ticks": 9884,
+      "phase_codes_distinct": 1,
+      "phase_code_range": [
+        0,
+        0
+      ],
+      "ticks_nonzero_forward_input": 0,
+      "ticks_nonzero_inverse_input": 9999,
+      "ticks": 12000
     },
     "criterion": {
       "peak_tracking_error_deg": 45.0,
@@ -467,9 +968,505 @@
       "passed": true,
       "non_finite_columns": []
     },
+    "trace_file": {
+      "passed": true,
+      "sha256_matches_simulation_record": true,
+      "loaded_trace_rewrites_identical_bytes": true
+    },
+    "transactions_replay_on_model": {
+      "model": "parkfx.park_int_vec (lut256, family lut)",
+      "transactions": 24000,
+      "fwd_mismatches": 0,
+      "inv_mismatches": 0,
+      "inv_returned_columns_checked": false,
+      "mismatches": 0,
+      "first_mismatch": null,
+      "returned_columns_are_decoded_words": true,
+      "passed": true
+    },
+    "scoreboard": {
+      "passed": true,
+      "ok": true,
+      "accepted": 24000,
+      "delivered": 24000,
+      "flushed_by_reset": 0,
+      "latency_min": 4,
+      "latency_max": 4,
+      "failures": {
+        "mismatches": 0,
+        "latency_errors": 0,
+        "lost": 0,
+        "stale": 0,
+        "unexpected": 0,
+        "tb_errors": 0,
+        "protocol_errors": 0
+      }
+    },
     "lift_completed": false,
     "passed": true
   },
+  "fault_injection_runs": [
+    {
+      "run": "fault_lut256_rtl",
+      "config": "lut256",
+      "backend": "rtl",
+      "duration_s": 1.2,
+      "injection": "stationary voltages returned by the inverse transform replaced by zero",
+      "trace_csv": "results/robot/trace_fault_lut256_rtl.csv",
+      "trace_sha256": "021247c0b25b5cdbb3b1a3c6e6d33be936d07abc8f4f16776fdafad428c3eeb5",
+      "measured": {
+        "max_angle_deg": 0.0,
+        "lift_window_max_error_deg": 45.0,
+        "final_angle_deg": 0.0,
+        "current_limit_active_ticks": 9668,
+        "voltage_limit_active_ticks": 9884,
+        "phase_codes_distinct": 1,
+        "phase_code_range": [
+          0,
+          0
+        ],
+        "ticks_nonzero_forward_input": 0,
+        "ticks_nonzero_inverse_input": 9999,
+        "ticks": 12000
+      },
+      "criterion": {
+        "peak_tracking_error_deg": 45.0,
+        "peak_tracking_error_limit_deg": 2.0,
+        "peak_ok": false,
+        "lift_window_s": [
+          0.8,
+          1.2
+        ],
+        "lift_window_max_error_deg": 45.0,
+        "lift_tolerance_deg": 1.0,
+        "lift_completed": false,
+        "return_completed": null,
+        "passed": false
+      },
+      "two_transactions_per_tick": {
+        "passed": true,
+        "ticks": 12000,
+        "completed_transactions": 24000,
+        "first_seq": 0,
+        "seq_source": "returned by the RTL harness (testbench accepted-transaction index)",
+        "violations": {
+          "fwd_seq_not_consecutive": 0,
+          "inv_seq_not_consecutive": 0,
+          "output_not_after_accept": 0,
+          "inverse_overlaps_forward": 0,
+          "next_tick_overlaps_inverse": 0
+        }
+      },
+      "finite": {
+        "passed": true,
+        "non_finite_columns": []
+      },
+      "trace_file": {
+        "passed": true,
+        "sha256_matches_simulation_record": true,
+        "loaded_trace_rewrites_identical_bytes": true
+      },
+      "transactions_replay_on_model": {
+        "model": "parkfx.park_int_vec (lut256, family lut)",
+        "transactions": 24000,
+        "fwd_mismatches": 0,
+        "inv_mismatches": 0,
+        "inv_returned_columns_checked": false,
+        "mismatches": 0,
+        "first_mismatch": null,
+        "returned_columns_are_decoded_words": true,
+        "passed": true
+      },
+      "scoreboard": {
+        "passed": true,
+        "ok": true,
+        "accepted": 24000,
+        "delivered": 24000,
+        "flushed_by_reset": 0,
+        "latency_min": 4,
+        "latency_max": 4,
+        "failures": {
+          "mismatches": 0,
+          "latency_errors": 0,
+          "lost": 0,
+          "stale": 0,
+          "unexpected": 0,
+          "tb_errors": 0,
+          "protocol_errors": 0
+        }
+      },
+      "lift_completed": false,
+      "passed": true
+    },
+    {
+      "run": "fault_fold14_rtl",
+      "config": "fold14",
+      "backend": "rtl",
+      "duration_s": 1.2,
+      "injection": "stationary voltages returned by the inverse transform replaced by zero",
+      "trace_csv": "results/robot/trace_fault_fold14_rtl.csv",
+      "trace_sha256": "5342fbaabe639415f60ea91d75e18f57f9f2dd842e46cce14935e15825fba231",
+      "measured": {
+        "max_angle_deg": 0.0,
+        "lift_window_max_error_deg": 45.0,
+        "final_angle_deg": 0.0,
+        "current_limit_active_ticks": 9668,
+        "voltage_limit_active_ticks": 9884,
+        "phase_codes_distinct": 1,
+        "phase_code_range": [
+          0,
+          0
+        ],
+        "ticks_nonzero_forward_input": 0,
+        "ticks_nonzero_inverse_input": 9999,
+        "ticks": 12000
+      },
+      "criterion": {
+        "peak_tracking_error_deg": 45.0,
+        "peak_tracking_error_limit_deg": 2.0,
+        "peak_ok": false,
+        "lift_window_s": [
+          0.8,
+          1.2
+        ],
+        "lift_window_max_error_deg": 45.0,
+        "lift_tolerance_deg": 1.0,
+        "lift_completed": false,
+        "return_completed": null,
+        "passed": false
+      },
+      "two_transactions_per_tick": {
+        "passed": true,
+        "ticks": 12000,
+        "completed_transactions": 24000,
+        "first_seq": 0,
+        "seq_source": "returned by the RTL harness (testbench accepted-transaction index)",
+        "violations": {
+          "fwd_seq_not_consecutive": 0,
+          "inv_seq_not_consecutive": 0,
+          "output_not_after_accept": 0,
+          "inverse_overlaps_forward": 0,
+          "next_tick_overlaps_inverse": 0
+        }
+      },
+      "finite": {
+        "passed": true,
+        "non_finite_columns": []
+      },
+      "trace_file": {
+        "passed": true,
+        "sha256_matches_simulation_record": true,
+        "loaded_trace_rewrites_identical_bytes": true
+      },
+      "transactions_replay_on_model": {
+        "model": "parkfx.park_int_vec (fold14, family cordic)",
+        "transactions": 24000,
+        "fwd_mismatches": 0,
+        "inv_mismatches": 0,
+        "inv_returned_columns_checked": false,
+        "mismatches": 0,
+        "first_mismatch": null,
+        "returned_columns_are_decoded_words": true,
+        "passed": true
+      },
+      "scoreboard": {
+        "passed": true,
+        "ok": true,
+        "accepted": 24000,
+        "delivered": 24000,
+        "flushed_by_reset": 0,
+        "latency_min": 18,
+        "latency_max": 18,
+        "failures": {
+          "mismatches": 0,
+          "latency_errors": 0,
+          "lost": 0,
+          "stale": 0,
+          "unexpected": 0,
+          "tb_errors": 0,
+          "protocol_errors": 0
+        }
+      },
+      "lift_completed": false,
+      "passed": true
+    },
+    {
+      "run": "fault_pipe14_rtl",
+      "config": "pipe14",
+      "backend": "rtl",
+      "duration_s": 1.2,
+      "injection": "stationary voltages returned by the inverse transform replaced by zero",
+      "trace_csv": "results/robot/trace_fault_pipe14_rtl.csv",
+      "trace_sha256": "b3a35db77ae0d5625f685f19081b7a3fb6d3cdacdcb8b205a0f30d22e3231aff",
+      "measured": {
+        "max_angle_deg": 0.0,
+        "lift_window_max_error_deg": 45.0,
+        "final_angle_deg": 0.0,
+        "current_limit_active_ticks": 9668,
+        "voltage_limit_active_ticks": 9884,
+        "phase_codes_distinct": 1,
+        "phase_code_range": [
+          0,
+          0
+        ],
+        "ticks_nonzero_forward_input": 0,
+        "ticks_nonzero_inverse_input": 9999,
+        "ticks": 12000
+      },
+      "criterion": {
+        "peak_tracking_error_deg": 45.0,
+        "peak_tracking_error_limit_deg": 2.0,
+        "peak_ok": false,
+        "lift_window_s": [
+          0.8,
+          1.2
+        ],
+        "lift_window_max_error_deg": 45.0,
+        "lift_tolerance_deg": 1.0,
+        "lift_completed": false,
+        "return_completed": null,
+        "passed": false
+      },
+      "two_transactions_per_tick": {
+        "passed": true,
+        "ticks": 12000,
+        "completed_transactions": 24000,
+        "first_seq": 0,
+        "seq_source": "returned by the RTL harness (testbench accepted-transaction index)",
+        "violations": {
+          "fwd_seq_not_consecutive": 0,
+          "inv_seq_not_consecutive": 0,
+          "output_not_after_accept": 0,
+          "inverse_overlaps_forward": 0,
+          "next_tick_overlaps_inverse": 0
+        }
+      },
+      "finite": {
+        "passed": true,
+        "non_finite_columns": []
+      },
+      "trace_file": {
+        "passed": true,
+        "sha256_matches_simulation_record": true,
+        "loaded_trace_rewrites_identical_bytes": true
+      },
+      "transactions_replay_on_model": {
+        "model": "parkfx.park_int_vec (pipe14, family cordic)",
+        "transactions": 24000,
+        "fwd_mismatches": 0,
+        "inv_mismatches": 0,
+        "inv_returned_columns_checked": false,
+        "mismatches": 0,
+        "first_mismatch": null,
+        "returned_columns_are_decoded_words": true,
+        "passed": true
+      },
+      "scoreboard": {
+        "passed": true,
+        "ok": true,
+        "accepted": 24000,
+        "delivered": 24000,
+        "flushed_by_reset": 0,
+        "latency_min": 18,
+        "latency_max": 18,
+        "failures": {
+          "mismatches": 0,
+          "latency_errors": 0,
+          "lost": 0,
+          "stale": 0,
+          "unexpected": 0,
+          "tb_errors": 0,
+          "protocol_errors": 0
+        }
+      },
+      "lift_completed": false,
+      "passed": true
+    },
+    {
+      "run": "fault_rfold14_rtl",
+      "config": "rfold14",
+      "backend": "rtl",
+      "duration_s": 1.2,
+      "injection": "stationary voltages returned by the inverse transform replaced by zero",
+      "trace_csv": "results/robot/trace_fault_rfold14_rtl.csv",
+      "trace_sha256": "e6d239909666916c01fc97aaa3f0f4ab87b8dba0e6c33261fe54db4b21bbbac6",
+      "measured": {
+        "max_angle_deg": 0.0,
+        "lift_window_max_error_deg": 45.0,
+        "final_angle_deg": 0.0,
+        "current_limit_active_ticks": 9668,
+        "voltage_limit_active_ticks": 9884,
+        "phase_codes_distinct": 1,
+        "phase_code_range": [
+          0,
+          0
+        ],
+        "ticks_nonzero_forward_input": 0,
+        "ticks_nonzero_inverse_input": 9999,
+        "ticks": 12000
+      },
+      "criterion": {
+        "peak_tracking_error_deg": 45.0,
+        "peak_tracking_error_limit_deg": 2.0,
+        "peak_ok": false,
+        "lift_window_s": [
+          0.8,
+          1.2
+        ],
+        "lift_window_max_error_deg": 45.0,
+        "lift_tolerance_deg": 1.0,
+        "lift_completed": false,
+        "return_completed": null,
+        "passed": false
+      },
+      "two_transactions_per_tick": {
+        "passed": true,
+        "ticks": 12000,
+        "completed_transactions": 24000,
+        "first_seq": 0,
+        "seq_source": "returned by the RTL harness (testbench accepted-transaction index)",
+        "violations": {
+          "fwd_seq_not_consecutive": 0,
+          "inv_seq_not_consecutive": 0,
+          "output_not_after_accept": 0,
+          "inverse_overlaps_forward": 0,
+          "next_tick_overlaps_inverse": 0
+        }
+      },
+      "finite": {
+        "passed": true,
+        "non_finite_columns": []
+      },
+      "trace_file": {
+        "passed": true,
+        "sha256_matches_simulation_record": true,
+        "loaded_trace_rewrites_identical_bytes": true
+      },
+      "transactions_replay_on_model": {
+        "model": "parkfx.park_int_vec (rfold14, family rotator)",
+        "transactions": 24000,
+        "fwd_mismatches": 0,
+        "inv_mismatches": 0,
+        "inv_returned_columns_checked": false,
+        "mismatches": 0,
+        "first_mismatch": null,
+        "returned_columns_are_decoded_words": true,
+        "passed": true
+      },
+      "scoreboard": {
+        "passed": true,
+        "ok": true,
+        "accepted": 24000,
+        "delivered": 24000,
+        "flushed_by_reset": 0,
+        "latency_min": 16,
+        "latency_max": 16,
+        "failures": {
+          "mismatches": 0,
+          "latency_errors": 0,
+          "lost": 0,
+          "stale": 0,
+          "unexpected": 0,
+          "tb_errors": 0,
+          "protocol_errors": 0
+        }
+      },
+      "lift_completed": false,
+      "passed": true
+    },
+    {
+      "run": "fault_rpipe14_rtl",
+      "config": "rpipe14",
+      "backend": "rtl",
+      "duration_s": 1.2,
+      "injection": "stationary voltages returned by the inverse transform replaced by zero",
+      "trace_csv": "results/robot/trace_fault_rpipe14_rtl.csv",
+      "trace_sha256": "b8984c0060275da438e7f5feb6aaf14fb24970304ccdf48ca52b84a65a0d670d",
+      "measured": {
+        "max_angle_deg": 0.0,
+        "lift_window_max_error_deg": 45.0,
+        "final_angle_deg": 0.0,
+        "current_limit_active_ticks": 9668,
+        "voltage_limit_active_ticks": 9884,
+        "phase_codes_distinct": 1,
+        "phase_code_range": [
+          0,
+          0
+        ],
+        "ticks_nonzero_forward_input": 0,
+        "ticks_nonzero_inverse_input": 9999,
+        "ticks": 12000
+      },
+      "criterion": {
+        "peak_tracking_error_deg": 45.0,
+        "peak_tracking_error_limit_deg": 2.0,
+        "peak_ok": false,
+        "lift_window_s": [
+          0.8,
+          1.2
+        ],
+        "lift_window_max_error_deg": 45.0,
+        "lift_tolerance_deg": 1.0,
+        "lift_completed": false,
+        "return_completed": null,
+        "passed": false
+      },
+      "two_transactions_per_tick": {
+        "passed": true,
+        "ticks": 12000,
+        "completed_transactions": 24000,
+        "first_seq": 0,
+        "seq_source": "returned by the RTL harness (testbench accepted-transaction index)",
+        "violations": {
+          "fwd_seq_not_consecutive": 0,
+          "inv_seq_not_consecutive": 0,
+          "output_not_after_accept": 0,
+          "inverse_overlaps_forward": 0,
+          "next_tick_overlaps_inverse": 0
+        }
+      },
+      "finite": {
+        "passed": true,
+        "non_finite_columns": []
+      },
+      "trace_file": {
+        "passed": true,
+        "sha256_matches_simulation_record": true,
+        "loaded_trace_rewrites_identical_bytes": true
+      },
+      "transactions_replay_on_model": {
+        "model": "parkfx.park_int_vec (rpipe14, family rotator)",
+        "transactions": 24000,
+        "fwd_mismatches": 0,
+        "inv_mismatches": 0,
+        "inv_returned_columns_checked": false,
+        "mismatches": 0,
+        "first_mismatch": null,
+        "returned_columns_are_decoded_words": true,
+        "passed": true
+      },
+      "scoreboard": {
+        "passed": true,
+        "ok": true,
+        "accepted": 24000,
+        "delivered": 24000,
+        "flushed_by_reset": 0,
+        "latency_min": 16,
+        "latency_max": 16,
+        "failures": {
+          "mismatches": 0,
+          "latency_errors": 0,
+          "lost": 0,
+          "stale": 0,
+          "unexpected": 0,
+          "tb_errors": 0,
+          "protocol_errors": 0
+        }
+      },
+      "lift_completed": false,
+      "passed": true
+    }
+  ],
   "convergence": {
     "substeps_used": 10,
     "rk4_step_s": 1e-05,
@@ -543,25 +1540,942 @@
       "first_stamp_mismatch_tick": {},
       "latencies_identical": true,
       "absolute_stamps_identical": false
+    },
+    {
+      "config": "rfold14",
+      "passed": true,
+      "value_columns_identical": true,
+      "first_value_mismatch_tick": {},
+      "start_offset_cycles": 2,
+      "stamps_identical_after_start_offset": true,
+      "first_stamp_mismatch_tick": {},
+      "latencies_identical": true,
+      "absolute_stamps_identical": false
+    },
+    {
+      "config": "rpipe14",
+      "passed": true,
+      "value_columns_identical": true,
+      "first_value_mismatch_tick": {},
+      "start_offset_cycles": 2,
+      "stamps_identical_after_start_offset": true,
+      "first_stamp_mismatch_tick": {},
+      "latencies_identical": true,
+      "absolute_stamps_identical": false
+    }
+  ],
+  "rtl": {
+    "simulated": true,
+    "simulated_sha256": {
+      "rtl/files.f": "78bdac9d4c085c86fb9dbb54684e27a4d8b2cdd4ac50a8d0344022841796fb13",
+      "rtl/gen/park_const_pkg.sv": "7c31e6f1d9a240d97f1e6a17452a589c267fef9ae0b6ccea8315f329861b2f06",
+      "rtl/park_pkg.sv": "a97bee79f469418e279fb745510e106f5687a57274b88c5884e579a95091c49d",
+      "rtl/cordic_common.sv": "4759b8499df8dcc66a7434996e9d72f25572307f66382bc4c0ac57c04c371522",
+      "rtl/rot_common.sv": "ca9c76aaabacdedadf991445057a11a5c791e41a2888376cc2e1b8cca20dd615",
+      "rtl/sin_rom.sv": "afd9b09ba58e96939a52a63aec49d35dc7416dff90103f593fb6a976663e6b11",
+      "rtl/trig_lut.sv": "a980f55f5449e85a3f5c69843e32a2fb86342bf594754f8a02fac781ec664099",
+      "rtl/trig_cordic_folded.sv": "b70a75d734e7b456477a639aab09c8a82e9ffe5e79bcde8c697d810d3369b232",
+      "rtl/trig_cordic_pipe.sv": "9e7d0f81b639eb553f5d227c2df75bbbd92aa51c29e652dfc02544ee152b49e8",
+      "rtl/park_datapath.sv": "1868076667bc06ac3958139c8fbd0db44c0dd2a64a09efe8bd990977db4d3cab",
+      "rtl/park_rot_folded.sv": "bdbdc5c0ff37038c56f3b16db5be955810675a555abfb2f88954001e31b39ec8",
+      "rtl/park_rot_pipe.sv": "8c784139d1265734575313e6017ca1b1b3c2929c9637eb6f731875a523a22b51",
+      "rtl/park_core.sv": "0cadb5183f9bfed6de51ac22a9d3a4c20fb1bab6f5728be227a0d9b5ab1444df"
+    },
+    "testbench_sha256": {
+      "tb/tb_park_core.sv": "e64ea4650cda147f6e07af4389a34a996ed20d87312ec5101c60aacc5f981fb3"
+    },
+    "current_rtl_matches_simulated": true,
+    "differing_files": []
+  },
+  "synthesis_inputs": {
+    "files_sha256": {
+      "results/synth/synth_summary.csv": "61a94c1170a904183096f08e39e71e5ee653363d4339d887957a85acf78c07df",
+      "results/synth/rtl_sources.csv": "87fe8875d8c54c30fa5884a610b2359a13710cd6c1e7b5101bc5d4e64523b4fc",
+      "results/synth/campaigns.csv": "6130f9a9db86fe8b99b1f15f101e4343cf92e95fd0d25e48565a6d7c81e139da",
+      "results/synth/achieved_clock.csv": "4991b527fd83fbfa2cf2641588b73e78e425bfdf41f9b9ebbe7338c42c7f0640",
+      "results/synth/achieved_clock_extension.csv": "12d1679f8871978e6f8846ae052a9b5d309316b369700cf5f44c887f3db67a74",
+      "results/synth/critical_paths.csv": "1f21d6e0ae24d86cb249141c5373f6f18fe736f08626601edaef0ce65d9b8ce9",
+      "results/synth/inputs_ablation.csv": "e1c65e51a49cc62921ca4154e61937d5603b882e65d4f03804519ed3132f41bf",
+      "results/synth/variation.csv": "3746bee150eea84679260d3e9846388466a380178eb9050e4c1bdadf51b7f15c",
+      "results/synth/area_common.csv": "57530384afe927d3bd5f27a633df459bf12b7a717347dcbd57ebf41525c875a2"
+    },
+    "revision": {
+      "known": true,
+      "campaigns": {
+        "common": {
+          "same_rtl": true,
+          "differing_files": []
+        },
+        "extension": {
+          "same_rtl": true,
+          "differing_files": []
+        },
+        "hold": {
+          "same_rtl": true,
+          "differing_files": []
+        },
+        "inputs": {
+          "same_rtl": true,
+          "differing_files": []
+        },
+        "netlists": {
+          "same_rtl": true,
+          "differing_files": []
+        },
+        "sweep": {
+          "same_rtl": true,
+          "differing_files": []
+        },
+        "xinit": {
+          "same_rtl": true,
+          "differing_files": []
+        }
+      }
+    },
+    "rule": "achieved clocks and areas are read from results/synth when the report runs; a row counts only when its campaign synthesised the RTL the traces were simulated from (rtl_sources.csv) and was a run of the default build (hold_coef 1, constrain_inputs 1); the derived tables (achieved_clock*.csv, critical_paths.csv, inputs_ablation.csv, variation.csv, area_common.csv) only when every campaign synthesised that RTL",
+    "derived_tables_not_used_because": null,
+    "variation_thresholds_pct": {
+      "period_pct": 5.7,
+      "area_pct": 5.4
+    },
+    "timing_stage": "post-synthesis (DC compile_ultra), pre-layout STA, NLDM slow corner ss0p95v125c, ideal clock, wire-load model ForQA (top mode), best_case_tree interconnect: net capacitance only, no wire RC delay",
+    "agreement_with_synthesis_tables": {
+      "lut256": {
+        "passed": true,
+        "compared": {
+          "achieved_period_ns": {
+            "robot": 1.75,
+            "synthesis": 1.75,
+            "table": "results/synth/achieved_clock.csv or results/synth/achieved_clock_extension.csv",
+            "equal": true
+          },
+          "area_common_um2": {
+            "robot": 17568.47,
+            "synthesis": 17568.47,
+            "table": "results/synth/area_common.csv",
+            "equal": true
+          }
+        }
+      },
+      "fold14": {
+        "passed": true,
+        "compared": {
+          "achieved_period_ns": {
+            "robot": 1.8,
+            "synthesis": 1.8,
+            "table": "results/synth/achieved_clock.csv or results/synth/achieved_clock_extension.csv",
+            "equal": true
+          },
+          "area_common_um2": {
+            "robot": 18972.1,
+            "synthesis": 18972.1,
+            "table": "results/synth/area_common.csv",
+            "equal": true
+          }
+        }
+      },
+      "pipe14": {
+        "passed": true,
+        "compared": {
+          "achieved_period_ns": {
+            "robot": 1.8,
+            "synthesis": 1.8,
+            "table": "results/synth/achieved_clock.csv or results/synth/achieved_clock_extension.csv",
+            "equal": true
+          },
+          "area_common_um2": {
+            "robot": 36454.16,
+            "synthesis": 36454.16,
+            "table": "results/synth/area_common.csv",
+            "equal": true
+          }
+        }
+      },
+      "rfold14": {
+        "passed": true,
+        "compared": {
+          "achieved_period_ns": {
+            "robot": 1.85,
+            "synthesis": 1.85,
+            "table": "results/synth/achieved_clock.csv or results/synth/achieved_clock_extension.csv",
+            "equal": true
+          },
+          "area_common_um2": {
+            "robot": 9057.44,
+            "synthesis": 9057.44,
+            "table": "results/synth/area_common.csv",
+            "equal": true
+          }
+        }
+      },
+      "rpipe14": {
+        "passed": true,
+        "compared": {
+          "achieved_period_ns": {
+            "robot": 1.85,
+            "synthesis": 1.85,
+            "table": "results/synth/achieved_clock.csv or results/synth/achieved_clock_extension.csv",
+            "equal": true
+          },
+          "area_common_um2": {
+            "robot": 27685.43,
+            "synthesis": 27685.43,
+            "table": "results/synth/area_common.csv",
+            "equal": true
+          }
+        }
+      }
+    }
+  },
+  "cores": [
+    {
+      "config": "lut256",
+      "arch": "lut",
+      "family": "lut",
+      "backend": "rtl",
+      "latency_contract": 4,
+      "ii_contract": 1,
+      "forward_latency_cycles": 4,
+      "inverse_latency_cycles": 4,
+      "cycles_per_tick_min": 8,
+      "cycles_per_tick_max": 8,
+      "tick_span_cycles": 9,
+      "cycle_source": "RTL simulation",
+      "tracking_rmse_deg": 0.16389836010810724,
+      "tracking_peak_deg": 0.3653056292365181,
+      "dev_float_theta_rms_deg": 1.866112715912043e-05,
+      "dev_float_theta_peak_deg": 3.89648922819935e-05,
+      "dev_float_iq_rms_a": 5.337264877656845e-05,
+      "dev_float_iq_peak_a": 0.0003061903956510792,
+      "transactions": 40000,
+      "model_replay_mismatches": 0,
+      "rtl_trace_equals_model_trace": true,
+      "scoreboard_ok": true,
+      "identical_values_to": null,
+      "clock_assumed_mhz": 100.0,
+      "transform_ns_per_tick_assumed": 80.0,
+      "clock_achieved_mhz": 571.4,
+      "transform_ns_per_tick_achieved": 14.000000000000002,
+      "budget_share_pct_achieved": 0.014,
+      "clock_achieved_note": "campaign common, netlists, sweep",
+      "area_um2": 17568.47,
+      "area_period_ns": "1.900",
+      "area_note": "campaign common",
+      "clock_achieved_period_ns": 1.75,
+      "clock_first_fail_below_ns": 1.7,
+      "clock_bracket_pct": 2.9,
+      "clock_limiting_class_at_first_fail": "reg2reg=in2reg",
+      "clock_limiting_stage_at_first_fail": "mult=lut_rom",
+      "reg2reg_slack_at_first_fail_ns": -0.019,
+      "in2reg_slack_at_first_fail_ns": -0.015,
+      "clock_period_inputs_untimed_ns": null,
+      "clock_limit_note": "campaign sweep",
+      "synthesis_tables_agree": true,
+      "fwd_input_peak_code": 3124,
+      "inv_input_peak_code": 928
+    },
+    {
+      "config": "fold14",
+      "arch": "fold",
+      "family": "cordic",
+      "backend": "rtl",
+      "latency_contract": 18,
+      "ii_contract": 15,
+      "forward_latency_cycles": 18,
+      "inverse_latency_cycles": 18,
+      "cycles_per_tick_min": 36,
+      "cycles_per_tick_max": 36,
+      "tick_span_cycles": 37,
+      "cycle_source": "RTL simulation",
+      "tracking_rmse_deg": 0.1639030951326301,
+      "tracking_peak_deg": 0.3653037314981583,
+      "dev_float_theta_rms_deg": 1.1156460548980757e-05,
+      "dev_float_theta_peak_deg": 2.3995816488684724e-05,
+      "dev_float_iq_rms_a": 4.999635625683649e-05,
+      "dev_float_iq_peak_a": 0.0003184982160077676,
+      "transactions": 40000,
+      "model_replay_mismatches": 0,
+      "rtl_trace_equals_model_trace": true,
+      "scoreboard_ok": true,
+      "identical_values_to": null,
+      "clock_assumed_mhz": 100.0,
+      "transform_ns_per_tick_assumed": 360.0,
+      "clock_achieved_mhz": 555.6,
+      "transform_ns_per_tick_achieved": 64.80000000000001,
+      "budget_share_pct_achieved": 0.0648,
+      "clock_achieved_note": "campaign common, netlists, sweep",
+      "area_um2": 18972.1,
+      "area_period_ns": "1.900",
+      "area_note": "campaign common",
+      "clock_achieved_period_ns": 1.8,
+      "clock_first_fail_below_ns": 1.75,
+      "clock_bracket_pct": 2.8,
+      "clock_limiting_class_at_first_fail": "reg2reg",
+      "clock_limiting_stage_at_first_fail": "mult=dp_sum",
+      "reg2reg_slack_at_first_fail_ns": -0.002,
+      "in2reg_slack_at_first_fail_ns": 0.753,
+      "clock_period_inputs_untimed_ns": null,
+      "clock_limit_note": "campaign sweep",
+      "synthesis_tables_agree": true,
+      "fwd_input_peak_code": 3123,
+      "inv_input_peak_code": 928
+    },
+    {
+      "config": "pipe14",
+      "arch": "pipe",
+      "family": "cordic",
+      "backend": "rtl",
+      "latency_contract": 18,
+      "ii_contract": 1,
+      "forward_latency_cycles": 18,
+      "inverse_latency_cycles": 18,
+      "cycles_per_tick_min": 36,
+      "cycles_per_tick_max": 36,
+      "tick_span_cycles": 37,
+      "cycle_source": "RTL simulation",
+      "tracking_rmse_deg": 0.1639030951326301,
+      "tracking_peak_deg": 0.3653037314981583,
+      "dev_float_theta_rms_deg": 1.1156460548980757e-05,
+      "dev_float_theta_peak_deg": 2.3995816488684724e-05,
+      "dev_float_iq_rms_a": 4.999635625683649e-05,
+      "dev_float_iq_peak_a": 0.0003184982160077676,
+      "transactions": 40000,
+      "model_replay_mismatches": 0,
+      "rtl_trace_equals_model_trace": true,
+      "scoreboard_ok": true,
+      "identical_values_to": "fold14",
+      "clock_assumed_mhz": 100.0,
+      "transform_ns_per_tick_assumed": 360.0,
+      "clock_achieved_mhz": 555.6,
+      "transform_ns_per_tick_achieved": 64.80000000000001,
+      "budget_share_pct_achieved": 0.0648,
+      "clock_achieved_note": "campaign common, netlists, sweep",
+      "area_um2": 36454.16,
+      "area_period_ns": "1.900",
+      "area_note": "campaign common",
+      "clock_achieved_period_ns": 1.8,
+      "clock_first_fail_below_ns": 1.75,
+      "clock_bracket_pct": 2.8,
+      "clock_limiting_class_at_first_fail": "reg2reg",
+      "clock_limiting_stage_at_first_fail": "mult",
+      "reg2reg_slack_at_first_fail_ns": -0.006,
+      "in2reg_slack_at_first_fail_ns": 1.17,
+      "clock_period_inputs_untimed_ns": null,
+      "clock_limit_note": "campaign sweep",
+      "synthesis_tables_agree": true,
+      "fwd_input_peak_code": 3123,
+      "inv_input_peak_code": 928
+    },
+    {
+      "config": "rfold14",
+      "arch": "rfold",
+      "family": "rotator",
+      "backend": "rtl",
+      "latency_contract": 16,
+      "ii_contract": 15,
+      "forward_latency_cycles": 16,
+      "inverse_latency_cycles": 16,
+      "cycles_per_tick_min": 32,
+      "cycles_per_tick_max": 32,
+      "tick_span_cycles": 33,
+      "cycle_source": "RTL simulation",
+      "tracking_rmse_deg": 0.1639027981149562,
+      "tracking_peak_deg": 0.3653069259152134,
+      "dev_float_theta_rms_deg": 1.1170254468378638e-05,
+      "dev_float_theta_peak_deg": 2.3994583260412533e-05,
+      "dev_float_iq_rms_a": 5.017559932617791e-05,
+      "dev_float_iq_peak_a": 0.0002758755438495575,
+      "transactions": 40000,
+      "model_replay_mismatches": 0,
+      "rtl_trace_equals_model_trace": true,
+      "scoreboard_ok": true,
+      "identical_values_to": null,
+      "clock_assumed_mhz": 100.0,
+      "transform_ns_per_tick_assumed": 320.0,
+      "clock_achieved_mhz": 540.5,
+      "transform_ns_per_tick_achieved": 59.20000000000001,
+      "budget_share_pct_achieved": 0.05920000000000001,
+      "clock_achieved_note": "campaign common, extension, netlists",
+      "area_um2": 9057.44,
+      "area_period_ns": "1.900",
+      "area_note": "campaign common",
+      "clock_achieved_period_ns": 1.85,
+      "clock_first_fail_below_ns": 1.8,
+      "clock_bracket_pct": 2.7,
+      "clock_limiting_class_at_first_fail": "in2reg",
+      "clock_limiting_stage_at_first_fail": "rot_rotation",
+      "reg2reg_slack_at_first_fail_ns": -0.013,
+      "in2reg_slack_at_first_fail_ns": -0.028,
+      "clock_period_inputs_untimed_ns": 1.55,
+      "clock_limit_note": "campaign extension",
+      "synthesis_tables_agree": true,
+      "fwd_input_peak_code": 3123,
+      "inv_input_peak_code": 928
+    },
+    {
+      "config": "rpipe14",
+      "arch": "rpipe",
+      "family": "rotator",
+      "backend": "rtl",
+      "latency_contract": 16,
+      "ii_contract": 1,
+      "forward_latency_cycles": 16,
+      "inverse_latency_cycles": 16,
+      "cycles_per_tick_min": 32,
+      "cycles_per_tick_max": 32,
+      "tick_span_cycles": 33,
+      "cycle_source": "RTL simulation",
+      "tracking_rmse_deg": 0.1639027981149562,
+      "tracking_peak_deg": 0.3653069259152134,
+      "dev_float_theta_rms_deg": 1.1170254468378638e-05,
+      "dev_float_theta_peak_deg": 2.3994583260412533e-05,
+      "dev_float_iq_rms_a": 5.017559932617791e-05,
+      "dev_float_iq_peak_a": 0.0002758755438495575,
+      "transactions": 40000,
+      "model_replay_mismatches": 0,
+      "rtl_trace_equals_model_trace": true,
+      "scoreboard_ok": true,
+      "identical_values_to": "rfold14",
+      "clock_assumed_mhz": 100.0,
+      "transform_ns_per_tick_assumed": 320.0,
+      "clock_achieved_mhz": 540.5,
+      "transform_ns_per_tick_achieved": 59.20000000000001,
+      "budget_share_pct_achieved": 0.05920000000000001,
+      "clock_achieved_note": "campaign common, extension, netlists",
+      "area_um2": 27685.43,
+      "area_period_ns": "1.900",
+      "area_note": "campaign common",
+      "clock_achieved_period_ns": 1.85,
+      "clock_first_fail_below_ns": 1.8,
+      "clock_bracket_pct": 2.7,
+      "clock_limiting_class_at_first_fail": "in2reg",
+      "clock_limiting_stage_at_first_fail": "rot_rotation",
+      "reg2reg_slack_at_first_fail_ns": -0.0,
+      "in2reg_slack_at_first_fail_ns": -0.015,
+      "clock_period_inputs_untimed_ns": 1.1,
+      "clock_limit_note": "campaign extension",
+      "synthesis_tables_agree": true,
+      "fwd_input_peak_code": 3123,
+      "inv_input_peak_code": 928
+    }
+  ],
+  "core_pairs": [
+    {
+      "config_a": "lut256",
+      "config_b": "fold14",
+      "family_a": "lut",
+      "family_b": "cordic",
+      "same_family_and_precision": false,
+      "closed_loop_values_identical": false,
+      "first_tick_words_differ": 2065,
+      "ticks_words_differ": 14890,
+      "first_tick_theta_differs": 2067,
+      "theta_rms_diff_deg": 8.355891324257146e-06,
+      "theta_peak_diff_deg": 2.1284605021484533e-05,
+      "iq_rms_diff_a": 6.525599516496188e-05,
+      "iq_peak_diff_a": 0.00043138941258347163,
+      "open_loop_inputs_of": "lut256_rtl",
+      "open_loop_fwd_differing_pct": 66.61,
+      "open_loop_fwd_max_lsb": 19,
+      "open_loop_inv_differing_pct": 58.015,
+      "open_loop_inv_max_lsb": 6,
+      "open_loop_fwd_count_by_lsb": {
+        "0": 6678,
+        "1": 1795,
+        "2": 1263,
+        "3": 915,
+        "4": 791,
+        "5": 685,
+        "6": 581,
+        "7": 628,
+        "8": 5194,
+        "9": 467,
+        "10": 248,
+        "11": 170,
+        "12": 145,
+        "13": 114,
+        "14": 125,
+        "15": 70,
+        "16": 62,
+        "17": 39,
+        "18": 23,
+        "19": 7
+      },
+      "open_loop_inv_count_by_lsb": {
+        "0": 8397,
+        "1": 8305,
+        "2": 1680,
+        "3": 1021,
+        "4": 458,
+        "5": 136,
+        "6": 3
+      },
+      "closed_loop_stamps_identical": false,
+      "open_loop_fwd_zero_input_pct": 21.08,
+      "open_loop_inv_zero_input_pct": 22.59,
+      "open_loop_fwd_distinct_inputs": 9406,
+      "open_loop_fwd_distinct_differing_pct": 84.83946417180523,
+      "open_loop_inv_distinct_inputs": 9049,
+      "open_loop_inv_distinct_differing_pct": 69.42203558404243
+    },
+    {
+      "config_a": "lut256",
+      "config_b": "pipe14",
+      "family_a": "lut",
+      "family_b": "cordic",
+      "same_family_and_precision": false,
+      "closed_loop_values_identical": false,
+      "first_tick_words_differ": 2065,
+      "ticks_words_differ": 14890,
+      "first_tick_theta_differs": 2067,
+      "theta_rms_diff_deg": 8.355891324257146e-06,
+      "theta_peak_diff_deg": 2.1284605021484533e-05,
+      "iq_rms_diff_a": 6.525599516496188e-05,
+      "iq_peak_diff_a": 0.00043138941258347163,
+      "open_loop_inputs_of": "lut256_rtl",
+      "open_loop_fwd_differing_pct": 66.61,
+      "open_loop_fwd_max_lsb": 19,
+      "open_loop_inv_differing_pct": 58.015,
+      "open_loop_inv_max_lsb": 6,
+      "open_loop_fwd_count_by_lsb": {
+        "0": 6678,
+        "1": 1795,
+        "2": 1263,
+        "3": 915,
+        "4": 791,
+        "5": 685,
+        "6": 581,
+        "7": 628,
+        "8": 5194,
+        "9": 467,
+        "10": 248,
+        "11": 170,
+        "12": 145,
+        "13": 114,
+        "14": 125,
+        "15": 70,
+        "16": 62,
+        "17": 39,
+        "18": 23,
+        "19": 7
+      },
+      "open_loop_inv_count_by_lsb": {
+        "0": 8397,
+        "1": 8305,
+        "2": 1680,
+        "3": 1021,
+        "4": 458,
+        "5": 136,
+        "6": 3
+      },
+      "closed_loop_stamps_identical": false,
+      "open_loop_fwd_zero_input_pct": 21.08,
+      "open_loop_inv_zero_input_pct": 22.59,
+      "open_loop_fwd_distinct_inputs": 9406,
+      "open_loop_fwd_distinct_differing_pct": 84.83946417180523,
+      "open_loop_inv_distinct_inputs": 9049,
+      "open_loop_inv_distinct_differing_pct": 69.42203558404243
+    },
+    {
+      "config_a": "lut256",
+      "config_b": "rfold14",
+      "family_a": "lut",
+      "family_b": "rotator",
+      "same_family_and_precision": false,
+      "closed_loop_values_identical": false,
+      "first_tick_words_differ": 2063,
+      "ticks_words_differ": 14893,
+      "first_tick_theta_differs": 2065,
+      "theta_rms_diff_deg": 8.128860758856087e-06,
+      "theta_peak_diff_deg": 2.160298924448498e-05,
+      "iq_rms_diff_a": 6.456139397065282e-05,
+      "iq_peak_diff_a": 0.0004256726865345395,
+      "open_loop_inputs_of": "lut256_rtl",
+      "open_loop_fwd_differing_pct": 66.655,
+      "open_loop_fwd_max_lsb": 19,
+      "open_loop_inv_differing_pct": 57.99,
+      "open_loop_inv_max_lsb": 6,
+      "open_loop_fwd_count_by_lsb": {
+        "0": 6669,
+        "1": 1798,
+        "2": 1265,
+        "3": 920,
+        "4": 788,
+        "5": 688,
+        "6": 575,
+        "7": 632,
+        "8": 5187,
+        "9": 473,
+        "10": 251,
+        "11": 165,
+        "12": 150,
+        "13": 113,
+        "14": 125,
+        "15": 72,
+        "16": 60,
+        "17": 41,
+        "18": 20,
+        "19": 8
+      },
+      "open_loop_inv_count_by_lsb": {
+        "0": 8402,
+        "1": 8305,
+        "2": 1672,
+        "3": 1019,
+        "4": 461,
+        "5": 138,
+        "6": 3
+      },
+      "closed_loop_stamps_identical": false,
+      "open_loop_fwd_zero_input_pct": 21.08,
+      "open_loop_inv_zero_input_pct": 22.59,
+      "open_loop_fwd_distinct_inputs": 9406,
+      "open_loop_fwd_distinct_differing_pct": 84.93514777801403,
+      "open_loop_inv_distinct_inputs": 9049,
+      "open_loop_inv_distinct_differing_pct": 69.36678085976351
+    },
+    {
+      "config_a": "lut256",
+      "config_b": "rpipe14",
+      "family_a": "lut",
+      "family_b": "rotator",
+      "same_family_and_precision": false,
+      "closed_loop_values_identical": false,
+      "first_tick_words_differ": 2063,
+      "ticks_words_differ": 14893,
+      "first_tick_theta_differs": 2065,
+      "theta_rms_diff_deg": 8.128860758856087e-06,
+      "theta_peak_diff_deg": 2.160298924448498e-05,
+      "iq_rms_diff_a": 6.456139397065282e-05,
+      "iq_peak_diff_a": 0.0004256726865345395,
+      "open_loop_inputs_of": "lut256_rtl",
+      "open_loop_fwd_differing_pct": 66.655,
+      "open_loop_fwd_max_lsb": 19,
+      "open_loop_inv_differing_pct": 57.99,
+      "open_loop_inv_max_lsb": 6,
+      "open_loop_fwd_count_by_lsb": {
+        "0": 6669,
+        "1": 1798,
+        "2": 1265,
+        "3": 920,
+        "4": 788,
+        "5": 688,
+        "6": 575,
+        "7": 632,
+        "8": 5187,
+        "9": 473,
+        "10": 251,
+        "11": 165,
+        "12": 150,
+        "13": 113,
+        "14": 125,
+        "15": 72,
+        "16": 60,
+        "17": 41,
+        "18": 20,
+        "19": 8
+      },
+      "open_loop_inv_count_by_lsb": {
+        "0": 8402,
+        "1": 8305,
+        "2": 1672,
+        "3": 1019,
+        "4": 461,
+        "5": 138,
+        "6": 3
+      },
+      "closed_loop_stamps_identical": false,
+      "open_loop_fwd_zero_input_pct": 21.08,
+      "open_loop_inv_zero_input_pct": 22.59,
+      "open_loop_fwd_distinct_inputs": 9406,
+      "open_loop_fwd_distinct_differing_pct": 84.93514777801403,
+      "open_loop_inv_distinct_inputs": 9049,
+      "open_loop_inv_distinct_differing_pct": 69.36678085976351
+    },
+    {
+      "config_a": "fold14",
+      "config_b": "pipe14",
+      "family_a": "cordic",
+      "family_b": "cordic",
+      "same_family_and_precision": true,
+      "closed_loop_values_identical": true,
+      "first_tick_words_differ": null,
+      "ticks_words_differ": 0,
+      "first_tick_theta_differs": null,
+      "theta_rms_diff_deg": 0.0,
+      "theta_peak_diff_deg": 0.0,
+      "iq_rms_diff_a": 0.0,
+      "iq_peak_diff_a": 0.0,
+      "open_loop_inputs_of": "fold14_rtl",
+      "open_loop_fwd_differing_pct": 0.0,
+      "open_loop_fwd_max_lsb": 0,
+      "open_loop_inv_differing_pct": 0.0,
+      "open_loop_inv_max_lsb": 0,
+      "open_loop_fwd_count_by_lsb": {
+        "0": 20000
+      },
+      "open_loop_inv_count_by_lsb": {
+        "0": 20000
+      },
+      "closed_loop_stamps_identical": true,
+      "open_loop_fwd_zero_input_pct": 21.14,
+      "open_loop_inv_zero_input_pct": 22.565,
+      "open_loop_fwd_distinct_inputs": 9432,
+      "open_loop_fwd_distinct_differing_pct": 0.0,
+      "open_loop_inv_distinct_inputs": 9067,
+      "open_loop_inv_distinct_differing_pct": 0.0
+    },
+    {
+      "config_a": "fold14",
+      "config_b": "rfold14",
+      "family_a": "cordic",
+      "family_b": "rotator",
+      "same_family_and_precision": false,
+      "closed_loop_values_identical": false,
+      "first_tick_words_differ": 2063,
+      "ticks_words_differ": 8498,
+      "first_tick_theta_differs": 2065,
+      "theta_rms_diff_deg": 1.7145058808055042e-06,
+      "theta_peak_diff_deg": 9.224028850764114e-06,
+      "iq_rms_diff_a": 5.3081590367314194e-05,
+      "iq_peak_diff_a": 0.0002921425542571354,
+      "open_loop_inputs_of": "fold14_rtl",
+      "open_loop_fwd_differing_pct": 0.895,
+      "open_loop_fwd_max_lsb": 1,
+      "open_loop_inv_differing_pct": 0.435,
+      "open_loop_inv_max_lsb": 1,
+      "open_loop_fwd_count_by_lsb": {
+        "0": 19821,
+        "1": 179
+      },
+      "open_loop_inv_count_by_lsb": {
+        "0": 19913,
+        "1": 87
+      },
+      "closed_loop_stamps_identical": false,
+      "open_loop_fwd_zero_input_pct": 21.14,
+      "open_loop_inv_zero_input_pct": 22.565,
+      "open_loop_fwd_distinct_inputs": 9432,
+      "open_loop_fwd_distinct_differing_pct": 1.5691263782866836,
+      "open_loop_inv_distinct_inputs": 9067,
+      "open_loop_inv_distinct_differing_pct": 0.9595235469284218
+    },
+    {
+      "config_a": "fold14",
+      "config_b": "rpipe14",
+      "family_a": "cordic",
+      "family_b": "rotator",
+      "same_family_and_precision": false,
+      "closed_loop_values_identical": false,
+      "first_tick_words_differ": 2063,
+      "ticks_words_differ": 8498,
+      "first_tick_theta_differs": 2065,
+      "theta_rms_diff_deg": 1.7145058808055042e-06,
+      "theta_peak_diff_deg": 9.224028850764114e-06,
+      "iq_rms_diff_a": 5.3081590367314194e-05,
+      "iq_peak_diff_a": 0.0002921425542571354,
+      "open_loop_inputs_of": "fold14_rtl",
+      "open_loop_fwd_differing_pct": 0.895,
+      "open_loop_fwd_max_lsb": 1,
+      "open_loop_inv_differing_pct": 0.435,
+      "open_loop_inv_max_lsb": 1,
+      "open_loop_fwd_count_by_lsb": {
+        "0": 19821,
+        "1": 179
+      },
+      "open_loop_inv_count_by_lsb": {
+        "0": 19913,
+        "1": 87
+      },
+      "closed_loop_stamps_identical": false,
+      "open_loop_fwd_zero_input_pct": 21.14,
+      "open_loop_inv_zero_input_pct": 22.565,
+      "open_loop_fwd_distinct_inputs": 9432,
+      "open_loop_fwd_distinct_differing_pct": 1.5691263782866836,
+      "open_loop_inv_distinct_inputs": 9067,
+      "open_loop_inv_distinct_differing_pct": 0.9595235469284218
+    },
+    {
+      "config_a": "pipe14",
+      "config_b": "rfold14",
+      "family_a": "cordic",
+      "family_b": "rotator",
+      "same_family_and_precision": false,
+      "closed_loop_values_identical": false,
+      "first_tick_words_differ": 2063,
+      "ticks_words_differ": 8498,
+      "first_tick_theta_differs": 2065,
+      "theta_rms_diff_deg": 1.7145058808055042e-06,
+      "theta_peak_diff_deg": 9.224028850764114e-06,
+      "iq_rms_diff_a": 5.3081590367314194e-05,
+      "iq_peak_diff_a": 0.0002921425542571354,
+      "open_loop_inputs_of": "pipe14_rtl",
+      "open_loop_fwd_differing_pct": 0.895,
+      "open_loop_fwd_max_lsb": 1,
+      "open_loop_inv_differing_pct": 0.435,
+      "open_loop_inv_max_lsb": 1,
+      "open_loop_fwd_count_by_lsb": {
+        "0": 19821,
+        "1": 179
+      },
+      "open_loop_inv_count_by_lsb": {
+        "0": 19913,
+        "1": 87
+      },
+      "closed_loop_stamps_identical": false,
+      "open_loop_fwd_zero_input_pct": 21.14,
+      "open_loop_inv_zero_input_pct": 22.565,
+      "open_loop_fwd_distinct_inputs": 9432,
+      "open_loop_fwd_distinct_differing_pct": 1.5691263782866836,
+      "open_loop_inv_distinct_inputs": 9067,
+      "open_loop_inv_distinct_differing_pct": 0.9595235469284218
+    },
+    {
+      "config_a": "pipe14",
+      "config_b": "rpipe14",
+      "family_a": "cordic",
+      "family_b": "rotator",
+      "same_family_and_precision": false,
+      "closed_loop_values_identical": false,
+      "first_tick_words_differ": 2063,
+      "ticks_words_differ": 8498,
+      "first_tick_theta_differs": 2065,
+      "theta_rms_diff_deg": 1.7145058808055042e-06,
+      "theta_peak_diff_deg": 9.224028850764114e-06,
+      "iq_rms_diff_a": 5.3081590367314194e-05,
+      "iq_peak_diff_a": 0.0002921425542571354,
+      "open_loop_inputs_of": "pipe14_rtl",
+      "open_loop_fwd_differing_pct": 0.895,
+      "open_loop_fwd_max_lsb": 1,
+      "open_loop_inv_differing_pct": 0.435,
+      "open_loop_inv_max_lsb": 1,
+      "open_loop_fwd_count_by_lsb": {
+        "0": 19821,
+        "1": 179
+      },
+      "open_loop_inv_count_by_lsb": {
+        "0": 19913,
+        "1": 87
+      },
+      "closed_loop_stamps_identical": false,
+      "open_loop_fwd_zero_input_pct": 21.14,
+      "open_loop_inv_zero_input_pct": 22.565,
+      "open_loop_fwd_distinct_inputs": 9432,
+      "open_loop_fwd_distinct_differing_pct": 1.5691263782866836,
+      "open_loop_inv_distinct_inputs": 9067,
+      "open_loop_inv_distinct_differing_pct": 0.9595235469284218
+    },
+    {
+      "config_a": "rfold14",
+      "config_b": "rpipe14",
+      "family_a": "rotator",
+      "family_b": "rotator",
+      "same_family_and_precision": true,
+      "closed_loop_values_identical": true,
+      "first_tick_words_differ": null,
+      "ticks_words_differ": 0,
+      "first_tick_theta_differs": null,
+      "theta_rms_diff_deg": 0.0,
+      "theta_peak_diff_deg": 0.0,
+      "iq_rms_diff_a": 0.0,
+      "iq_peak_diff_a": 0.0,
+      "open_loop_inputs_of": "rfold14_rtl",
+      "open_loop_fwd_differing_pct": 0.0,
+      "open_loop_fwd_max_lsb": 0,
+      "open_loop_inv_differing_pct": 0.0,
+      "open_loop_inv_max_lsb": 0,
+      "open_loop_fwd_count_by_lsb": {
+        "0": 20000
+      },
+      "open_loop_inv_count_by_lsb": {
+        "0": 20000
+      },
+      "closed_loop_stamps_identical": true,
+      "open_loop_fwd_zero_input_pct": 21.14,
+      "open_loop_inv_zero_input_pct": 22.525,
+      "open_loop_fwd_distinct_inputs": 9428,
+      "open_loop_fwd_distinct_differing_pct": 0.0,
+      "open_loop_inv_distinct_inputs": 9043,
+      "open_loop_inv_distinct_differing_pct": 0.0
     }
   ],
   "all_checks_passed": true,
+  "animations": [
+    {
+      "config": "lut256",
+      "backend": "rtl",
+      "frames": 101,
+      "fps": 25,
+      "playback_speed": 0.5,
+      "video_size_px": [
+        1200,
+        672
+      ],
+      "gif_size_px": [
+        1200,
+        672
+      ],
+      "mp4_bytes": 132338,
+      "gif_bytes": 585798,
+      "gif_limit_bytes": 8000000,
+      "gif_within_limit": true,
+      "caption": "Every forward and inverse Park transform in this animation (40,000: two per 100 \u00b5s control tick over 2 s) was computed by the simulated RTL of the lut256 core, cycle by cycle in Synopsys VCS Q-2020.03. lut256: quarter-wave sine ROM, 256 intervals per quarter turn, feeding four multipliers.",
+      "mp4": "results/robot/arm_lut256_rtl.mp4",
+      "gif": "results/robot/arm_lut256_rtl.gif",
+      "summary_png": "results/robot/summary.png",
+      "cores_png": "results/robot/cores.png"
+    },
+    {
+      "config": "rfold14",
+      "backend": "rtl",
+      "frames": 101,
+      "fps": 25,
+      "playback_speed": 0.5,
+      "video_size_px": [
+        1200,
+        672
+      ],
+      "gif_size_px": [
+        1200,
+        672
+      ],
+      "mp4_bytes": 149069,
+      "gif_bytes": 622714,
+      "gif_limit_bytes": 8000000,
+      "gif_within_limit": true,
+      "caption": "Every forward and inverse Park transform in this animation (40,000: two per 100 \u00b5s control tick over 2 s) was computed by the simulated RTL of the rfold14 core, cycle by cycle in Synopsys VCS Q-2020.03. rfold14: folded CORDIC rotator, 14 micro-rotations, no multipliers.",
+      "mp4": "results/robot/arm_rfold14_rtl.mp4",
+      "gif": "results/robot/arm_rfold14_rtl.gif",
+      "summary_png": "results/robot/summary.png",
+      "cores_png": "results/robot/cores.png"
+    }
+  ],
   "animation": {
+    "config": "lut256",
+    "backend": "rtl",
     "frames": 101,
     "fps": 25,
     "playback_speed": 0.5,
     "video_size_px": [
-      960,
-      544
+      1200,
+      672
     ],
     "gif_size_px": [
-      720,
-      408
+      1200,
+      672
     ],
-    "mp4_bytes": 84622,
-    "gif_bytes": 339193,
+    "mp4_bytes": 132338,
+    "gif_bytes": 585798,
+    "gif_limit_bytes": 8000000,
+    "gif_within_limit": true,
+    "caption": "Every forward and inverse Park transform in this animation (40,000: two per 100 \u00b5s control tick over 2 s) was computed by the simulated RTL of the lut256 core, cycle by cycle in Synopsys VCS Q-2020.03. lut256: quarter-wave sine ROM, 256 intervals per quarter turn, feeding four multipliers.",
     "mp4": "results/robot/arm_lut256_rtl.mp4",
     "gif": "results/robot/arm_lut256_rtl.gif",
-    "summary_png": "results/robot/summary.png"
+    "summary_png": "results/robot/summary.png",
+    "cores_png": "results/robot/cores.png"
+  },
+  "media_checks": {
+    "gif_limit_bytes": 8000000,
+    "passed": true
   }
 }
