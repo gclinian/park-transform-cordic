@@ -67,6 +67,33 @@ def test_achieved_clock_carries_its_limiter_into_the_row_only_with_a_clock():
     assert workload.workload_row(m, left, tick, {})["clock_limiter"] == ""
 
 
+@pytest.mark.parametrize("slack, state", [
+    ("-0.028", workload.FAILS), ("-0.000", workload.FAILS), ("0.000", workload.ZERO_SLACK),
+    ("0.047", workload.MET), ("", "")])
+def test_input_path_state_reads_the_slack_as_results_synth_prints_it(slack, state):
+    assert workload.input_path_state(slack) == state
+
+
+def test_achieved_clock_carries_the_slacks_one_step_below_into_both_tables():
+    row = {"achieved_period_ns": "1.900", "stage": "s", "_file": "x.csv",
+           "limiting_class_at_first_fail": "reg2reg", "limiting_stage_at_first_fail": "rot_rotation",
+           "first_fail_below_ns": "1.850", "reg2reg_slack_at_first_fail_ns": "-0.000",
+           "in2reg_slack_at_first_fail_ns": "0.000"}
+    clock = workload.achieved_clock("rpipe14u2", {"rpipe14u2": row})
+    m = workload.Measured(Config.from_name("rpipe14u2"), "x", 9, 9, 1, cm.PASS)
+    tick = workload.Tick(Fraction(10_000), Fraction(1))
+    got = workload.workload_row(m, clock, tick, {})
+    assert (got["first_fail_below_ns"], got["reg2reg_slack_at_first_fail_ns"],
+            got["in2reg_slack_at_first_fail_ns"], got["input_path_at_first_fail"]) == (
+        "1.850", "-0.000", "0.000", workload.ZERO_SLACK)
+    assumed = workload.Clock("assumed 100 MHz", "assumed", Fraction(10**8), "t")
+    assert workload.workload_row(m, assumed, tick, {})["input_path_at_first_fail"] == ""
+    cfg = Config.from_name("rpipe14u2")
+    urow = unroll.build_rows([cfg], {cfg.name: measured_row(9, 1)}, {cfg.name: clock})[0]
+    assert urow["input_path_at_first_fail"] == workload.ZERO_SLACK
+    assert "zero slack (0.000)" in unroll.unroll_table([urow])
+
+
 def write_ablation(path, rows):
     path.write_text("config,achieved_period_ns,variant,limiting_class_at_first_fail,"
                     "limiting_stage_at_first_fail\n" + "".join(f"{r}\n" for r in rows))
@@ -187,9 +214,63 @@ def test_committed_limiters_are_those_of_the_achieved_clock_files():
     achieved = workload.load_achieved()
     for r in rec.read_csv(workload.CSV_PATH):
         if r["clock_kind"] == "achieved" and r["clock_mhz"]:
-            assert r["clock_limiter"] == workload.clock_limiter(achieved[r["config"]]), r["config"]
+            a = achieved[r["config"]]
+            assert r["clock_limiter"] == workload.clock_limiter(a), r["config"]
+            assert (r["first_fail_below_ns"], r["reg2reg_slack_at_first_fail_ns"],
+                    r["in2reg_slack_at_first_fail_ns"]) == (
+                a["first_fail_below_ns"], a["reg2reg_slack_at_first_fail_ns"],
+                a["in2reg_slack_at_first_fail_ns"]), r["config"]
+            assert r["input_path_at_first_fail"] == workload.input_path_state(
+                a["in2reg_slack_at_first_fail_ns"]), r["config"]
         else:
-            assert r["clock_limiter"] == "", r["config"]
+            assert r["clock_limiter"] == r["input_path_at_first_fail"] == "", r["config"]
+    load = {r["config"]: r for r in rec.read_csv(workload.CSV_PATH)
+            if r["clock_kind"] == "achieved"}
+    for r in rec.read_csv(unroll.CSV_PATH):
+        for key in ("clock_limiter", "in2reg_slack_at_first_fail_ns", "input_path_at_first_fail"):
+            assert r[key] == load[r["config"]][key], (r["config"], key)
+
+
+def input_dependent_in_synth() -> set[str]:
+    """Configurations whose in2reg slack one step below the achieved period, as
+    results/synth prints it, is negative or zero."""
+    return {name for name, a in workload.load_achieved().items()
+            if a.get("in2reg_slack_at_first_fail_ns", "") != ""
+            and float(a["in2reg_slack_at_first_fail_ns"]) <= 0}
+
+
+def test_readme_names_every_configuration_whose_input_path_may_hold_the_clock():
+    """Not only those whose input path fails first: a co-failing or zero-slack
+    input path can hold the clock too (rpipe14: reg2reg -0.000 ns one step below,
+    yet 1.100 ns with every input path false)."""
+    s = cycle_readme.Sources()
+    rows = [r for r in s.load_rows("achieved") if r["clock_mhz"]]
+    if not rows:
+        pytest.skip("no achieved clock of the current RTL")
+    expected = input_dependent_in_synth() & {r["config"] for r in rows}
+    text = cycle_readme.input_limit(s)
+    assert f"In {len(expected)} of {len(rows)} configurations the input path" in text
+    for name in expected:
+        assert f"{name} " in text or f"{name}," in text or f"{name})" in text, name
+    assert {r["config"] for r in rows if cycle_readme._input_dependent(r)} == expected
+    assert text in cycle_readme.README_PATH.read_text()
+
+
+def test_limiter_text_does_not_say_unroll_2_frees_a_rotator_from_its_input_path():
+    s = cycle_readme.Sources()
+    text = cycle_readme.limiter_text(s.unroll)
+    if not text:
+        pytest.skip("no limiter")
+    assert "changes the path that sets the clock" not in text
+    rows = {r["config"]: r for r in s.unroll}
+    for name in ("rfold14u2", "rpipe14u2"):
+        if cycle_readme._input_dependent(rows[name]):
+            assert f"{name} (in2reg {rows[name]['in2reg_slack_at_first_fail_ns']} ns)" in text
+    # Rotators whose input path clears at UNROLL 2 get no such sentence.
+    cleared = [{**r, "input_path_at_first_fail": workload.MET} if r["unroll"] != "1" else r
+               for r in s.unroll]
+    assert "still fails" not in cycle_readme.limiter_text(cleared)
+    assert "brings the rotation chain into the path that fails first" in text
 
 
 def test_committed_unroll_ties_follow_the_recorded_variation():
@@ -222,8 +303,8 @@ def test_readme_states_time_ties_limiters_and_the_input_ablation():
         pytest.skip("no achieved clock of the current RTL")
     assert "Unfolding in time" in text and "(tie)" in text and "clock_limiter" in text
     assert "are ties" in text
-    limits = cycle_readme.rotator_limit(s)
-    assert "rotator configurations the achieved clock is set first by the input path" in limits
+    limits = cycle_readme.input_limit(s)
+    assert "fails or sits at zero slack one ladder step below the achieved period" in limits
     if cycle_readme.ablation_rows(s):
         assert "With every input path declared false" in limits
         assert "never uses in its tables" in text
@@ -237,7 +318,7 @@ def test_readme_without_synthesis_facts_falls_back(monkeypatch):
     assert cycle_readme.tie_text(s) == ""
     assert cycle_readme.ablation_text(s, "unroll") == ""
     s.load = [{**r, "clock_mhz": ""} if r["clock_kind"] == "achieved" else r for r in s.load]
-    assert "can be set by its input path" in cycle_readme.rotator_limit(s)
+    assert "can be set by its input path" in cycle_readme.input_limit(s)
     assert cycle_readme.achieved_span(s, "lut256") == ""
     s.unroll = [{**r, "latency_ns": ""} for r in s.unroll]
     assert cycle_readme.unroll_time_finding(s) == ""

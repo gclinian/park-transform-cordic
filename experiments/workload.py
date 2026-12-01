@@ -57,7 +57,12 @@ time columns empty.
 
 Each achieved clock carries ``clock_limiter``: the path class and pipeline
 stage that fail first one ladder step below the achieved period, as the
-synthesis track reports them.  The ``workload_record.json`` keeps the
+synthesis track reports them, and the register-to-register and input-to-
+register worst slacks there.  ``input_path_at_first_fail`` sorts the latter:
+an input path that fails, or sits at zero slack, one step below can hold the
+clock even when a register-to-register path fails first (the input-path
+ablation of results/synth shows it), so the times of such a row depend on the
+input delay the synthesis flow assumes.  The ``workload_record.json`` keeps the
 synthesis period variation and, for each configuration that the synthesis
 track also ran with every input path declared false, both achieved periods.
 
@@ -140,6 +145,9 @@ class Clock:
     stage: str = ""      # timing stage of a post-synthesis clock
     rtl: str = ""        # post-synthesis clock: "current" or "other revision" of the RTL
     limiter: str = ""    # achieved clock: path class and stage that fail first below it
+    first_fail_ns: str = ""   # achieved clock: the first failing ladder period below it
+    reg2reg_slack: str = ""   # worst reg2reg slack there, ns, as results/synth prints it
+    in2reg_slack: str = ""    # worst in2reg slack there, ns
 
 
 @dataclass(frozen=True)
@@ -387,6 +395,22 @@ def clock_limiter(row: dict[str, str]) -> str:
     return " ".join(p for p in parts if p)
 
 
+FAILS, ZERO_SLACK, MET = "fails", "zero slack", "met"
+INPUT_DEPENDENT = (FAILS, ZERO_SLACK)   # input path states that can hold the clock
+
+
+def input_path_state(slack: str) -> str:
+    """The input path one ladder step below the achieved period, from its worst
+    slack as results/synth prints it: ``fails`` when negative (``-0.000`` is a
+    violation below 0.5 ps), ``zero slack`` at ``0.000``, ``met`` when positive,
+    "" without a value."""
+    if slack == "":
+        return ""
+    if slack.startswith("-"):
+        return FAILS
+    return ZERO_SLACK if Fraction(slack) == 0 else MET
+
+
 def load_input_ablation(achieved: dict[str, dict[str, str]]) -> list[dict[str, str]]:
     """Configurations the synthesis track also ran with every input path declared
     false: both achieved periods and what limits each (``achieved_clock_ablation.csv``)."""
@@ -462,7 +486,10 @@ def achieved_clock(name: str, achieved: dict[str, dict[str, str]],
     hz = Fraction(10**9) / Fraction(row["achieved_period_ns"])
     return Clock(ACHIEVED_LABEL, "achieved", hz,
                  f"{source}: 1 / achieved_period_ns = 1 / {row['achieved_period_ns']} ns",
-                 row["stage"], CURRENT_RTL if revision is not None else "", clock_limiter(row))
+                 row["stage"], CURRENT_RTL if revision is not None else "", clock_limiter(row),
+                 row.get("first_fail_below_ns", ""),
+                 row.get("reg2reg_slack_at_first_fail_ns", ""),
+                 row.get("in2reg_slack_at_first_fail_ns", ""))
 
 
 def common_clock(name: str, common: CommonPeriod, stage: str,
@@ -587,6 +614,18 @@ COLUMNS: dict[str, str] = {
                  "current (the RTL SHA-256 recorded in results/robot/metrics.json equal the "
                  "current RTL file by file), other revision, or not recorded (metrics.json names "
                  "no RTL SHA-256 for the run); empty without a robot run",
+    "first_fail_below_ns": "achieved post-synthesis clock: the first failing ladder period "
+                           "below the achieved one, ns (results/synth); empty for the other "
+                           "clocks",
+    "reg2reg_slack_at_first_fail_ns": "achieved clock: worst register-to-register slack at "
+                                      "first_fail_below_ns, ns (results/synth)",
+    "in2reg_slack_at_first_fail_ns": "achieved clock: worst input-to-register slack at "
+                                     "first_fail_below_ns, ns (results/synth; its arrival "
+                                     "includes the input delay the synthesis flow assumes)",
+    "input_path_at_first_fail": "achieved clock: the input path one step below the achieved "
+                                "period: fails (in2reg slack negative, -0.000 included), zero "
+                                "slack (0.000) or met (positive); fails and zero slack mean that "
+                                "the achieved clock may depend on the input delay",
 }
 
 
@@ -653,8 +692,16 @@ def workload_row(m: Measured, clock: Clock, tick: Tick,
     })
     if clock.hz is not None:
         row.update(clock_cells(m, clock, tick))
-        row["clock_limiter"] = clock.limiter
+        row.update(synthesis_cells(clock))
     return row
+
+
+def synthesis_cells(clock: Clock) -> dict[str, str]:
+    """What results/synth says limits an achieved clock (empty for the others)."""
+    return {"clock_limiter": clock.limiter, "first_fail_below_ns": clock.first_fail_ns,
+            "reg2reg_slack_at_first_fail_ns": clock.reg2reg_slack,
+            "in2reg_slack_at_first_fail_ns": clock.in2reg_slack,
+            "input_path_at_first_fail": input_path_state(clock.in2reg_slack)}
 
 
 def build_rows(measured: list[Measured], tick: Tick, assumed: list[Clock],

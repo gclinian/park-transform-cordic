@@ -418,20 +418,69 @@ def _best_unrolls(mine: list[dict[str, str]], key: str) -> str:
             + (f" (tied with {_join(ties)})" if ties else ""))
 
 
+def _on_chain(limiter: str) -> bool:
+    """Whether a ``clock_limiter`` names a rotation-chain stage."""
+    return bool(limiter) and any(stage.endswith("rotation")
+                                 for stage in limiter.split()[-1].split("="))
+
+
+def _input_dependent(r: dict[str, str]) -> bool:
+    return r.get("input_path_at_first_fail", "") in workload.INPUT_DEPENDENT
+
+
+def _slack(r: dict[str, str]) -> str:
+    return f"{r['config']} (in2reg {r['in2reg_slack_at_first_fail_ns']} ns)"
+
+
+def _path_class(r: dict[str, str]) -> str:
+    return r["clock_limiter"].split()[0]
+
+
 def limiter_text(rows: list[dict[str, str]]) -> str:
-    """What limits the achieved clock at UNROLL 1 and above it (``clock_limiter``)."""
+    """What limits the achieved clock at UNROLL 1 and above it (``clock_limiter``),
+    and, per kind, what the step from UNROLL 1 to 2 changes: the stage for the
+    kinds whose UNROLL 1 clock a datapath stage sets; only the worst path class
+    for the rotators, whose input path may still hold the clock above UNROLL 1
+    (``input_path_at_first_fail``)."""
     above = [r for r in rows if r["unroll"] != "1" and r["clock_limiter"]]
-    chain = [r for r in above if any(stage.endswith("rotation")
-                                     for stage in r["clock_limiter"].split()[-1].split("="))]
     ones = [r for r in rows if r["unroll"] == "1" and r["clock_limiter"]]
     if not above or not ones:
         return ""
-    return (f"Above UNROLL 1 the achieved clock is limited "
-            f"first by the rotation chain (a `rotation` or `rot_rotation` stage) in {len(chain)} "
-            f"of {len(above)} rows; at UNROLL 1 by "
+    chain = [r for r in above if _on_chain(r["clock_limiter"])]
+    text = ("Above UNROLL 1 the path that fails first one ladder step below the achieved "
+            "period ends in the rotation chain (a `rotation` or `rot_rotation` stage) in "
+            f"{len(chain)} of {len(above)} rows; at UNROLL 1 it is "
             + _join([f"{r['config']} {r['clock_limiter']}" for r in ones])
-            + " (`clock_limiter`), so the step from UNROLL 1 to 2 changes the path that sets "
-            "the clock.")
+            + " (`clock_limiter`).")
+    second = {r["arch"]: r for r in rows if r["unroll"] == "2" and r["clock_limiter"]}
+    moved = [r for r in ones if not _on_chain(r["clock_limiter"]) and r["arch"] in second]
+    if moved:
+        text += (f" For {_join([r['arch'] for r in moved])} the step from UNROLL 1 to 2 brings "
+                 "the rotation chain into the path that fails first ("
+                 + _join([f"{second[r['arch']]['config']} {second[r['arch']]['clock_limiter']}"
+                          for r in moved]) + ").")
+    kept = [r for r in ones if _on_chain(r["clock_limiter"]) and r["arch"] in second]
+    if kept:
+        kinds = [r["arch"] for r in kept]
+        changes = _join([f"{r['config']} {_path_class(r)} to {second[r['arch']]['config']} "
+                         f"{_path_class(second[r['arch']])}" for r in kept])
+        text += (f" For {_join(kinds)} the failing stage is the same rotation registers at "
+                 "UNROLL 1 and 2; the step changes only which path class fails worst "
+                 f"({changes}).")
+        mine = [r for r in rows if r["arch"] in kinds and r["unroll"] != "1"
+                and r["input_path_at_first_fail"]]
+        held = [r for r in mine if _input_dependent(r)]
+        if held:
+            clear_from = sorted({int(r["unroll"]) for r in mine}
+                                - {int(r["unroll"]) for r in held})
+            last = max(int(r["unroll"]) for r in held)
+            after = [u for u in clear_from if u > last]
+            text += (" Their input path still fails or sits at zero slack one step below in "
+                     + _join([_slack(r) for r in held]) + " (`in2reg_slack_at_first_fail_ns`), "
+                     "so those clocks may depend on the input delay as well"
+                     + (f"; from UNROLL {after[0]} on it has positive slack there"
+                        if after and len(after) == len(clear_from) else "") + ".")
+    return text
 
 
 def _variation(s: Sources) -> float | None:
@@ -725,8 +774,11 @@ def achieved_span(s: Sources, name: str) -> str:
     others = [float(r["joint_update_ns"]) for r in rows if r["config"] != name]
     if mine is None or not others:
         return ""
+    held = [r["config"] for r in rows if _input_dependent(r)]
+    note = (f"; the achieved clocks of {_join(held)} may depend on the input delay the "
+            "synthesis flow assumes, see Limitations" if mine["config"] in held else "")
     return (f"; {mine['joint_update_ns']} ns at its achieved clock, against "
-            f"{min(others):.1f} to {max(others):.1f} ns for the other designs at theirs")
+            f"{min(others):.1f} to {max(others):.1f} ns for the other designs at theirs{note}")
 
 
 def answer(s: Sources) -> str:
@@ -779,7 +831,8 @@ def focus_table(s: Sources) -> str:
     the achieved clock where there is one of the current RTL, else at the assumed one."""
     by_kind = {k: _by_config(s.load_rows(k)) for k in ("assumed", "achieved")}
     headers = ["Config", "Latency fwd + inv (cycles)", "II (cycles)", "Clock", "f (MHz)",
-               "Clock limited by", "Joint update (ns)", "Joints per tick, one after another",
+               "Clock limited by", "Input path one step below (in2reg slack, ns)",
+               "Joint update (ns)", "Joints per tick, one after another",
                "Joints per tick, streamed (upper bound)", "Stream (M transforms/s)",
                "Tick idle (%)"]
     body = []
@@ -790,10 +843,11 @@ def focus_table(s: Sources) -> str:
         if r is None:
             continue
         body.append([name, r["joint_update_cycles"], r["measured_ii"], r["clock"],
-                     r["clock_mhz"], r["clock_limiter"] or "n/a", _num(r["joint_update_ns"], 1),
+                     r["clock_mhz"], r["clock_limiter"] or "n/a", unroll.input_cell(r),
+                     _num(r["joint_update_ns"], 1),
                      _num(r["joints_per_tick_sequential"]), _num(r["joints_per_tick_streamed"]),
                      r["stream_throughput_mtps"], f"{float(r['tick_idle_pct']):.2f}"])
-    return table(headers, body, [False, True, True, False, True, False, *[True] * 5])
+    return table(headers, body, [False, True, True, False, True, False, False, *[True] * 5])
 
 
 def gap_rows(s: Sources) -> list[dict[str, str]]:
@@ -920,20 +974,45 @@ def revision_note(s: Sources) -> str:
             "`results/synth` of the current RTL.")
 
 
-def rotator_limit(s: Sources) -> str:
-    """Which rotator clocks the input path sets (``clock_limiter`` of workload.csv),
-    and the ablation periods the workload step recorded."""
-    rows = [r for r in s.load_rows("achieved") if r["clock_mhz"]
-            and Config.from_name(r["config"]).family == "rotator"]
-    if not rows:
+INPUT_PATHS = {"lut": "theta pins into the sine-ROM read",
+               "cordic": "x, y and theta pins into the first registers",
+               "rotator": "x, y and theta pins through the rotator's input scaling into its "
+                          "first rotation register"}
+
+
+def input_limit(s: Sources) -> str:
+    """Which achieved clocks the input path may hold (``input_path_at_first_fail``
+    of workload.csv), which of them it limits first, and the ablation periods
+    the workload step recorded."""
+    rows = [r for r in s.load_rows("achieved") if r["clock_mhz"]]
+    if not rows or not any(r["input_path_at_first_fail"] for r in rows):
         return ("A rotator's clock under the synthesis I/O constraint can be set by its "
                 "input path rather than a rotation stage (docs/DESIGN.md 9.2).")
-    by_input = [r["config"] for r in rows if "in2reg" in r["clock_limiter"].split()[0]]
-    text = (f"In {len(by_input)} of {len(rows)} rotator configurations the achieved clock is "
-            "set first by the input path, alone or tied with a register-to-register path "
-            f"({_join(by_input) if by_input else 'none'}; `clock_limiter`): their times depend "
-            "on the input delay the synthesis flow assumes, i.e. on how the core's inputs are "
-            "registered in the system.")
+    held = [r for r in rows if _input_dependent(r)]
+    if not held:
+        return (f"In none of the {len(rows)} configurations does the input path fail or sit at "
+                "zero slack one ladder step below the achieved period "
+                "(`input_path_at_first_fail`).")
+    families: dict[str, list[str]] = {}
+    for r in held:
+        families.setdefault(Config.from_name(r["config"]).family, []).append(r["config"])
+    groups = _join([f"{_join(names)} ({INPUT_PATHS.get(family, 'its input pins')})"
+                    for family, names in families.items()])
+    first = [r["config"] for r in held if "in2reg" in r["clock_limiter"].split()[0]]
+    behind = [r["config"] for r in held if r["config"] not in first]
+    text = (f"In {len(held)} of {len(rows)} configurations the input path (in2reg: from the "
+            "data pins, after the input delay the synthesis flow assumes, to the first "
+            "registers; `results/synth/README.md`) fails or sits at zero slack one ladder step "
+            "below the achieved period, so their achieved clocks, and every time derived from "
+            "them here, may depend on how the core's inputs are timed in the system: "
+            f"{groups} (`input_path_at_first_fail`, `in2reg_slack_at_first_fail_ns`). "
+            f"It fails first, alone or tied with a register-to-register path, in "
+            f"{len(first)} of them ({_join(first) if first else 'none'}; `clock_limiter`)")
+    if behind:
+        text += (f"; in {_join(behind)} a register-to-register path fails first and the input "
+                 "path fails or sits at zero slack with it")
+    text += (f". The other {len(rows) - len(held)} configurations have a positive in2reg "
+             "slack one step below.")
     ablation = ablation_text(s, "workload", intro=False)
     return text + (" " + ablation if ablation else "")
 
@@ -948,7 +1027,7 @@ def limitations(s: Sources) -> str:
         "turnaround; the streamed bound (an upper bound for any schedule on one core) also "
         "assumes that the controllers of all joints cost nothing.",
         "The post-synthesis clocks (achieved and common) are pre-layout static timing (stage "
-        "quoted in `workload.md`), not post-layout frequencies. " + rotator_limit(s),
+        "quoted in `workload.md`), not post-layout frequencies. " + input_limit(s),
         "The gap stream is one seeded draw of uniform gaps with three mid-run resets per "
         "configuration; other load patterns (bursty arrivals, back-pressure at the output) "
         "were not run, and the sink is always ready because `park_core` has no output "
@@ -998,7 +1077,9 @@ def readme(s: Sources) -> str:
         "current RTL where there is one, at the assumed clock otherwise (column *Clock*). "
         "*Clock limited by* = path class and pipeline stage that fail first one ladder step "
         "below the achieved period (`results/synth`, `=` joins a tie; in2reg = from an input "
-        "pin to a register, reg2reg = between registers). "
+        "pin to a register, reg2reg = between registers). *Input path one step below* = the "
+        "worst in2reg slack there: fails or zero slack means the clock may depend on the input "
+        "delay the synthesis flow assumes, whichever path fails first (Limitations). "
         "*Tick idle* = share of the 10 kHz tick in which the core has no transform of a single "
         "joint in flight.\n\n",
         focus_table(s),

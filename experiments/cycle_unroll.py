@@ -94,6 +94,14 @@ COLUMNS: dict[str, str] = {
                            "synthesis period variation of it (not resolved); empty otherwise",
     "ii_ns_vs_shortest_pct": "ii_ns above the shortest ii_ns of the same kind, %",
     "ii_ns_shortest": "shortest, tie or empty, as latency_ns_shortest for ii_ns",
+    "first_fail_below_ns": "the first failing ladder period below the achieved one, ns "
+                           "(results/synth)",
+    "reg2reg_slack_at_first_fail_ns": "worst register-to-register slack there, ns "
+                                      "(results/synth)",
+    "in2reg_slack_at_first_fail_ns": "worst input-to-register slack there, ns (results/synth)",
+    "input_path_at_first_fail": "fails, zero slack or met: the input path one step below the "
+                                "achieved period (experiments.workload.input_path_state); fails "
+                                "and zero slack mean the period may depend on the input delay",
 }
 
 SHORTEST, TIE = "shortest", "tie"
@@ -145,7 +153,7 @@ def build_rows(configs: list[Config], measured: dict[str, dict[str, str]],
                         "latency_ns": f"{float(latency * period_ns):.2f}",
                         "ii_ns": f"{float(ii * period_ns):.2f}",
                         "stream_throughput_mtps": f"{float(1000 / (ii * period_ns)):.1f}",
-                        "clock_limiter": clock.limiter})
+                        **workload.synthesis_cells(clock)})
         rows.append(row)
     if variation is not None:
         mark_shortest(rows, configs, measured, clocks, variation)
@@ -199,9 +207,10 @@ def unroll_table(rows: list[dict[str, str]], times: bool = True) -> str:
                "Burst of 1,024 (cycles)"]
     right = [False, True, True, True, True, True, True, True]
     if times:
-        headers += ["Achieved period (ns)", "Clock limited by", "Latency (ns)",
+        headers += ["Achieved period (ns)", "Clock limited by",
+                    "Input path one step below (in2reg slack, ns)", "Latency (ns)",
                     "Result interval (ns)"]
-        right += [True, False, True, True]
+        right += [True, False, False, True, True]
     body = []
     for r in rows:
         line = [r["config"], r["unroll"], r["design_rotation_cycles"],
@@ -211,10 +220,16 @@ def unroll_table(rows: list[dict[str, str]], times: bool = True) -> str:
                 _cell(r["measured_latency_saved"]), _cell(r["measured_ii_speedup"]),
                 f"{int(r['measured_burst_duration']):,}" if r["measured_burst_duration"] else "n/a"]
         if times:
-            line += [_cell(r["achieved_period_ns"]), _cell(r["clock_limiter"]),
+            line += [_cell(r["achieved_period_ns"]), _cell(r["clock_limiter"]), input_cell(r),
                      _timed(r, "latency_ns"), _timed(r, "ii_ns")]
         body.append(line)
     return table(headers, body, right)
+
+
+def input_cell(row: dict[str, str]) -> str:
+    """"fails (-0.080)", "zero slack (0.000)", "met (0.303)" or "n/a"."""
+    state = row.get("input_path_at_first_fail", "")
+    return f"{state} ({row['in2reg_slack_at_first_fail_ns']})" if state else "n/a"
 
 
 def _timed(row: dict[str, str], key: str) -> str:
@@ -230,7 +245,10 @@ def clock_note(rows: list[dict[str, str]], variation_pct: str = "") -> str:
                 f"{float(variation_pct):.1f} % synthesis period variation of it "
                 "(`results/synth/variation.csv`), a difference these runs do not resolve. "
                 "*Clock limited by*: the path class and pipeline stage that fail first one "
-                "ladder step below the achieved period (`results/synth`; `=` joins a tie).")
+                "ladder step below the achieved period (`results/synth`; `=` joins a tie). "
+                "*Input path one step below*: the worst input-to-register slack there; where it "
+                "fails or is zero the period may depend on the input delay the synthesis flow "
+                "assumes, whichever path fails first.")
         return ("Times use each configuration's achieved post-synthesis clock "
                 f"({rows[0]['clock_stage']}).{ties}\n")
     reasons: dict[str, list[str]] = {}
