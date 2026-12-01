@@ -139,6 +139,12 @@ def _csv_edit(rel: str, edits: list[tuple[dict, str, str]]) -> bytes:
     return buf.getvalue().encode()
 
 
+def _text_edit(rel: str, old: str, new: str) -> bytes:
+    text = (ROOT / rel).read_text()
+    assert old in text, f"{rel}: no '{old}'"
+    return text.replace(old, new).encode()
+
+
 def _json_edit(rel: str, path, value) -> bytes:
     d = json.loads((ROOT / rel).read_text())
     node = d
@@ -159,6 +165,10 @@ def CM(rel, *edits):
 
 def J(rel, path, value):
     return ("json", rel, path, value)
+
+
+def T(rel, old, new):
+    return ("text", rel, old, new)
 
 
 def cfg(name):
@@ -244,6 +254,8 @@ DOCTOR = {
                                                        "quantity": "closest_area_difference_pct"}, "value", "9.00"),
     "rw.registers": C(D, cfg("pipe14"), "syn_common_ff", "300"),
     "rw.loop_bound": C(D, cfg("fold8"), "syn_ach_limiting_stage", "rotation"),
+    "rw.loop_bound#retime": T("syn/dc_synth.tcl", "must compile_ultra -no_autoungroup",
+                              "must compile_ultra -no_autoungroup -retime"),
     "rw.prediction_pair": C(D, cfg("fold8"), "acc_meets_target", "fail"),
     "rw.cordic_table": C(PRED, cfg("pipe14"), "measured_peak_axis_pu", "1.6e-04"),
     "rw.lut_table": C(PRED, cfg("lut256"), "axis_peak_within_lb_ub", "no"),
@@ -264,15 +276,20 @@ DOCTOR = {
 def test_every_claim_with_a_statement_has_a_doctored_case():
     with_statement = {c.id for c in REGISTRY if c.statement is not None}
     assert with_statement <= set(DOCTOR), sorted(with_statement - set(DOCTOR))
-    assert set(DOCTOR) <= {c.id for c in REGISTRY}, sorted(set(DOCTOR) - {c.id for c in REGISTRY})
+    named = {k.split("#")[0] for k in DOCTOR}
+    assert named <= {c.id for c in REGISTRY}, sorted(named - {c.id for c in REGISTRY})
 
 
-@pytest.mark.parametrize("cid", sorted(DOCTOR))
-def test_each_assertion_fails_on_a_doctored_copy(cid, tmp_path):
-    spec = DOCTOR[cid]
+@pytest.mark.parametrize("case", sorted(DOCTOR))
+def test_each_assertion_fails_on_a_doctored_copy(case, tmp_path):
+    spec = DOCTOR[case]
+    cid = case.split("#")[0]
     if spec[0] == "csv":
         _, rel, edits = spec
         changed = {rel: _csv_edit(rel, edits)}
+    elif spec[0] == "text":
+        _, rel, old, new = spec
+        changed = {rel: _text_edit(rel, old, new)}
     else:
         _, rel, path, value = spec
         changed = {rel: _json_edit(rel, path, value)}

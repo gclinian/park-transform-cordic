@@ -385,7 +385,7 @@ The stage of every column is in the CSV; the stages are:
 | results/pnr/power.csv | every row | 5 | yes | post-route power at the common period |
 | results/robot/cores.csv | every row | 5 | yes | the five designs in the closed loop |
 
-**Files read** (`sources.csv`): 70 files, each with its SHA-256 as read in this build. **Cross-track inputs** (`cross_track_inputs.csv`): every hash one results directory recorded for another's file, against that file now.
+**Files read** (`sources.csv`): 71 files, each with its SHA-256 as read in this build. **Cross-track inputs** (`cross_track_inputs.csv`): every hash one results directory recorded for another's file, against that file now.
 
 ## Files
 

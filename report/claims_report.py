@@ -728,9 +728,9 @@ def _rw_registers(ctx):
 
 
 @claim("rw.loop_bound", "rw", MEASURED, "syn",
-       [DESIGNS + ": arch, unroll, syn_ach_limiting_stage"],
+       [DESIGNS + ": arch, unroll, syn_ach_limiting_stage", "syn/dc_synth.tcl: the compile_ultra command"],
        "at one micro-rotation per clock the folded CORDIC's loop does not set its clock by itself; with more than one "
-       "it does")
+       "it does; synthesis does not retime")
 def _loop_bound(ctx):
     f1 = [r for r in ctx.manifest() if r["arch"] == "fold" and r["unroll"] == "1"]
     chain_alone = [r["config"] for r in f1 if r["syn_ach_limiting_stage"] == "rotation"]
@@ -738,11 +738,14 @@ def _loop_bound(ctx):
                   and r["syn_ach_limiting_stage"] != "rotation"]
     fu = [r for r in ctx.manifest() if r["arch"] == "fold" and r["unroll"] != "1"]
     fu_chain = [r for r in fu if "rotation" in r["syn_ach_limiting_stage"].split("=")]
-    holds = not chain_alone and len(fu_chain) == len(fu)
+    compile_cmd = [l.strip() for l in ctx.text("syn/dc_synth.tcl").splitlines()
+                   if not l.lstrip().startswith("#") and re.search(r"\bcompile_ultra\b", l)]
+    holds = not chain_alone and len(fu_chain) == len(fu) and compile_cmd and not any("-retime" in l for l in compile_cmd)
     text = (f"At one micro-rotation per clock the folded loop does not set the folded CORDIC's clock by itself: the "
             f"datapath's multiplier stage gives way first in every folded CORDIC, tied with the rotation chain only in "
             f"{names(chain_tied)}; with two or more micro-rotations per clock the rotation chain gives way first in "
-            f"{len(fu_chain)} of {len(fu)} folded configurations. Synthesis used no retiming.")
+            f"{len(fu_chain)} of {len(fu)} folded configurations. Synthesis moves no register: its compile command has no "
+            f"retiming option (syn/dc_synth.tcl).")
     return holds, text, {}
 
 

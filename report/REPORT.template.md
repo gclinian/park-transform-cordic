@@ -146,7 +146,7 @@ Every file under `results/` is written by scripts from tool output, none by hand
 
 ## Appendix: every claim
 
-Each row is one claim of [`report/claims.py`](claims.py) (the report's own claims are in [`report/claims_report.py`](claims_report.py)): its id, the target of the superscripts above; the numbers its sentence prints, in order; its kind; the stage of its numbers (legend below); the files and columns it reads. `python -m report claims` prints the same list, `python -m report claims --check` re-evaluates every assertion, and `make report-check` fails when one no longer holds or this file is stale.
+Each row is one claim of [`report/claims.py`](claims.py) (the report's own claims are in [`report/claims_report.py`](claims_report.py)): its id, the target of the superscripts above; the numbers its sentence prints, in order; its kind; the stage of its numbers (legend below); the file and columns each number was read from; and the reads it declares. `python -m report claims` prints the same list, `python -m report claims --check` re-evaluates every assertion, and `make report-check` fails when one no longer holds or this file is stale.
 
 {{appendix}}
 

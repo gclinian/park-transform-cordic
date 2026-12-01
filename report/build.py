@@ -71,15 +71,20 @@ def _cell(s: str) -> str:
 
 
 def appendix(results: list[Result]) -> str:
-    out = ["| Claim | Values, in the order the sentence prints them | Kind | Stage | Files and columns |",
-           "|---|---|---|---|---|"]
+    out = ["| Claim | Values, in the order the sentence prints them | Kind | Stage | Source of each number (file: columns) "
+           "| Declared reads |",
+           "|---|---|---|---|---|---|"]
     for r in results:
         c = r.claim
         vals = "; ".join(r.number_texts()) or "(no number)"
-        files = sorted({f for f, _ in r.sources()} | {re.split(r"[ :]", x, maxsplit=1)[0] for x in c.reads})
-        cols = "<br>".join(_cell(x) for x in c.reads)
+        by_file: dict[str, list[str]] = {}
+        for f, col in r.sources():
+            if col and col not in by_file.setdefault(f, []):
+                by_file[f].append(col)
+            by_file.setdefault(f, [])
+        srcs = "<br>".join(f"`{f}`" + (f": {', '.join(cols)}" if cols else "") for f, cols in sorted(by_file.items()))
         out.append(f"| <a id=\"{anchor(c.id)}\"></a>`{c.id}` | {_cell(pretty(vals))} | {c.kind} | `{c.stage}` | "
-                   f"{cols}<br>Read: {', '.join(f'`{f}`' for f in files)} |")
+                   f"{_cell(srcs) or '(none)'} | {'<br>'.join(_cell(x) for x in c.reads)} |")
     return "\n".join(out)
 
 

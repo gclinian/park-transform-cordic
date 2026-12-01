@@ -118,6 +118,22 @@ def origin(col: str, row: dict | None = None) -> str:
     return paths[0]
 
 
+def origin_column(col: str) -> str:
+    """The column of the original file a joined-table column was copied from
+    (``area_total_cell_um2`` for ``syn_common_area_um2``), or the joined
+    column itself where it is derived in the join."""
+    src = COLUMN_SOURCE.get(col, "")
+    if not _PATH_RE.search(src) or ": " not in src:
+        return col
+    first, *rest = [x.strip() for x in src.rsplit(": ", 1)[1].split(",")]
+    return first + (f" ({', '.join(rest)})" if rest else "")
+
+
+def _src(col: str, row: dict) -> tuple[str, str]:
+    f = origin(col, row)
+    return (f, col) if f == DESIGNS else (f, origin_column(col))
+
+
 # Representative column of the joined table for each stage key, to read the
 # stage texts back from the committed column dictionary.
 STAGE_COLUMN = {"contract": "config", "rtl_accuracy": "acc_peak_err_pu", "rtl_cycles": "cyc_latency_cycles",
@@ -156,18 +172,18 @@ class Context:
 
     def v(self, config: str, col: str) -> Val:
         r = self.row(config)
-        return Val(float(r[col]), {(origin(col, r), col)})
+        return Val(float(r[col]), {_src(col, r)})
 
     def s(self, config: str, col: str, unit: str = "") -> str:
         """A cell of the joined table as written, tagged with its source."""
         r = self.row(config)
-        return tag(r[col] + (f" {unit}" if unit else ""), {(origin(col, r), col)})
+        return tag(r[col] + (f" {unit}" if unit else ""), {_src(col, r)})
 
     def tv(self, trow: dict, col: str, dcol: str | None = None) -> Val:
         """A number of a derived table row, sourced like the joined table's column ``dcol`` (default ``col``)."""
         d = dcol or col
         config = trow.get("config") or trow["cheapest"]
-        return Val(float(trow[col]), {(origin(d, self.row(config)), d)})
+        return Val(float(trow[col]), {_src(d, self.row(config))})
 
     def manifest(self) -> list[dict]:
         return [r for r in self.designs if not r["variant"]]
