@@ -311,7 +311,8 @@ def test_committed_unroll_uses_no_clock_of_other_rtl():
 
 def test_unroll_csv_is_regenerated_from_its_inputs():
     configs = unroll.study()
-    rows = unroll.build_rows(configs, unroll._cycle_rows(), unroll.achieved_clocks(configs))
+    rows = unroll.build_rows(configs, unroll._cycle_rows(), unroll.achieved_clocks(configs),
+                             workload.load_period_variation())
     assert rows == rec.read_csv(unroll.CSV_PATH), "stale: run python -m experiments.cycle_unroll"
     assert all(r["check_vs_design"] == cm.PASS for r in rows)
 

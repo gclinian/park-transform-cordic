@@ -14,7 +14,11 @@ and rpipe at N = 14 with UNROLL 1, 2, 4, 7, 14) gets one row with:
   ``parkfx.Config`` and the change against UNROLL = 1 of the same kind;
 * where ``experiments.workload`` finds an achieved post-synthesis clock of the
   current RTL (``results/synth``), the same numbers in ns and the stream
-  throughput; otherwise those columns are empty and ``clock_source`` says why.
+  throughput, what limits that clock, and how far each time lies above the
+  shortest of its kind, with a tie mark where the difference is within the
+  synthesis period variation (``results/synth/variation.csv``, the tie rule of
+  the synthesis track); otherwise those columns are empty and ``clock_source``
+  says why.
 
 Writes ``results/cycle/unroll.csv``, ``unroll.md`` and ``unroll.png``.  No
 simulator is needed.
@@ -83,7 +87,16 @@ COLUMNS: dict[str, str] = {
     "latency_ns": "measured latency x achieved period, ns",
     "ii_ns": "measured II x achieved period: time between results of a stream, ns",
     "stream_throughput_mtps": "1000 / ii_ns: million transforms per second",
+    "clock_limiter": "path class and pipeline stage that fail first one ladder step below the "
+                     "achieved period (results/synth; '=' joins a tie)",
+    "latency_ns_vs_shortest_pct": "latency_ns above the shortest latency_ns of the same kind, %",
+    "latency_ns_shortest": "shortest: the shortest latency_ns of its kind; tie: within the "
+                           "synthesis period variation of it (not resolved); empty otherwise",
+    "ii_ns_vs_shortest_pct": "ii_ns above the shortest ii_ns of the same kind, %",
+    "ii_ns_shortest": "shortest, tie or empty, as latency_ns_shortest for ii_ns",
 }
+
+SHORTEST, TIE = "shortest", "tie"
 
 
 def _cycle_rows() -> dict[str, dict[str, str]]:
@@ -97,7 +110,8 @@ def _constant(row: dict[str, str], name: str) -> int | None:
 
 
 def build_rows(configs: list[Config], measured: dict[str, dict[str, str]],
-               clocks: dict[str, workload.Clock]) -> list[dict[str, str]]:
+               clocks: dict[str, workload.Clock],
+               variation: workload.PeriodVariation | None = None) -> list[dict[str, str]]:
     rows = []
     base: dict[str, tuple[int | None, int | None]] = {}
     for cfg in configs:
@@ -130,9 +144,37 @@ def build_rows(configs: list[Config], measured: dict[str, dict[str, str]],
             row.update({"achieved_period_ns": f"{float(period_ns):.3f}",
                         "latency_ns": f"{float(latency * period_ns):.2f}",
                         "ii_ns": f"{float(ii * period_ns):.2f}",
-                        "stream_throughput_mtps": f"{float(1000 / (ii * period_ns)):.1f}"})
+                        "stream_throughput_mtps": f"{float(1000 / (ii * period_ns)):.1f}",
+                        "clock_limiter": clock.limiter})
         rows.append(row)
+    if variation is not None:
+        mark_shortest(rows, configs, measured, clocks, variation)
     return rows
+
+
+def mark_shortest(rows: list[dict[str, str]], configs: list[Config],
+                  measured: dict[str, dict[str, str]], clocks: dict[str, workload.Clock],
+                  variation: workload.PeriodVariation) -> None:
+    """Per kind, how far each time lies above the shortest (exact, from cycles and
+    the clock), and whether it is the shortest or within ``variation`` of it."""
+    exact: dict[str, dict[str, Fraction]] = {}
+    for cfg in configs:
+        clock, m = clocks.get(cfg.name), measured.get(cfg.name, {})
+        latency, ii = _constant(m, "measured_latency"), _constant(m, "measured_ii_steady")
+        if clock is not None and clock.hz is not None and None not in (latency, ii):
+            exact[cfg.name] = {"latency_ns": latency * 10**9 / clock.hz,
+                               "ii_ns": ii * 10**9 / clock.hz}
+    for key in ("latency_ns", "ii_ns"):
+        for arch in dict.fromkeys(r["arch"] for r in rows):
+            mine = [r for r in rows if r["arch"] == arch and r["config"] in exact]
+            if not mine:
+                continue
+            best = min(exact[r["config"]][key] for r in mine)
+            for r in mine:
+                value = exact[r["config"]][key]
+                r[f"{key}_vs_shortest_pct"] = f"{float(100 * (value - best) / best):.1f}"
+                r[f"{key}_shortest"] = (SHORTEST if value == best
+                                        else TIE if variation.within(value, best) else "")
 
 
 def achieved_clocks(configs: list[Config]) -> dict[str, workload.Clock]:
@@ -157,8 +199,9 @@ def unroll_table(rows: list[dict[str, str]], times: bool = True) -> str:
                "Burst of 1,024 (cycles)"]
     right = [False, True, True, True, True, True, True, True]
     if times:
-        headers += ["Achieved period (ns)", "Latency (ns)", "Result interval (ns)"]
-        right += [True, True, True]
+        headers += ["Achieved period (ns)", "Clock limited by", "Latency (ns)",
+                    "Result interval (ns)"]
+        right += [True, False, True, True]
     body = []
     for r in rows:
         line = [r["config"], r["unroll"], r["design_rotation_cycles"],
@@ -168,16 +211,28 @@ def unroll_table(rows: list[dict[str, str]], times: bool = True) -> str:
                 _cell(r["measured_latency_saved"]), _cell(r["measured_ii_speedup"]),
                 f"{int(r['measured_burst_duration']):,}" if r["measured_burst_duration"] else "n/a"]
         if times:
-            line += [_cell(r["achieved_period_ns"]), _cell(r["latency_ns"]), _cell(r["ii_ns"])]
+            line += [_cell(r["achieved_period_ns"]), _cell(r["clock_limiter"]),
+                     _timed(r, "latency_ns"), _timed(r, "ii_ns")]
         body.append(line)
     return table(headers, body, right)
 
 
-def clock_note(rows: list[dict[str, str]]) -> str:
+def _timed(row: dict[str, str], key: str) -> str:
+    mark = row.get(f"{key}_shortest", "")
+    return _cell(row[key]) + (f" ({mark})" if mark and row[key] else "")
+
+
+def clock_note(rows: list[dict[str, str]], variation_pct: str = "") -> str:
     missing = [r for r in rows if not r["achieved_period_ns"]]
     if not missing:
+        ties = ("" if not variation_pct else
+                " *(shortest)*: the shortest time of its kind; *(tie)*: within the "
+                f"{float(variation_pct):.1f} % synthesis period variation of it "
+                "(`results/synth/variation.csv`), a difference these runs do not resolve. "
+                "*Clock limited by*: the path class and pipeline stage that fail first one "
+                "ladder step below the achieved period (`results/synth`; `=` joins a tie).")
         return ("Times use each configuration's achieved post-synthesis clock "
-                f"({rows[0]['clock_stage']}).\n")
+                f"({rows[0]['clock_stage']}).{ties}\n")
     reasons: dict[str, list[str]] = {}
     for r in missing:
         reasons.setdefault(r["clock_source"] or "no clock", []).append(r["config"])
@@ -185,7 +240,7 @@ def clock_note(rows: list[dict[str, str]]) -> str:
                    for reason, names in reasons.items())
 
 
-def markdown(rows: list[dict[str, str]]) -> str:
+def markdown(rows: list[dict[str, str]], variation_pct: str = "") -> str:
     return "".join([
         "# Unfolding in cycles: latency and II against UNROLL\n\n",
         "Generated by `python -m experiments.cycle_unroll` from `unroll.csv`. UNROLL "
@@ -195,7 +250,7 @@ def markdown(rows: list[dict[str, str]]) -> str:
         "side of the trade-off is measured by the synthesis track (`results/synth`); the time "
         "columns convert the measured cycles with the achieved period where it describes the "
         "current RTL.\n\n",
-        unroll_table(rows), "\n", clock_note(rows),
+        unroll_table(rows), "\n", clock_note(rows, variation_pct),
     ])
 
 
@@ -266,9 +321,11 @@ def figure(rows: list[dict[str, str]]) -> Figure:
 
 def main(argv: list[str] | None = None) -> int:
     configs = study()
-    rows = build_rows(configs, _cycle_rows(), achieved_clocks(configs))
+    variation = workload.load_period_variation()
+    rows = build_rows(configs, _cycle_rows(), achieved_clocks(configs), variation)
     rec.write_csv(CSV_PATH, list(COLUMNS), rows)
-    rec.write_text(MD_PATH, markdown(rows))
+    rec.write_text(MD_PATH, markdown(rows, "" if variation is None
+                                     else f"{float(variation.pct):.3f}"))
     st.save(figure(rows), FIGURE_PATH)
     failed = [r["config"] for r in rows if r["check_vs_design"] != cm.PASS]
     print(f"{len(rows)} rows written to {rec.relative(CSV_PATH)}; failed: "

@@ -66,28 +66,28 @@ All configurations and the cross-check runs: [`gaps.md`](gaps.md).
 
 *`unroll.png`: measured latency and II (markers) against UNROLL, with the design values of table 9.3 (dashed) at every UNROLL from 1 to N.*
 
-| Config | UNROLL | C | Latency, measured (design) | II, measured (design) | Latency saved vs UNROLL 1 (cycles) | II speed-up vs UNROLL 1 | Burst of 1,024 (cycles) | Achieved period (ns) | Latency (ns) | Result interval (ns) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| fold14 | 1 | 14 | 18 (C + 4 = 18) | 15 (C + 1 = 15) | 0 | 1.00 | 15,363 | 1.800 | 32.40 | 27.00 |
-| fold14u2 | 2 | 7 | 11 (C + 4 = 11) | 8 (C + 1 = 8) | 7 | 1.88 | 8,195 | 2.500 | 27.50 | 20.00 |
-| fold14u4 | 4 | 4 | 8 (C + 4 = 8) | 5 (C + 1 = 5) | 10 | 3.00 | 5,123 | 4.000 | 32.00 | 20.00 |
-| fold14u7 | 7 | 2 | 6 (C + 4 = 6) | 3 (C + 1 = 3) | 12 | 5.00 | 3,075 | 5.940 | 35.64 | 17.82 |
-| fold14u14 | 14 | 1 | 5 (C + 4 = 5) | 2 (C + 1 = 2) | 13 | 7.50 | 2,051 | 9.380 | 46.90 | 18.76 |
-| pipe14 | 1 | 14 | 18 (C + 4 = 18) | 1 (1 = 1) | 0 | 1.00 | 1,041 | 1.800 | 32.40 | 1.80 |
-| pipe14u2 | 2 | 7 | 11 (C + 4 = 11) | 1 (1 = 1) | 7 | 1.00 | 1,034 | 1.800 | 19.80 | 1.80 |
-| pipe14u4 | 4 | 4 | 8 (C + 4 = 8) | 1 (1 = 1) | 10 | 1.00 | 1,031 | 3.120 | 24.96 | 3.12 |
-| pipe14u7 | 7 | 2 | 6 (C + 4 = 6) | 1 (1 = 1) | 12 | 1.00 | 1,029 | 5.000 | 30.00 | 5.00 |
-| pipe14u14 | 14 | 1 | 5 (C + 4 = 5) | 1 (1 = 1) | 13 | 1.00 | 1,028 | 8.910 | 44.55 | 8.91 |
-| rfold14 | 1 | 14 | 16 (C + 2 = 16) | 15 (C + 1 = 15) | 0 | 1.00 | 15,361 | 1.850 | 29.60 | 27.75 |
-| rfold14u2 | 2 | 7 | 9 (C + 2 = 9) | 8 (C + 1 = 8) | 7 | 1.88 | 8,193 | 2.420 | 21.78 | 19.36 |
-| rfold14u4 | 4 | 4 | 6 (C + 2 = 6) | 5 (C + 1 = 5) | 10 | 3.00 | 5,121 | 4.000 | 24.00 | 20.00 |
-| rfold14u7 | 7 | 2 | 4 (C + 2 = 4) | 3 (C + 1 = 3) | 12 | 5.00 | 3,073 | 6.250 | 25.00 | 18.75 |
-| rfold14u14 | 14 | 1 | 3 (C + 2 = 3) | 2 (C + 1 = 2) | 13 | 7.50 | 2,049 | 9.850 | 29.55 | 19.70 |
-| rpipe14 | 1 | 14 | 16 (C + 2 = 16) | 1 (1 = 1) | 0 | 1.00 | 1,039 | 1.850 | 29.60 | 1.85 |
-| rpipe14u2 | 2 | 7 | 9 (C + 2 = 9) | 1 (1 = 1) | 7 | 1.00 | 1,032 | 1.900 | 17.10 | 1.90 |
-| rpipe14u4 | 4 | 4 | 6 (C + 2 = 6) | 1 (1 = 1) | 10 | 1.00 | 1,029 | 3.250 | 19.50 | 3.25 |
-| rpipe14u7 | 7 | 2 | 4 (C + 2 = 4) | 1 (1 = 1) | 12 | 1.00 | 1,027 | 5.160 | 20.64 | 5.16 |
-| rpipe14u14 | 14 | 1 | 3 (C + 2 = 3) | 1 (1 = 1) | 13 | 1.00 | 1,026 | 9.380 | 28.14 | 9.38 |
+| Config | UNROLL | C | Latency, measured (design) | II, measured (design) | Latency saved vs UNROLL 1 (cycles) | II speed-up vs UNROLL 1 | Burst of 1,024 (cycles) | Achieved period (ns) | Clock limited by | Latency (ns) | Result interval (ns) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |
+| fold14 | 1 | 14 | 18 (C + 4 = 18) | 15 (C + 1 = 15) | 0 | 1.00 | 15,363 | 1.800 | reg2reg mult=dp_sum | 32.40 | 27.00 |
+| fold14u2 | 2 | 7 | 11 (C + 4 = 11) | 8 (C + 1 = 8) | 7 | 1.88 | 8,195 | 2.500 | reg2reg rotation | 27.50 (shortest) | 20.00 |
+| fold14u4 | 4 | 4 | 8 (C + 4 = 8) | 5 (C + 1 = 5) | 10 | 3.00 | 5,123 | 4.000 | reg2reg rotation | 32.00 | 20.00 |
+| fold14u7 | 7 | 2 | 6 (C + 4 = 6) | 3 (C + 1 = 3) | 12 | 5.00 | 3,075 | 5.940 | reg2reg rotation | 35.64 | 17.82 (shortest) |
+| fold14u14 | 14 | 1 | 5 (C + 4 = 5) | 2 (C + 1 = 2) | 13 | 7.50 | 2,051 | 9.380 | reg2reg rotation | 46.90 | 18.76 (tie) |
+| pipe14 | 1 | 14 | 18 (C + 4 = 18) | 1 (1 = 1) | 0 | 1.00 | 1,041 | 1.800 | reg2reg mult | 32.40 | 1.80 (shortest) |
+| pipe14u2 | 2 | 7 | 11 (C + 4 = 11) | 1 (1 = 1) | 7 | 1.00 | 1,034 | 1.800 | reg2reg rotation=mult | 19.80 (shortest) | 1.80 (shortest) |
+| pipe14u4 | 4 | 4 | 8 (C + 4 = 8) | 1 (1 = 1) | 10 | 1.00 | 1,031 | 3.120 | reg2reg rotation | 24.96 | 3.12 |
+| pipe14u7 | 7 | 2 | 6 (C + 4 = 6) | 1 (1 = 1) | 12 | 1.00 | 1,029 | 5.000 | reg2reg rotation | 30.00 | 5.00 |
+| pipe14u14 | 14 | 1 | 5 (C + 4 = 5) | 1 (1 = 1) | 13 | 1.00 | 1,028 | 8.910 | reg2reg rotation | 44.55 | 8.91 |
+| rfold14 | 1 | 14 | 16 (C + 2 = 16) | 15 (C + 1 = 15) | 0 | 1.00 | 15,361 | 1.850 | in2reg rot_rotation | 29.60 | 27.75 |
+| rfold14u2 | 2 | 7 | 9 (C + 2 = 9) | 8 (C + 1 = 8) | 7 | 1.88 | 8,193 | 2.420 | reg2reg rot_rotation | 21.78 (shortest) | 19.36 (tie) |
+| rfold14u4 | 4 | 4 | 6 (C + 2 = 6) | 5 (C + 1 = 5) | 10 | 3.00 | 5,121 | 4.000 | reg2reg rot_rotation | 24.00 | 20.00 |
+| rfold14u7 | 7 | 2 | 4 (C + 2 = 4) | 3 (C + 1 = 3) | 12 | 5.00 | 3,073 | 6.250 | reg2reg rot_rotation | 25.00 | 18.75 (shortest) |
+| rfold14u14 | 14 | 1 | 3 (C + 2 = 3) | 2 (C + 1 = 2) | 13 | 7.50 | 2,049 | 9.850 | reg2reg rot_rotation | 29.55 | 19.70 (tie) |
+| rpipe14 | 1 | 14 | 16 (C + 2 = 16) | 1 (1 = 1) | 0 | 1.00 | 1,039 | 1.850 | in2reg rot_rotation | 29.60 | 1.85 (shortest) |
+| rpipe14u2 | 2 | 7 | 9 (C + 2 = 9) | 1 (1 = 1) | 7 | 1.00 | 1,032 | 1.900 | reg2reg rot_rotation | 17.10 (shortest) | 1.90 (tie) |
+| rpipe14u4 | 4 | 4 | 6 (C + 2 = 6) | 1 (1 = 1) | 10 | 1.00 | 1,029 | 3.250 | reg2reg rot_rotation | 19.50 | 3.25 |
+| rpipe14u7 | 7 | 2 | 4 (C + 2 = 4) | 1 (1 = 1) | 12 | 1.00 | 1,027 | 5.160 | reg2reg rot_rotation | 20.64 | 5.16 |
+| rpipe14u14 | 14 | 1 | 3 (C + 2 = 3) | 1 (1 = 1) | 13 | 1.00 | 1,026 | 9.380 | reg2reg rot_rotation | 28.14 | 9.38 |
 
 Times use each configuration's achieved post-synthesis clock (post-synthesis (DC compile_ultra), pre-layout STA, NLDM slow corner ss0p95v125c, ideal clock, wire-load model ForQA (top mode), best_case_tree interconnect: net capacitance only, no wire RC delay).
 
@@ -162,7 +162,7 @@ Cycles measured (`workload.csv`); times at the achieved post-synthesis clock of 
 
 - *assumed 100 MHz*: an assumption, declared in `params/robot.json` (`clocks`), the same one the robot demo uses.
 - *achieved post-synthesis*: f = 1 / `achieved_period_ns` of `results/synth/achieved_clock.csv` (baseline rows) or `achieved_clock_extension.csv` (section 9 rows), the smallest period of the synthesis timing sweep with non-negative worst slack, per configuration, used only when that sweep read the current RTL (`workload_record.json`). Stage: post-synthesis (DC compile_ultra), pre-layout STA, NLDM slow corner ss0p95v125c, ideal clock, wire-load model ForQA (top mode), best_case_tree interconnect: net capacitance only, no wire RC delay.
-- *common post-synthesis 526.3 MHz*: f = 1 / `common_period_ns` of the `common` campaign in `results/synth/campaigns.csv`, the period at which the synthesis track compared all configurations (the shortest of its grid that every configuration met, `results/synth/README.md`); a configuration has it when its `common` row in `synth_summary.csv` met timing. Stage: post-synthesis (DC compile_ultra), pre-layout STA, NLDM slow corner ss0p95v125c, ideal clock, wire-load model ForQA (top mode), best_case_tree interconnect: net capacitance only, no wire RC delay.
+- *common post-synthesis 526.3 MHz*: f = 1 / `common_period_ns` of the `common` campaign in `results/synth/campaigns.csv`, the one period at which the synthesis track ran every configuration of that campaign, chosen as `results/synth/README.md` describes; a configuration has it when its `common` row in `synth_summary.csv` met timing. Stage: post-synthesis (DC compile_ultra), pre-layout STA, NLDM slow corner ss0p95v125c, ideal clock, wire-load model ForQA (top mode), best_case_tree interconnect: net capacitance only, no wire RC delay.
 
 ### (a) Single feedback loop: isolated joint update
 

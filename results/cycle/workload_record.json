@@ -8,6 +8,8 @@
   "results/synth/campaigns.csv": "6130f9a9db86fe8b99b1f15f101e4343cf92e95fd0d25e48565a6d7c81e139da",
   "results/synth/synth_summary.csv": "61a94c1170a904183096f08e39e71e5ee653363d4339d887957a85acf78c07df",
   "results/synth/rtl_sources.csv": "87fe8875d8c54c30fa5884a610b2359a13710cd6c1e7b5101bc5d4e64523b4fc",
+  "results/synth/variation.csv": "3746bee150eea84679260d3e9846388466a380178eb9050e4c1bdadf51b7f15c",
+  "results/synth/achieved_clock_ablation.csv": "b6ba0ec1159e638785a2aea806828749c29eda641399f1bbe79d7c0a994c9a01",
   "params/robot.json": "b466c38667195cb2226d013e85dc4cdb9e514947fb3b8fce9d1b82923122770b",
   "results/robot/metrics.json": "bad305ae5b158716d46c871280ac1770e26982153f2a879feceb318c00bb4893",
   "results/robot/trace_lut256_rtl.csv": "f1f29010651fe63b04b4371aaa6630c947dccaa847c9a008ce8e8d6bd2df844c",
@@ -46,5 +48,37 @@
    "clocks": "used"
   }
  },
- "rule": "a post-synthesis clock is used only when its campaign's RTL (results/synth/rtl_sources.csv) equals the current RTL file by file"
+ "rule": "a post-synthesis clock is used only when its campaign's RTL (results/synth/rtl_sources.csv) equals the current RTL file by file",
+ "common_period_rule": "largest achieved period of the UNROLL = 1 rows (sweep and extension campaigns), then the larger ladder periods until every one of them meets one",
+ "period_variation": {
+  "pct": "5.714",
+  "sets": [
+   "achieved period of the UNROLL = 1 configurations with the datapath whose first failing path ends in the multiplier stage"
+  ],
+  "source": "results/synth/variation.csv",
+  "rule": "two times are a tie when the larger exceeds the smaller by no more than pct percent (the tie rule of results/synth)"
+ },
+ "inputs_false_ablation": {
+  "campaign": "inputs",
+  "rows": [
+   {
+    "config": "rfold14",
+    "achieved_period_ns": "1.850",
+    "clock_limiter": "in2reg rot_rotation",
+    "inputs_false_period_ns": "1.550",
+    "inputs_false_clock_limiter": "reg2reg rot_rotation",
+    "source": "results/synth/achieved_clock_ablation.csv: rfold14-inputs0"
+   },
+   {
+    "config": "rpipe14",
+    "achieved_period_ns": "1.850",
+    "clock_limiter": "in2reg rot_rotation",
+    "inputs_false_period_ns": "1.100",
+    "inputs_false_clock_limiter": "reg2reg rot_rotation",
+    "source": "results/synth/achieved_clock_ablation.csv: rpipe14-inputs0"
+   }
+  ],
+  "left_out": "",
+  "note": "every input path declared false in synthesis; a different constraint set, quoted beside the tables, never used in them"
+ }
 }
