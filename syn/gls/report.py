@@ -890,6 +890,17 @@ def power_section(period_ns: float) -> str:
                   "is in `results/robot`, so their slice comes from the float model's loop, "
                   "`trace_float.csv`, whose feedback is unquantised and is not compared."
                   if float_trace else "")
+    cores_csv = glslib.ROOT / "results" / "robot" / "cores.csv"
+    peaks = {r["config"]: r for r in glslib.read_csv(cores_csv)} if cores_csv.is_file() else {}
+    loaded = [peaks[glslib.design(c).base.name] for c in configs if glslib.design(c).base.name in peaks]
+    load_note = ""
+    if loaded and all(r.get("fwd_input_peak_code") and r.get("inv_input_peak_code") for r in loaded):
+        fwd = max(int(r["fwd_input_peak_code"]) for r in loaded) / 32768
+        inv = max(int(r["inv_input_peak_code"]) for r in loaded) / 32768
+        load_note = (f" At this load the forward inputs (currents) reach at most {100 * fwd:.1f} % and the "
+                     f"inverse inputs (voltages) {100 * inv:.1f} % of the 16-bit word "
+                     "(`results/robot/cores.csv`, `fwd_input_peak_code`, `inv_input_peak_code`): the duty "
+                     "power is that of small operands, while the stream covers the unit disk.")
     return f"""
 ## 4. Power and energy per transform
 
@@ -919,8 +930,8 @@ synthesis run), then each SAIF, and reports power.
   its base configuration's) from t = {slice_info['first_tick_s']} s, mid-lift,
   re-quantised as `robot/backends.py` does; the integer oracle on the
   re-quantised forward request reproduces the recorded i_d, i_q feedback in
-  {feedback} ticks.{float_note} The first tick is a lead-in; the window holds
-  the next {record['duty_ticks']} ticks.
+  {feedback} ticks.{float_note}{load_note} The first tick is a lead-in; the window
+  holds the next {record['duty_ticks']} ticks.
 
 ![Energy per transform and robot-duty power](energy_power.png)
 

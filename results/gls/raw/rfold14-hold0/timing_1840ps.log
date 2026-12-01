@@ -1,4 +1,4 @@
-Command: <repo>/build/gls/vcs/rfold14-hold0-sdf/simv +cmd=<run>/cmd.txt +rsp=<run>/rsp.txt +period_ps=1840 +max_x_edges=100 +timeout=124 +vcs+lic+wait -l <run>/sim.log
+Command: <repo>/build/gls/vcs/rfold14-hold0-sdf/simv +cmd=<run>/cmd.txt +rsp=<run>/rsp.txt +period_ps=1840 +probe=0 +max_x_edges=100 +timeout=124 +vcs+lic+wait -l <run>/sim.log
 Chronologic VCS simulator copyright 1991-2020
 Contains Synopsys proprietary information.
 Compiler version Q-2020.03_Full64; Runtime version Q-2020.03_Full64;  <date>
@@ -192,7 +192,7 @@ Doing SDF annotation ...... Done
 "$SAED32_ROOT/lib/stdcell_rvt/verilog/saed32nm.v", 6422: Timing violation in tb_park_core.dut.g_rfold_u_rot.rot_reg_y__21_
     $setuphold( posedge CLK:1138131080, posedge D:1138131034, limits: (51,-21) );
 
-$finish called from file "<repo>/tb/tb_park_core.sv", line 325.
+$finish called from file "<repo>/tb/tb_park_core.sv", line 340.
 $finish at simulation time           1142282120
            V C S   S i m u l a t i o n   R e p o r t 
 Time: 1142282120 ps

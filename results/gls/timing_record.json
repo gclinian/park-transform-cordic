@@ -61,7 +61,7 @@
   "floor_fraction": 0.5
  },
  "python": "3.12.13",
- "run_command": "<build>/simv +cmd=<run>/cmd.txt +rsp=<run>/rsp.txt +period_ps=<period> +max_x_edges=100 +timeout=<4 x (latency + II)> +vcs+lic+wait -l <run>/sim.log",
+ "run_command": "<build>/simv +cmd=<run>/cmd.txt +rsp=<run>/rsp.txt +period_ps=<period> +probe=0 +max_x_edges=100 +timeout=<4 x (latency + II)> +vcs+lic+wait -l <run>/sim.log",
  "sdf_corner": "max: the max-analysis field of DC's min:typ:max triples, all of the single ss0p95v125c corner",
  "seeds": {
   "protocol": 271828,
