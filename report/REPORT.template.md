@@ -20,7 +20,7 @@ Abbreviations: CORDIC, coordinate rotation digital computer (rotation by shifts 
 
 ![Area against time per transform for every configuration](../results/summary/design_space.png)
 
-*Figure 1. Every configuration at its own achieved post-synthesis clock: cell area against time per transform (II times clock period), log axes. Hollow markers miss the accuracy target; ringed points are not beaten in both quantities by more than the synthesis variation, which the grey box around each spans ([`results/summary/README.md`](../results/summary/README.md)).*
+*Figure 1. Every configuration at its own achieved post-synthesis clock: cell area against time per transform (II times clock period), log axes. Hollow markers miss the accuracy target; a point is ringed when {{text:ring_rule}}; the grey box around each spans the variation ([`results/summary/README.md`](../results/summary/README.md)).*
 
 ## 2. The transform, the numeric contract and the interface
 

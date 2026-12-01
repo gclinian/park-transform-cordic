@@ -32,6 +32,12 @@ from dataclasses import dataclass, field
 
 from analysis.thresholds import is_tie
 
+# What a ringed point of the design-space figures is, in words, for every caption that explains the ring:
+# a point no other qualifying point dominates beyond the variation (status front or tied with the front).
+RING_RULE = ("no other configuration that meets the target is better beyond the variation in one quantity while "
+             "tied with it or better in the other")
+RING_RULE_SHORT = "not beaten beyond a tie"
+
 FRONT = "front"
 FRONT_BY_TIE = "front by a tie"
 TIED = "tied with the front"

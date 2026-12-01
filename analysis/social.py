@@ -62,16 +62,18 @@ THREAD = [
          "在我的指導下撰寫。",
          {"pnr.closure": "every default design closes after layout"}),
     Post("docs/media/design_space.png",
-         "2/5 Area vs time per transform, {rq1.target:n_all|int} configurations. Of those meeting the "
-         "accuracy target, none beats lut256 (sine table), rfold8 or rpipe8 (rotators) in both beyond run-to-run "
-         "variation. Folding cuts a CORDIC's area to {tech.folding:fold_area_ratio|x2} but stretches a transform "
-         "from {ans.fold_price:pipe14|ns1} to {ans.fold_price:fold14|ns1}.",
-         "2/5 面積對每次轉換時間，{rq1.target:n_all|int} 種組態。在達到精度目標的組態裡，扣除合成的重複誤差後，"
-         "沒有一個能同時勝過 lut256（正弦查表）、rfold8 與 rpipe8（旋轉器）。摺疊讓 CORDIC 面積降到 "
-         "{tech.folding:fold_area_ratio|x2}，但每次轉換從 {ans.fold_price:pipe14|ns1} 拉長到 "
-         "{ans.fold_price:fold14|ns1}。",
+         "2/5 Area vs time per transform, {rq1.target:n_all|int} configurations. Of those accurate "
+         "enough, only lut256 (sine table), rfold8 and rpipe8 (rotators) are not clearly beaten (tie: within "
+         "{ans.conditions:area_thr|pct1} area, {ans.conditions:period_thr|pct1} time). Folding: "
+         "{tech.folding:fold_area_ratio|x2} the CORDIC's area, one result every {ans.fold_price:fold14|ns1} "
+         "instead of {ans.fold_price:pipe14|ns1}.",
+         "2/5 面積對每次轉換時間，{rq1.target:n_all|int} 種組態。達到精度目標的組態中，只有 lut256（正弦查表）、"
+         "rfold8 和 rpipe8（旋轉器）沒有被其他組態明顯勝過（平手：面積差 {ans.conditions:area_thr|pct1}、時間差 "
+         "{ans.conditions:period_thr|pct1} 以內）。摺疊：CORDIC 面積剩 {tech.folding:fold_area_ratio|x2}，但每 "
+         "{ans.fold_price:fold14|ns1} 才出一個結果，管線化每 {ans.fold_price:pipe14|ns1} 一個。",
          {"rq1.front_time": "the configurations no other one dominates beyond the variation are lut256, rfold8 "
                             "and rpipe8",
+          "lim.ties": "spreads between configurations expected to cost the same, not run-to-run noise",
           "ans.fold_price": "the folded CORDIC's area saving costs throughput",
           "tech.folding": "folding (resource sharing) makes the core smaller beyond the variation"}),
     Post("docs/media/arm.mp4",

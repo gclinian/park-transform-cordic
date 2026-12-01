@@ -29,13 +29,14 @@ from pathlib import Path
 from analysis.sources import ROOT
 from report.claims import (REGISTRY, SECTIONS, ClaimFailure, Context, Result, by_id, context_from_files,
                            evaluate)
+from analysis.pareto import RING_RULE
 from report.provenance import REPORT, markdown, pretty
 
 TEMPLATE = "report/REPORT.template.md"
 README = "README.md"
 RELATED = "docs/related_work.md"
 
-PLACEHOLDER = re.compile(r"\{\{(claim|table|appendix|stages)(?::([\w.]+))?\}\}")
+PLACEHOLDER = re.compile(r"\{\{(claim|table|appendix|stages|text)(?::([\w.]+))?\}\}")
 BLOCK = re.compile(r"(<!-- BEGIN generated: ([\w-]+)[^>]*-->\n)(.*?)(<!-- END generated: \2 -->)", re.S)
 
 
@@ -129,6 +130,10 @@ def render_report(ctx: Context, results: list[Result], template: str) -> str:
             return appendix(results)
         if kind == "stages":
             return stage_legend(ctx, results)
+        if kind == "text":
+            if cid not in TEXTS:
+                raise BuildError(f"{TEMPLATE}: unknown text {cid}")
+            return TEXTS[cid]
         if cid not in R:
             raise BuildError(f"{TEMPLATE}: unknown claim {cid}")
         return table_md(R[cid], REPORT) if kind == "table" else cite(R[cid], REPORT)
@@ -136,7 +141,11 @@ def render_report(ctx: Context, results: list[Result], template: str) -> str:
 
 
 def used_claims(template: str) -> list[str]:
-    return [m.group(2) for m in PLACEHOLDER.finditer(template) if m.group(2)]
+    return [m.group(2) for m in PLACEHOLDER.finditer(template) if m.group(2) and m.group(1) != "text"]
+
+
+# Wording generated from the code that defines it, so a caption says what the code does.
+TEXTS = {"ring_rule": RING_RULE}
 
 
 # ------------------------------------------------------- generated blocks

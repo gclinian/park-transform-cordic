@@ -1075,23 +1075,68 @@ def _wordlength(ctx):
 # What the measurements cannot decide
 # ============================================================================
 
-@claim("lim.ties", "lim", DERIVED, "syn",
-       ["results/synth/variation.csv (analysis/thresholds.py)", "results/summary/pareto_*.csv: status",
-        "results/summary/cheapest.csv: resolved"],
-       "some rankings of this summary are ties at the synthesis variation")
+RERUN = "results/synth/rerun_check.csv"
+CONST_PKG = "rtl/gen/park_const_pkg.sv"
+
+
+def rerun_counts(ctx: Context) -> tuple[Val, Val]:
+    """Repeated synthesis runs of one configuration that gave identical results, and all repeated runs."""
+    rows = ctx.csv(RERUN)
+    same = Val(sum(r["same"] == "yes" for r in rows), {(RERUN, "same")})
+    return same, Val(len(rows), {(RERUN, "config")})
+
+
+def gain_constants(ctx: Context, ns: list[int]) -> dict[int, str]:
+    """The rotators' gain-correction constant X0[N] for each N, as rtl/gen/park_const_pkg.sv defines it."""
+    text = ctx.text(CONST_PKG)
+    body = text[text.index("function automatic logic signed [23:0] cordic_x0"):]
+    found = dict(re.findall(r"^\s*(\d+): return 24'sd(\d+);", body, re.M))
+    return {n: found[str(n)] for n in ns}
+
+
+def threshold_basis(ctx: Context) -> str:
+    """What the two tie thresholds are, generated from variation.csv so that it follows its revision."""
+    return (f"{pct(ctx.area_thr, 2)} in area, the spread of {ctx.th.area_set}, and {pct(ctx.period_thr, 2)} in "
+            f"achieved period, the spread of the {ctx.th.period_set}")
+
+
+@claim("lim.ties", "lim", DERIVED, "variation",
+       ["results/synth/variation.csv (analysis/thresholds.py)", RERUN + ": same",
+        "results/summary/pareto_*.csv: status", "results/summary/cheapest.csv: resolved",
+        DESIGNS + ": arch, precision, syn_common_area_input_scaling_um2", CONST_PKG + ": cordic_x0"],
+       "some rankings of this summary are ties at the variation thresholds, which are spreads between "
+       "configurations expected to cost the same, not run-to-run noise")
 def _ties(ctx):
     th = ctx.th
     unresolved = [c["arch"] for c in table(ctx, "cheapest") if c["resolved"] != "yes"]
     by_tie = sorted({r["config"] for t in ("pareto_time", "pareto_ii", "pareto_latency") for r in table(ctx, t)
                      if r["status"] in ("front by a tie", "tied with the front")})
-    text = (f"Ties. A difference is a tie when it is no larger than the synthesis variation of results/synth/"
-            f"variation.csv: {pct(ctx.area_thr, 2)} in area (the spread of the set {th.area_set}) and "
-            f"{pct(ctx.period_thr, 2)} in achieved period (the spread of the {th.period_set}). At these thresholds "
-            f"the cheapest qualifying {names(unresolved)} configuration{'s are' if len(unresolved) > 1 else ' is'} "
-            f"not resolved, and the front status of {names(by_tie)} rests on a tie. A smaller threshold resolves some "
-            f"of these ties, and the build stops at every claim whose statement then changes.")
-    return bool(unresolved or by_tie), text, {"unresolved": unresolved, "tie_statuses": by_tie,
-                                              "area_thr": ctx.area_thr, "period_thr": ctx.period_thr}
+    same, runs = rerun_counts(ctx)
+    text = (f"Ties. Synthesis is deterministic: {cnt(same)} of {cnt(runs)} repeated runs of one configuration gave "
+            f"identical area, cells, slack and netlist (results/synth/rerun_check.csv). The tie thresholds are "
+            f"therefore the largest spreads results/synth/variation.csv found between configurations expected to "
+            f"cost the same, not run-to-run noise: {threshold_basis(ctx)}. A difference no larger than these is a "
+            f"tie. At these thresholds the cheapest qualifying {names(unresolved)} configuration"
+            f"{'s are' if len(unresolved) > 1 else ' is'} not resolved, and the front status of {names(by_tie)} "
+            f"rests on a tie. A smaller threshold resolves some of these ties, and the build stops at every claim "
+            f"whose statement then changes.")
+    holds = bool(unresolved or by_tie) and same == runs and float(runs) > 0
+    m = re.match(r"rfold N = ([\d, ]+)", th.area_set)
+    vals = {"unresolved": unresolved, "tie_statuses": by_tie, "area_thr": ctx.area_thr,
+            "period_thr": ctx.period_thr, "reruns_same": same, "reruns": runs}
+    if m:
+        ns = [int(x) for x in m.group(1).split(",") if x.strip()]
+        x0 = gain_constants(ctx, ns)
+        cones = [ctx.v(f"rfold{n}", "syn_common_area_input_scaling_um2") for n in ns]
+        k = Val(len(set(x0.values())), {(CONST_PKG, "cordic_x0")})
+        text += (f" The area threshold's set is not identical RTL: for a rotator N also selects the gain constant "
+                 f"of its input scaling ({cnt(k)} different values of X0 over N = {ns[0]} to {ns[-1]}, "
+                 f"{CONST_PKG}), and the input-scaling logic alone spans {area(min(cones, key=float))} to "
+                 f"{area(max(cones, key=float))} over the set. Part of that spread is a design difference, so the "
+                 f"threshold is conservative, and it cannot separate two rfold configurations by construction.")
+        holds = holds and float(k) > 1
+        vals.update({"x0_values": k, "cone_min": min(cones, key=float), "cone_max": max(cones, key=float)})
+    return holds, text, vals
 
 
 @claim("lim.ladder", "lim", MEASURED, "pnr",

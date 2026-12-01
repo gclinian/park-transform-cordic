@@ -54,6 +54,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from analysis import figures as SF  # noqa: E402
+from analysis.pareto import RING_RULE  # noqa: E402
 from analysis.media_numbers import Number, markers, plain, resolve, stray_numbers  # noqa: E402
 from analysis.sources import ROOT  # noqa: E402
 from report.claims import ClaimFailure, by_id, context_from_files, evaluate, number_record  # noqa: E402
@@ -94,6 +95,7 @@ BASIS = {
            "pnr.closure": "every default design closes after layout",
            "pnr.effects": "layout changes neither the ranking by cell area"},
     DESIGN: {"rq1.front_time": "the configurations no other one dominates beyond the variation are",
+             "lim.ties": "spreads between configurations expected to cost the same, not run-to-run noise",
              "rq1.target": "only LUT and CORDIC configurations below the default precision miss the target"},
     ROTATOR: {"tech.rotator": "removing the multipliers makes both schedules smaller beyond the variation, two "
                               "cycles shorter, lower in energy per transform and no less accurate at N = 14; the "
@@ -412,9 +414,9 @@ class Build:
         c = Canvas(self, DESIGN)
         c.text(40, 64, "Area against time per transform, {rq1.target:n_all|int} configurations", 44, weight="bold",
                va="baseline")
-        c.text(40, 110, "Lower left is better: smaller and faster. Ringed: no configuration that meets the", 30,
+        c.text(40, 110, "Lower left is better: smaller and faster. Ringed: no configuration meeting the target is", 30,
                color=INK_2, va="baseline")
-        c.text(40, 146, "accuracy target is better in both beyond the run-to-run variation of synthesis.", 30,
+        c.text(40, 146, "better beyond a tie in one quantity while as good or better in the other.", 30,
                color=INK_2, va="baseline")
         ax = c.axes_px(205, 180, 880, 505)
         th = self.ctx.th
@@ -482,17 +484,18 @@ class Build:
         ky += 88
         c.ax.plot([kx], [ky - 10], marker="o", markersize=30, mfc="none", mec=INK, mew=2, linestyle="none")
         c.text(kx + 34, ky, "ringed: not beaten", 30, va="baseline")
-        ky += 52
+        c.text(kx + 34, ky + 36, "beyond a tie", 30, va="baseline")
+        ky += 88
         c.rect(kx - 14, ky - 26, 28, 28, facecolor=BOX, edgecolor=AXIS, lw=1.2)
         c.text(kx + 34, ky, "grey box: a tie", 30, va="baseline")
         c.text(kx + 34, ky + 36, "with the ringed point", 30, va="baseline")
         ky += 88
         c.ax.plot([kx], [ky - 10], marker="o", markersize=11, mfc=MULT_GREY, mec=INK, mew=2, linestyle="none")
         c.text(kx + 34, ky, "small: UNROLL > 1", 30, va="baseline")
-        c.text(40, 836, "After synthesis, each configuration at its own achieved clock (SAED 32 nm, slow corner).",
-               30, color=INK_2, va="baseline")
-        c.text(40, 872, "Target {rq1.target:target|pu} peak error. Ties: within {ans.conditions:area_thr|pct1} in "
-                        "area or {ans.conditions:period_thr|pct1} in time.", 30, color=INK_2, va="baseline")
+        c.text(40, 836, "After synthesis, each at its own achieved clock (SAED 32 nm, slow corner). Target "
+                        "{rq1.target:target|pu}.", 30, color=INK_2, va="baseline")
+        c.text(40, 872, "Tie: within {ans.conditions:area_thr|pct1} in area or {ans.conditions:period_thr|pct1} in "
+                        "time, the spread of configurations expected equal.", 30, color=INK_2, va="baseline")
         tick_items(c, ax)
         data = c.finish()
         self.items += c.items
@@ -727,8 +730,8 @@ SHOWS = {
           "arm's tracking error) and their conditions, the repository name.",
     DESIGN: "Every configuration that has an achieved clock: cell area after synthesis against time per transform "
             "(II x its own achieved period), log axes. Marker per architecture; hollow: misses the accuracy target; "
-            "smaller: UNROLL > 1. Ringed: not beaten beyond the variation in both quantities; its grey box is that "
-            "variation. The reading aid under the title says how to read it.",
+            "smaller: UNROLL > 1. Ringed: " + RING_RULE + "; its grey box is that variation. The reading aid "
+            "under the title says how to read it.",
     ROTATOR: "fold14 against rfold14 and pipe14 against rpipe14: cell area, flip-flops, energy per transform "
              "(post-route estimate), latency, peak error and clock period, each pair as two bars with their values; "
              "the change where a claim states it; the stage of every row in the footer.",

@@ -20,7 +20,7 @@ Conventions: a value is copied as its source file writes it or computed here fro
 - **Achieved clock**: the smallest period of a ladder of trial periods at which a run met timing; the true limit lies between it and the next failing period.
 - **Post-synthesis, post-route**: timing and area of the synthesised netlist (wire-load model, ideal clock) or of the placed and routed layout (extracted wires, clock tree).
 - **Estimate**: a power or energy figure computed by a tool from simulated switching activity; not a silicon measurement.
-- **Tie**: a difference no larger than the run-to-run variation of synthesis between runs that should be equal (thresholds in section 3); a tie is not a finding.
+- **Tie**: a difference no larger than the largest spread synthesis showed between configurations expected to cost the same (thresholds in section 3; repeated runs of one configuration are identical, so this is not run-to-run noise); a tie is not a finding.
 
 ## 1. The research question
 
@@ -45,7 +45,7 @@ Comparable accuracy means meeting the same target; cost is cell area at one comm
 
 ![Area against time per transform, every configuration at its own achieved clock](design_space.png)
 
-*`design_space.png` (and `design_space_slide.png`, the same figure for a 16:9 slide): every manifest configuration at its own achieved post-synthesis clock, area of that run against II x period, log axes. Marker shape and colour give the architecture; hollow markers fail the accuracy target; smaller markers have UNROLL > 1. Ringed points are those no other qualifying configuration beats beyond the variation in both quantities; the grey box around each is its variation in both directions, and any point inside it is a tie with it. Bold labels: the five default designs. Table: `pareto_time.csv`.*
+*`design_space.png` (and `design_space_slide.png`, the same figure for a 16:9 slide): every manifest configuration at its own achieved post-synthesis clock, area of that run against II x period, log axes. Marker shape and colour give the architecture; hollow markers fail the accuracy target; smaller markers have UNROLL > 1. A point is ringed when no other configuration that meets the target is better beyond the variation in one quantity while tied with it or better in the other (status front or tied with the front); the grey box around each is its variation in both directions, and any point inside it is a tie with it. Bold labels: the five default designs. Table: `pareto_time.csv`.*
 
 ![Area against measured peak error per architecture](cost_accuracy.png)
 
@@ -79,7 +79,7 @@ Comparable accuracy means meeting the same target; cost is cell area at one comm
 
 ## 3. What the measurements cannot decide
 
-- Ties. A difference is a tie when it is no larger than the synthesis variation of results/synth/variation.csv: 5.39 % in area (the spread of the set rfold N = 8, 10, 12, 14, 16, whole core at the common clock) and 5.71 % in achieved period (the spread of the achieved period of the UNROLL = 1 configurations with the datapath whose first failing path ends in the multiplier stage). At these thresholds the cheapest qualifying fold and rfold configurations are not resolved, and the front status of rfold10, rfold12 and rpipe8 rests on a tie. A smaller threshold resolves some of these ties, and the build stops at every claim whose statement then changes. [`lim.ties`; derived from measured values]
+- Ties. Synthesis is deterministic: 39 of 39 repeated runs of one configuration gave identical area, cells, slack and netlist (results/synth/rerun_check.csv). The tie thresholds are therefore the largest spreads results/synth/variation.csv found between configurations expected to cost the same, not run-to-run noise: 5.39 % in area, the spread of rfold N = 8, 10, 12, 14, 16, whole core at the common clock, and 5.71 % in achieved period, the spread of the achieved period of the UNROLL = 1 configurations with the datapath whose first failing path ends in the multiplier stage. A difference no larger than these is a tie. At these thresholds the cheapest qualifying fold and rfold configurations are not resolved, and the front status of rfold10, rfold12 and rpipe8 rests on a tie. A smaller threshold resolves some of these ties, and the build stops at every claim whose statement then changes. The area threshold's set is not identical RTL: for a rotator N also selects the gain constant of its input scaling (4 different values of X0 over N = 8 to 16, rtl/gen/park_const_pkg.sv), and the input-scaling logic alone spans 4,036 um^2 to 4,792 um^2 over the set. Part of that spread is a design difference, so the threshold is conservative, and it cannot separate two rfold configurations by construction. [`lim.ties`; derived from measured values]
 - Clock resolution. A post-synthesis achieved period is the smallest passing point of a ladder; the true limit lies within a bracket of 2.6 % to 5.0 % below it. After layout, allowing for the tool noise results/pnr measured, 4 of the 10 pairs of the five designs are ordered (lut256 faster than rfold14, fold14 faster than rfold14, pipe14 faster than rfold14 and rpipe14 faster than rfold14), and results/pnr calls even these weak because the noise is a lower bound. [`lim.ladder`; measured]
 - Input timing. In 16 of the 43 configurations the input-to-register path fails or has zero slack one ladder step below the achieved period (lut256, lut1024, lut128, lut512, rfold14u2, rpipe14u2 and all 10 rotators with UNROLL = 1), so their achieved clocks, and every time derived from them here, may depend on the input delay the synthesis flow assumes (a fixed share of the period). lut256's latency lead in a single loop is among them. [`lim.input_path`; measured]
 - Estimates. Every power and energy number is a tool estimate from simulated switching activity: Design Compiler on the pre-layout netlist at the synthesis common clock (results/gls) and PrimePower on the routed netlist at the place-and-route common period (results/pnr), both at the slow corner. The post-route energy per transform is 1.10 to 1.22 times the pre-layout one, and both order the five designs lut256 < rpipe14 < pipe14 < rfold14 < fold14. Neither analysis was repeated, so its own variation is not known. The robot-duty inputs of rfold14 and rpipe14 came from the float64 loop, not from their own RTL loop (results/gls). [`lim.estimates`; estimated]
@@ -385,7 +385,7 @@ The stage of every column is in the CSV; the stages are:
 | results/pnr/power.csv | every row | 5 | yes | post-route power at the common period |
 | results/robot/cores.csv | every row | 5 | yes | the five designs in the closed loop |
 
-**Files read** (`sources.csv`): 71 files, each with its SHA-256 as read in this build. **Cross-track inputs** (`cross_track_inputs.csv`): every hash one results directory recorded for another's file, against that file now.
+**Files read** (`sources.csv`): 72 files, each with its SHA-256 as read in this build. **Cross-track inputs** (`cross_track_inputs.csv`): every hash one results directory recorded for another's file, against that file now.
 
 ## Files
 

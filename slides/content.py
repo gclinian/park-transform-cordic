@@ -154,11 +154,12 @@ SLIDES = [
         lines=["{rq1.brief_order:lut_name|name} {rq1.brief_order:lut|area} < folded CORDIC "
                "{rq1.brief_order:fold_min|areak} to {rq1.brief_order:fold_max|area} < "
                "{rq1.brief_order:pipe_name|name} {rq1.brief_order:pipe|area}",
-               "Each step exceeds the {rq1.brief_order:area_thr|pct1} area variation between equal synthesis runs",
+               "Each step is larger than the {rq1.brief_order:area_thr|pct1} area tie threshold (see the limits)",
                "The four multipliers are {arch.motivation:share_lut256|pct1} of lut256 and "
                "{arch.motivation:share_fold14|pct1} of fold14"],
         figure="area_accuracy",
         basis={"rq1.brief_order": "order lut < fold < pipe in area, each step beyond the area variation",
+               "lim.ties": "spreads between configurations expected to cost the same, not run-to-run noise",
                "rq1.cheapest.fold": "every qualifying fold configuration costs the same within the area variation",
                "arch.motivation": "the four multipliers are most of the area of lut256 and fold14"},
         notes_en="Now cost at equal accuracy, every configuration synthesised at one clock of "
@@ -166,13 +167,13 @@ SLIDES = [
                  "{rq1.brief_order:lut|area}; every folded CORDIC {rq1.brief_order:fold_min|areak} to "
                  "{rq1.brief_order:fold_max|area}, whatever N; the cheapest pipelined CORDIC, "
                  "{rq1.brief_order:pipe_name|name}, {rq1.brief_order:pipe|area}. Each step exceeds the "
-                 "{rq1.brief_order:area_thr|pct1} by which synthesis varies. Over half of the table and folded cores "
-                 "is the four multipliers.",
+                 "{rq1.brief_order:area_thr|pct1} tie threshold. Over half of the table and folded cores is the four "
+                 "multipliers.",
         notes_zh="接著看相同精度下的代價，所有組態都在同一個 {ans.conditions:period|ns3}的時脈下合成。最便宜的查表 "
                  "{rq1.brief_order:lut_name|name} 要 {rq1.brief_order:lut|area}；摺疊式 CORDIC 不論 N 多少，都在 "
                  "{rq1.brief_order:fold_min|areak}到 {rq1.brief_order:fold_max|area}；最便宜的管線化 CORDIC "
-                 "{rq1.brief_order:pipe_name|name} 要 {rq1.brief_order:pipe|area}。每一級差距都超過合成本身 "
-                 "{rq1.brief_order:area_thr|pct1} 的變異。查表和摺疊式核心一半以上的面積是那四個乘法器。",
+                 "{rq1.brief_order:pipe_name|name} 要 {rq1.brief_order:pipe|area}。每一級差距都超過 "
+                 "{rq1.brief_order:area_thr|pct1} 的平手門檻。查表和摺疊式核心一半以上的面積是那四個乘法器。",
     ),
     SlideText(
         "folding", 35, "wide",
@@ -287,12 +288,12 @@ SLIDES = [
                "lim.ladder": "only some pairs of the five designs are ordered",
                "pnr.closure": "every default design closes after layout"},
         notes_en="We placed and routed the five designs and signed them off on two corners. They close at "
-                 "{pnr.closure:pnr_min|ns1} to {pnr.closure:pnr_max|ns1}. Moving the tool's margin by one picosecond "
+                 "{pnr.closure:pnr_min|ns1} to {pnr.closure:pnr_max|ns1}. Moving the tool's margin by {pnr.closure:margin_step|ps0} "
                  "moves the slack by up to {pnr.closure:noise|ps1}, so only {lim.ladder:n_ordered|int} of the "
                  "{lim.ladder:n_pairs|int} pairs of clocks are ordered beyond that noise. Layout changes neither the "
                  "area ranking nor the stage that limits each clock.",
         notes_zh="我們把五個設計做了佈局繞線，在兩個製程角落做時序簽核。它們收斂在 {pnr.closure:pnr_min|ns1}到 "
-                 "{pnr.closure:pnr_max|ns1}。工具的餘裕只移動一皮秒，時序餘量就變動多達 {pnr.closure:noise|ps1}，"
+                 "{pnr.closure:pnr_max|ns1}。工具的餘裕只移動 {pnr.closure:margin_step|ps0}，時序餘量就變動多達 {pnr.closure:noise|ps1}，"
                  "所以 {lim.ladder:n_pairs|int} 組時脈配對中，只有 {lim.ladder:n_ordered|int} 組能在雜訊之外分出"
                  "快慢。佈局不改變面積排名，也不改變限制時脈的那一級。",
     ),
@@ -372,20 +373,19 @@ SLIDES = [
                "One trajectory, inputs up to {lim.scope:fwd_pct|pct1} of the word: the tracking result holds for "
                "this load only"],
         figure="clocks",
-        basis={"lim.ties": "some rankings of this summary are ties",
+        basis={"lim.ties": "spreads between configurations expected to cost the same, not run-to-run noise",
                "lim.ladder": "only some pairs of the five designs are ordered",
                "lim.estimates": "power and energy are tool estimates",
                "lim.scope": "a small part of the input word",
                "rq1.cheapest.fold": "every qualifying fold configuration costs the same"},
-        notes_en="Our limits. Synthesis varies by up to {lim.ties:area_thr|pct2} in area between runs that should "
-                 "be equal, so smaller differences are ties, such as the cheapest folded CORDIC. After layout "
-                 "only {lim.ladder:n_ordered|int} of {lim.ladder:n_pairs|int} clock pairs are ordered. We used one "
-                 "slow corner of an educational library; power is a tool estimate we never repeated; and the robot "
-                 "used at most {lim.scope:fwd_pct|pct1} of the input word.",
-        notes_zh="我們的限制。理應相同的合成之間，面積會差到 {lim.ties:area_thr|pct2}，更小的差距都算平手，例如哪個"
-                 "摺疊式 CORDIC 最便宜就分不出來。佈局後 {lim.ladder:n_pairs|int} 組時脈配對只有 "
-                 "{lim.ladder:n_ordered|int} 組分得出快慢。我們只用了教學元件庫的一個慢速角落，功耗是沒有重複過的"
-                 "工具估計值，機器人也最多只用到輸入字長的 {lim.scope:fwd_pct|pct1}。",
+        notes_en="Our limits. Synthesis reruns are identical, but configurations that should cost the same differ "
+                 "by up to {lim.ties:area_thr|pct2} in area, so smaller differences are ties, such as the cheapest "
+                 "folded CORDIC. We used one slow corner of an educational library; power is a tool estimate we "
+                 "never repeated; and the robot used at most {lim.scope:fwd_pct|pct1} of the input word.",
+        notes_zh="我們的限制。同一個合成重跑，結果完全相同；但理應同面積的不同組態之間，面積差到 "
+                 "{lim.ties:area_thr|pct2}，所以更小的差距都算平手，例如哪個摺疊式 CORDIC 最便宜就分不出來。我們只用"
+                 "了教學元件庫的一個慢速角落，功耗是沒有重複過的工具估計值，機器人也最多只用到輸入字長的 "
+                 "{lim.scope:fwd_pct|pct1}。",
     ),
     SlideText(
         "ai", 26, "ai", "Use of AI tools",

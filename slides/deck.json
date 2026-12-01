@@ -943,17 +943,19 @@
    "claims": [
     "ans.conditions",
     "arch.motivation",
+    "lim.ties",
     "rq1.brief_order",
     "rq1.cheapest.fold",
     "rq1.target"
    ],
    "basis": {
     "rq1.brief_order": "order lut < fold < pipe in area, each step beyond the area variation",
+    "lim.ties": "spreads between configurations expected to cost the same, not run-to-run noise",
     "rq1.cheapest.fold": "every qualifying fold configuration costs the same within the area variation",
     "arch.motivation": "the four multipliers are most of the area of lut256 and fold14"
    },
-   "notes_en": "Now cost at equal accuracy, every configuration synthesised at one clock of ⟦1.9 nanoseconds‖ans.conditions:period|ns3⟧. The cheapest table, lut256, needs ⟦17.6 thousand square micrometres‖rq1.brief_order:lut|area⟧; every folded CORDIC ⟦18.9 thousand‖rq1.brief_order:fold_min|areak⟧ to ⟦19.1 thousand square micrometres‖rq1.brief_order:fold_max|area⟧, whatever N; the cheapest pipelined CORDIC, pipe8, ⟦25.6 thousand square micrometres‖rq1.brief_order:pipe|area⟧. Each step exceeds the ⟦5.4 percent‖rq1.brief_order:area_thr|pct1⟧ by which synthesis varies. Over half of the table and folded cores is the four multipliers.",
-   "notes_zh": "接著看相同精度下的代價，所有組態都在同一個 ⟦1.9 奈秒‖ans.conditions:period|ns3⟧的時脈下合成。最便宜的查表 lut256 要 ⟦1.76 萬平方微米‖rq1.brief_order:lut|area⟧；摺疊式 CORDIC 不論 N 多少，都在 ⟦1.89 萬‖rq1.brief_order:fold_min|areak⟧到 ⟦1.91 萬平方微米‖rq1.brief_order:fold_max|area⟧；最便宜的管線化 CORDIC pipe8 要 ⟦2.56 萬平方微米‖rq1.brief_order:pipe|area⟧。每一級差距都超過合成本身 ⟦百分之 5.4‖rq1.brief_order:area_thr|pct1⟧ 的變異。查表和摺疊式核心一半以上的面積是那四個乘法器。",
+   "notes_en": "Now cost at equal accuracy, every configuration synthesised at one clock of ⟦1.9 nanoseconds‖ans.conditions:period|ns3⟧. The cheapest table, lut256, needs ⟦17.6 thousand square micrometres‖rq1.brief_order:lut|area⟧; every folded CORDIC ⟦18.9 thousand‖rq1.brief_order:fold_min|areak⟧ to ⟦19.1 thousand square micrometres‖rq1.brief_order:fold_max|area⟧, whatever N; the cheapest pipelined CORDIC, pipe8, ⟦25.6 thousand square micrometres‖rq1.brief_order:pipe|area⟧. Each step exceeds the ⟦5.4 percent‖rq1.brief_order:area_thr|pct1⟧ tie threshold. Over half of the table and folded cores is the four multipliers.",
+   "notes_zh": "接著看相同精度下的代價，所有組態都在同一個 ⟦1.9 奈秒‖ans.conditions:period|ns3⟧的時脈下合成。最便宜的查表 lut256 要 ⟦1.76 萬平方微米‖rq1.brief_order:lut|area⟧；摺疊式 CORDIC 不論 N 多少，都在 ⟦1.89 萬‖rq1.brief_order:fold_min|areak⟧到 ⟦1.91 萬平方微米‖rq1.brief_order:fold_max|area⟧；最便宜的管線化 CORDIC pipe8 要 ⟦2.56 萬平方微米‖rq1.brief_order:pipe|area⟧。每一級差距都超過 ⟦百分之 5.4‖rq1.brief_order:area_thr|pct1⟧ 的平手門檻。查表和摺疊式核心一半以上的面積是那四個乘法器。",
    "shapes": [
     {
      "kind": "title",
@@ -1026,7 +1028,7 @@
        "space_before": 6,
        "runs": [
         {
-         "text": "Each step exceeds the ⟦5.4 %‖rq1.brief_order:area_thr|pct1⟧ area variation between equal synthesis runs",
+         "text": "Each step is larger than the ⟦5.4 %‖rq1.brief_order:area_thr|pct1⟧ area tie threshold (see the limits)",
          "size": 20,
          "bold": false,
          "color": "191919"
@@ -1773,8 +1775,8 @@
     "lim.ladder": "only some pairs of the five designs are ordered",
     "pnr.closure": "every default design closes after layout"
    },
-   "notes_en": "We placed and routed the five designs and signed them off on two corners. They close at ⟦1.9 nanoseconds‖pnr.closure:pnr_min|ns1⟧ to ⟦2.0 nanoseconds‖pnr.closure:pnr_max|ns1⟧. Moving the tool's margin by one picosecond moves the slack by up to ⟦15.4 picoseconds‖pnr.closure:noise|ps1⟧, so only ⟦4‖lim.ladder:n_ordered|int⟧ of the ⟦10‖lim.ladder:n_pairs|int⟧ pairs of clocks are ordered beyond that noise. Layout changes neither the area ranking nor the stage that limits each clock.",
-   "notes_zh": "我們把五個設計做了佈局繞線，在兩個製程角落做時序簽核。它們收斂在 ⟦1.9 奈秒‖pnr.closure:pnr_min|ns1⟧到 ⟦2.0 奈秒‖pnr.closure:pnr_max|ns1⟧。工具的餘裕只移動一皮秒，時序餘量就變動多達 ⟦15.4 皮秒‖pnr.closure:noise|ps1⟧，所以 ⟦10‖lim.ladder:n_pairs|int⟧ 組時脈配對中，只有 ⟦4‖lim.ladder:n_ordered|int⟧ 組能在雜訊之外分出快慢。佈局不改變面積排名，也不改變限制時脈的那一級。",
+   "notes_en": "We placed and routed the five designs and signed them off on two corners. They close at ⟦1.9 nanoseconds‖pnr.closure:pnr_min|ns1⟧ to ⟦2.0 nanoseconds‖pnr.closure:pnr_max|ns1⟧. Moving the tool's margin by ⟦1 picosecond‖pnr.closure:margin_step|ps0⟧ moves the slack by up to ⟦15.4 picoseconds‖pnr.closure:noise|ps1⟧, so only ⟦4‖lim.ladder:n_ordered|int⟧ of the ⟦10‖lim.ladder:n_pairs|int⟧ pairs of clocks are ordered beyond that noise. Layout changes neither the area ranking nor the stage that limits each clock.",
+   "notes_zh": "我們把五個設計做了佈局繞線，在兩個製程角落做時序簽核。它們收斂在 ⟦1.9 奈秒‖pnr.closure:pnr_min|ns1⟧到 ⟦2.0 奈秒‖pnr.closure:pnr_max|ns1⟧。工具的餘裕只移動 ⟦1 皮秒‖pnr.closure:margin_step|ps0⟧，時序餘量就變動多達 ⟦15.4 皮秒‖pnr.closure:noise|ps1⟧，所以 ⟦10‖lim.ladder:n_pairs|int⟧ 組時脈配對中，只有 ⟦4‖lim.ladder:n_ordered|int⟧ 組能在雜訊之外分出快慢。佈局不改變面積排名，也不改變限制時脈的那一級。",
    "shapes": [
     {
      "kind": "title",
@@ -2503,14 +2505,14 @@
     "rq1.cheapest.fold"
    ],
    "basis": {
-    "lim.ties": "some rankings of this summary are ties",
+    "lim.ties": "spreads between configurations expected to cost the same, not run-to-run noise",
     "lim.ladder": "only some pairs of the five designs are ordered",
     "lim.estimates": "power and energy are tool estimates",
     "lim.scope": "a small part of the input word",
     "rq1.cheapest.fold": "every qualifying fold configuration costs the same"
    },
-   "notes_en": "Our limits. Synthesis varies by up to ⟦5.39 percent‖lim.ties:area_thr|pct2⟧ in area between runs that should be equal, so smaller differences are ties, such as the cheapest folded CORDIC. After layout only ⟦4‖lim.ladder:n_ordered|int⟧ of ⟦10‖lim.ladder:n_pairs|int⟧ clock pairs are ordered. We used one slow corner of an educational library; power is a tool estimate we never repeated; and the robot used at most ⟦9.5 percent‖lim.scope:fwd_pct|pct1⟧ of the input word.",
-   "notes_zh": "我們的限制。理應相同的合成之間，面積會差到 ⟦百分之 5.39‖lim.ties:area_thr|pct2⟧，更小的差距都算平手，例如哪個摺疊式 CORDIC 最便宜就分不出來。佈局後 ⟦10‖lim.ladder:n_pairs|int⟧ 組時脈配對只有 ⟦4‖lim.ladder:n_ordered|int⟧ 組分得出快慢。我們只用了教學元件庫的一個慢速角落，功耗是沒有重複過的工具估計值，機器人也最多只用到輸入字長的 ⟦百分之 9.5‖lim.scope:fwd_pct|pct1⟧。",
+   "notes_en": "Our limits. Synthesis reruns are identical, but configurations that should cost the same differ by up to ⟦5.39 percent‖lim.ties:area_thr|pct2⟧ in area, so smaller differences are ties, such as the cheapest folded CORDIC. We used one slow corner of an educational library; power is a tool estimate we never repeated; and the robot used at most ⟦9.5 percent‖lim.scope:fwd_pct|pct1⟧ of the input word.",
+   "notes_zh": "我們的限制。同一個合成重跑，結果完全相同；但理應同面積的不同組態之間，面積差到 ⟦百分之 5.39‖lim.ties:area_thr|pct2⟧，所以更小的差距都算平手，例如哪個摺疊式 CORDIC 最便宜就分不出來。我們只用了教學元件庫的一個慢速角落，功耗是沒有重複過的工具估計值，機器人也最多只用到輸入字長的 ⟦百分之 9.5‖lim.scope:fwd_pct|pct1⟧。",
    "shapes": [
     {
      "kind": "title",

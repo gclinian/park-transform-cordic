@@ -1,8 +1,10 @@
 """The variation thresholds below which a difference is called a tie.
 
-The synthesis track measures how far Design Compiler results move between
-runs that the architecture says should be equal (``results/synth/
-variation.csv``) and calls a smaller difference a tie. This module is the
+The synthesis track measures how far Design Compiler results differ between
+configurations that the architecture says should cost the same
+(``results/synth/variation.csv``) and calls a smaller difference a tie.
+Repeated runs of one configuration are identical (``rerun_check.csv``), so a
+threshold is a spread between configurations, not run-to-run noise. This module is the
 only place that reads that file: its rows and columns are being revised, and
 a revision should need a change here and nowhere else.
 
@@ -34,6 +36,8 @@ class Thresholds:
     area_basis: str
     period_basis: str
     source: str = VARIATION_FILE
+    area_why: str = ""          # why the set's members are expected to be equal, as variation.csv says
+    period_why: str = ""
 
     def describe(self, quantity: str) -> str:
         if quantity == "area":
@@ -50,7 +54,7 @@ def _quantity(row: dict[str, str]) -> str:
     return ""
 
 
-def _threshold(rows: list[dict[str, str]], quantity: str) -> tuple[float, str, str]:
+def _threshold(rows: list[dict[str, str]], quantity: str) -> tuple[float, str, str, str]:
     mine = [r for r in rows if _quantity(r) == quantity]
     if not mine:
         raise ThresholdSchemaError(f"{VARIATION_FILE}: no row with quantity '{quantity}...'; "
@@ -73,17 +77,19 @@ def _threshold(rows: list[dict[str, str]], quantity: str) -> tuple[float, str, s
         if abs(exact - value) <= 0.05 + 1e-9:
             return exact, setter[0].get("set", ""), (
                 f"spread (max - min) / min of that set, {setter[0].get('min_config', '')} to "
-                f"{setter[0].get('max_config', '')}, unrounded")
+                f"{setter[0].get('max_config', '')}, unrounded"), setter[0].get("why_equal", "")
     name = setter[0].get("set", "") if len(setter) == 1 else "; ".join(r.get("set", "") for r in mine)
-    return value, name, "threshold_pct as stated"
+    why = setter[0].get("why_equal", "") if len(setter) == 1 else ""
+    return value, name, "threshold_pct as stated", why
 
 
 def variation_thresholds(src: Sources) -> Thresholds:
     """Area and achieved-period thresholds, read from ``variation.csv``."""
     rows = src.csv(VARIATION_FILE)
-    area, area_set, area_basis = _threshold(rows, "area")
-    period, period_set, period_basis = _threshold(rows, "period")
-    return Thresholds(area, period, area_set, period_set, area_basis, period_basis)
+    area, area_set, area_basis, area_why = _threshold(rows, "area")
+    period, period_set, period_basis, period_why = _threshold(rows, "period")
+    return Thresholds(area, period, area_set, period_set, area_basis, period_basis, area_why=area_why,
+                      period_why=period_why)
 
 
 def rel_diff_pct(a: float, b: float) -> float:

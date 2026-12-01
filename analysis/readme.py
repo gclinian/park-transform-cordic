@@ -5,6 +5,8 @@ cell of a table generated in the same build; the text around them has none.
 """
 from __future__ import annotations
 
+from analysis.pareto import RING_RULE
+
 from analysis.tables import NOT_QUALIFIED
 from report.claims import by_id, stale_inputs_claim
 
@@ -46,8 +48,9 @@ TERMS = [
                                    "or of the placed and routed layout (extracted wires, clock tree)."),
     ("Estimate", "a power or energy figure computed by a tool from simulated switching activity; not a silicon "
                  "measurement."),
-    ("Tie", "a difference no larger than the run-to-run variation of synthesis between runs that should be "
-            "equal (thresholds in section 3); a tie is not a finding."),
+    ("Tie", "a difference no larger than the largest spread synthesis showed between configurations expected to "
+            "cost the same (thresholds in section 3; repeated runs of one configuration are identical, so this is "
+            "not run-to-run noise); a tie is not a finding."),
 ]
 
 
@@ -87,9 +90,9 @@ def render(ctx, results, cov, rtl_rows, cross, files_read: dict[str, str]) -> st
     w("*`design_space.png` (and `design_space_slide.png`, the same figure for a 16:9 slide): every manifest "
       "configuration at its own achieved post-synthesis clock, area of that run against II x period, log axes. "
       "Marker shape and colour give the architecture; hollow markers fail the accuracy target; smaller markers "
-      "have UNROLL > 1. Ringed points are those no other qualifying configuration beats beyond the variation in "
-      "both quantities; the grey box around each is its variation in both directions, and any point inside it is "
-      "a tie with it. Bold labels: the five default designs. Table: `pareto_time.csv`.*\n")
+      f"have UNROLL > 1. A point is ringed when {RING_RULE} (status front or tied with the front); the grey box "
+      "around each is its variation in both directions, and any point inside it is a tie with it. Bold labels: the "
+      "five default designs. Table: `pareto_time.csv`.*\n")
     w("![Area against measured peak error per architecture](cost_accuracy.png)\n")
     w("*`cost_accuracy.png`: area at the common clock against the measured peak error of the RTL, one line per "
       "architecture in order of precision (table depth or N_ITER); the dashed line is the target. The ring marks "

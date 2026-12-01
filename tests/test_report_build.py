@@ -174,3 +174,27 @@ def test_no_site_path_or_user_name_in_the_deliverables(rendered):
     for rel, text in files.items():
         # no absolute path of the machine the results were made on
         assert not re.search(r"(?<![\w.])/(?:home|usr|tmp|mnt|net|opt|nfs)/", text), rel
+
+
+# Wordings an auditor found false: synthesis is deterministic (results/synth/rerun_check.csv), so a tie
+# threshold is a spread between configurations, never "run-to-run" variation.
+FALSE_THRESHOLD_WORDING = re.compile(r"run-to-run variation|variation between equal synthesis runs|"
+                                     r"between runs that should be equal|合成的重複誤差|理應相同的合成")
+GENERATORS = ("report/REPORT.template.md", "report/claims.py", "report/claims_report.py", "analysis/readme.py",
+              "analysis/media.py", "analysis/social.py", "slides/content.py", "slides/figures.py")
+
+
+def test_no_deliverable_calls_the_tie_threshold_run_to_run_variation(rendered):
+    files, _ = rendered
+    texts = dict(files)
+    texts.update({g: (ROOT / g).read_text() for g in GENERATORS})
+    texts["results/summary/README.md"] = (ROOT / "results/summary/README.md").read_text()
+    for rel, text in texts.items():
+        assert not FALSE_THRESHOLD_WORDING.search(text), (rel, FALSE_THRESHOLD_WORDING.search(text).group(0))
+
+
+def test_every_ring_caption_states_the_rule_the_pareto_code_applies(rendered):
+    from analysis.pareto import RING_RULE
+    files, _ = rendered
+    assert RING_RULE in files[REPORT]
+    assert RING_RULE in (ROOT / "results/summary/README.md").read_text()

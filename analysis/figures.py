@@ -24,6 +24,7 @@ from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Rectangle  # noqa: E402
 from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter  # noqa: E402
 
+from analysis.pareto import RING_RULE_SHORT  # noqa: E402
 from analysis.tables import ARCH_ORDER  # noqa: E402
 from analysis.thresholds import Thresholds  # noqa: E402
 
@@ -155,7 +156,7 @@ def design_space(rows: list[dict], th: Thresholds, path: Path, style: Style, tit
     ax.set_xlabel("time per transform = II x achieved clock period (ns), log scale", fontsize=style.font, color=TEXT)
     ax.set_ylabel("cell area at that clock (um^2), log scale", fontsize=style.font, color=TEXT)
     ax.set_title(title, loc="left", fontsize=style.font * 1.1, color=TEXT)
-    _legend(ax, _legend_handles(style, "ringed: no point is better beyond the variation", unroll=True), style)
+    _legend(ax, _legend_handles(style, f"ringed: {RING_RULE_SHORT}", unroll=True), style)
     fig.tight_layout()
     fig.savefig(path, dpi=DPI, facecolor=SURFACE, metadata=PNG_METADATA)
     plt.close(fig)
@@ -192,7 +193,7 @@ def cost_ii(rows: list[dict], th: Thresholds, path: Path, style: Style = REPORT)
     ax.set_xlabel("initiation interval II (cycles, measured)", fontsize=style.font, color=TEXT)
     ax.set_ylabel("cell area at the common clock (um^2), log scale", fontsize=style.font, color=TEXT)
     ax.set_title("Area against II at one common clock constraint", loc="left", fontsize=style.font * 1.1, color=TEXT)
-    _legend(ax, _legend_handles(style, "ringed: no point is better beyond the variation", unroll=True), style)
+    _legend(ax, _legend_handles(style, f"ringed: {RING_RULE_SHORT}", unroll=True), style)
     fig.tight_layout()
     fig.savefig(path, dpi=DPI, facecolor=SURFACE, metadata=PNG_METADATA)
     plt.close(fig)

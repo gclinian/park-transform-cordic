@@ -1,6 +1,6 @@
 # 講稿（草稿，繁體中文）
 
-**這是草稿，請同學改寫成自己的說法。** 本檔由 `make slides` 從 `slides/content.py` 產生；所有數字都由 `report/claims.py` 從量測結果計算而來，與英文講稿使用同一組數字（每個數字的來源見 `slides/numbers.csv`）。以每分鐘約 240 個音節估計，唸完約需 9:17；各頁時間預算合計 9:15，課程上限為 10:00。方括號內是需要團隊自行填寫的地方。
+**這是草稿，請同學改寫成自己的說法。** 本檔由 `make slides` 從 `slides/content.py` 產生；所有數字都由 `report/claims.py` 從量測結果計算而來，與英文講稿使用同一組數字（每個數字的來源見 `slides/numbers.csv`）。以每分鐘約 240 個音節估計，唸完約需 9:16；各頁時間預算合計 9:15，課程上限為 10:00。方括號內是需要團隊自行填寫的地方。
 
 ## 第 1 頁：Table, folded or pipelined CORDIC: what a robot-joint Park transform costs in hardware
 
@@ -40,9 +40,9 @@ Park 轉換把靜止座標的電流向量轉到轉子座標，也就是把向量
 
 ## 第 7 頁：At equal accuracy the table core is the smallest and the pipelined CORDIC the largest
 
-*時間預算 35 秒；本段約 38 秒。數字來源：ans.conditions, arch.motivation, rq1.brief_order, rq1.cheapest.fold, rq1.target。*
+*時間預算 35 秒；本段約 38 秒。數字來源：ans.conditions, arch.motivation, lim.ties, rq1.brief_order, rq1.cheapest.fold, rq1.target。*
 
-接著看相同精度下的代價，所有組態都在同一個 1.9 奈秒的時脈下合成。最便宜的查表 lut256 要 1.76 萬平方微米；摺疊式 CORDIC 不論 N 多少，都在 1.89 萬到 1.91 萬平方微米；最便宜的管線化 CORDIC pipe8 要 2.56 萬平方微米。每一級差距都超過合成本身 百分之 5.4 的變異。查表和摺疊式核心一半以上的面積是那四個乘法器。
+接著看相同精度下的代價，所有組態都在同一個 1.9 奈秒的時脈下合成。最便宜的查表 lut256 要 1.76 萬平方微米；摺疊式 CORDIC 不論 N 多少，都在 1.89 萬到 1.91 萬平方微米；最便宜的管線化 CORDIC pipe8 要 2.56 萬平方微米。每一級差距都超過 百分之 5.4 的平手門檻。查表和摺疊式核心一半以上的面積是那四個乘法器。
 
 ## 第 8 頁：Folding keeps ×0.52 of the pipelined CORDIC's area and raises the II from 1 to 15
 
@@ -72,7 +72,7 @@ N = 14 時比較摺疊和管線化。摺疊式核心只用 0.52 倍的面積，�
 
 *時間預算 31 秒；本段約 30 秒。數字來源：lim.ladder, pnr.closure, pnr.effects。*
 
-我們把五個設計做了佈局繞線，在兩個製程角落做時序簽核。它們收斂在 1.9 奈秒到 2.0 奈秒。工具的餘裕只移動一皮秒，時序餘量就變動多達 15.4 皮秒，所以 10 組時脈配對中，只有 4 組能在雜訊之外分出快慢。佈局不改變面積排名，也不改變限制時脈的那一級。
+我們把五個設計做了佈局繞線，在兩個製程角落做時序簽核。它們收斂在 1.9 奈秒到 2.0 奈秒。工具的餘裕只移動 1 皮秒，時序餘量就變動多達 15.4 皮秒，所以 10 組時脈配對中，只有 4 組能在雜訊之外分出快慢。佈局不改變面積排名，也不改變限制時脈的那一級。
 
 ## 第 13 頁：In the robot loop the folded and the pipelined core leave identical traces
 
@@ -94,9 +94,9 @@ RTL 在迴路裡：馬達和手臂是模擬的，每一次正向和反向轉換�
 
 ## 第 16 頁：What these measurements cannot decide
 
-*時間預算 31 秒；本段約 32 秒。數字來源：lim.estimates, lim.ladder, lim.scope, lim.ties, pnr.closure, rq1.cheapest.fold。*
+*時間預算 31 秒；本段約 31 秒。數字來源：lim.estimates, lim.ladder, lim.scope, lim.ties, pnr.closure, rq1.cheapest.fold。*
 
-我們的限制。理應相同的合成之間，面積會差到 百分之 5.39，更小的差距都算平手，例如哪個摺疊式 CORDIC 最便宜就分不出來。佈局後 10 組時脈配對只有 4 組分得出快慢。我們只用了教學元件庫的一個慢速角落，功耗是沒有重複過的工具估計值，機器人也最多只用到輸入字長的 百分之 9.5。
+我們的限制。同一個合成重跑，結果完全相同；但理應同面積的不同組態之間，面積差到 百分之 5.39，所以更小的差距都算平手，例如哪個摺疊式 CORDIC 最便宜就分不出來。我們只用了教學元件庫的一個慢速角落，功耗是沒有重複過的工具估計值，機器人也最多只用到輸入字長的 百分之 9.5。
 
 ## 第 17 頁：Use of AI tools
 

@@ -70,6 +70,8 @@ STYLES = {
     "pj2": (lambda v: f"{v:.2f} pJ", lambda v: f"{v:.1f} picojoules", lambda v: f"{v:.1f} 皮焦耳"),
     "uw2": (lambda v: f"{v:.2f} µW", lambda v: f"{v:.1f} microwatts", lambda v: f"{v:.1f} 微瓦"),
     "ps1": (lambda v: f"{v:.1f} ps", lambda v: f"{v:.1f} picoseconds", lambda v: f"{v:.1f} 皮秒"),
+    "ps0": (lambda v: f"{v:.0f} ps", lambda v: f"{v:.0f} picosecond" + ("" if round(v) == 1 else "s"),
+            lambda v: f"{v:.0f} 皮秒"),
     "khz": (lambda v: f"{v:g} kHz", lambda v: f"{v:g} kilohertz", lambda v: f"{v:g} 千赫"),
     "us": (lambda v: f"{v:g} µs", lambda v: f"{v:g} microseconds", lambda v: f"{v:g} 微秒"),
     "pu": (lambda v: f"{v:g} p.u.", lambda v: f"{v:g} per unit", lambda v: f"{v:g} 標么值"),

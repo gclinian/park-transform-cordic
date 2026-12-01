@@ -14,8 +14,8 @@ import re
 from analysis.thresholds import is_tie
 from report.claims import _fit  # noqa: F401  (shared straight-line fit)
 from report.claims import (DEFAULTS_ORDER, DERIVED, DESIGN, DESIGNS, ESTIMATED, MEASURED, MIXED, PAIRS_FILE,
-                           PAIRS_SCHEDULE, PROVENANCE, WORKLOAD, _pair, _u1, area, claim, cnt, md_table, names, ns,
-                           num, pct, ratio_val, thr_period, times)
+                           PAIRS_SCHEDULE, PROVENANCE, RERUN, WORKLOAD, _pair, _u1, area, claim, cnt, md_table, names,
+                           ns, num, pct, ratio_val, rerun_counts, thr_period, times)
 from report.provenance import Val, tag
 
 # files read here
@@ -117,25 +117,35 @@ def _ans_throughput(ctx):
 
 @claim("ans.conditions", "ans", MIXED, "syn",
        [DESIGNS + ": syn_common_period_ns, syn_common_met, unroll", "results/synth/variation.csv",
-        WORKLOAD + ": tick_idle_pct", ROBOT_PARAMS + ": timing.sample_rate_hz"],
-       "every UNROLL = 1 configuration meets the one common clock constraint, and at the robot's tick every "
-       "configuration leaves the core idle almost all the time")
+        RERUN + ": same", WORKLOAD + ": clock_kind, clock_mhz, tick_idle_pct", ROBOT_PARAMS + ": timing.sample_rate_hz"],
+       "every UNROLL = 1 configuration meets the one common clock constraint, repeated synthesis runs are "
+       "identical, and at the robot's tick every configuration leaves the core idle almost all the time")
 def _conditions(ctx):
     u1 = [r for r in ctx.manifest() if _u1(r)]
     met = [r for r in u1 if r["syn_common_met"] == "yes"]
-    idle = min((ctx.cv(WORKLOAD, r, "tick_idle_pct") for r in ctx.csv(WORKLOAD) if r["tick_idle_pct"]), key=float)
+    assumed = [r for r in ctx.csv(WORKLOAD) if r["clock_kind"] == "assumed" and r["tick_idle_pct"]]
+    idle_row = min(assumed, key=lambda r: float(r["tick_idle_pct"]))
+    idle = ctx.cv(WORKLOAD, idle_row, "tick_idle_pct")
+    mhz = ctx.cv(WORKLOAD, idle_row, "clock_mhz")
     rate = ctx.jv(ROBOT_PARAMS, "timing.sample_rate_hz") / 1000
-    holds = len(met) == len(u1) and idle > 99
+    same, runs = rerun_counts(ctx)
+    achieved = [float(r["tick_idle_pct"]) for r in ctx.csv(WORKLOAD) if r["clock_kind"] == "achieved"
+                and r["tick_idle_pct"]]
+    holds = (len(met) == len(u1) and idle > 99 and same == runs and len({r["clock_mhz"] for r in assumed}) == 1
+             and achieved and min(achieved) >= float(idle))
     text = (f"Area is cell area in the SAED 32 nm educational library after synthesis at one common clock "
             f"constraint of {ns(ctx.v('lut256', 'syn_common_period_ns'))}, which all {len(u1)} configurations without "
             f"unrolling meet (slow corner, wire-load model, ideal clock); a clock is the shortest passing point of a "
             f"ladder of trial periods; a difference within {pct(ctx.area_thr, 2)} in area or "
-            f"{pct(ctx.period_thr, 2)} in period, the run-to-run variation of synthesis, is a tie; power and energy "
-            f"are tool estimates; the robot loop is one trajectory at a {num(rate, 'g', 'kHz')} control tick, at "
-            f"which every configuration leaves the core idle for at least {pct(idle)} of the tick.")
+            f"{pct(ctx.period_thr, 2)} in period is a tie: these are the largest spreads synthesis showed between "
+            f"configurations expected to cost the same (results/synth/variation.csv), not run-to-run noise, for "
+            f"{cnt(same)} of {cnt(runs)} repeated runs were identical (lim.ties); power and energy are tool "
+            f"estimates; the robot loop is one trajectory at a {num(rate, 'g', 'kHz')} control tick, at which every "
+            f"configuration leaves the core idle for at least {pct(idle)} of the tick at an assumed "
+            f"{num(mhz, 'g', 'MHz')} clock (a larger share at its achieved clock).")
     return holds, text, {"period": ctx.v("lut256", "syn_common_period_ns"), "area_thr": ctx.area_thr,
-                         "period_thr": ctx.period_thr, "rate_khz": rate, "idle": idle,
-                         "tick_us": 1000 / rate}
+                         "period_thr": ctx.period_thr, "rate_khz": rate, "idle": idle, "idle_mhz": mhz,
+                         "tick_us": 1000 / rate, "reruns_same": same, "reruns": runs}
 
 
 # ============================================================================
@@ -582,22 +592,24 @@ def _closure(ctx):
     common = ctx.v("lut256", "pnr_common_period_ns")
     sens = ctx.csv(PNR_SENS)
     noise = max((abs(ctx.cv(PNR_SENS, r, "setup_wns_delta_ps")) for r in sens if r["campaign"] != "repeat"), key=float)
+    step = max((abs(ctx.cv(PNR_SENS, r, "impl_margin_ns") - ctx.cv(PNR_SENS, r, "ref_impl_margin_ns")) * 1000
+                for r in sens if r["campaign"] != "repeat"), key=float)
     rep = [r for r in sens if r["campaign"] == "repeat"]
 
     def identical(r):
         a, b = r["columns_identical"].split(" of ")
         return a == b
     holds = (all(identical(r) for r in rep) and all(r["pnr_achieved_period_ns"] for r in five)
-             and float(common) == max(float(r["pnr_achieved_period_ns"]) for r in five) and noise > 0)
+             and float(common) == max(float(r["pnr_achieved_period_ns"]) for r in five) and noise > 0 and step > 0)
     closes = names(c + " " + ns(ctx.v(c, "pnr_achieved_period_ns")) for c in DEFAULTS_ORDER)
     text = (f"After layout the five designs close at {closes}, against "
             f"{names(ns(ctx.v(c, 'syn_ach_period_ns')) for c in DEFAULTS_ORDER)} after synthesis; the common period is "
             f"{ns(common)}. A rerun with identical inputs reproduces every run exactly, but moving the layout tool's "
-            f"margin by one picosecond moves the sign-off setup slack by up to {num(noise, '.1f', 'ps')}: a run that "
+            f"margin by {num(step, '.0f', 'ps')} moves the sign-off setup slack by up to {num(noise, '.1f', 'ps')}: a run that "
             f"meets or misses its period by less could have gone either way.")
     pnr = [ctx.v(c, "pnr_achieved_period_ns") for c in DEFAULTS_ORDER]
     syn = [ctx.v(c, "syn_ach_period_ns") for c in DEFAULTS_ORDER]
-    return holds, text, {"common": common, "noise": noise, "pnr_min": min(pnr, key=float),
+    return holds, text, {"common": common, "noise": noise, "margin_step": step, "pnr_min": min(pnr, key=float),
                          "pnr_max": max(pnr, key=float), "syn_min": min(syn, key=float), "syn_max": max(syn, key=float),
                          **{f"pnr_{c}": ctx.v(c, "pnr_achieved_period_ns") for c in DEFAULTS_ORDER},
                          **{f"syn_{c}": ctx.v(c, "syn_ach_period_ns") for c in DEFAULTS_ORDER}}
