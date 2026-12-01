@@ -1,0 +1,47 @@
+ 
+****************************************
+Report : timing
+        -path full
+        -delay max
+        -max_paths 1
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 17:11:41 2026
+****************************************
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+  Startpoint: g_rfold_u_rot/busy_reg
+              (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: in_ready (output port clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Des/Clust/Port     Wire Load Model       Library
+  ------------------------------------------------
+  park_core          ForQA                 saed32rvt_ss0p95v125c
+
+  Point                                                Incr       Path
+  -----------------------------------------------------------------------
+  clock clk (rise edge)                               0.000      0.000
+  clock network delay (ideal)                         0.000      0.000
+  g_rfold_u_rot/busy_reg/CLK (DFFSSRX2_RVT)           0.000      0.000 r
+  g_rfold_u_rot/busy_reg/QN (DFFSSRX2_RVT)            0.198      0.198 f
+  g_rfold_u_rot/in_ready (park_rot_folded_14_1_1)     0.000      0.198 f
+  in_ready (out)                                      0.000      0.198 f
+  data arrival time                                              0.198
+
+  clock clk (rise edge)                               1.900      1.900
+  clock network delay (ideal)                         0.000      1.900
+  clock uncertainty                                  -0.050      1.850
+  output external delay                              -0.380      1.470
+  data required time                                             1.470
+  -----------------------------------------------------------------------
+  data required time                                             1.470
+  data arrival time                                             -0.198
+  -----------------------------------------------------------------------
+  slack (MET)                                                    1.272
+
+
+1
