@@ -279,10 +279,10 @@ Clocks:
 
 ### Turnaround between the two transactions: model and robot loop
 
-The robot traces of lut256, fold14 and pipe14 are not known to come from the RTL measured here (column *RTL of the robot trace*, `robot_rtl`; `workload_record.json`: `robot_traces`): the table compares the stream measurements of the current RTL with those traces; it does not measure the closed loop of the current RTL.
-
 | Config | RTL of the robot trace | Forward / inverse latency, stream (measured) | Forward / inverse latency, robot loop (measured) | Hand-off (edges): model / robot loop (measured) | Forward input to inverse output (edges): estimate / robot loop | Update period (edges): estimate / robot loop | Latencies equal | Hand-off model holds |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| lut256 | not recorded | 4 / 4 | 4 / 4 | 1 / 1 | 9 / 9 | 10 / 10 | pass | pass |
-| fold14 | not recorded | 18 / 18 | 18 / 18 | 1 / 1 | 37 / 37 | 38 / 38 | pass | pass |
-| pipe14 | not recorded | 18 / 18 | 18 / 18 | 1 / 1 | 37 / 37 | 38 / 38 | pass | pass |
+| lut256 | current | 4 / 4 | 4 / 4 | 1 / 1 | 9 / 9 | 10 / 10 | pass | pass |
+| fold14 | current | 18 / 18 | 18 / 18 | 1 / 1 | 37 / 37 | 38 / 38 | pass | pass |
+| pipe14 | current | 18 / 18 | 18 / 18 | 1 / 1 | 37 / 37 | 38 / 38 | pass | pass |
+| rfold14 | current | 16 / 16 | 16 / 16 | 1 / 1 | 33 / 33 | 34 / 34 | pass | pass |
+| rpipe14 | current | 16 / 16 | 16 / 16 | 1 / 1 | 33 / 33 | 34 / 34 | pass | pass |

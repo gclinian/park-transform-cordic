@@ -118,7 +118,8 @@ class ClockAssumption:
     ``kind`` is ``"assumed"`` (fixed ``frequency_hz``) or ``"achieved"`` (read
     per configuration from the synthesis summary CSV under ``source``: the
     highest ``frequency_column`` value among the configuration's rows whose
-    ``timing_met_column`` equals ``timing_met_value``).
+    ``timing_met_column`` equals ``timing_met_value``; times use those rows'
+    ``period_column`` when it is declared).
     """
     name: str
     kind: str
@@ -129,6 +130,9 @@ class ClockAssumption:
     frequency_scale_hz: float | None = None
     timing_met_column: str | None = None
     timing_met_value: str | None = None
+    # The clock period of the same rows, as synthesised: times are computed
+    # from it, because the frequency column is rounded to 0.1 MHz.
+    period_column: str | None = None
 
 
 @dataclass(frozen=True)

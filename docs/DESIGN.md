@@ -465,8 +465,13 @@ of other tracks into its directory under `results/` without running a tool:
 `accuracy-report`, `make cycle` / `cycle-report`, `make demo` / `demo-report`
 (`robot/run_demo.py` writes the traces and `simulation_record.json` with the
 SHA-256 of the RTL, testbench and model it simulated; `robot/report.py` the
-tables, figures and `metrics.json`, whose `provenance` repeats those hashes)
-and `make figures`. A report step records the SHA-256 of every file of
+tables, figures and `metrics.json`, whose `provenance` repeats those hashes,
+and checks the achieved period and area it computes from
+`results/synth/synth_summary.csv` against `achieved_clock*.csv` and
+`area_common.csv`; `params/robot.json` lists the five cores a bare run
+simulates, the cores of `make demo`, and `make demo-model` runs the loop on
+the integer model into `build/robot-model`, never `results/robot`) and `make
+figures`. A report step records the SHA-256 of every file of
 another track it read, and a stale-input test fails when one of them changed
 since. `make all` regenerates everything from an empty `build/` and `make
 check` runs every inexpensive check (generated constants, figures, the

@@ -673,3 +673,14 @@ def test_rotator_rtl_loop_matches_model_loop(config):
     assert result["passed"], result
     assert np.count_nonzero(rtl_trace["fwd_v_code"]) > 0
     assert compare.replay_against_model(rtl_trace, DRIVE)["passed"]
+
+
+def test_a_bare_run_simulates_every_core_that_make_demo_writes():
+    """params/robot.json demo.default_configs is what a bare
+    `python -m robot.run_demo --backend rtl` runs into results/robot; under
+    the stale-output rule a shorter list would delete the other cores'
+    traces and media.  It must equal the Makefile's DEMO_CONFIGS."""
+    import re as _re
+    makefile = (Path(__file__).resolve().parents[1] / "Makefile").read_text()
+    demo = _re.search(r"^DEMO_CONFIGS\s*:=\s*(.+)$", makefile, _re.MULTILINE).group(1).split()
+    assert list(PARAMS.default_configs) == demo

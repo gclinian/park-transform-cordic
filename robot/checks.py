@@ -224,9 +224,11 @@ def resolve_clock(clock: ClockAssumption, config: str, root: Path = REPO_ROOT,
                            f"({len(rows)} rows for the configuration)")
     best = max(f for f, _ in freqs)
     # The frequency column is rounded (0.1 MHz); the period of the same rows is
-    # the constraint as synthesised, so times are computed from it when present.
-    periods = sorted({synth_inputs.SynthNumber(r[synth_inputs.PERIOD_COLUMN]) for f, r in freqs
-                      if f == best and r.get(synth_inputs.PERIOD_COLUMN, "") != ""})
+    # the constraint as synthesised, so times are computed from it when present
+    # (the clock's declared period_column, else synth_inputs.PERIOD_COLUMN).
+    column = clock.period_column or synth_inputs.PERIOD_COLUMN
+    periods = sorted({synth_inputs.SynthNumber(r[column]) for f, r in freqs
+                      if f == best and r.get(column, "") != ""})
     return entry | {"available": True, "frequency_hz": best,
                     "period_ns": periods[0] if periods else None, "source": clock.source,
                     "selection": "highest frequency among the configuration's rows that met timing",
