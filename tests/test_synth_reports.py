@@ -427,7 +427,7 @@ def test_the_netlist_guard_names_the_make_target():
     assert "make netlists" in guard
     makefile = (ROOT / "Makefile").read_text()
     recipe = re.search(r"^netlists:.*\n((?:\t.*\n)+)", makefile, re.M)
-    assert recipe and "syn/run_synth.py netlists" in recipe.group(1)
+    assert recipe and "syn/run_synth.py xinit netlists" in recipe.group(1)
     assert set(MANIFEST["defaults"]) <= set(run_synth.REGRESSION_NETLISTS)
 
 
@@ -534,7 +534,7 @@ def test_every_check_says_what_it_established():
         assert r["pass"] == "yes" and len(r["detail"]) > 40, r["check"]
 
 
-def test_the_xinit_check_changes_the_harness_only_while_it_runs(monkeypatch, tmp_path):
+def test_the_xinit_check_passes_its_starts_through_the_public_harness_arguments(monkeypatch, tmp_path):
     import check_xinit
     import rtlsim
     from parkfx import Config
@@ -542,17 +542,24 @@ def test_the_xinit_check_changes_the_harness_only_while_it_runs(monkeypatch, tmp
     cfg = Config.from_name("fold14u4")
     assert [check_xinit.run_option(s) for s in check_xinit.STARTS] == [
         "", "+vcs+initreg+0", "+vcs+initreg+1", "+vcs+initreg+12345", "+vcs+initreg+777"]
+    assert check_xinit.start_args("x") == {}
+    args = check_xinit.start_args("seed 777")
+    assert args == {"compile_args": ["+vcs+initreg+random"], "run_args": ["+vcs+initreg+777"]}
     plain = rtlsim._compile_command(cfg, "vcs", tmp_path, tmp_path / "n.v")[0]
-    originals = (rtlsim._compile_command, rtlsim._run_command, rtlsim.build_dir)
-    with check_xinit.initialised("seed 777"):
-        argv = rtlsim._compile_command(cfg, "vcs", tmp_path, tmp_path / "n.v")[0]
-        assert argv == [*plain, "+vcs+initreg+random"]
-        run = rtlsim._run_command("vcs", tmp_path / "simv", ["+cmd=c"], tmp_path / "l")
-        assert "+cmd=c" in run and "+vcs+initreg+777" in run
-        assert rtlsim.build_dir(cfg, "vcs", tmp_path / "n.v").name.endswith("-initreg")
-    assert (rtlsim._compile_command, rtlsim._run_command, rtlsim.build_dir) == originals
-    with check_xinit.initialised("x"):
-        assert rtlsim._compile_command is originals[0]
+    argv = rtlsim._compile_command(cfg, "vcs", tmp_path, tmp_path / "n.v",
+                                   compile_args=args["compile_args"])[0]
+    assert argv == [*plain, "+vcs+initreg+random"]
+    run = rtlsim._run_command("vcs", tmp_path / "simv", ["+cmd=c"], tmp_path / "l", args["run_args"])
+    assert "+cmd=c" in run and "+vcs+initreg+777" in run
+    # A build with compile arguments has a directory of its own.
+    assert (rtlsim.build_dir(cfg, "vcs", tmp_path / "n.v", compile_args=args["compile_args"])
+            != rtlsim.build_dir(cfg, "vcs", tmp_path / "n.v"))
+    # The regression's zero start is check_xinit's start 0.
+    assert rtlsim.INITIAL_ZERO["vcs"] == (tuple(check_xinit.start_args("0")["compile_args"]),
+                                          tuple(check_xinit.start_args("0")["run_args"]))
+    # check_xinit no longer replaces anything inside the harness.
+    source = Path(check_xinit.__file__).read_text()
+    assert "rtlsim._" not in source and "rtlsim.build_dir =" not in source
     scrub = parse_reports.scrubber()
     text = (f"vcs run of fold14u4 failed; kept {ROOT}/build/run/x\nfirst\n"
             "testbench reported 2 error(s)\n  E unknown value on u at edge 9\n  E other")

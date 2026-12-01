@@ -383,7 +383,7 @@ blocks until the other side is there.
 
 | Module | Contents |
 |---|---|
-| `rtlsim.py` | `build(cfg, sim="vcs", gls_netlist=None, force=False, extra_defines=None)` (`extra_defines`: testbench macros no configuration name carries, e.g. `{"HOLD_COEF": 0}`, built in a directory of their own), `run_batch(cfg, commands, sim, vcd, ...) -> events`, `run_stream(cfg, mode, theta, x, y, gap=0, sim) -> Stream(accept_cycle, output_cycle, u, v)` (NumPy fast path), both also taking `extra_defines`, `class RtlSession` (persistent process over named pipes: `transact(mode, theta, x, y) -> TransactionResult(u, v, accept_cycle, output_cycle, seq)`, `reset(n)`, `idle(n)`, `close()`, `events`), `simulator_version(sim)`. A stream and a session both end with `cfg.latency + 4` idle edges in which an output is an error (a duplicate or spurious `out_valid` after the last result). Every run directory keeps the simulator's console output in `stdout.log`; a compile, run or session start whose license checkout fails is retried a few times after a pause. |
+| `rtlsim.py` | `build(cfg, sim="vcs", gls_netlist=None, force=False, extra_defines=None, compile_args=None)` (`extra_defines`: testbench macros no configuration name carries, e.g. `{"HOLD_COEF": 0}`, built in a directory of their own; `compile_args`: extra arguments of the VCS compile or Xcelium elaboration, also in a directory of their own), `run_batch(cfg, commands, sim, vcd, ...) -> events`, `run_stream(cfg, mode, theta, x, y, gap=0, sim) -> Stream(accept_cycle, output_cycle, u, v)` (NumPy fast path), both also taking `extra_defines`, `compile_args` and `run_args` (extra arguments of every run, e.g. the testbench's `+probe=0`), `INITIAL_ZERO` (the `compile_args` and `run_args` per simulator that start every register bit at 0 instead of X, section 8), `class RtlSession` (persistent process over named pipes, also taking `compile_args` and `run_args`: `transact(mode, theta, x, y) -> TransactionResult(u, v, accept_cycle, output_cycle, seq)`, `reset(n)`, `idle(n)`, `close()`, `events`), `simulator_version(sim)`. A stream and a session both end with `cfg.latency + 4` idle edges in which an output is an error (a duplicate or spurious `out_valid` after the last result). Every run directory keeps the simulator's console output in `stdout.log`; a compile, run or session start whose license checkout fails is retried a few times after a pause. |
 | `scoreboard.py` | `check_events(cfg, events, first_seq=0)` replays an event log (or a stretch of one that starts after a drain) against the integer oracle in accepted order: mismatches, losses (including a transaction whose output edge passed before a reset edge; one still in flight at the reset is flushed), duplicates, stale post-reset results (an output within `cfg.latency` edges after a reset edge), per-transaction latency, accept intervals; `check_stream(cfg, mode, theta, x, y, stream)` checks a `run_stream` result. Both return a `Report` with `.ok` and `.assert_ok()` |
 
 Build products go to `build/<sim>/<config>/` (git-ignored).
@@ -465,15 +465,28 @@ leaves the committed evidence alone. The files, described in
   Python installation locations by `.`, `python`, `<venv>` and `<python>`.
 
 `tests/test_gls.py` runs the gate-level netlists that `make netlists` (also
-part of `make synth`) leaves in `build/syn/gls/<config>/park_core.v` (the
-default configurations, `rfold14`, `rpipe14` and `rfold14u4`, each at a
-period it meets), beside
-`rtl_sources.json` with the SHA-256 of the RTL they were synthesised from,
-through the same protocol, directed and random stimuli; its runs are
-recorded as `gls_*`, and its check `gate_level` says whether a netlist is of
-the current RTL. A configuration without a netlist is skipped, but where
-Design Compiler is on `PATH` a default configuration without one fails the
-regression, so that the record cannot lose their gate-level check unnoticed.
+part of `make synth`) leaves in `build/syn/gls/<config>/park_core.v`, each at
+a period it meets, beside `rtl_sources.json` with the SHA-256 of the RTL they
+were synthesised from and the register start of the simulation, through the
+same protocol, directed and random stimuli; its runs are recorded as
+`gls_*`, and its check `gate_level` says whether a netlist is of the current
+RTL and how its registers started. The netlists of the netlists campaign
+(the default configurations, `rfold14`, `rpipe14` and `rfold14u4`) start with
+every flip-flop unknown, as the silicon does: only the reset leads out of X.
+The netlist of the xinit campaign, `fold14u4` (`syn/run_synth.py`
+`XINIT_NETLISTS`), starts with every register bit of the netlist and of the
+cell models at 0 (`rtlsim.INITIAL_ZERO`: `+vcs+initreg+random` at compile and
+`+vcs+initreg+0` at run time on VCS, `-xminitialize 0` on Xcelium): from an
+unknown start its outputs stay unknown, because Design Compiler maps part of
+its rotation registers' load path onto multiplexers whose select comes from
+those registers' own data, which have no reset (4.1), and the library's
+simulation primitive (`s_mux21x1`) gives X for an unknown select even with
+equal data inputs. `syn/check_xinit.py` records both behaviours
+(`results/synth/xinit_check.csv`): unknown outputs from an unknown start,
+the integer oracle's results from four defined starts. A configuration
+without a netlist is skipped, but where Design Compiler is on `PATH` a
+default configuration without one fails the regression, so that the record
+cannot lose their gate-level check unnoticed.
 
 `tests/test_hold.py` builds every folded configuration of the regression a
 second time with `+define+HOLD_COEF=0` (section 3.5). In a VCD of one short

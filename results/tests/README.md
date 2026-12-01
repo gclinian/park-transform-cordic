@@ -35,7 +35,30 @@ of `tests/test_hold.py`, which are compared with them and not counted.
 | Latency and II against the contract (docs/DESIGN.md 3.6 and 9.3) | `cycle_contract` | every run (`latency_observed`, `ii_observed`) | `tests/test_protocol.py` |
 | The register after a folded core's rotation loads only with a result at `HOLD_COEF = 1`, and on other edges too at `HOLD_COEF = 0` (docs/DESIGN.md 3.5, 9.2) | `hold_register` (results, value changes of each output of the register per setting, and how many fall on edges without a result) | not counted | `tests/test_hold.py` |
 | The coefficient hold of the folded cores (docs/DESIGN.md 3.5) changes no event | `coefficient_hold` (stimuli compared, transactions, differing stimuli) | not counted | `tests/test_hold.py` |
-| The synthesized netlist computes the same integers | `gate_level` (netlist SHA-256, and whether the `rtl_sources.json` beside the netlist names the current RTL; `unknown` without one) | `gls_*` | `tests/test_gls.py` (skipped for a configuration without a netlist in `build/syn/gls/`; where Design Compiler is installed, a default configuration without one fails) |
+| The synthesized netlist computes the same integers | `gate_level` (netlist SHA-256, whether the `rtl_sources.json` beside the netlist names the current RTL, `unknown` without one, and the register start, `register_start`) | `gls_*` | `tests/test_gls.py` (skipped for a configuration without a netlist in `build/syn/gls/`; where Design Compiler is installed, a default configuration without one fails) |
+
+## How the gate-level netlists start
+
+`make netlists` writes the netlists of two synthesis campaigns, and the
+record says for each how its registers started (`register_start` in its
+`gate_level` row; the arguments are in `versions_<sim>.json`,
+`gate_level_zero_start_args`):
+
+- **from unknown** (`unknown`): `lut256`, `fold14`, `pipe14`, `rfold14`,
+  `rpipe14` and `rfold14u4`, the netlists campaign. Every flip-flop starts at X,
+  as the silicon does, and only the reset leads out of it.
+- **from 0** (`0`): `fold14u4`, the xinit campaign. Every register bit of the
+  netlist and of the cell models starts at 0 (`+vcs+initreg+random` and
+  `+vcs+initreg+0` on VCS, `-xminitialize 0` on Xcelium). From X its outputs
+  stay X: Design Compiler maps part of its rotation registers' load path onto
+  multiplexers whose select comes from those registers' own data, which have
+  no reset (docs/DESIGN.md 4.1), and the library's simulation primitive gives
+  X for an unknown select even when both data inputs are equal. The
+  synthesis track shows the same netlist correct from four defined starts and
+  unknown from X (`results/synth/xinit_check.csv`).
+
+docs/DESIGN.md section 8 says the same. The testbench's in_ready probe
+(docs/DESIGN.md 5) runs in every one of these runs.
 
 The integer oracle itself is pinned to the SPEC and DESIGN text by
 `tests/test_models.py` (section "Known answers", the rotator of

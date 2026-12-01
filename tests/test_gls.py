@@ -2,11 +2,18 @@
 
     source env.sh && python -m pytest tests/test_gls.py
 
-``make netlists`` (``syn/run_synth.py netlists``, a few minutes; ``make synth``
-runs it too) leaves the netlists of the default configurations, of rfold14,
-rpipe14 and rfold14u4 in ``build/syn/gls/<config>/park_core.v``,
-each at a period it meets, with ``rtl_sources.json``, the SHA-256 of the RTL it
-was synthesised from.
+``make netlists`` (``syn/run_synth.py xinit netlists``, a few minutes; ``make
+synth`` runs both campaigns too) leaves the netlists of the default
+configurations, of rfold14, rpipe14, rfold14u4 and fold14u4 in
+``build/syn/gls/<config>/park_core.v``, each at a period it meets, with
+``rtl_sources.json``: the SHA-256 of the RTL it was synthesised from and the
+register start the regression simulates it from (``register_start``).  Every
+netlist starts with every register bit unknown, as the silicon does, except
+those of ``syn/run_synth.py`` XINIT_NETLISTS (fold14u4), which start with every
+register bit of the netlist and of the cell models at 0
+(``rtlsim.INITIAL_ZERO``): from an unknown start a pessimistic multiplexer
+model keeps their outputs unknown (docs/DESIGN.md 8; results/synth/
+xinit_check.csv shows them correct from four defined starts).
 For every manifest configuration with a netlist there, the netlist (SAED32
 cell models, ``+define+GLS``) runs the regression's own stimuli: the protocol
 scenario of tests/test_protocol.py, the directed batch of tests/test_arith.py
@@ -63,11 +70,34 @@ def random_parts(cfg: Config) -> dict[str, dict]:
             for part in test_random.PARTS}
 
 
+START_UNKNOWN, START_ZERO = "x", "0"     # syn/run_synth.py register_start values
+
+
+def register_start(cfg: Config) -> str:
+    """How the netlist's registers start (``rtl_sources.json``): unknown,
+    unless its synthesis campaign marked it for a start at 0."""
+    record = netlist(cfg).with_name("rtl_sources.json")
+    if not record.is_file():
+        return START_UNKNOWN
+    start = json.loads(record.read_text()).get("register_start", START_UNKNOWN)
+    if start not in (START_UNKNOWN, START_ZERO):
+        raise ValueError(f"{record}: unknown register_start {start!r}")
+    return start
+
+
+def start_args(cfg: Config, sim: str) -> dict:
+    """The compile and run arguments of the netlist's register start."""
+    if register_start(cfg) == START_UNKNOWN:
+        return {}
+    compile_args, run_args = rtlsim.INITIAL_ZERO[sim]
+    return {"compile_args": compile_args, "run_args": run_args}
+
+
 def run_gate_level(cfg: Config, sim: str) -> dict:
-    path = netlist(cfg)
-    return {"protocol": test_protocol.run_protocol(cfg, sim, gls_netlist=path),
-            "directed": test_arith.run_directed(cfg, sim, gls_netlist=path),
-            "random": test_random.run_parts(cfg, sim, random_parts(cfg), gls_netlist=path)}
+    path, start = netlist(cfg), start_args(cfg, sim)
+    return {"protocol": test_protocol.run_protocol(cfg, sim, gls_netlist=path, **start),
+            "directed": test_arith.run_directed(cfg, sim, gls_netlist=path, **start),
+            "random": test_random.run_parts(cfg, sim, random_parts(cfg), gls_netlist=path, **start)}
 
 
 SIM_JOBS = {"gate_level": run_gate_level}
@@ -139,6 +169,7 @@ def test_netlist_matches_integer_oracle(gate_level, cfg, sim, evidence, measure)
     latencies = sorted({int(n) for r in reports.values() for n in r.latencies})
     measure("gate_level", cfg, sim, netlist_sha256=netlist_sha256(netlist(cfg)),
             synthesized_from_current_rtl=synthesized_from_current_rtl(cfg),
+            register_start="unknown" if register_start(cfg) == START_UNKNOWN else "0",
             transactions=sum(r.accepted for r in reports.values()),
             mismatches=sum(len(r.mismatches) for r in reports.values()),
             latency=latencies, ii=sorted(set(full_rate.tolist())))

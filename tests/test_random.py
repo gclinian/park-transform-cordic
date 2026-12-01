@@ -82,12 +82,15 @@ def stream_parts(cfg: Config) -> dict[str, dict[str, np.ndarray]]:
 
 
 def run_parts(cfg: Config, sim: str, parts: dict[str, dict[str, np.ndarray]],
-              gls_netlist: Path | None = None, extra_defines: dict | None = None) -> rtlsim.Stream:
-    """One simulator stream of every part, in order."""
+              gls_netlist: Path | None = None, extra_defines: dict | None = None,
+              compile_args=None, run_args=None) -> rtlsim.Stream:
+    """One simulator stream of every part, in order (``compile_args``,
+    ``run_args``: extra simulator arguments, see sim/rtlsim.py)."""
     fields = {key: np.concatenate([p[key] for p in parts.values()])
               for key in next(iter(parts.values()))}
     return rtlsim.run_stream(cfg, **fields, sim=sim, gls_netlist=gls_netlist,
-                             extra_defines=extra_defines)
+                             extra_defines=extra_defines, compile_args=compile_args,
+                             run_args=run_args)
 
 
 def run_random(cfg: Config, sim: str, extra_defines: dict | None = None) -> rtlsim.Stream:

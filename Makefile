@@ -114,8 +114,8 @@ synth-report: ## rebuild results/synth (tables, checks, figures, README) from th
 	$(ENV) python syn/plot_synth.py
 	$(ENV) python syn/write_readme.py
 
-netlists: ## the gate-level netlists make test simulates (6 configurations, a few minutes)
-	$(ENV) python syn/run_synth.py netlists --jobs $(JOBS)
+netlists: ## the gate-level netlists make test simulates (netlists and xinit campaigns, 7 configurations, a few minutes)
+	$(ENV) python syn/run_synth.py xinit netlists --jobs $(JOBS)
 
 gls: ## gate-level simulation and activity-based power of five designs and two hold ablations (8 jobs per step); writes results/gls
 	$(ENV) python syn/gls/netlists.py

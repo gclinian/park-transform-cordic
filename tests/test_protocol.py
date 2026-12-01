@@ -124,10 +124,12 @@ def protocol_segments(cfg: Config) -> dict[str, list[tuple]]:
 
 
 def run_protocol(cfg: Config, sim: str, gls_netlist: Path | None = None,
-                 extra_defines: dict | None = None) -> list[rtlsim.Event]:
+                 extra_defines: dict | None = None, compile_args=None,
+                 run_args=None) -> list[rtlsim.Event]:
     commands = [cmd for segment in protocol_segments(cfg).values() for cmd in [*segment, ("D",)]]
     return rtlsim.run_batch(cfg, commands, sim=sim, gls_netlist=gls_netlist,
-                            extra_defines=extra_defines)
+                            extra_defines=extra_defines, compile_args=compile_args,
+                            run_args=run_args)
 
 
 SIM_JOBS = {"protocol_events": run_protocol}

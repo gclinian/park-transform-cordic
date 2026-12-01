@@ -42,9 +42,11 @@ Campaigns (SPEC.md section 3, "Resource cost"; docs/DESIGN.md section 9):
              An ablation; its numbers are never compared at equal constraints.
 
   xinit      The netlists of XINIT_NETLISTS (fold14u4) at their achieved period,
-             written but not collected for the regression: the input of
-             syn/check_xinit.py, which simulates them from undefined and from
-             defined register values (see REGRESSION_NETLISTS).
+             copied to build/syn/gls/<config>/ like those of the netlists
+             campaign but marked for a defined register start: the
+             regression simulates them with every register bit starting at 0
+             (see REGRESSION_NETLISTS), and syn/check_xinit.py simulates them
+             from undefined and from defined register values.
 
   netlists   The gate-level netlists the regression simulates (REGRESSION_NETLISTS,
              or the configurations named with --configs), each at a period it
@@ -117,21 +119,26 @@ VARIANTS = {"hold0": {"HOLD_COEF": 0}, "inputs0": {"CONSTRAIN_INPUTS": 0}}
 HOLD_ARCHS = ("fold", "rfold")          # the folded cores, the only ones HOLD_COEF changes
 HOLD_VARIANTS = ("fold14-hold0", "rfold14-hold0")
 INPUTS_VARIANTS = ("rfold14-inputs0", "rpipe14-inputs0")
-# What tests/test_gls.py simulates: the defaults (whose netlists it requires
-# where Design Compiler is installed), the rotator counterparts and an
-# unrolled folded rotator.  fold14u4 is left out on purpose: its netlist at
-# its achieved period computes the oracle's results once its flip-flops
-# hold any defined value, but from the testbench's start, where the data
-# registers (which have no reset, docs/DESIGN.md 4.1) are X, its outputs stay
-# X (all but those of the requests with x = y = 0): DC maps part of the rotation register's load path onto MUX21X1_RVT
-# cells whose select comes from that register's own stale data, and the
-# library's simulation primitive (s_mux21x1) has no row for an unknown
-# select with equal data inputs.  `--configs fold14u4` still builds and
-# collects it, for a harness that starts gate-level runs from defined values;
-# the xinit campaign builds it without collecting it, and syn/check_xinit.py
-# records both behaviours (results/synth/xinit_check.csv).
+# What tests/test_gls.py simulates from unknown register values, as the
+# silicon starts (only the reset leads out of X): the defaults (whose
+# netlists it requires where Design Compiler is installed), the rotator
+# counterparts and an unrolled folded rotator.
 REGRESSION_NETLISTS = ("lut256", "fold14", "pipe14", "rfold14", "rpipe14", "rfold14u4")
+# What it simulates from a defined start instead, every register bit of the
+# netlist and of the cell models at 0 (rtlsim.INITIAL_ZERO; docs/DESIGN.md 8).
+# fold14u4's netlist at its achieved period computes the oracle's results
+# from every defined start tried, but from the testbench's start, where the
+# data registers (which have no reset, docs/DESIGN.md 4.1) are X, its outputs
+# stay X (all but those of the requests with x = y = 0): DC maps part of the
+# rotation register's load path onto MUX21X1_RVT cells whose select comes from
+# that register's own stale data, and the library's simulation primitive
+# (s_mux21x1) has no row for an unknown select with equal data inputs.  The
+# xinit campaign builds it and hands it to the regression with that start
+# recorded, and syn/check_xinit.py records both behaviours
+# (results/synth/xinit_check.csv).
 XINIT_NETLISTS = ("fold14u4",)
+# register_start of a collected netlist (build/syn/gls/<config>/rtl_sources.json).
+START_UNKNOWN, START_ZERO = "x", "0"
 GLS_DIR = BUILD_DIR / "gls"
 
 # Phrases with which Synopsys tools report a failed license checkout.  Seen on
@@ -839,6 +846,7 @@ def netlist_period(row: dict, manifest: dict, common_ps: int | None = None) -> t
 class NetlistCampaign(Campaign):
     name = "netlists"
     collect = True                    # copy the netlists to build/syn/gls/ (tests/test_gls.py)
+    register_start = START_UNKNOWN    # how the regression starts them (rtl_sources.json)
 
     def default_configs(self) -> list[str]:
         return list(REGRESSION_NETLISTS)
@@ -876,7 +884,7 @@ class NetlistCampaign(Campaign):
         super().finish(pool)
         for job in self.jobs:
             if run_done(job.run_dir) and self.collect:
-                collect_netlist(self.camp_dir, job.config["name"], job.period_ps)
+                collect_netlist(self.camp_dir, job.config["name"], job.period_ps, self.register_start)
         unmet = [j.name for j in self.jobs if run_done(j.run_dir) and not run_met(j.run_dir)]
         if unmet:
             print(f"[{self.name}] warning: timing not met by {', '.join(unmet)}", flush=True)
@@ -889,20 +897,22 @@ class NetlistCampaign(Campaign):
 
 class XinitCampaign(NetlistCampaign):
     """Netlists for syn/check_xinit.py: XINIT_NETLISTS at their achieved
-    period, written but not copied to build/syn/gls/ (the regression would
-    fail on them, see REGRESSION_NETLISTS)."""
+    period, also copied to build/syn/gls/ with a defined register start
+    (from an unknown one the regression would fail on them, see
+    XINIT_NETLISTS)."""
     name = "xinit"
-    collect = False
+    register_start = START_ZERO
 
     def default_configs(self) -> list[str]:
         return list(XINIT_NETLISTS)
 
 
-def collect_netlist(camp_dir: Path, name: str, period_ps: int) -> Path:
+def collect_netlist(camp_dir: Path, name: str, period_ps: int, register_start: str = START_UNKNOWN) -> Path:
     """Copy one run's netlist to build/syn/gls/<config>/, with rtl_sources.json:
-    the campaign, the period, the dc_synth.tcl variables of a variant and the
+    the campaign, the period, the dc_synth.tcl variables of a variant, the
     SHA-256 of the RTL snapshot it was synthesised from (tests/test_gls.py
-    reports from it whether a netlist is of the current RTL)."""
+    reports from it whether a netlist is of the current RTL) and the register
+    start the regression simulates it from (START_UNKNOWN or START_ZERO)."""
     hashes = json.loads((camp_dir / "rtl_snapshot" / "hashes.json").read_text())
     src = camp_dir / f"{name}_{period_ps}ps"
     dst = GLS_DIR / name
@@ -911,7 +921,8 @@ def collect_netlist(camp_dir: Path, name: str, period_ps: int) -> Path:
         shutil.copy2(src / f"park_core.{ext}", dst / f"park_core.{ext}")
     info = dict(ln.split("=", 1) for ln in (src / "run_info.txt").read_text().splitlines() if "=" in ln)
     record = {"campaign": camp_dir.name, "period_ps": period_ps, "sha256": hashes,
-              "hold_coef": int(info.get("hold_coef", 1)), "met": run_met(src)}
+              "hold_coef": int(info.get("hold_coef", 1)), "met": run_met(src),
+              "register_start": register_start}
     (dst / "rtl_sources.json").write_text(json.dumps(record, indent=1, sort_keys=True) + "\n")
     print(f"[{camp_dir.name}] gate-level netlist of {name}: {dst / 'park_core.v'}", flush=True)
     return dst
