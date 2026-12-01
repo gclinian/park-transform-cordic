@@ -8,7 +8,7 @@ Abbreviations: CORDIC, coordinate rotation digital computer (rotation by shifts 
 
 **Question** ([SPEC.md](../SPEC.md)). For a robot joint controller, what do quarter-wave lookup, folded CORDIC and pipelined CORDIC cost at comparable transform accuracy? Does faster sustained throughput benefit a single feedback loop, a stream of independent vectors, or both?
 
-**Cost at comparable accuracy.** {{claim:rq1.brief_order}} {{claim:ans.fold_price}} {{claim:rq1.rotators}}
+**Cost at comparable accuracy.** {{claim:rq1.brief_order}} {{claim:ans.cost_conditions}} {{claim:ans.fold_price}} {{claim:rq1.rotators}}
 
 **Who benefits from faster sustained throughput.** {{claim:ans.throughput}} {{claim:rq2.answer}}
 

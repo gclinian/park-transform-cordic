@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-from analysis.thresholds import is_tie
+from analysis.thresholds import is_tie, rel_diff_pct
 from report.claims import _fit  # noqa: F401  (shared straight-line fit)
 from report.claims import (DEFAULTS_ORDER, DERIVED, DESIGN, DESIGNS, ESTIMATED, MEASURED, MIXED, PAIRS_FILE,
                            PAIRS_SCHEDULE, PROVENANCE, RERUN, WORKLOAD, _pair, _u1, area, claim, cnt, md_table, names,
@@ -93,6 +93,42 @@ def _fold_price(ctx):
             f"fold14 delivers one transform every {ns(t['fold14'])} (II {ctx.s('fold14', 'cyc_ii_cycles')}), "
             f"against {ns(t['pipe14'])} for pipe14 and {ns(t['lut256'])} for lut256 (II 1).")
     return holds, text, {**t, "ii_fold14": ctx.v("fold14", "cyc_ii_cycles")}
+
+
+@claim("ans.cost_conditions", "ans", DERIVED, "syn",
+       [DESIGNS + ": arch, unroll, acc_peak_err_pu, acc_target_pu, syn_common_area_um2, syn_common_met",
+        AREA_CONSTRAINTS + ": closest_area_difference_pct, identical_rtl_area_spread_pct, closest_pair_resolved",
+        "results/synth/variation.csv"],
+       "the area order of the brief's architectures depends on the conditions: under the most relaxed clock the "
+       "table and the folded CORDIC tie, and at half the accuracy target the folded CORDIC is the smallest of the "
+       "three beyond the area variation")
+def _cost_conditions(ctx):
+    target = ctx.v(ctx.manifest()[0]["config"], "acc_target_pu")
+    half = target / 2
+    rows = [r for r in ctx.manifest() if _u1(r) and r["syn_common_met"] == "yes"]
+
+    def qual(arch):
+        q = [r["config"] for r in rows if r["arch"] == arch and float(r["acc_peak_err_pu"]) <= float(half)]
+        return sorted(q, key=lambda c: float(ctx.row(c)["syn_common_area_um2"]))
+    ql, qf, qp = qual("lut"), qual("fold"), qual("pipe")
+    a = {c: ctx.v(c, "syn_common_area_um2") for c in ql + qf + qp}
+    f_max = max((a[c] for c in qf), key=float)
+    lead = _lead_by_period(ctx)
+    p_hi, d_hi, s_hi, res_hi = lead[-1]
+    holds = (bool(ql and qf and qp) and "lut256" not in ql and not res_hi
+             and a[ql[0]] > f_max and not is_tie(a[ql[0]], f_max, ctx.th.area_pct)
+             and a[qp[0]] > f_max and not is_tie(a[qp[0]], f_max, ctx.th.area_pct))
+    text = (f"This order holds for the brief's target and the {ns(ctx.v('lut256', 'syn_common_period_ns'))} "
+            f"constraint, not in general. Under a relaxed {ns(p_hi)} constraint fold14 and lut256 tie "
+            f"({pct(d_hi, 2)} apart against a {pct(s_hi, 2)} spread of identical RTL; rw.rom). At half the target, "
+            f"{num(half, 'g', 'p.u.')}, lut256 no longer qualifies: the cheapest qualifying table, {ql[0]} "
+            f"({area(a[ql[0]])}), and the cheapest qualifying pipelined CORDIC, {qp[0]} ({area(a[qp[0]])}), are "
+            f"{pct(rel_diff_pct(f_max, a[ql[0]]))} and {pct(rel_diff_pct(f_max, a[qp[0]]))} above the largest "
+            f"qualifying folded CORDIC ({area(f_max)}), so the folded CORDIC becomes the smallest of the three.")
+    return holds, text, {"half": half, "p_hi": p_hi, "d_hi": d_hi, "s_hi": s_hi, "lut_half": ql[0],
+                         "lut_half_area": a[ql[0]], "pipe_half": qp[0], "pipe_half_area": a[qp[0]],
+                         "fold_half_max": f_max,
+                         "lut_over_fold_pct": rel_diff_pct(f_max, a[ql[0]])}
 
 
 @claim("ans.throughput", "ans", MEASURED, "robot",
@@ -735,30 +771,43 @@ def _ac(ctx, period, config, quantity):
     return _first(ctx.csv(AREA_CONSTRAINTS), period_constraint_ns=period, config=config, quantity=quantity)
 
 
+def _lead_by_period(ctx):
+    """Per synthesis clock constraint: fold14's area lead over lut256, the spread of identical RTL, resolved?"""
+    rows = ctx.csv(AREA_CONSTRAINTS)
+    pers = sorted({r["period_constraint_ns"] for r in rows if r["period_constraint_ns"]}, key=float)
+    out = []
+    for p in pers:
+        d = ctx.cv(AREA_CONSTRAINTS, _ac(ctx, p, "fold14 / lut256", "closest_area_difference_pct"), "value",
+                   "closest_area_difference_pct")
+        sp = ctx.cv(AREA_CONSTRAINTS, _ac(ctx, p, "u_dp", "identical_rtl_area_spread_pct"), "value",
+                    "identical_rtl_area_spread_pct")
+        res = _ac(ctx, p, "fold14 / lut256", "closest_pair_resolved")["value"] == "yes"
+        out.append((Val(float(p), {(AREA_CONSTRAINTS, "period_constraint_ns")}), d, sp, res))
+    return out
+
+
 @claim("rw.rom", "rw", MEASURED, "syn_constraints",
        [DESIGNS + ": syn_common_area_rom_um2, syn_common_area_um2",
         AREA_CONSTRAINTS + ": closest_area_difference_pct, identical_rtl_area_spread_pct, closest_pair_resolved"],
-       "the table core is smaller than the folded CORDIC beyond the spread of identical RTL under a tight clock but "
-       "not under the most relaxed one")
+       "the table core is smaller than the folded CORDIC beyond the spread of identical RTL at every clock "
+       "constraint up to a relaxed one, and not under the most relaxed one")
 def _rom(ctx):
-    pers = sorted({r["period_constraint_ns"] for r in ctx.csv(AREA_CONSTRAINTS) if r["period_constraint_ns"]}, key=float)
-    lo, hi = pers[0], pers[-1]
     rom, core = ctx.v("lut256", "syn_common_area_rom_um2"), ctx.v("lut256", "syn_common_area_um2")
-
-    def q(p, cfg, quantity):
-        return ctx.cv(AREA_CONSTRAINTS, _ac(ctx, p, cfg, quantity), "value", quantity)
-    d_lo, s_lo = q(lo, "fold14 / lut256", "closest_area_difference_pct"), q(lo, "u_dp", "identical_rtl_area_spread_pct")
-    d_hi, s_hi = q(hi, "fold14 / lut256", "closest_area_difference_pct"), q(hi, "u_dp", "identical_rtl_area_spread_pct")
-    holds = d_lo > s_lo and d_hi <= s_hi
-    plo = Val(float(lo), {(AREA_CONSTRAINTS, "period_constraint_ns")})
-    phi = Val(float(hi), {(AREA_CONSTRAINTS, "period_constraint_ns")})
+    lead = _lead_by_period(ctx)
+    flags = [res for *_, res in lead]
+    k = flags.index(False) if False in flags else len(flags)
+    holds = 0 < k < len(flags) and not any(flags[k:])
+    (p_lo, d_lo, s_lo, _), (p_res, d_res, s_res, _) = lead[0], lead[max(k - 1, 0)]
+    p_hi, d_hi, s_hi, _ = lead[min(k, len(lead) - 1)]
     text = (f"Without a memory macro the sine table is standard-cell logic: lut256's two table copies take "
-            f"{area(rom)} of its {area(core)} ({pct(100 * rom / core)}). lut256 is smaller than fold14 by "
-            f"{pct(d_lo, 2)} at {ns(plo)}, more than the {pct(s_lo, 2)} by which synthesis spreads identical RTL "
-            f"there, but not at {ns(phi)} ({pct(d_hi, 2)} against {pct(s_hi, 2)}): the table's area lead over the "
-            f"folded CORDIC exists only under a tight clock.")
-    return holds, text, {"rom": rom, "core": core, "rom_pct": 100 * rom / core, "d_lo": d_lo, "s_lo": s_lo, "p_lo": plo,
-                         "d_hi": d_hi, "s_hi": s_hi, "p_hi": phi}
+            f"{area(rom)} of its {area(core)} ({pct(100 * rom / core)}). fold14's area is {pct(d_lo, 2)} above "
+            f"lut256's at {ns(p_lo)}, more than the {pct(s_lo, 2)} by which synthesis spreads identical RTL there; "
+            f"the lead stays resolved up to {ns(p_res)} ({pct(d_res, 2)} against {pct(s_res, 2)}) and is gone at "
+            f"{ns(p_hi)} ({pct(d_hi, 2)} against {pct(s_hi, 2)}): the table's area lead over the folded CORDIC "
+            f"depends on the clock constraint.")
+    return holds, text, {"rom": rom, "core": core, "rom_pct": 100 * rom / core, "d_lo": d_lo, "s_lo": s_lo,
+                         "p_lo": p_lo, "d_res": d_res, "s_res": s_res, "p_res": p_res, "d_hi": d_hi, "s_hi": s_hi,
+                         "p_hi": p_hi}
 
 
 @claim("rw.registers", "rw", MEASURED, "syn",
@@ -1195,8 +1244,9 @@ def _front(ctx):
                 f"{area(ctx.tv(r, 'syn_ach_area_um2'))})")
     ties = "; ".join(f"{pt(r)} ties with {names(r['tied_in_both_with'].split())} in both" for r in tied)
     text = (f"The Pareto front of Figure 1: among the {len(q)} configurations that meet the target, each at its own "
-            f"achieved clock, no configuration beats {names(pt(r) for r in front)} beyond the variation in both time "
-            f"per transform and area; {ties}; {names(r['config'] for r in by_tie)} lies on the exact front only by a "
+            f"achieved clock, no other configuration is better beyond the variation in one of time per transform "
+            f"and area while tied or better in the other than {names(pt(r) for r in front)}; {ties}; "
+            f"{names(r['config'] for r in by_tie)} lies on the exact front only by a "
             f"difference inside the area variation; the other {len(q) - len(front) - len(tied) - len(by_tie)} are "
             f"beaten beyond it.")
     return holds, text, {}

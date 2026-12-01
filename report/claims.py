@@ -647,12 +647,15 @@ def _rotators(ctx):
     lut = ctx.tv(ch["lut"], "syn_common_area_um2")
     rp = ctx.tv(ch["rpipe"], "syn_common_area_um2")
     holds = rf_max < lut and not is_tie(rf_max, lut, ctx.th.area_pct) and is_tie(rp, lut, ctx.th.area_pct)
-    text = (f"Beyond the brief, the rotators remove the four multipliers: every qualifying folded rotator "
-            f"({area(rf)} to {area(rf_max)}) needs {times(rf_max / lut)} or less of {ch['lut']['cheapest']}'s area, "
+    text = (f"Beyond the brief, the rotators replace the four multipliers by a constant gain correction: every "
+            f"qualifying folded rotator "
+            f"({area(rf)} to {area(rf_max)}) needs {times(rf / lut)} to {times(rf_max / lut)} of "
+            f"{ch['lut']['cheapest']}'s area, "
             f"and the cheapest pipelined rotator, {ch['rpipe']['cheapest']} ({area(rp)}, II "
             f"{ctx.s(ch['rpipe']['cheapest'], 'cyc_ii_cycles')}), differs from {ch['lut']['cheapest']} by "
             f"{pct(rel_diff_pct(rp, lut))}, inside the {thr_area(ctx)} area variation: a tie.")
-    return holds, text, {"rfold_min": rf, "rfold_max": rf_max, "rfold_over_lut": rf_max / lut, "rpipe": rp,
+    return holds, text, {"rfold_min": rf, "rfold_max": rf_max, "rfold_over_lut": rf_max / lut,
+                         "rfold_min_over_lut": rf / lut, "rpipe": rp,
                          "rpipe_vs_lut_pct": rel_diff_pct(rp, lut), "area_thr": ctx.area_thr}
 
 
@@ -690,16 +693,17 @@ def _front_claim(cid: str, tname: str, xcol: str, ycol: str, xname: str, yname: 
         def pt(c):
             r = find(c)
             return f"{c} ({xfmt(ctx, r)}, {area(ctx.tv(r, ycol))})"
-        parts = [f"{intro}, among the {len(q)} configurations that meet the target, no configuration is better "
-                 f"beyond the variation in both {xname} and {yname} than {names(pt(c) for c in status_set(t, 'front'))}"]
+        parts = [f"{intro}, among the {len(q)} configurations that meet the target, no other configuration is "
+                 f"better beyond the variation in one of {xname} and {yname} while tied or better in the other than "
+                 f"{names(pt(c) for c in status_set(t, 'front'))}"]
         for c in status_set(t, "tied with the front"):
             parts.append(f"; {pt(c)} is tied with {names(find(c)['tied_in_both_with'].split())} in both")
         sentence = "".join(parts) + "."
         for c in by_tie:
             r = find(c)
             d = find(r["dominated_beyond_variation_by"].split()[0])
-            sentence += (f" {c} lies on the exact front only because its area is "
-                         f"{pct(rel_diff_pct(ctx.tv(r, ycol), ctx.tv(d, ycol)))} below {d['config']}'s, inside the "
+            sentence += (f" {c} lies on the exact front only because {d['config']}'s area is "
+                         f"{pct(rel_diff_pct(ctx.tv(r, ycol), ctx.tv(d, ycol)))} above its own, inside the "
                          f"{thr_area(ctx)} area variation, while {d['config']} is better beyond the variation in "
                          f"{xname} ({xfmt(ctx, d)} against {xfmt(ctx, r)}).")
         others = len(q) - len(open_) - len(by_tie)

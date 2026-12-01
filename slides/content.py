@@ -150,30 +150,34 @@ SLIDES = [
                  "輸出捨入。整數模型的研究預測，內部字長不會限制誤差。",
     ),
     SlideText(
-        "area", 35, "wide", "At equal accuracy the table core is the smallest and the pipelined CORDIC the largest",
+        "area", 40, "wide",
+        "At the target and a {ans.conditions:period|ns3} clock the table is the smallest of the brief's three "
+        "engines, the pipelined CORDIC the largest",
         lines=["{rq1.brief_order:lut_name|name} {rq1.brief_order:lut|area} < folded CORDIC "
                "{rq1.brief_order:fold_min|areak} to {rq1.brief_order:fold_max|area} < "
-               "{rq1.brief_order:pipe_name|name} {rq1.brief_order:pipe|area}",
+               "{rq1.brief_order:pipe_name|name} {rq1.brief_order:pipe|area} (after synthesis)",
                "Each step is larger than the {rq1.brief_order:area_thr|pct1} area tie threshold (see the limits)",
-               "The four multipliers are {arch.motivation:share_lut256|pct1} of lut256 and "
-               "{arch.motivation:share_fold14|pct1} of fold14"],
+               "Not general: at {ans.cost_conditions:p_hi|ns3} lut256 and fold14 tie; at half the target, folded "
+               "CORDIC is smallest"],
         figure="area_accuracy",
         basis={"rq1.brief_order": "order lut < fold < pipe in area, each step beyond the area variation",
+               "ans.cost_conditions": "the area order of the brief's architectures depends on the conditions",
                "lim.ties": "spreads between configurations expected to cost the same, not run-to-run noise",
-               "rq1.cheapest.fold": "every qualifying fold configuration costs the same within the area variation",
-               "arch.motivation": "the four multipliers are most of the area of lut256 and fold14"},
-        notes_en="Now cost at equal accuracy, every configuration synthesised at one clock of "
-                 "{ans.conditions:period|ns3}. The cheapest table, {rq1.brief_order:lut_name|name}, needs "
+               "rq1.cheapest.fold": "every qualifying fold configuration costs the same within the area variation"},
+        notes_en="Cost at equal accuracy, every configuration synthesised at one {ans.conditions:period|ns3} "
+                 "clock. The cheapest table, {rq1.brief_order:lut_name|name}, needs "
                  "{rq1.brief_order:lut|area}; every folded CORDIC {rq1.brief_order:fold_min|areak} to "
                  "{rq1.brief_order:fold_max|area}, whatever N; the cheapest pipelined CORDIC, "
                  "{rq1.brief_order:pipe_name|name}, {rq1.brief_order:pipe|area}. Each step exceeds the "
-                 "{rq1.brief_order:area_thr|pct1} tie threshold. Over half of the table and folded cores is the four "
-                 "multipliers.",
+                 "{rq1.brief_order:area_thr|pct1} tie threshold. But the order is not general: at a relaxed "
+                 "{ans.cost_conditions:p_hi|ns3} clock the table and the folded CORDIC tie, and at half the target the "
+                 "folded CORDIC is smallest.",
         notes_zh="接著看相同精度下的代價，所有組態都在同一個 {ans.conditions:period|ns3}的時脈下合成。最便宜的查表 "
                  "{rq1.brief_order:lut_name|name} 要 {rq1.brief_order:lut|area}；摺疊式 CORDIC 不論 N 多少，都在 "
                  "{rq1.brief_order:fold_min|areak}到 {rq1.brief_order:fold_max|area}；最便宜的管線化 CORDIC "
-                 "{rq1.brief_order:pipe_name|name} 要 {rq1.brief_order:pipe|area}。每一級差距都超過 "
-                 "{rq1.brief_order:area_thr|pct1} 的平手門檻。查表和摺疊式核心一半以上的面積是那四個乘法器。",
+                 "{rq1.brief_order:pipe_name|name} 要 {rq1.brief_order:pipe|area}。每一級差距都超過 {rq1.brief_order:area_thr|pct1} 的平手門檻。但這個順序"
+                 "不是通則：時脈放寬到 {ans.cost_conditions:p_hi|ns3}時查表和摺疊式 CORDIC 打平，精度目標減半時"
+                 "摺疊式 CORDIC 反而最小。",
     ),
     SlideText(
         "folding", 35, "wide",
@@ -322,8 +326,8 @@ SLIDES = [
     SlideText(
         "answer", 37, "wide",
         "Our answer: a lower II helps a stream of vectors; at the robot's rate neither II nor latency limits the loop",
-        lines=["Cost at the target: {rq1.brief_order:lut_name|name} {rq1.brief_order:lut|area}, folded CORDIC "
-               "from {rq1.brief_order:fold_min|area}, {rq1.brief_order:pipe_name|name} {rq1.brief_order:pipe|area}",
+        lines=["Cost at the target and {ans.conditions:period|ns3}: {rq1.brief_order:lut_name|name} < folded "
+               "CORDIC < {rq1.brief_order:pipe_name|name}; it changes with clock and target",
                "Stream: pipe14 sustains {ans.throughput:ratio|t1} fold14's rate; in the loop their traces are "
                "identical",
                "Loop: the slowest core limits it only at {rq2.answer:factor|t0} the robot's rate "
@@ -332,16 +336,16 @@ SLIDES = [
         basis={"rq2.answer": "faster sustained throughput benefits a stream of independent vectors, not a single "
                              "feedback loop; at the robot's control rate neither II nor latency limits the loop",
                "rq1.brief_order": "order lut < fold < pipe in area",
+               "ans.cost_conditions": "the area order of the brief's architectures depends on the conditions",
                "ans.throughput": "the pipelined core sustains more than ten times the folded core's rate",
                "ans.conditions": "leaves the core idle almost all the time"},
-        notes_en="At equal accuracy the table is the cheapest of the brief's three engines, the folded CORDIC "
-                 "close behind, the pipelined CORDIC the largest. A lower II helps a stream of independent vectors: "
+        notes_en="Under our conditions the table is the cheapest of the three engines and the pipelined CORDIC "
+                 "the largest. A lower II helps a stream of independent vectors: "
                  "the pipelined core sustains {ans.throughput:ratio|t1} the folded core's rate. One feedback loop "
                  "cannot use it: it waits for two dependent transforms per tick. Even latency does not matter here: "
                  "every core tracks the same, and the slowest would limit the loop only at {rq2.answer:factor|t0} "
                  "the robot's rate.",
-        notes_zh="所以我們的答案：相同精度下，題目的三種引擎裡查表最便宜，摺疊式 CORDIC 緊跟在後，管線化 CORDIC "
-                 "最大。較低的啟動間隔幫助一串獨立的向量：管線化核心的速率是摺疊式的 {ans.throughput:ratio|t1}。"
+        notes_zh="我們的答案：在我們的條件下，三種引擎裡查表最便宜，管線化 CORDIC 最大。較低的啟動間隔幫助一串獨立的向量：管線化核心的速率是摺疊式的 {ans.throughput:ratio|t1}。"
                  "它幫不了單一回授迴路，因為每個控制週期都要等兩次前後相依的轉換。這種迴路唯一用得到的是延遲，"
                  "但在這裡連延遲都不重要：每個核心的追蹤都一樣，最慢的核心也要到機器人速率的 "
                  "{rq2.answer:factor|t0}才會開始限制迴路。",
@@ -351,10 +355,11 @@ SLIDES = [
         "Folding trades area for throughput here as in the published architectures",
         lines=["Table: the sine and cosine memory of [1]; CORDIC: word-serial and parallel forms of [2], [3]",
                "Ours are measurements of our RTL in standard cells: directions compare, numbers do not",
-               "Without a RAM macro the table is logic, {rw.rom:rom_pct|pct1} of lut256; its lead needs a tight clock"],
+               "Without a RAM macro the table is logic, {rw.rom:rom_pct|pct1} of lut256; its lead is gone at "
+               "{rw.rom:p_hi|ns3}"],
         figure="rom_lead",
         basis={"rw.folding": "folding trades area for throughput",
-               "rw.rom": "under a tight clock but not under the most relaxed one"},
+               "rw.rom": "and not under the most relaxed one"},
         notes_en="Our table maps to the sine and cosine memory in Microsemi's diagram, our CORDICs to the "
                  "word-serial and parallel forms of Xilinx and Andraka. Their figures are FPGA resources, so we "
                  "compare directions: folding trades area for throughput in both. On an FPGA the table "

@@ -1,6 +1,6 @@
 # 講稿（草稿，繁體中文）
 
-**這是草稿，請同學改寫成自己的說法。** 本檔由 `make slides` 從 `slides/content.py` 產生；所有數字都由 `report/claims.py` 從量測結果計算而來，與英文講稿使用同一組數字（每個數字的來源見 `slides/numbers.csv`）。以每分鐘約 240 個音節估計，唸完約需 9:20；各頁時間預算合計 9:15，課程上限為 10:00。方括號內是需要團隊自行填寫的地方。
+**這是草稿，請同學改寫成自己的說法。** 本檔由 `make slides` 從 `slides/content.py` 產生；所有數字都由 `report/claims.py` 從量測結果計算而來，與英文講稿使用同一組數字（每個數字的來源見 `slides/numbers.csv`）。以每分鐘約 240 個音節估計，唸完約需 9:23；各頁時間預算合計 9:20，課程上限為 10:00。方括號內是需要團隊自行填寫的地方。
 
 ## 第 1 頁：Table, folded or pipelined CORDIC: what a robot-joint Park transform costs in hardware
 
@@ -38,11 +38,11 @@ Park 轉換把靜止座標的電流向量轉到轉子座標，也就是把向量
 
 精度是拿 RTL 的輸出和 float64 旋轉比較，涵蓋全部 65,536 個角度編碼和固定種子的向量。查表的誤差來自角度格點：表格每加倍，誤差就減半。CORDIC 的誤差是 N 次微旋轉之後剩下的角度：多做兩步，一開始誤差除以 3.99，到最後只除以 2.34，已經接近輸出捨入。整數模型的研究預測，內部字長不會限制誤差。
 
-## 第 7 頁：At equal accuracy the table core is the smallest and the pipelined CORDIC the largest
+## 第 7 頁：At the target and a 1.900 ns clock the table is the smallest of the brief's three engines, the pipelined CORDIC the largest
 
-*時間預算 35 秒；本段約 38 秒。數字來源：ans.conditions, arch.motivation, lim.ties, rq1.brief_order, rq1.cheapest.fold, rq1.target。*
+*時間預算 40 秒；本段約 43 秒。數字來源：ans.conditions, ans.cost_conditions, lim.ties, rq1.brief_order, rq1.cheapest.fold, rq1.target。*
 
-接著看相同精度下的代價，所有組態都在同一個 1.9 奈秒的時脈下合成。最便宜的查表 lut256 要 1.76 萬平方微米；摺疊式 CORDIC 不論 N 多少，都在 1.89 萬到 1.91 萬平方微米；最便宜的管線化 CORDIC pipe8 要 2.56 萬平方微米。每一級差距都超過 百分之 5.4 的平手門檻。查表和摺疊式核心一半以上的面積是那四個乘法器。
+接著看相同精度下的代價，所有組態都在同一個 1.9 奈秒的時脈下合成。最便宜的查表 lut256 要 1.76 萬平方微米；摺疊式 CORDIC 不論 N 多少，都在 1.89 萬到 1.91 萬平方微米；最便宜的管線化 CORDIC pipe8 要 2.56 萬平方微米。每一級差距都超過 百分之 5.4 的平手門檻。但這個順序不是通則：時脈放寬到 5 奈秒時查表和摺疊式 CORDIC 打平，精度目標減半時摺疊式 CORDIC 反而最小。
 
 ## 第 8 頁：Folding keeps ×0.52 of the pipelined CORDIC's area and raises the II from 1 to 15
 
@@ -82,9 +82,9 @@ RTL 在迴路裡：馬達和手臂是模擬的，每一次正向和反向轉換�
 
 ## 第 14 頁：Our answer: a lower II helps a stream of vectors; at the robot's rate neither II nor latency limits the loop
 
-*時間預算 37 秒；本段約 42 秒。數字來源：ans.conditions, ans.fold_price, ans.throughput, rq1.brief_order, rq2.answer。*
+*時間預算 37 秒；本段約 39 秒。數字來源：ans.conditions, ans.cost_conditions, ans.fold_price, ans.throughput, rq1.brief_order, rq2.answer。*
 
-所以我們的答案：相同精度下，題目的三種引擎裡查表最便宜，摺疊式 CORDIC 緊跟在後，管線化 CORDIC 最大。較低的啟動間隔幫助一串獨立的向量：管線化核心的速率是摺疊式的 15.0 倍。它幫不了單一回授迴路，因為每個控制週期都要等兩次前後相依的轉換。這種迴路唯一用得到的是延遲，但在這裡連延遲都不重要：每個核心的追蹤都一樣，最慢的核心也要到機器人速率的 278 倍才會開始限制迴路。
+我們的答案：在我們的條件下，三種引擎裡查表最便宜，管線化 CORDIC 最大。較低的啟動間隔幫助一串獨立的向量：管線化核心的速率是摺疊式的 15.0 倍。它幫不了單一回授迴路，因為每個控制週期都要等兩次前後相依的轉換。這種迴路唯一用得到的是延遲，但在這裡連延遲都不重要：每個核心的追蹤都一樣，最慢的核心也要到機器人速率的 278 倍才會開始限制迴路。
 
 ## 第 15 頁：Folding trades area for throughput here as in the published architectures
 

@@ -165,7 +165,8 @@ def readme_blocks(R: dict[str, Result]) -> dict[str, str]:
             "ideal clock) and after place and route (signed off on two corners). Time per transform: initiation "
             "interval (II) times the post-synthesis clock. Energy: tool estimates for a full-rate stream of random "
             "vectors. Each column header links to its source file.*"),
-        "answer": "\n\n".join(cite(R[c], d) for c in ("rq1.brief_order", "ans.fold_price", "rq1.rotators",
+        "answer": "\n\n".join(cite(R[c], d) for c in ("rq1.brief_order", "ans.cost_conditions", "ans.fold_price",
+                                                    "rq1.rotators",
                                                     "ans.throughput", "rq2.answer")),
         "conditions": "**Conditions.** " + cite(R["ans.conditions"], d),
         "run-times": cite(R["repro.times"], d),

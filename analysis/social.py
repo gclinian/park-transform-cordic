@@ -114,13 +114,13 @@ THREAD = [
 # ------------------------------------------------------------------ LinkedIn
 
 LINKEDIN_EN = """\
-Does a robot joint's current loop need a pipelined transform? In my measurements, no.
+Does a robot joint's current loop need a pipelined transform? Here, no.
 I took one fixed-point Park transform through five hardware architectures, from SystemVerilog RTL to routed layout, and measured what each one costs.
 
-This was my term project for [COURSE NAME], with [TEAMMATES TO CREDIT]. Results (SAED 32 nm educational library, Synopsys and Cadence tools):
+This was my term project for [COURSE NAME], with [TEAMMATES TO CREDIT]. Results (SAED 32 nm library):
 
 • Loop against stream. With the RTL in the current loop of a simulated robot arm, the folded CORDIC (a new input every {ans.throughput:ii_fold14|int} cycles) and the pipelined one (every cycle) left identical traces. Only a stream of independent vectors gains, at {ans.throughput:ratio|x1} the rate. At the robot's {ans.conditions:rate_khz|khz} tick not even latency limits the loop.
-• Cost at equal accuracy ({rq1.target:target|pu} peak error), after synthesis at {ans.conditions:period|ns3}: the cheapest passing sine table is {rq1.brief_order:lut|area}, every passing folded CORDIC {rq1.brief_order:fold_min|areak} to {rq1.brief_order:fold_max|area}, the cheapest pipelined CORDIC {rq1.brief_order:pipe|area}. The table's lead over the folded CORDIC disappears under a relaxed clock.
+• Cost at equal accuracy ({rq1.target:target|pu} peak error), after synthesis at {ans.conditions:period|ns3}: the cheapest passing sine table is {rq1.brief_order:lut|area}, every passing folded CORDIC {rq1.brief_order:fold_min|areak} to {rq1.brief_order:fold_max|area}, the cheapest pipelined CORDIC {rq1.brief_order:pipe|area}. The order is not general: at {ans.cost_conditions:p_hi|ns1} the table and folded CORDIC tie, and at half the target the folded CORDIC is smallest.
 • Smaller is not lower energy: the folded CORDIC has {tech.folding:fold_area_ratio|x2} the pipelined one's area but spends {tech.folding:fold_energy_post|x2} its energy per transform after layout, though at the robot's duty it draws {tech.folding:fold_duty_power|x2} the power before layout (tool estimates).
 • Rotating the current vector with the CORDIC itself, a known technique, removes the four multipliers: {tech.rotator:rfold14_area_pct|spct1} area folded, {tech.rotator:rpipe14_area_pct|spct1} pipelined, no loss of accuracy. The clock did not improve; the input path sets it.
 • {ver.regression:vcs_tx|int} RTL transactions, {ver.regression:mismatches|int} mismatches against bit-exact models.
@@ -136,10 +136,10 @@ LINKEDIN_ZH = """\
 機器人關節的電流迴路，需要管線化的座標轉換嗎？我量到的答案是：不需要。
 我把同一個定點數 Park 轉換做成五種硬體架構，從 SystemVerilog RTL 一路做到佈局繞線，量測每一種的代價。
 
-這是我在 [COURSE NAME] 的期末專題，和 [TEAMMATES TO CREDIT] 一起完成。結果如下（SAED 32 奈米教學元件庫，Synopsys 與 Cadence 工具）：
+這是我在 [COURSE NAME] 的期末專題，和 [TEAMMATES TO CREDIT] 一起完成。結果如下（SAED 32 奈米元件庫）：
 
 • 迴路與串流。把 RTL 接進模擬機械手臂的電流迴路，摺疊式 CORDIC（每 {ans.throughput:ii_fold14|int} 個週期收一筆輸入）和管線化（每個週期一筆）留下完全相同的軌跡：每個控制週期都要等兩個前後相依的轉換。只有獨立向量的串流受益，速率是 {ans.throughput:ratio|x1}。在機器人 {ans.conditions:rate_khz|khz} 的控制頻率下，連延遲都不會限制迴路。
-• 精度相同（峰值誤差 {rq1.target:target|pu}）時的面積，合成時脈限制 {ans.conditions:period|ns3}：達標的正弦查表最小 {rq1.brief_order:lut|area}，達標的摺疊式 CORDIC 都在 {rq1.brief_order:fold_min|areak} 到 {rq1.brief_order:fold_max|area}，管線化 CORDIC 最小 {rq1.brief_order:pipe|area}。時脈放寬時，查表對摺疊式 CORDIC 的面積優勢就消失了。
+• 精度相同（峰值誤差 {rq1.target:target|pu}）時的面積，合成時脈限制 {ans.conditions:period|ns3}：達標的正弦查表最小 {rq1.brief_order:lut|area}，達標的摺疊式 CORDIC 都在 {rq1.brief_order:fold_min|areak} 到 {rq1.brief_order:fold_max|area}，管線化 CORDIC 最小 {rq1.brief_order:pipe|area}。這個順序不是通則：時脈放寬到 {ans.cost_conditions:p_hi|ns1} 時查表和摺疊式 CORDIC 打平，精度目標減半時摺疊式 CORDIC 最小。
 • 面積小不代表能量低：摺疊式 CORDIC 面積是管線化的 {tech.folding:fold_area_ratio|x2}，佈局後每次轉換的能量卻是 {tech.folding:fold_energy_post|x2}；不過在機器人的工作週期下，它佈局前的平均功耗只有 {tech.folding:fold_duty_power|x2}（皆為工具估計值）。
 • 讓 CORDIC 直接旋轉電流向量（已知的技術），可以拿掉四個乘法器：摺疊式面積 {tech.rotator:rfold14_area_pct|spct1}、管線化 {tech.rotator:rpipe14_area_pct|spct1}，精度沒有變差。時脈沒有變快，由輸入路徑決定。
 • {ver.regression:vcs_tx|int} 筆 RTL 交易，與位元精確模型比對 {ver.regression:mismatches|int} 筆不符。
@@ -156,8 +156,7 @@ LINKEDIN_BASIS = {
                       "the pipelined core sustains more than ten times the folded core's rate",
     "rq2.answer": "at the robot's control rate neither II nor latency limits the loop",
     "rq1.brief_order": "at comparable accuracy the brief's three architectures order lut < fold < pipe in area",
-    "rw.rom": "the table core is smaller than the folded CORDIC beyond the spread of identical RTL under a tight "
-              "clock but not under the most relaxed one",
+    "ans.cost_conditions": "the area order of the brief's architectures depends on the conditions",
     "tech.folding": "folding (resource sharing) makes the core smaller beyond the variation at equal latency and "
                     "raises the energy per transform, post-synthesis and post-route; at the robot duty the folded "
                     "core draws less power",

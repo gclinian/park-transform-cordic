@@ -939,10 +939,10 @@
   {
    "n": 7,
    "id": "area",
-   "budget_s": 35,
+   "budget_s": 40,
    "claims": [
     "ans.conditions",
-    "arch.motivation",
+    "ans.cost_conditions",
     "lim.ties",
     "rq1.brief_order",
     "rq1.cheapest.fold",
@@ -950,12 +950,12 @@
    ],
    "basis": {
     "rq1.brief_order": "order lut < fold < pipe in area, each step beyond the area variation",
+    "ans.cost_conditions": "the area order of the brief's architectures depends on the conditions",
     "lim.ties": "spreads between configurations expected to cost the same, not run-to-run noise",
-    "rq1.cheapest.fold": "every qualifying fold configuration costs the same within the area variation",
-    "arch.motivation": "the four multipliers are most of the area of lut256 and fold14"
+    "rq1.cheapest.fold": "every qualifying fold configuration costs the same within the area variation"
    },
-   "notes_en": "Now cost at equal accuracy, every configuration synthesised at one clock of ⟦1.9 nanoseconds‖ans.conditions:period|ns3⟧. The cheapest table, lut256, needs ⟦17.6 thousand square micrometres‖rq1.brief_order:lut|area⟧; every folded CORDIC ⟦18.9 thousand‖rq1.brief_order:fold_min|areak⟧ to ⟦19.1 thousand square micrometres‖rq1.brief_order:fold_max|area⟧, whatever N; the cheapest pipelined CORDIC, pipe8, ⟦25.6 thousand square micrometres‖rq1.brief_order:pipe|area⟧. Each step exceeds the ⟦5.4 percent‖rq1.brief_order:area_thr|pct1⟧ tie threshold. Over half of the table and folded cores is the four multipliers.",
-   "notes_zh": "接著看相同精度下的代價，所有組態都在同一個 ⟦1.9 奈秒‖ans.conditions:period|ns3⟧的時脈下合成。最便宜的查表 lut256 要 ⟦1.76 萬平方微米‖rq1.brief_order:lut|area⟧；摺疊式 CORDIC 不論 N 多少，都在 ⟦1.89 萬‖rq1.brief_order:fold_min|areak⟧到 ⟦1.91 萬平方微米‖rq1.brief_order:fold_max|area⟧；最便宜的管線化 CORDIC pipe8 要 ⟦2.56 萬平方微米‖rq1.brief_order:pipe|area⟧。每一級差距都超過 ⟦百分之 5.4‖rq1.brief_order:area_thr|pct1⟧ 的平手門檻。查表和摺疊式核心一半以上的面積是那四個乘法器。",
+   "notes_en": "Cost at equal accuracy, every configuration synthesised at one ⟦1.9 nanoseconds‖ans.conditions:period|ns3⟧ clock. The cheapest table, lut256, needs ⟦17.6 thousand square micrometres‖rq1.brief_order:lut|area⟧; every folded CORDIC ⟦18.9 thousand‖rq1.brief_order:fold_min|areak⟧ to ⟦19.1 thousand square micrometres‖rq1.brief_order:fold_max|area⟧, whatever N; the cheapest pipelined CORDIC, pipe8, ⟦25.6 thousand square micrometres‖rq1.brief_order:pipe|area⟧. Each step exceeds the ⟦5.4 percent‖rq1.brief_order:area_thr|pct1⟧ tie threshold. But the order is not general: at a relaxed ⟦5 nanoseconds‖ans.cost_conditions:p_hi|ns3⟧ clock the table and the folded CORDIC tie, and at half the target the folded CORDIC is smallest.",
+   "notes_zh": "接著看相同精度下的代價，所有組態都在同一個 ⟦1.9 奈秒‖ans.conditions:period|ns3⟧的時脈下合成。最便宜的查表 lut256 要 ⟦1.76 萬平方微米‖rq1.brief_order:lut|area⟧；摺疊式 CORDIC 不論 N 多少，都在 ⟦1.89 萬‖rq1.brief_order:fold_min|areak⟧到 ⟦1.91 萬平方微米‖rq1.brief_order:fold_max|area⟧；最便宜的管線化 CORDIC pipe8 要 ⟦2.56 萬平方微米‖rq1.brief_order:pipe|area⟧。每一級差距都超過 ⟦百分之 5.4‖rq1.brief_order:area_thr|pct1⟧ 的平手門檻。但這個順序不是通則：時脈放寬到 ⟦5 奈秒‖ans.cost_conditions:p_hi|ns3⟧時查表和摺疊式 CORDIC 打平，精度目標減半時摺疊式 CORDIC 反而最小。",
    "shapes": [
     {
      "kind": "title",
@@ -975,7 +975,7 @@
        "space_before": 0.0,
        "runs": [
         {
-         "text": "At equal accuracy the table core is the smallest and the pipelined CORDIC the largest",
+         "text": "At the target and a ⟦1.900 ns‖ans.conditions:period|ns3⟧ clock the table is the smallest of the brief's three engines, the pipelined CORDIC the largest",
          "size": 28,
          "bold": true,
          "color": "191919"
@@ -1016,7 +1016,7 @@
        "space_before": 6,
        "runs": [
         {
-         "text": "lut256 ⟦17,568 µm²‖rq1.brief_order:lut|area⟧ < folded CORDIC ⟦18,937‖rq1.brief_order:fold_min|areak⟧ to ⟦19,150 µm²‖rq1.brief_order:fold_max|area⟧ < pipe8 ⟦25,573 µm²‖rq1.brief_order:pipe|area⟧",
+         "text": "lut256 ⟦17,568 µm²‖rq1.brief_order:lut|area⟧ < folded CORDIC ⟦18,937‖rq1.brief_order:fold_min|areak⟧ to ⟦19,150 µm²‖rq1.brief_order:fold_max|area⟧ < pipe8 ⟦25,573 µm²‖rq1.brief_order:pipe|area⟧ (after synthesis)",
          "size": 20,
          "bold": false,
          "color": "191919"
@@ -1040,7 +1040,7 @@
        "space_before": 6,
        "runs": [
         {
-         "text": "The four multipliers are ⟦55.9 %‖arch.motivation:share_lut256|pct1⟧ of lut256 and ⟦52.2 %‖arch.motivation:share_fold14|pct1⟧ of fold14",
+         "text": "Not general: at ⟦5.000 ns‖ans.cost_conditions:p_hi|ns3⟧ lut256 and fold14 tie; at half the target, folded CORDIC is smallest",
          "size": 20,
          "bold": false,
          "color": "191919"
@@ -1067,7 +1067,7 @@
        "space_before": 0.0,
        "runs": [
         {
-         "text": "Numbers from report/claims.py: arch.motivation, rq1.brief_order, rq1.target",
+         "text": "Numbers from report/claims.py: ans.conditions, ans.cost_conditions, rq1.brief_order, rq1.target",
          "size": 16,
          "bold": false,
          "color": "555555"
@@ -2167,6 +2167,7 @@
    "budget_s": 37,
    "claims": [
     "ans.conditions",
+    "ans.cost_conditions",
     "ans.fold_price",
     "ans.throughput",
     "rq1.brief_order",
@@ -2175,11 +2176,12 @@
    "basis": {
     "rq2.answer": "faster sustained throughput benefits a stream of independent vectors, not a single feedback loop; at the robot's control rate neither II nor latency limits the loop",
     "rq1.brief_order": "order lut < fold < pipe in area",
+    "ans.cost_conditions": "the area order of the brief's architectures depends on the conditions",
     "ans.throughput": "the pipelined core sustains more than ten times the folded core's rate",
     "ans.conditions": "leaves the core idle almost all the time"
    },
-   "notes_en": "At equal accuracy the table is the cheapest of the brief's three engines, the folded CORDIC close behind, the pipelined CORDIC the largest. A lower II helps a stream of independent vectors: the pipelined core sustains ⟦15.0 times‖ans.throughput:ratio|t1⟧ the folded core's rate. One feedback loop cannot use it: it waits for two dependent transforms per tick. Even latency does not matter here: every core tracks the same, and the slowest would limit the loop only at ⟦278 times‖rq2.answer:factor|t0⟧ the robot's rate.",
-   "notes_zh": "所以我們的答案：相同精度下，題目的三種引擎裡查表最便宜，摺疊式 CORDIC 緊跟在後，管線化 CORDIC 最大。較低的啟動間隔幫助一串獨立的向量：管線化核心的速率是摺疊式的 ⟦15.0 倍‖ans.throughput:ratio|t1⟧。它幫不了單一回授迴路，因為每個控制週期都要等兩次前後相依的轉換。這種迴路唯一用得到的是延遲，但在這裡連延遲都不重要：每個核心的追蹤都一樣，最慢的核心也要到機器人速率的 ⟦278 倍‖rq2.answer:factor|t0⟧才會開始限制迴路。",
+   "notes_en": "Under our conditions the table is the cheapest of the three engines and the pipelined CORDIC the largest. A lower II helps a stream of independent vectors: the pipelined core sustains ⟦15.0 times‖ans.throughput:ratio|t1⟧ the folded core's rate. One feedback loop cannot use it: it waits for two dependent transforms per tick. Even latency does not matter here: every core tracks the same, and the slowest would limit the loop only at ⟦278 times‖rq2.answer:factor|t0⟧ the robot's rate.",
+   "notes_zh": "我們的答案：在我們的條件下，三種引擎裡查表最便宜，管線化 CORDIC 最大。較低的啟動間隔幫助一串獨立的向量：管線化核心的速率是摺疊式的 ⟦15.0 倍‖ans.throughput:ratio|t1⟧。它幫不了單一回授迴路，因為每個控制週期都要等兩次前後相依的轉換。這種迴路唯一用得到的是延遲，但在這裡連延遲都不重要：每個核心的追蹤都一樣，最慢的核心也要到機器人速率的 ⟦278 倍‖rq2.answer:factor|t0⟧才會開始限制迴路。",
    "shapes": [
     {
      "kind": "title",
@@ -2240,7 +2242,7 @@
        "space_before": 6,
        "runs": [
         {
-         "text": "Cost at the target: lut256 ⟦17,568 µm²‖rq1.brief_order:lut|area⟧, folded CORDIC from ⟦18,937 µm²‖rq1.brief_order:fold_min|area⟧, pipe8 ⟦25,573 µm²‖rq1.brief_order:pipe|area⟧",
+         "text": "Cost at the target and ⟦1.900 ns‖ans.conditions:period|ns3⟧: lut256 < folded CORDIC < pipe8; it changes with clock and target",
          "size": 20,
          "bold": false,
          "color": "191919"
@@ -2291,7 +2293,7 @@
        "space_before": 0.0,
        "runs": [
         {
-         "text": "Numbers from report/claims.py: ans.fold_price, ans.throughput, rq1.brief_order, rq2.answer",
+         "text": "Numbers from report/claims.py: ans.conditions, ans.fold_price, ans.throughput, rq2.answer",
          "size": 16,
          "bold": false,
          "color": "555555"
@@ -2339,7 +2341,7 @@
    ],
    "basis": {
     "rw.folding": "folding trades area for throughput",
-    "rw.rom": "under a tight clock but not under the most relaxed one"
+    "rw.rom": "and not under the most relaxed one"
    },
    "notes_en": "Our table maps to the sine and cosine memory in Microsemi's diagram, our CORDICs to the word-serial and parallel forms of Xilinx and Andraka. Their figures are FPGA resources, so we compare directions: folding trades area for throughput in both. On an FPGA the table sits in block RAM; in standard cells it is logic, and its ⟦7.99 percent‖rw.rom:d_lo|pct2⟧ lead over the folded CORDIC at ⟦1.9 nanoseconds‖rw.rom:p_lo|ns3⟧ is gone at ⟦5 nanoseconds‖rw.rom:p_hi|ns3⟧.",
    "notes_zh": "我們的查表對應到 Microsemi 方塊圖裡的正弦餘弦記憶體，CORDIC 對應到 Xilinx 和 Andraka 的逐字串列與平行架構。他們的數字是 FPGA 資源，所以只比趨勢、不比數字：兩邊都是摺疊用吞吐量換面積。FPGA 把表放在區塊 RAM；在標準元件裡表是邏輯，它在 ⟦1.9 奈秒‖rw.rom:p_lo|ns3⟧時 ⟦百分之 7.99‖rw.rom:d_lo|pct2⟧ 的面積領先，到 ⟦5 奈秒‖rw.rom:p_hi|ns3⟧就消失了。",
@@ -2427,7 +2429,7 @@
        "space_before": 6,
        "runs": [
         {
-         "text": "Without a RAM macro the table is logic, ⟦14.8 %‖rw.rom:rom_pct|pct1⟧ of lut256; its lead needs a tight clock",
+         "text": "Without a RAM macro the table is logic, ⟦14.8 %‖rw.rom:rom_pct|pct1⟧ of lut256; its lead is gone at ⟦5.000 ns‖rw.rom:p_hi|ns3⟧",
          "size": 20,
          "bold": false,
          "color": "191919"
