@@ -369,7 +369,7 @@ def unroll_time_finding(s: Sources) -> str:
                  + ".")
     ablation = ablation_text(s, "unroll")
     if ablation:
-        text += " " + ablation + rpipe_tie_note(s)
+        text += " " + ablation + ablation_scope(s)
     return text + (" (`unroll.csv`: `latency_ns`, `ii_ns`, `achieved_period_ns`, "
                    "`clock_limiter`, `latency_ns_shortest`, `ii_ns_shortest`)")
 
@@ -387,27 +387,70 @@ def time_change(arch: str, mine: list[dict[str, str]]) -> str:
             f"{', '.join(_marked(r, 'ii_ns') for r in mine)} ns")
 
 
-def rpipe_tie_note(s: Sources) -> str:
-    """Whether, at an ablation period, a UNROLL = 1 rotator's latency would no longer
-    be resolved from (or would beat) the shortest latency of its kind."""
+def ablation_scope(s: Sources) -> str:
+    """Which UNROLL gives a rotator kind its shortest latency with every input
+    path declared false.  Times are compared only within that constraint set,
+    and only for a kind whose every UNROLL row the ablation ran; otherwise the
+    sentence says which rows it did not run, naming those whose input path
+    fails or sits at zero slack one step below (their ablation period is
+    unknown)."""
+    rows = ablation_rows(s)
+    ran = {a["config"]: a for a in rows}
+    kinds = list(dict.fromkeys(Config.from_name(a["config"]).arch for a in rows))
+    mine = {arch: [r for r in s.unroll if r["arch"] == arch and r["measured_latency"]]
+            for arch in kinds}
+    partial = [arch for arch in kinds if mine[arch]
+               and not all(r["config"] in ran for r in mine[arch])]
+    complete = [arch for arch in kinds if mine[arch] and arch not in partial]
+    text = ""
+    if partial:
+        runs = _join([f"{arch} at UNROLL "
+                      + _join([r["unroll"] for r in mine[arch] if r["config"] in ran])
+                      for arch in partial])
+        unknown = [r for arch in partial for r in mine[arch]
+                   if r["config"] not in ran and _input_dependent(r)]
+        text += (f" Which UNROLL gives {_join(partial)} the shortest latency under that "
+                 f"constraint set is not measured: the ablation ran {runs} only")
+        if unknown:
+            text += (f", and {_join([_slack(r) for r in unknown])}, whose input path also "
+                     "fails or sits at zero slack one step below the achieved period, were not "
+                     "run with input paths false, so their periods under it are unknown")
+        text += ("; times of the two constraint sets are not compared here "
+                 "(`input_path_at_first_fail`).")
     pct = _variation(s)
-    notes = []
-    for a in ablation_rows(s):
-        mine = [r for r in s.unroll if r["arch"] == Config.from_name(a["config"]).arch]
-        one = next((r for r in mine if r["config"] == a["config"]), None)
-        best = [r for r in mine if r["latency_ns_shortest"] == unroll.SHORTEST]
-        if one is None or not best or pct is None or one in best:
-            continue
-        free = int(one["measured_latency"]) * float(a["inputs_false_period_ns"])
-        shortest = float(best[0]["latency_ns"])
-        lo, hi = sorted((free, shortest))
-        if hi <= lo * (1 + pct / 100):
-            notes.append(f"{a['config']}'s latency would be tied with {best[0]['config']}'s")
-        elif free < shortest:
-            notes.append(f"{a['config']}'s latency would be shorter than {best[0]['config']}'s")
-    return (" Under that constraint set " + _join(notes) + ", so which UNROLL gives the "
-            "shortest latency of that kind depends on how the core's inputs are timed in the "
-            "system." if notes else "")
+    for arch in complete:
+        times = {r["config"]: int(r["measured_latency"]) * float(ran[r["config"]]
+                                                                ["inputs_false_period_ns"])
+                 for r in mine[arch]}
+        best = min(times.values())
+        first = [r["unroll"] for r in mine[arch] if times[r["config"]] == best]
+        ties = [r["unroll"] for r in mine[arch] if times[r["config"]] != best
+                and pct is not None and times[r["config"]] <= best * (1 + pct / 100)]
+        text += (f" With every input path false, at each row's ablation period (all "
+                 f"{len(mine[arch])} UNROLL rows of {arch} run in the ablation), the shortest "
+                 f"{arch} latency is at UNROLL {' and '.join(first)} ({best:.2f} ns)"
+                 + (f", tied with UNROLL {_join(ties)}" if ties else "") + ".")
+    return text
+
+
+def ablation_bound(s: Sources) -> str:
+    """What the ablation shows about a register-to-register slack one step below
+    the achieved period: rows whose reg2reg paths failed there under the default
+    constraints and that closed below that period with every input path false."""
+    rows = [a for a in ablation_rows(s) if a.get("reg2reg_slack_at_first_fail_ns", "")
+            .startswith("-") and a.get("first_fail_below_ns")
+            and float(a["inputs_false_period_ns"]) < float(a["first_fail_below_ns"])]
+    if not rows:
+        return ""
+    return (" A register-to-register slack one step below does not bound what such a row "
+            "reaches when its input path co-fails: under the default constraints the "
+            "register-to-register paths of "
+            + _join([f"{a['config']} failed at {a['first_fail_below_ns']} ns (slack "
+                     f"{a['reg2reg_slack_at_first_fail_ns']} ns)" for a in rows])
+            + ", yet with every input path false they closed at "
+            + _join([f"{a['inputs_false_period_ns']} ns" for a in rows])
+            + (" respectively" if len(rows) > 1 else "")
+            + " (`workload_record.json`: `inputs_false_ablation`).")
 
 
 def _best_unrolls(mine: list[dict[str, str]], key: str) -> str:
@@ -1014,7 +1057,7 @@ def input_limit(s: Sources) -> str:
     text += (f". The other {len(rows) - len(held)} configurations have a positive in2reg "
              "slack one step below.")
     ablation = ablation_text(s, "workload", intro=False)
-    return text + (" " + ablation if ablation else "")
+    return text + (" " + ablation + ablation_bound(s) if ablation else "")
 
 
 def limitations(s: Sources) -> str:

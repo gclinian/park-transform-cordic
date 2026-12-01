@@ -114,7 +114,9 @@ def test_input_ablation_pairs_each_inputs0_row_with_its_constrained_clock(tmp_pa
                 "rpipe14": {"achieved_period_ns": "1.850"}}
     rows = workload.load_input_ablation(achieved)
     assert rows == [{"config": "rfold14", "achieved_period_ns": "1.850",
-                     "clock_limiter": "in2reg rot_rotation", "inputs_false_period_ns": "1.550",
+                     "clock_limiter": "in2reg rot_rotation", "first_fail_below_ns": "",
+                     "reg2reg_slack_at_first_fail_ns": "", "in2reg_slack_at_first_fail_ns": "",
+                     "inputs_false_period_ns": "1.550",
                      "inputs_false_clock_limiter": "reg2reg rot_rotation",
                      "source": "achieved_clock_ablation.csv: rfold14-inputs0"}]
     current = {c: workload.Revision(c, True, ()) for c in ("sweep", "extension", "common")}
@@ -323,3 +325,62 @@ def test_readme_without_synthesis_facts_falls_back(monkeypatch):
     s.unroll = [{**r, "latency_ns": ""} for r in s.unroll]
     assert cycle_readme.unroll_time_finding(s) == ""
     assert "does not measure" in cycle_readme.unroll_finding(s)
+
+
+# --------------------------------------------------------------------------
+# The input-path ablation: like with like
+# --------------------------------------------------------------------------
+
+def test_rotator_unroll_times_are_not_compared_across_constraint_sets():
+    """The ablation ran only the UNROLL = 1 rotators, so no UNROLL comparison
+    under it is stated; the rows it did not run whose input path may hold the
+    clock are named instead."""
+    s = cycle_readme.Sources()
+    rows = cycle_readme.ablation_rows(s)
+    if not rows:
+        pytest.skip("no input-path ablation of the current RTL")
+    text = cycle_readme.unroll_time_finding(s)
+    assert "would be tied" not in text and "would be shorter" not in text
+    scope = cycle_readme.ablation_scope(s)
+    ran = {a["config"] for a in rows}
+    for r in s.unroll:
+        if (Config.from_name(r["config"]).arch in {Config.from_name(n).arch for n in ran}
+                and r["config"] not in ran and cycle_readme._input_dependent(r)):
+            assert f"{r['config']} (in2reg" in scope, r["config"]
+    assert "not compared here" in scope and scope in text
+
+
+def test_ablation_scope_ranks_unroll_only_when_the_ablation_ran_every_row():
+    s = cycle_readme.Sources()
+    rpipe = [r for r in s.unroll if r["arch"] == "rpipe"]
+    periods = {"rpipe14": "1.100", "rpipe14u2": "1.500", "rpipe14u4": "3.000",
+               "rpipe14u7": "5.000", "rpipe14u14": "9.000"}
+    s.load_record = {**s.load_record, "inputs_false_ablation": {"rows": [
+        {"config": n, "achieved_period_ns": "1", "clock_limiter": "", "first_fail_below_ns": "",
+         "reg2reg_slack_at_first_fail_ns": "", "in2reg_slack_at_first_fail_ns": "",
+         "inputs_false_period_ns": p} for n, p in periods.items()]}}
+    assert len(rpipe) == len(periods)
+    text = cycle_readme.ablation_scope(s)
+    # rpipe14 16 x 1.100 = 17.60 ns, rpipe14u2 9 x 1.500 = 13.50 ns: compared within the ablation.
+    assert "the shortest rpipe latency is at UNROLL 2 (13.50 ns)" in text
+    assert "not measured" not in text
+    del periods["rpipe14u4"]
+    s.load_record["inputs_false_ablation"]["rows"] = [
+        r for r in s.load_record["inputs_false_ablation"]["rows"] if r["config"] in periods]
+    assert "not measured: the ablation ran rpipe at UNROLL 1, 2, 7 and 14 only" in (
+        cycle_readme.ablation_scope(s))
+
+
+def test_ablation_bound_needs_a_failing_reg2reg_path_and_a_shorter_ablation_period():
+    s = cycle_readme.Sources()
+    base = {"config": "rpipe14", "achieved_period_ns": "1.850", "clock_limiter": "",
+            "first_fail_below_ns": "1.800", "reg2reg_slack_at_first_fail_ns": "-0.000",
+            "in2reg_slack_at_first_fail_ns": "-0.015", "inputs_false_period_ns": "1.100"}
+    s.load_record = {**s.load_record, "inputs_false_ablation": {"rows": [base]}}
+    assert ("rpipe14 failed at 1.800 ns (slack -0.000 ns), yet with every input path false "
+            "they closed at 1.100 ns (") in cycle_readme.ablation_bound(s)
+    s.load_record["inputs_false_ablation"]["rows"] = [
+        {**base, "reg2reg_slack_at_first_fail_ns": "0.004"}]
+    assert cycle_readme.ablation_bound(s) == ""
+    s.load_record["inputs_false_ablation"]["rows"] = [{**base, "inputs_false_period_ns": "1.800"}]
+    assert cycle_readme.ablation_bound(s) == ""

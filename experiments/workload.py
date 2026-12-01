@@ -413,7 +413,8 @@ def input_path_state(slack: str) -> str:
 
 def load_input_ablation(achieved: dict[str, dict[str, str]]) -> list[dict[str, str]]:
     """Configurations the synthesis track also ran with every input path declared
-    false: both achieved periods and what limits each (``achieved_clock_ablation.csv``)."""
+    false: both achieved periods, what limits each, and the slacks of the
+    constrained run one step below its achieved period (``achieved_clock_ablation.csv``)."""
     if not ABLATION_PATH.is_file():
         return []
     out = []
@@ -427,6 +428,11 @@ def load_input_ablation(achieved: dict[str, dict[str, str]]) -> list[dict[str, s
         out.append({"config": base,
                     "achieved_period_ns": constrained["achieved_period_ns"],
                     "clock_limiter": clock_limiter(constrained),
+                    "first_fail_below_ns": constrained.get("first_fail_below_ns", ""),
+                    "reg2reg_slack_at_first_fail_ns":
+                        constrained.get("reg2reg_slack_at_first_fail_ns", ""),
+                    "in2reg_slack_at_first_fail_ns":
+                        constrained.get("in2reg_slack_at_first_fail_ns", ""),
                     "inputs_false_period_ns": r["achieved_period_ns"],
                     "inputs_false_clock_limiter": clock_limiter(r),
                     "source": f"{rec.relative(ABLATION_PATH)}: {r['config']}"})
