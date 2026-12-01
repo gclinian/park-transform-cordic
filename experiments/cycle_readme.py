@@ -231,8 +231,10 @@ def gaps_finding(s: Sources) -> str:
         f"{float(by[a]['measured_mean_interval']) / float(by[b]['measured_mean_interval']):.2f}"
         f", while its II is {int(by[a]['design_ii']) / int(by[b]['design_ii']):g} times "
         "larger), and "
-        f"{by[a]['measured_waiting_requests']} of its {by[a]['requests']} requests waited, "
-        f"{by[a]['measured_mean_wait']} edges on average" for a, b in pairs)
+        f"{by[a]['measured_waiting_requests']} of its {_num(by[a]['requests'])} requests "
+        f"waited: {by[a]['measured_mean_wait']} edges per request on average over all "
+        f"{_num(by[a]['requests'])}, {by[a]['measured_mean_wait_of_waiting']} edges per request "
+        "that waited" for a, b in pairs)
     at_limit = sum(int(r["measured_wait_max"]) == int(r["design_ii"]) - 1 for r in folded)
     text = (f"**Random gaps.** With idle gaps uniform in 0..{gaps.GAP_MAX} edges between "
             f"{_num(rows[0]['requests'])} requests (`gaps.csv`, `gaps_record.json`), the latency "
@@ -249,7 +251,8 @@ def gaps_finding(s: Sources) -> str:
                  f"{by[pairs[0][1]]['measured_mean_interval']} edges, as the II = 1 rows "
                  "accept them) the folded cores' II costs far less than in a continuous "
                  f"stream: {pair_text} (`measured_mean_interval`, "
-                 "`measured_waiting_requests`, `measured_mean_wait`).")
+                 "`measured_waiting_requests`, `measured_mean_wait`, "
+                 "`measured_mean_wait_of_waiting`).")
     return text
 
 

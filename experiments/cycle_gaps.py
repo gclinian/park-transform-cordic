@@ -236,7 +236,8 @@ class GapMetrics:
     waiting_requests: int
     interval: cm.Spread               # accept intervals between resets
     mean_interval: float
-    mean_wait: float
+    mean_wait: float                  # over every request, waiting or not
+    mean_wait_of_waiting: float | None  # over the requests that waited (None if none did)
     design_wait_total: int
     wait_mismatches: int              # requests whose wait differs from predicted_wait
 
@@ -263,7 +264,9 @@ def measure(cfg: Config, cmds: Sequence[tuple], events: Sequence[Event]) -> GapM
         wait=cm.Spread.of(waits), wait_total=int(waits.sum()),
         waiting_requests=int((waits > 0).sum()),
         interval=cm.Spread.of(intervals), mean_interval=float(intervals.mean()),
-        mean_wait=float(waits.mean()), design_wait_total=int(predicted.sum()),
+        mean_wait=float(waits.mean()),
+        mean_wait_of_waiting=float(waits[waits > 0].mean()) if (waits > 0).any() else None,
+        design_wait_total=int(predicted.sum()),
         wait_mismatches=int((waits != predicted).sum()),
     )
 
@@ -339,7 +342,11 @@ COLUMNS: dict[str, str] = {
     "measured_wait_max": "largest wait",
     "measured_wait_total": "sum of the waits of all requests (edges)",
     "measured_waiting_requests": "requests that waited at least one edge for in_ready",
-    "measured_mean_wait": "mean wait per request (edges)",
+    "measured_mean_wait": "mean wait per request, over every request of the run, waiting or "
+                          "not (edges): measured_wait_total / requests",
+    "measured_mean_wait_of_waiting": "mean wait of the requests that waited at least one edge "
+                                     "(edges): measured_wait_total / measured_waiting_requests; "
+                                     "empty when no request waited",
     "measured_interval_min": "smallest accept interval within a reset segment",
     "measured_interval_max": "largest accept interval within a reset segment",
     "measured_mean_interval": "mean accept interval within reset segments (edges per "
@@ -383,6 +390,8 @@ def measured_cells(m: GapMetrics) -> dict[str, str]:
              "flushed": str(m.flushed), "measured_wait_total": str(m.wait_total),
              "measured_waiting_requests": str(m.waiting_requests),
              "measured_mean_wait": f"{m.mean_wait:.3f}",
+             "measured_mean_wait_of_waiting": ("" if m.mean_wait_of_waiting is None
+                                               else f"{m.mean_wait_of_waiting:.3f}"),
              "measured_mean_interval": f"{m.mean_interval:.3f}",
              "design_wait_total": str(m.design_wait_total),
              "wait_mismatches": str(m.wait_mismatches)}
@@ -561,6 +570,7 @@ def gap_table(rows: list[dict[str, str]]) -> str:
     headers = ["Config", "Latency, measured", "Latency, design",
                "First request after a reset: accepted after (edges) / latency, measured",
                "II, design", "Requests that waited for in_ready", "Wait (edges), measured",
+               "Mean wait (edges): per request / per waiting request",
                "Waits equal to the handshake's prediction", "Mean accept interval (edges)",
                "Flushed by reset", "Oracle mismatches / transactions", "All checks"]
     body = [[r["config"], spread(r["measured_latency_min"], r["measured_latency_max"]),
@@ -570,13 +580,15 @@ def gap_table(rows: list[dict[str, str]]) -> str:
              r["design_ii"], f"{r['measured_waiting_requests']} of {r['requests']}"
              if r["requests"] else "–",
              spread(r["measured_wait_min"], r["measured_wait_max"]),
+             f"{r['measured_mean_wait']} / {r['measured_mean_wait_of_waiting'] or '–'}"
+             if r["requests"] else "–",
              f"{int(r['requests']) - int(r['wait_mismatches'])} of {r['requests']}"
              if r["requests"] else "–",
              r["measured_mean_interval"] or "–", r["flushed"] or "–",
              f"{r['oracle_mismatches']} / {r['oracle_transactions']}"
              if r["oracle_mismatches"] != "" else "–", _verdict(r)] for r in rows]
     return table(headers, body, [False, True, True, True, True, True, True, True, True, True,
-                                 True, False])
+                                 True, True, False])
 
 
 def cross_table(rows: list[dict[str, str]], reference: str) -> str:

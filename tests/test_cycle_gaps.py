@@ -137,6 +137,20 @@ def test_a_core_that_keeps_the_handshake_passes_every_check(cfg, monkeypatch):
         assert row["check_no_wait_at_ii_1"] == cm.NOT_APPLICABLE
 
 
+def test_mean_wait_is_given_per_request_and_per_waiting_request(monkeypatch):
+    """Two different means: over every request, and over those that waited."""
+    cmds = small_stream(monkeypatch=monkeypatch)
+    folded = g.result_row(FOLD14, "x", "vcs", "V", cmds, model_events(FOLD14, cmds))
+    total, waiting = int(folded["measured_wait_total"]), int(folded["measured_waiting_requests"])
+    assert 0 < waiting < int(folded["requests"])
+    assert folded["measured_mean_wait"] == f"{total / int(folded['requests']):.3f}"
+    assert folded["measured_mean_wait_of_waiting"] == f"{total / waiting:.3f}"
+    assert float(folded["measured_mean_wait_of_waiting"]) > float(folded["measured_mean_wait"])
+    pipe = g.result_row(PIPE14, "x", "vcs", "V", cmds, model_events(PIPE14, cmds))
+    assert (pipe["measured_mean_wait"], pipe["measured_mean_wait_of_waiting"]) == ("0.000", "")
+    assert "0.000 / –" in g.gap_table([pipe])
+
+
 def test_offer_edges_follow_the_command_stream(monkeypatch):
     cmds = small_stream(monkeypatch=monkeypatch)
     offers = g.offers(cmds, model_events(FOLD14, cmds))
@@ -244,6 +258,26 @@ def test_committed_gap_results_cover_the_manifest_and_pass():
     assert all(cm.row_ok(r) for r in rows), [r["config"] for r in rows if not cm.row_ok(r)]
     assert sorted(p.name for p in g.EVENTS_DIR.iterdir()) == sorted(
         r["event_log"].split("/")[-1] for r in rows)
+
+
+def test_committed_mean_waits_divide_the_same_total():
+    for r in rec.read_csv(g.CSV_PATH):
+        total, waiting = int(r["measured_wait_total"]), int(r["measured_waiting_requests"])
+        assert r["measured_mean_wait"] == f"{total / int(r['requests']):.3f}", r["config"]
+        assert r["measured_mean_wait_of_waiting"] == (
+            f"{total / waiting:.3f}" if waiting else ""), r["config"]
+
+
+def test_readme_does_not_pass_the_mean_over_all_requests_off_as_that_of_the_waiting():
+    from experiments import cycle_readme
+    s = cycle_readme.Sources()
+    text = cycle_readme.gaps_finding(s)
+    by = {r["config"]: r for r in s.gaps}
+    for name in ("fold14", "rfold14"):
+        r = by[name]
+        assert (f"{r['measured_mean_wait']} edges per request on average over all "
+                f"{int(r['requests']):,}, {r['measured_mean_wait_of_waiting']} edges per "
+                "request that waited") in text
 
 
 def test_committed_gap_record_holds_no_site_specific_content():
