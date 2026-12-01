@@ -1,0 +1,69 @@
+ 
+****************************************
+Report : timing
+        -path full
+        -delay max
+        -max_paths 1
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 17:05:32 2026
+****************************************
+
+ # A fanout number of 1000 was used for high fanout net computations.
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+  Startpoint: g_pipe_u_trig/out_y_reg_13_
+              (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: u_dp/p_yc_reg_25_
+            (rising edge-triggered flip-flop clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Des/Clust/Port     Wire Load Model       Library
+  ------------------------------------------------
+  park_core          ForQA                 saed32rvt_ss0p95v125c
+
+  Point                                                            Incr       Path
+  -----------------------------------------------------------------------------------
+  clock clk (rise edge)                                           0.000      0.000
+  clock network delay (ideal)                                     0.000      0.000
+  g_pipe_u_trig/out_y_reg_13_/CLK (DFFX1_RVT)                     0.000 #    0.000 r
+  g_pipe_u_trig/out_y_reg_13_/Q (DFFX1_RVT)                       0.167      0.167 f
+  g_pipe_u_trig/out_y[13] (trig_cordic_pipe_N_ITER14_UNROLL1)     0.000      0.167 f
+  u_dp/in_y[13] (park_datapath)                                   0.000      0.167 f
+  u_dp/U147/Y (INVX2_RVT)                                         0.058      0.225 r
+  u_dp/U1007/Y (XNOR2X2_RVT)                                      0.105      0.330 r
+  u_dp/U73/Y (NOR2X0_RVT)                                         0.114      0.445 f
+  u_dp/U745/Y (INVX8_RVT)                                         0.067      0.512 r
+  u_dp/U347/Y (OAI22X1_RVT)                                       0.093      0.605 f
+  u_dp/U1951/S (FADDX1_RVT)                                       0.152      0.756 r
+  u_dp/U2107/CO (FADDX1_RVT)                                      0.098      0.854 r
+  u_dp/U1985/S (FADDX1_RVT)                                       0.151      1.005 f
+  u_dp/U2110/S (FADDX1_RVT)                                       0.153      1.158 r
+  u_dp/U584/Y (NOR2X0_RVT)                                        0.087      1.245 f
+  u_dp/U2323/Y (OAI21X1_RVT)                                      0.112      1.357 r
+  u_dp/U2324/Y (AOI21X1_RVT)                                      0.070      1.427 f
+  u_dp/U2325/Y (OA21X1_RVT)                                       0.055      1.482 f
+  u_dp/U1078/Y (OA21X1_RVT)                                       0.085      1.566 f
+  u_dp/U1069/Y (INVX4_RVT)                                        0.041      1.607 r
+  u_dp/U1077/Y (AO21X1_RVT)                                       0.083      1.690 r
+  u_dp/U10/Y (XNOR2X1_RVT)                                        0.108      1.799 r
+  u_dp/p_yc_reg_25_/D (DFFX1_RVT)                                 0.000      1.799 r
+  data arrival time                                                          1.799
+
+  clock clk (rise edge)                                           1.900      1.900
+  clock network delay (ideal)                                     0.000      1.900
+  clock uncertainty                                              -0.050      1.850
+  u_dp/p_yc_reg_25_/CLK (DFFX1_RVT)                               0.000      1.850 r
+  library setup time                                             -0.051      1.799
+  data required time                                                         1.799
+  -----------------------------------------------------------------------------------
+  data required time                                                         1.799
+  data arrival time                                                         -1.799
+  -----------------------------------------------------------------------------------
+  slack (MET)                                                                0.000
+
+
+1

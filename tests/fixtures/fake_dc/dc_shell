@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Stand-in for dc_shell in tests/test_synth_runner.py: no synthesis at all.
+
+It reads the Tcl variables syn/run_synth.py sets on the command line, and
+writes what the runner reads back from a finished run: run_info.txt
+(status=done) and a reports/timing.rpt whose worst path meets timing exactly
+when the period is at least the configuration's threshold.  Thresholds come
+from FAKE_DC_THRESHOLDS_PS (JSON: config name -> ps; default 1900).  With
+WRITE_NETLIST=1 it writes empty park_core.v/.sdf/.sdc.  Every call appends
+its CONFIG and PERIOD_NS to FAKE_DC_LOG, if that is set.
+"""
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+script = sys.argv[sys.argv.index("-x") + 1]
+var = dict(re.findall(r"set (\w+) \{([^}]*)\}", script))
+period_ps = round(float(var["PERIOD_NS"]) * 1000)
+thresholds = json.loads(os.environ.get("FAKE_DC_THRESHOLDS_PS", "{}"))
+met = period_ps >= thresholds.get(var["CONFIG"], 1900)
+slack = (period_ps - thresholds.get(var["CONFIG"], 1900)) / 1000
+if os.environ.get("FAKE_DC_LOG"):
+    with open(os.environ["FAKE_DC_LOG"], "a") as fh:
+        fh.write(f"{var['CONFIG']} {period_ps} {var.get('HOLD_COEF', '')} {var.get('CONSTRAIN_INPUTS', '')}\n")
+rpt = Path("reports")
+rpt.mkdir(exist_ok=True)
+rpt.joinpath("timing.rpt").write_text(f"""
+  Startpoint: a_reg (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: b_reg (rising edge-triggered flip-flop clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Point                                    Incr       Path
+  -----------------------------------------------------------
+  clock clk (rise edge)                    0.000      0.000
+  a_reg/CLK (DFFX1_RVT)                    0.000      0.000 r
+  b_reg/D (DFFX1_RVT)                      1.000      1.000 r
+  data arrival time                                   1.000
+
+  slack ({'MET' if met else 'VIOLATED'})                         {slack:.3f}
+""")
+if var.get("WRITE_NETLIST") == "1":
+    for ext in ("v", "sdf", "sdc"):
+        Path(f"park_core.{ext}").write_text(f"// {var['CONFIG']}\n")
+info = {k.lower(): v for k, v in var.items() if k in ("CONFIG", "ARCH", "N_ITER", "UNROLL", "HOLD_COEF")}
+info["period_ns"] = var["PERIOD_NS"]
+Path("run_info.txt").write_text("".join(f"{k}={v}\n" for k, v in info.items()) + "status=done\n")
