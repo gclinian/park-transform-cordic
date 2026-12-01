@@ -439,20 +439,95 @@ rtl/            park_pkg.sv park_core.sv park_datapath.sv trig_lut.sv sin_rom.sv
                 cordic_common.sv trig_cordic_folded.sv trig_cordic_pipe.sv
                 rot_common.sv park_rot_folded.sv park_rot_pipe.sv gen/park_const_pkg.sv
 rtl/files.f     compile order
-scripts/        gen_constants.py, portable_log.py
+scripts/        gen_constants.py, portable_log.py, reproducibility.py (+ reproducibility_notes.csv)
 model/parkfx/   numeric models          sim/   simulator harness
 tb/             tb_park_core.sv         tests/ pytest regressions (fixtures/: stand-in netlists)
 experiments/    accuracy, cycle behaviour, waveform, workload scripts
-syn/            Design Compiler scripts and report parsers; syn/gls/ gate-level simulation and power
+syn/            Design Compiler scripts, report parsers, variation.py (the tie thresholds);
+                syn/gls/ gate-level simulation and power
 pnr/            IC Compiler, PrimeTime and PrimePower scripts, report parsers, layout figures
-robot/          plant, controllers, RTL-in-the-loop run, renderer
+robot/          plant, controllers, RTL-in-the-loop run (run_demo.py), report step (report.py),
+                renderer
 params/         manifest.json, constants.json, robot.json
 docs/           DESIGN.md, related work and references; figures/ architecture and timing diagrams
 results/        tests/ accuracy/ cycle/ synth/ gls/ pnr/ robot/   committed measurements (CSV, logs, figures)
+                REPRODUCIBILITY.md and reproducibility*.csv/json: the last `make all` against its start
 ```
 
 Every number in the report comes from a file under `results/`. Measured values,
 estimates and targets are kept in separate columns or files and labelled.
+
+**Making the results.** Each track has a measurement step, which runs a tool
+and writes `build/`, and a report step, which turns `build/` and the results
+of other tracks into its directory under `results/` without running a tool:
+`make synth` / `synth-report`, `make gls` (its last three scripts, `compare.py`,
+`plot.py`, `report.py`), `make pnr` / `pnr-report`, `make accuracy` /
+`accuracy-report`, `make cycle` / `cycle-report`, `make demo` / `demo-report`
+(`robot/run_demo.py` writes the traces and `simulation_record.json` with the
+SHA-256 of the RTL, testbench and model it simulated; `robot/report.py` the
+tables, figures and `metrics.json`, whose `provenance` repeats those hashes)
+and `make figures`. A report step records the SHA-256 of every file of
+another track it read, and a stale-input test fails when one of them changed
+since. `make all` regenerates everything from an empty `build/` and `make
+check` runs every inexpensive check (generated constants, figures, the
+layout checks of `pnr/check_pnr.py`, the synthesis and stale-input tests and
+the rest of the model-only suite, `pytest -m "not rtl"`; no simulator or
+synthesis tool). The steps of `make all`, in dependency order:
+
+| Step | Writes | Reads from earlier steps |
+|---|---|---|
+| `gen-check` | nothing | the generated constants against their generator |
+| `netlists` | `build/syn/gls` (Design Compiler) | `results/synth` as committed: the netlists' periods |
+| `test` | `results/tests` (VCS) | `build/syn/gls` |
+| `test SIM=xrun` | `results/tests` (Xcelium) | `build/syn/gls` |
+| `synth` | `results/synth` | `results/tests/summary_vcs.csv`: the observed cycle counts |
+| `demo` | `results/robot` | `results/synth`: achieved clocks, areas, tie thresholds |
+| `gls` | `results/gls` | `results/synth`: periods, rows, thresholds; `results/robot`: the traces of the duty workloads |
+| `pnr` | `results/pnr` | `results/synth`: rows, achieved clocks, thresholds |
+| `accuracy` | `results/accuracy` | `results/synth`: areas and the area threshold |
+| `cycle` | `results/cycle` | `results/synth`: clocks and thresholds; `results/robot`: the closed-loop traces |
+| `figures` | `docs/figures` | `results/synth`, `results/pnr`, `results/tests` |
+| `check` | nothing | everything above |
+| `reproducibility` | `results/REPRODUCIBILITY.md` | the commit `make all` started from |
+
+The regression runs first: it reads only committed results, which its
+stale-input tests require to be consistent at the starting commit, and
+synthesis reads the cycle counts it observes. Every later step reads only
+steps before it. `make all` records each step's wall time in
+`build/all/steps.csv`; `scripts/reproducibility.py` then compares every file
+of `results/` and `docs/figures` with the starting commit, separates
+differences in dates, run times and the hashes of such files from all
+others, and writes `results/REPRODUCIBILITY.md` with the explanation of every
+other difference (`scripts/reproducibility_notes.csv`).
+
+**Tie thresholds.** A difference smaller than what synthesis alone does to
+identical RTL is reported as a tie, not as a finding, by every report of the
+project. The one definition is `syn/variation.py`; `syn/analyse_synth.py`
+writes its sets to `results/synth/variation.csv` and every other report
+reads the thresholds from there through that module (never from a rounded
+percentage):
+
+- *area*: the cell area of `u_dp` (`park_datapath`, the same RTL in every core
+  with the datapath) over the runs that meet timing at one clock constraint,
+  default builds, one run per configuration, from every synthesis campaign;
+  the threshold is the largest spread, (max - min) / min, over the
+  constraints;
+- *period*: the achieved periods of the UNROLL = 1 cores with the datapath
+  whose first failing path one ladder step below ends in the multiplier stage
+  of `u_dp`, the same RTL path in each; the threshold is their spread;
+- *area x time*: (1 + area) x (1 + period) - 1.
+
+Design Compiler is deterministic (identical reruns, `results/synth/
+rerun_check.csv`), so the spread measures how identical RTL moves with its
+surroundings and constraint. The area threshold resolves differences above
+it at any constraint, but it is measured on one block of about 9,000 to
+14,000 um^2, and whole cores, which are different hardware, may vary more or
+less. The period threshold resolves achieved periods more than two ladder
+steps apart near 1.8 ns; it is quantised by the ladder and measured on
+multiplier-limited paths only, so cores that the rotation chain or an input
+path limits borrow it. Sets of whole cores that differ in hardware (the
+folded cores over N, whose angle table, counter and, for the rotators, gain
+constant change with N) are not used.
 
 `make test` runs every test under `tests/` with VCS (`pytest --sim=vcs
 --record=...`); its VCS-vs-Xcelium cross-checks in `tests/test_harness.py`
@@ -520,16 +595,22 @@ directed, random, phase sweep, rotator ties, the harness's protocol
 scenario and random stream) must give an event log identical to the default
 build's (check `coefficient_hold`); not repeated are the harness's session,
 timeout, probe, unknown-value and waveform scenarios, which check the
-testbench and the harness, the waveform of `tests/test_rotator.py` and the
-RTL subset of the accuracy track. Its runs do not count in the summary.
+testbench and the harness, and the waveform of `tests/test_rotator.py`. Its
+runs do not count in the summary. The accuracy track runs fold14 and rfold14
+at `HOLD_COEF = 0` on its full stimulus as well and compares every output
+with the default build (`results/accuracy/schedule_equivalence.csv`).
 
 ## 9. Extensions beyond the brief
 
 The brief fixes three designs (sections 3.4, 3.5) that all feed the common
 multiplier datapath. Synthesis of those three shows that the datapath's four
-16 x 18 multipliers set both the clock period and most of the area
-(`results/synth/`). The two extensions below explore what that finding
-suggests. They are additions: with `UNROLL = 1` and `ARCH` 0..2 the core is
+16 x 18 multipliers set the clock period: one ladder step below the achieved
+clock, the multiplier stage fails first in every UNROLL = 1 core with the
+datapath (`results/synth/critical_paths.csv`). They are most of the area of
+lut256 and fold14 (55.9 % and 52.2 % at the common clock), but not of pipe14
+(27.0 %), whose fourteen rotation stages are larger
+(`results/synth/area_common.csv`). The two extensions below explore what the
+multipliers' share suggests. They are additions: with `UNROLL = 1` and `ARCH` 0..2 the core is
 the core of sections 3 and 4, bit for bit and cycle for cycle. Six files of
 that core differ from the core without the extensions: `cordic_common.sv`,
 `trig_cordic_pipe.sv`, `park_core.sv` and `files.f` in text,

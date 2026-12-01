@@ -4,6 +4,31 @@
 # a fresh shell.  Simulator and synthesis scratch goes to build/; committed
 # measurements go to results/.  A new target documents itself with a
 # "## description" comment after its name, which `make help` lists.
+#
+# `make all` regenerates every committed result from an empty build/, and
+# `make check` runs every inexpensive consistency check.  The steps of
+# `make all`, in dependency order, and what each reads from an earlier step
+# (docs/DESIGN.md section 8 has the same table):
+#
+#   step           writes                   reads from earlier steps
+#   gen-check      (nothing)                rtl/gen, params/constants.json against their generator
+#   netlists       build/syn/gls (DC)       results/synth as committed (the netlists' periods)
+#   test           results/tests (VCS)      build/syn/gls (the gate-level netlists)
+#   test-xrun      results/tests (Xcelium)  build/syn/gls
+#   synth          results/synth            results/tests/summary_vcs.csv (observed cycles)
+#   demo           results/robot            results/synth (achieved clocks, areas, tie thresholds)
+#   gls            results/gls              results/synth (periods, rows, thresholds),
+#                                           results/robot (the traces of the duty workloads)
+#   pnr            results/pnr              results/synth (rows, achieved clocks, thresholds)
+#   accuracy       results/accuracy         results/synth (areas, area tie threshold)
+#   cycle          results/cycle            results/synth (clocks, thresholds), results/robot
+#   figures        docs/figures             results/synth, results/pnr, results/tests
+#   check          (nothing)                everything above
+#   reproducibility  results/REPRODUCIBILITY.md  the commit make all started from, build/all
+#
+# The regression runs first: it reads only committed results, consistent at
+# the starting commit (its stale-input tests check that), and synthesis reads
+# its observed cycle counts.  Every later step reads only steps before it.
 
 SHELL         := /bin/bash
 .SHELLFLAGS   := -e -o pipefail -c
@@ -32,7 +57,8 @@ TEST_RESULTS := results/tests
 TEST_STAGE   := build/test_record
 
 .PHONY: help setup gen gen-check test figures figures-check sweep accuracy accuracy-report \
-        cycle cycle-report synth synth-report netlists gls pnr pnr-report demo demo-report demo-model clean
+        cycle cycle-report synth synth-report netlists gls pnr pnr-report demo demo-report demo-model clean \
+        all check reproducibility reproducibility-report
 
 help: ## list the targets and variables
 	@echo "targets:"
@@ -157,6 +183,47 @@ demo-report: ## rebuild results/robot's metrics, tables, figures and animations 
 
 demo-model: ## the same closed loop with the integer model instead of a simulator; writes build/robot-model, never results/robot
 	$(ENV) python -m robot.run_demo --backend model --configs $(DEMO_CONFIGS) --animate $(DEMO_ANIMATE) --out build/robot-model
+
+# ---- everything, and every inexpensive check --------------------------------
+# The steps of `make all` (table at the top); test-xrun is `make test SIM=xrun`.
+ALL_STEPS  := gen-check netlists test test-xrun synth demo gls pnr accuracy cycle figures check
+ALL_DIR    := build/all
+ALL_RECORD := $(ALL_DIR)/steps.csv
+
+all: ## every result from an empty build/, in dependency order (about 10 h), then check and compare
+	@if [ -d build ] && [ -n "$$(ls -A build)" ]; then \
+	    echo "make all starts from an empty build/; run 'make clean' first" >&2; exit 2; fi
+	mkdir -p $(ALL_DIR)
+	git rev-parse HEAD > $(ALL_DIR)/start_commit
+	echo "step,command,start_utc,end_utc,wall_s,exit_status" > $(ALL_RECORD)
+	for step in $(ALL_STEPS); do \
+	    case $$step in \
+	        test) args="test SIM=vcs";; \
+	        test-xrun) args="test SIM=xrun";; \
+	        *) args=$$step;; \
+	    esac; \
+	    start=$$(date -u +%s); \
+	    if $(MAKE) --no-print-directory $$args; then status=0; else status=$$?; fi; \
+	    end=$$(date -u +%s); \
+	    echo "$$step,make $$args,$$(date -u -d @$$start +%FT%TZ),$$(date -u -d @$$end +%FT%TZ),$$((end - start)),$$status" \
+	        >> $(ALL_RECORD); \
+	    if [ $$status -ne 0 ]; then echo "make all: step $$step failed (exit $$status)" >&2; exit $$status; fi; \
+	done
+	$(MAKE) --no-print-directory reproducibility
+
+check: ## every inexpensive check: constants, figures, layout, synthesis, stale inputs, model tests (no simulator)
+	$(ENV) python scripts/gen_constants.py --check
+	$(ENV) python docs/figures/make_figures.py --check
+	$(ENV) python pnr/check_pnr.py
+	$(ENV) python -m pytest -q -p no:cacheprovider -m "not rtl" $(PYTEST_ARGS)
+
+reproducibility: ## compare results/ and docs/figures with the commit make all started from (build/all)
+	$(ENV) python scripts/reproducibility.py compare --before "$$(cat $(ALL_DIR)/start_commit)" \
+	    --steps $(ALL_RECORD)
+	$(MAKE) --no-print-directory reproducibility-report
+
+reproducibility-report: ## rewrite results/REPRODUCIBILITY.md from its CSV files and scripts/reproducibility_notes.csv
+	$(ENV) python scripts/reproducibility.py report
 
 clean: ## remove build/ (simulator and synthesis scratch) and Python caches
 	rm -rf build .pytest_cache
