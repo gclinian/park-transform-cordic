@@ -1,0 +1,245 @@
+config,path,arc,instance,cell,from_pin,from_edge,to_pin,to_transition,sta_incr_ps,sdf_ps,sdf_opposite_edge_ps,sim_isolated,sim_equal_sdf,sim_equal_opposite_edge,sim_other,sim_applied
+lut256,reg2reg,0,u_dp/mode_d1_reg,DFFX2_RVT,CLK,posedge,QN,rise,180,180,,76,76,0,0,sdf
+lut256,reg2reg,1,u_dp/U298,INVX8_RVT,A,posedge,Y,fall,87,87,,76,76,0,0,sdf
+lut256,reg2reg,2,u_dp/U1115,XNOR2X1_RVT,A1,negedge,Y,fall,119,119,118,19,19,0,0,sdf
+lut256,reg2reg,3,u_dp/U1543,NAND2X0_RVT,A1,negedge,Y,rise,74,74,,19,19,0,0,sdf
+lut256,reg2reg,4,u_dp/U1545,OAI21X2_RVT,A1,posedge,Y,fall,120,120,,10,10,0,0,sdf
+lut256,reg2reg,5,u_dp/U1549,AOI21X1_RVT,A1,negedge,Y,rise,101,101,,1,1,0,0,sdf
+lut256,reg2reg,6,u_dp/U56,OAI21X1_RVT,A2,posedge,Y,fall,102,102,,0,0,0,0,not observed
+lut256,reg2reg,7,u_dp/U252,AOI21X2_RVT,A3,negedge,Y,rise,87,87,,40,40,0,0,sdf
+lut256,reg2reg,8,u_dp/U1136,INVX4_RVT,A,posedge,Y,fall,44,44,,103,103,0,0,sdf
+lut256,reg2reg,9,u_dp/U1737,AOI21X1_RVT,A1,negedge,Y,rise,106,106,,5,5,0,0,sdf
+lut256,reg2reg,10,u_dp/U122,XOR2X1_RVT,A1,posedge,Y,fall,119,119,77,15,0,15,0,opposite
+lut256,reg2reg,11,u_dp/U1740,NAND2X0_RVT,A2,negedge,Y,rise,80,80,,19,19,0,0,sdf
+lut256,reg2reg,12,u_dp/U447,NOR2X0_RVT,A1,posedge,Y,fall,105,105,,4,4,0,0,sdf
+lut256,reg2reg,13,u_dp/U1780,NAND2X0_RVT,A1,negedge,Y,rise,45,45,,2,2,0,0,sdf
+lut256,reg2reg,14,u_dp/U1781,NOR2X0_RVT,A2,posedge,Y,fall,114,114,,0,0,0,0,not observed
+lut256,reg2reg,15,u_dp/U1782,NAND2X0_RVT,A2,negedge,Y,rise,89,89,,0,0,0,0,not observed
+lut256,reg2reg,16,u_dp/U1093,XNOR2X1_RVT,A1,posedge,Y,fall,108,108,108,0,0,0,0,not observed
+lut256,reg2reg,17,u_dp/U1840,NOR2X0_RVT,A2,negedge,Y,rise,75,75,,74,74,0,0,sdf
+lut256,reg2reg,18,u_dp/U766,OR2X1_RVT,A2,posedge,Y,rise,49,49,,88,88,0,0,sdf
+lut256,reg2reg,19,u_dp/v_reg_13_,DFFX1_RVT,D,posedge,CLK,setup check,46,46,,,,,,setup check
+lut256,in2reg,0,g_lut_u_trig/U25,OR2X1_RVT,A1,posedge,Y,rise,76,76,,19,19,0,0,sdf
+lut256,in2reg,1,g_lut_u_trig/U114,OR2X2_RVT,A2,posedge,Y,rise,62,62,,4,4,0,0,sdf
+lut256,in2reg,2,g_lut_u_trig/U8,OR2X2_RVT,A2,posedge,Y,rise,65,65,,6,6,0,0,sdf
+lut256,in2reg,3,g_lut_u_trig/U125,OA21X2_RVT,A3,posedge,Y,rise,118,118,,0,0,0,0,not observed
+lut256,in2reg,4,g_lut_u_trig/u_rom_b/U72,INVX4_RVT,A,posedge,Y,fall,40,40,,81,81,0,0,sdf
+lut256,in2reg,5,g_lut_u_trig/u_rom_b/U66,OR2X2_RVT,A1,negedge,Y,fall,91,91,,79,79,0,0,sdf
+lut256,in2reg,6,g_lut_u_trig/u_rom_b/U73,OR2X2_RVT,A2,negedge,Y,fall,88,88,,18,18,0,0,sdf
+lut256,in2reg,7,g_lut_u_trig/u_rom_b/U37,NOR2X0_RVT,A2,negedge,Y,rise,95,95,,3,3,0,0,sdf
+lut256,in2reg,8,g_lut_u_trig/u_rom_b/U114,INVX2_RVT,A,posedge,Y,fall,37,37,,22,22,0,0,sdf
+lut256,in2reg,9,g_lut_u_trig/u_rom_b/U69,OA221X1_RVT,A2,negedge,Y,fall,120,120,,4,4,0,0,sdf
+lut256,in2reg,10,g_lut_u_trig/u_rom_b/U117,AND4X1_RVT,A2,negedge,Y,fall,107,107,,31,31,0,0,sdf
+lut256,in2reg,11,g_lut_u_trig/u_rom_b/U149,AND4X1_RVT,A1,negedge,Y,fall,86,86,,63,63,0,0,sdf
+lut256,in2reg,12,g_lut_u_trig/u_rom_b/U150,NAND3X0_RVT,A3,negedge,Y,rise,44,44,,57,57,0,0,sdf
+lut256,in2reg,13,g_lut_u_trig/u_rom_b/U161,AO22X1_RVT,A2,posedge,Y,rise,88,88,,1,1,0,0,sdf
+lut256,in2reg,14,g_lut_u_trig/u_rom_b/U162,AO221X1_RVT,A5,posedge,Y,rise,81,81,,19,19,0,0,sdf
+lut256,in2reg,15,g_lut_u_trig/u_rom_b/U189,OR2X1_RVT,A1,posedge,Y,rise,62,62,,40,40,0,0,sdf
+lut256,in2reg,16,g_lut_u_trig/u_rom_b/U193,OR2X1_RVT,A1,posedge,Y,rise,57,57,,94,94,0,0,sdf
+lut256,in2reg,17,g_lut_u_trig/u_rom_b/U194,OR2X1_RVT,A2,posedge,Y,rise,50,50,,89,89,0,0,sdf
+lut256,in2reg,18,g_lut_u_trig/b_l1_reg_3_,DFFX1_RVT,D,posedge,CLK,setup check,45,45,,,,,,setup check
+fold14,reg2reg,0,g_fold_u_trig/out_x_reg_5_,DFFX2_RVT,CLK,posedge,QN,rise,141,141,,72,72,0,0,sdf
+fold14,reg2reg,1,g_fold_u_trig/U19,INVX2_RVT,A,posedge,Y,fall,34,34,,72,72,0,0,sdf
+fold14,reg2reg,2,u_dp/U854,XOR2X2_RVT,A2,negedge,Y,rise,111,111,91,21,21,0,0,sdf
+fold14,reg2reg,3,u_dp/U176,INVX4_RVT,A,posedge,Y,fall,52,52,,71,71,0,0,sdf
+fold14,reg2reg,4,u_dp/U76,AND2X2_RVT,A1,negedge,Y,fall,96,96,,11,11,0,0,sdf
+fold14,reg2reg,5,u_dp/U60,INVX1_RVT,A,negedge,Y,rise,67,67,,52,52,0,0,sdf
+fold14,reg2reg,6,u_dp/U560,OAI22X1_RVT,A4,posedge,Y,fall,93,93,,2,2,0,0,sdf
+fold14,reg2reg,7,u_dp/U3133,FADDX1_RVT,A,negedge,S,rise,152,152,98,6,6,0,0,sdf
+fold14,reg2reg,8,u_dp/U3203,FADDX1_RVT,CI,posedge,CO,rise,102,102,,3,3,0,0,sdf
+fold14,reg2reg,9,u_dp/U3161,FADDX1_RVT,B,posedge,CO,rise,114,114,,15,15,0,0,sdf
+fold14,reg2reg,10,u_dp/U3163,XOR3X2_RVT,A1,posedge,Y,fall,168,168,164,3,0,3,0,opposite
+fold14,reg2reg,11,u_dp/U3376,NAND2X0_RVT,A2,negedge,Y,rise,78,78,,11,11,0,0,sdf
+fold14,reg2reg,12,u_dp/U3378,OA21X1_RVT,A1,posedge,Y,rise,94,94,,22,22,0,0,sdf
+fold14,reg2reg,13,u_dp/U400,INVX1_RVT,A,posedge,Y,fall,29,29,,84,84,0,0,sdf
+fold14,reg2reg,14,u_dp/U3381,AOI21X1_RVT,A1,negedge,Y,rise,94,94,,4,4,0,0,sdf
+fold14,reg2reg,15,u_dp/U3382,OA21X1_RVT,A3,posedge,Y,rise,61,61,,47,47,0,0,sdf
+fold14,reg2reg,16,u_dp/U186,INVX1_RVT,A,posedge,Y,fall,21,21,,111,111,0,0,sdf
+fold14,reg2reg,17,u_dp/U3383,AO21X1_RVT,A3,negedge,Y,fall,60,60,,66,66,0,0,sdf
+fold14,reg2reg,18,u_dp/U3384,INVX4_RVT,A,negedge,Y,rise,39,39,,112,112,0,0,sdf
+fold14,reg2reg,19,u_dp/U3435,OAI21X2_RVT,A2,posedge,Y,fall,105,105,,1,1,0,0,sdf
+fold14,reg2reg,20,u_dp/U3437,XNOR2X2_RVT,A1,negedge,Y,rise,90,90,90,20,20,0,0,sdf
+fold14,reg2reg,21,u_dp/p_xs_reg_27_,DFFX1_RVT,D,posedge,CLK,setup check,49,49,,,,,,setup check
+fold14,in2reg,0,g_fold_u_trig/U183,INVX1_RVT,A,negedge,Y,rise,20,20,,1,1,0,0,sdf
+fold14,in2reg,1,g_fold_u_trig/U178,OR2X1_RVT,A1,posedge,Y,rise,54,54,,1,1,0,0,sdf
+fold14,in2reg,2,g_fold_u_trig/U170,OR2X4_RVT,A2,posedge,Y,rise,110,110,,300,300,0,0,sdf
+fold14,in2reg,3,g_fold_u_trig/U206,AND2X4_RVT,A1,posedge,Y,rise,128,128,,0,0,0,0,not observed
+fold14,in2reg,4,g_fold_u_trig/U205,INVX8_RVT,A,posedge,Y,fall,77,77,,300,300,0,0,sdf
+fold14,in2reg,5,g_fold_u_trig/U962,OAI22X1_RVT,A2,negedge,Y,rise,108,108,,0,0,0,0,not observed
+fold14,in2reg,6,g_fold_u_trig/cnt_reg_1_,DFFSSRX2_RVT,D,posedge,CLK,setup check,146,146,,,,,,setup check
+fold14-hold0,reg2reg,0,g_fold_u_trig/cnt_reg_1_,DFFSSRX1_RVT,CLK,posedge,Q,fall,212,212,,1199,1199,0,0,sdf
+fold14-hold0,reg2reg,1,g_fold_u_trig/U14,NAND2X2_RVT,A2,negedge,Y,rise,132,132,,299,299,0,0,sdf
+fold14-hold0,reg2reg,2,g_fold_u_trig/U327,INVX8_RVT,A,posedge,Y,fall,60,60,,1199,1199,0,0,sdf
+fold14-hold0,reg2reg,3,g_fold_u_trig/U333,AO22X1_RVT,A1,negedge,Y,fall,90,90,,292,292,0,0,sdf
+fold14-hold0,reg2reg,4,g_fold_u_trig/U143,OR3X1_RVT,A1,negedge,Y,fall,97,97,,876,876,0,0,sdf
+fold14-hold0,reg2reg,5,g_fold_u_trig/U178,OA22X1_RVT,A2,negedge,Y,fall,79,79,,67,67,0,0,sdf
+fold14-hold0,reg2reg,6,g_fold_u_trig/U340,NAND2X0_RVT,A2,negedge,Y,rise,54,54,,655,655,0,0,sdf
+fold14-hold0,reg2reg,7,g_fold_u_trig/U341,XNOR2X1_RVT,A1,posedge,Y,rise,124,124,124,536,536,0,0,sdf
+fold14-hold0,reg2reg,8,g_fold_u_trig/U109,NOR2X0_RVT,A2,posedge,Y,fall,88,88,,487,487,0,0,sdf
+fold14-hold0,reg2reg,9,g_fold_u_trig/U21,OAI21X1_RVT,A1,negedge,Y,rise,128,128,,87,87,0,0,sdf
+fold14-hold0,reg2reg,10,g_fold_u_trig/U419,AOI21X1_RVT,A1,posedge,Y,fall,92,92,,59,59,0,0,sdf
+fold14-hold0,reg2reg,11,g_fold_u_trig/U420,OAI21X2_RVT,A3,negedge,Y,rise,96,96,,347,347,0,0,sdf
+fold14-hold0,reg2reg,12,g_fold_u_trig/U476,AO21X1_RVT,A1,posedge,Y,rise,85,85,,0,0,0,0,not observed
+fold14-hold0,reg2reg,13,g_fold_u_trig/U53,INVX1_RVT,A,posedge,Y,fall,31,31,,1747,1747,0,0,sdf
+fold14-hold0,reg2reg,14,g_fold_u_trig/U517,OA21X1_RVT,A2,negedge,Y,fall,67,67,,144,144,0,0,sdf
+fold14-hold0,reg2reg,15,g_fold_u_trig/U50,INVX1_RVT,A,negedge,Y,rise,33,33,,1700,1700,0,0,sdf
+fold14-hold0,reg2reg,16,g_fold_u_trig/U288,AOI21X1_RVT,A1,posedge,Y,fall,94,94,,221,221,0,0,sdf
+fold14-hold0,reg2reg,17,g_fold_u_trig/U5,XOR2X1_RVT,A1,negedge,Y,rise,103,103,66,247,247,0,0,sdf
+fold14-hold0,reg2reg,18,g_fold_u_trig/U522,AOI21X1_RVT,A1,posedge,Y,fall,92,92,,1276,1276,0,0,sdf
+fold14-hold0,reg2reg,19,g_fold_u_trig/U523,NAND2X0_RVT,A2,negedge,Y,rise,39,39,,1280,1280,0,0,sdf
+fold14-hold0,reg2reg,20,g_fold_u_trig/rot_reg_x__18_,DFFX1_RVT,D,posedge,CLK,setup check,56,56,,,,,,setup check
+fold14-hold0,in2reg,0,g_fold_u_trig/U171,INVX1_RVT,A,negedge,Y,rise,20,20,,1,1,0,0,sdf
+fold14-hold0,in2reg,1,g_fold_u_trig/U164,OR2X1_RVT,A1,posedge,Y,rise,54,54,,1,1,0,0,sdf
+fold14-hold0,in2reg,2,g_fold_u_trig/U160,OR2X4_RVT,A2,posedge,Y,rise,110,110,,300,300,0,0,sdf
+fold14-hold0,in2reg,3,g_fold_u_trig/U182,AND2X4_RVT,A1,posedge,Y,rise,128,128,,0,0,0,0,not observed
+fold14-hold0,in2reg,4,g_fold_u_trig/U181,INVX8_RVT,A,posedge,Y,fall,77,77,,300,300,0,0,sdf
+fold14-hold0,in2reg,5,g_fold_u_trig/U600,OAI22X1_RVT,A2,negedge,Y,rise,108,108,,0,0,0,0,not observed
+fold14-hold0,in2reg,6,g_fold_u_trig/cnt_reg_1_,DFFSSRX1_RVT,D,posedge,CLK,setup check,146,146,,,,,,setup check
+pipe14,reg2reg,0,g_pipe_u_trig/out_y_reg_13_,DFFX1_RVT,CLK,posedge,Q,fall,167,167,,78,78,0,0,sdf
+pipe14,reg2reg,1,u_dp/U147,INVX2_RVT,A,negedge,Y,rise,58,58,,78,78,0,0,sdf
+pipe14,reg2reg,2,u_dp/U1007,XNOR2X2_RVT,A1,posedge,Y,rise,105,105,106,19,19,0,0,sdf
+pipe14,reg2reg,3,u_dp/U73,NOR2X0_RVT,A1,posedge,Y,fall,114,114,,19,19,0,0,sdf
+pipe14,reg2reg,4,u_dp/U745,INVX8_RVT,A,negedge,Y,rise,67,67,,56,56,0,0,sdf
+pipe14,reg2reg,5,u_dp/U347,OAI22X1_RVT,A4,posedge,Y,fall,93,93,,3,3,0,0,sdf
+pipe14,reg2reg,6,u_dp/U1951,FADDX1_RVT,A,negedge,S,rise,152,152,98,7,7,0,0,sdf
+pipe14,reg2reg,7,u_dp/U2107,FADDX1_RVT,CI,posedge,CO,rise,98,98,,9,9,0,0,sdf
+pipe14,reg2reg,8,u_dp/U1985,FADDX1_RVT,CI,posedge,S,fall,151,151,95,6,0,6,0,opposite
+pipe14,reg2reg,9,u_dp/U2110,FADDX1_RVT,CI,negedge,S,rise,153,153,89,9,9,0,0,sdf
+pipe14,reg2reg,10,u_dp/U584,NOR2X0_RVT,A2,posedge,Y,fall,87,87,,32,32,0,0,sdf
+pipe14,reg2reg,11,u_dp/U2323,OAI21X1_RVT,A2,negedge,Y,rise,112,112,,3,3,0,0,sdf
+pipe14,reg2reg,12,u_dp/U2324,AOI21X1_RVT,A3,posedge,Y,fall,70,70,,13,13,0,0,sdf
+pipe14,reg2reg,13,u_dp/U2325,OA21X1_RVT,A3,negedge,Y,fall,55,55,,31,31,0,0,sdf
+pipe14,reg2reg,14,u_dp/U1078,OA21X1_RVT,A3,negedge,Y,fall,85,85,,30,30,0,0,sdf
+pipe14,reg2reg,15,u_dp/U1069,INVX4_RVT,A,negedge,Y,rise,41,41,,88,88,0,0,sdf
+pipe14,reg2reg,16,u_dp/U1077,AO21X1_RVT,A1,posedge,Y,rise,83,83,,6,6,0,0,sdf
+pipe14,reg2reg,17,u_dp/U10,XNOR2X1_RVT,A1,posedge,Y,rise,108,108,106,21,0,21,0,opposite
+pipe14,reg2reg,18,u_dp/p_yc_reg_25_,DFFX1_RVT,D,posedge,CLK,setup check,51,51,,,,,,setup check
+pipe14,in2reg,0,g_pipe_u_trig/U562,INVX4_RVT,A,negedge,Y,rise,45,45,,1,1,0,0,sdf
+pipe14,in2reg,1,g_pipe_u_trig/vld_reg_0_,DFFSSRX1_RVT,RSTB,posedge,CLK,setup check,120,120,,,,,,setup check
+rfold14,reg2reg,0,g_rfold_u_rot/cnt_reg_3_,DFFX1_RVT,CLK,posedge,Q,rise,168,168,,300,300,0,0,sdf
+rfold14,reg2reg,1,g_rfold_u_rot/U363,INVX1_RVT,A,posedge,Y,fall,23,23,,300,300,0,0,sdf
+rfold14,reg2reg,2,g_rfold_u_rot/U829,AND2X2_RVT,A2,negedge,Y,fall,87,87,,0,0,0,0,not observed
+rfold14,reg2reg,3,g_rfold_u_rot/U121,INVX4_RVT,A,negedge,Y,rise,66,66,,300,300,0,0,sdf
+rfold14,reg2reg,4,g_rfold_u_rot/U1814,NOR2X2_RVT,A1,posedge,Y,fall,122,122,,0,0,0,0,not observed
+rfold14,reg2reg,5,g_rfold_u_rot/U2022,AO22X1_RVT,A2,negedge,Y,fall,85,85,,23,23,0,0,sdf
+rfold14,reg2reg,6,g_rfold_u_rot/U2023,NOR2X0_RVT,A1,negedge,Y,rise,78,78,,227,227,0,0,sdf
+rfold14,reg2reg,7,g_rfold_u_rot/U631,NAND3X0_RVT,A1,posedge,Y,fall,57,57,,419,419,0,0,sdf
+rfold14,reg2reg,8,g_rfold_u_rot/U90,XNOR2X1_RVT,A1,negedge,Y,rise,129,129,121,299,299,0,0,sdf
+rfold14,reg2reg,9,g_rfold_u_rot/U312,NOR2X0_RVT,A2,posedge,Y,fall,83,83,,605,605,0,0,sdf
+rfold14,reg2reg,10,g_rfold_u_rot/U303,INVX0_RVT,A,negedge,Y,rise,34,34,,1162,1162,0,0,sdf
+rfold14,reg2reg,11,g_rfold_u_rot/U916,AO21X1_RVT,A2,posedge,Y,rise,77,77,,156,156,0,0,sdf
+rfold14,reg2reg,12,g_rfold_u_rot/U2035,AOI21X1_RVT,A3,posedge,Y,fall,78,78,,356,356,0,0,sdf
+rfold14,reg2reg,13,g_rfold_u_rot/U924,OA21X1_RVT,A1,negedge,Y,fall,75,75,,3,3,0,0,sdf
+rfold14,reg2reg,14,g_rfold_u_rot/U920,INVX1_RVT,A,negedge,Y,rise,36,36,,2186,2186,0,0,sdf
+rfold14,reg2reg,15,g_rfold_u_rot/U287,AOI21X1_RVT,A1,posedge,Y,fall,110,110,,0,0,0,0,not observed
+rfold14,reg2reg,16,g_rfold_u_rot/U2354,OAI21X2_RVT,A2,negedge,Y,rise,113,113,,0,0,0,0,not observed
+rfold14,reg2reg,17,g_rfold_u_rot/U2375,FADDX1_RVT,CI,posedge,CO,rise,92,92,,274,274,0,0,sdf
+rfold14,reg2reg,18,g_rfold_u_rot/U2356,XOR2X2_RVT,A1,posedge,Y,fall,97,97,63,542,0,542,0,opposite
+rfold14,reg2reg,19,g_rfold_u_rot/U2357,AO22X1_RVT,A1,negedge,Y,fall,73,73,,1528,1528,0,0,sdf
+rfold14,reg2reg,20,g_rfold_u_rot/U1275,NOR2X0_RVT,A1,negedge,Y,rise,79,79,,1650,1650,0,0,sdf
+rfold14,reg2reg,21,g_rfold_u_rot/U2360,NAND3X0_RVT,A1,posedge,Y,fall,44,44,,1666,1666,0,0,sdf
+rfold14,reg2reg,22,g_rfold_u_rot/rot_reg_y__24_,DFFX1_RVT,D,negedge,CLK,setup check,45,45,,,,,,setup check
+rfold14,in2reg,0,g_rfold_u_rot/U1107,OR2X1_RVT,A1,posedge,Y,rise,73,73,,21,21,0,0,sdf
+rfold14,in2reg,1,g_rfold_u_rot/U1105,OR3X1_RVT,A3,posedge,Y,rise,81,81,,3,3,0,0,sdf
+rfold14,in2reg,2,g_rfold_u_rot/U838,OR2X1_RVT,A2,posedge,Y,rise,65,65,,7,7,0,0,sdf
+rfold14,in2reg,3,g_rfold_u_rot/U114,OR2X1_RVT,A2,posedge,Y,rise,71,71,,0,0,0,0,not observed
+rfold14,in2reg,4,g_rfold_u_rot/U1100,OR3X1_RVT,A2,posedge,Y,rise,92,92,,0,0,0,0,not observed
+rfold14,in2reg,5,g_rfold_u_rot/U205,OR2X1_RVT,A2,posedge,Y,rise,64,64,,1,1,0,0,sdf
+rfold14,in2reg,6,g_rfold_u_rot/U1101,OR2X2_RVT,A2,posedge,Y,rise,62,62,,0,0,0,0,not observed
+rfold14,in2reg,7,g_rfold_u_rot/U1518,OR2X2_RVT,A2,posedge,Y,rise,58,58,,1,1,0,0,sdf
+rfold14,in2reg,8,g_rfold_u_rot/U1108,OR2X2_RVT,A2,posedge,Y,rise,61,61,,1,1,0,0,sdf
+rfold14,in2reg,9,g_rfold_u_rot/U575,OR2X2_RVT,A2,posedge,Y,rise,61,61,,1,1,0,0,sdf
+rfold14,in2reg,10,g_rfold_u_rot/U534,OR2X2_RVT,A2,posedge,Y,rise,58,58,,0,0,0,0,not observed
+rfold14,in2reg,11,g_rfold_u_rot/U488,INVX1_RVT,A,posedge,Y,fall,21,21,,1,1,0,0,sdf
+rfold14,in2reg,12,g_rfold_u_rot/U64,OR2X1_RVT,A2,negedge,Y,fall,52,52,,1,1,0,0,sdf
+rfold14,in2reg,13,g_rfold_u_rot/U198,XNOR2X1_RVT,A1,negedge,Y,rise,116,116,117,22,22,0,0,sdf
+rfold14,in2reg,14,g_rfold_u_rot/U1520,INVX1_RVT,A,posedge,Y,fall,24,24,,70,70,0,0,sdf
+rfold14,in2reg,15,g_rfold_u_rot/U213,OR2X1_RVT,A2,negedge,Y,fall,70,70,,70,70,0,0,sdf
+rfold14,in2reg,16,g_rfold_u_rot/U1549,OR2X2_RVT,A1,negedge,Y,fall,76,76,,104,104,0,0,sdf
+rfold14,in2reg,17,g_rfold_u_rot/U285,NBUFFX16_RVT,A,negedge,Y,fall,71,71,,152,152,0,0,sdf
+rfold14,in2reg,18,g_rfold_u_rot/U250,INVX1_RVT,A,negedge,Y,rise,35,35,,152,152,0,0,sdf
+rfold14,in2reg,19,g_rfold_u_rot/U989,AO21X1_RVT,A2,posedge,Y,rise,78,78,,29,29,0,0,sdf
+rfold14,in2reg,20,g_rfold_u_rot/U988,AO21X1_RVT,A3,posedge,Y,rise,50,50,,2397,2397,0,0,sdf
+rfold14,in2reg,21,g_rfold_u_rot/U990,OR3X1_RVT,A2,posedge,Y,rise,71,71,,2458,2458,0,0,sdf
+rfold14,in2reg,22,g_rfold_u_rot/rot_reg_y__13_,DFFX1_RVT,D,posedge,CLK,setup check,49,49,,,,,,setup check
+rfold14-hold0,reg2reg,0,g_rfold_u_rot/cnt_reg_1_,DFFSSRX1_RVT,CLK,posedge,Q,fall,187,187,,1199,1199,0,0,sdf
+rfold14-hold0,reg2reg,1,g_rfold_u_rot/U834,OR2X1_RVT,A1,negedge,Y,fall,79,79,,299,299,0,0,sdf
+rfold14-hold0,reg2reg,2,g_rfold_u_rot/U157,INVX4_RVT,A,negedge,Y,rise,32,32,,1199,1199,0,0,sdf
+rfold14-hold0,reg2reg,3,g_rfold_u_rot/U1361,NBUFFX8_RVT,A,posedge,Y,rise,54,54,,1199,1199,0,0,sdf
+rfold14-hold0,reg2reg,4,g_rfold_u_rot/U809,INVX16_RVT,A,posedge,Y,fall,30,30,,1199,1199,0,0,sdf
+rfold14-hold0,reg2reg,5,g_rfold_u_rot/U1465,NOR2X0_RVT,A1,negedge,Y,rise,80,80,,463,463,0,0,sdf
+rfold14-hold0,reg2reg,6,g_rfold_u_rot/U108,NOR3X0_RVT,A1,posedge,Y,fall,117,117,,376,376,0,0,sdf
+rfold14-hold0,reg2reg,7,g_rfold_u_rot/U1468,NOR2X0_RVT,A2,negedge,Y,rise,80,80,,232,232,0,0,sdf
+rfold14-hold0,reg2reg,8,g_rfold_u_rot/U1469,OR2X1_RVT,A2,posedge,Y,rise,50,50,,453,453,0,0,sdf
+rfold14-hold0,reg2reg,9,g_rfold_u_rot/U97,OR2X1_RVT,A2,posedge,Y,rise,58,58,,358,358,0,0,sdf
+rfold14-hold0,reg2reg,10,g_rfold_u_rot/U1470,XNOR2X2_RVT,A1,posedge,Y,rise,95,95,94,261,261,0,0,sdf
+rfold14-hold0,reg2reg,11,g_rfold_u_rot/U76,NOR2X0_RVT,A2,posedge,Y,fall,85,85,,603,603,0,0,sdf
+rfold14-hold0,reg2reg,12,g_rfold_u_rot/U1518,OAI21X2_RVT,A2,negedge,Y,rise,110,110,,136,136,0,0,sdf
+rfold14-hold0,reg2reg,13,g_rfold_u_rot/U1522,AOI21X1_RVT,A1,posedge,Y,fall,90,90,,76,76,0,0,sdf
+rfold14-hold0,reg2reg,14,g_rfold_u_rot/U1523,OA21X1_RVT,A3,negedge,Y,fall,55,55,,426,426,0,0,sdf
+rfold14-hold0,reg2reg,15,g_rfold_u_rot/U1524,OA21X1_RVT,A3,negedge,Y,fall,79,79,,558,558,0,0,sdf
+rfold14-hold0,reg2reg,16,g_rfold_u_rot/U2257,OA21X1_RVT,A2,negedge,Y,fall,78,78,,10,10,0,0,sdf
+rfold14-hold0,reg2reg,17,g_rfold_u_rot/U235,INVX2_RVT,A,negedge,Y,rise,28,28,,1729,1729,0,0,sdf
+rfold14-hold0,reg2reg,18,g_rfold_u_rot/U199,AOI21X1_RVT,A1,posedge,Y,fall,94,94,,53,53,0,0,sdf
+rfold14-hold0,reg2reg,19,g_rfold_u_rot/U1174,XOR2X2_RVT,A1,negedge,Y,rise,92,92,59,155,155,0,0,sdf
+rfold14-hold0,reg2reg,20,g_rfold_u_rot/U2279,AO22X1_RVT,A3,posedge,Y,rise,63,63,,1068,1068,0,0,sdf
+rfold14-hold0,reg2reg,21,g_rfold_u_rot/U2280,AO21X1_RVT,A3,posedge,Y,rise,50,50,,1331,1331,0,0,sdf
+rfold14-hold0,reg2reg,22,g_rfold_u_rot/U975,AO21X1_RVT,A3,posedge,Y,rise,51,51,,1301,1301,0,0,sdf
+rfold14-hold0,reg2reg,23,g_rfold_u_rot/U2281,OR3X1_RVT,A3,posedge,Y,rise,63,63,,1294,1294,0,0,sdf
+rfold14-hold0,reg2reg,24,g_rfold_u_rot/rot_reg_x__21_,DFFX1_RVT,D,posedge,CLK,setup check,49,49,,,,,,setup check
+rfold14-hold0,in2reg,0,g_rfold_u_rot/U125,NBUFFX4_RVT,A,posedge,Y,rise,64,64,,80,80,0,0,sdf
+rfold14-hold0,in2reg,1,g_rfold_u_rot/U1286,FADDX1_RVT,CI,posedge,CO,rise,97,97,,9,9,0,0,sdf
+rfold14-hold0,in2reg,2,g_rfold_u_rot/U109,FADDX1_RVT,CI,posedge,CO,rise,110,110,,7,7,0,0,sdf
+rfold14-hold0,in2reg,3,g_rfold_u_rot/U1298,FADDX1_RVT,CI,posedge,CO,rise,107,107,,11,11,0,0,sdf
+rfold14-hold0,in2reg,4,g_rfold_u_rot/U1301,FADDX1_RVT,B,posedge,S,fall,170,170,126,14,0,14,0,opposite
+rfold14-hold0,in2reg,5,g_rfold_u_rot/U996,XNOR2X2_RVT,A1,negedge,Y,rise,104,104,104,15,15,0,0,sdf
+rfold14-hold0,in2reg,6,g_rfold_u_rot/U181,OR2X2_RVT,A2,posedge,Y,rise,64,64,,8,8,0,0,sdf
+rfold14-hold0,in2reg,7,g_rfold_u_rot/U236,INVX1_RVT,A,posedge,Y,fall,21,21,,31,31,0,0,sdf
+rfold14-hold0,in2reg,8,g_rfold_u_rot/U1046,AO21X1_RVT,A1,negedge,Y,fall,73,73,,5,5,0,0,sdf
+rfold14-hold0,in2reg,9,g_rfold_u_rot/U224,AOI21X1_RVT,A1,negedge,Y,rise,106,106,,2,2,0,0,sdf
+rfold14-hold0,in2reg,10,g_rfold_u_rot/U1894,OA21X1_RVT,A2,posedge,Y,rise,67,67,,0,0,0,0,not observed
+rfold14-hold0,in2reg,11,g_rfold_u_rot/U1895,OA21X2_RVT,A3,posedge,Y,rise,103,103,,44,44,0,0,sdf
+rfold14-hold0,in2reg,12,g_rfold_u_rot/U1060,OA21X1_RVT,A2,posedge,Y,rise,85,85,,1,1,0,0,sdf
+rfold14-hold0,in2reg,13,g_rfold_u_rot/U164,XNOR2X2_RVT,A1,posedge,Y,fall,91,91,91,12,12,0,0,sdf
+rfold14-hold0,in2reg,14,g_rfold_u_rot/U163,INVX2_RVT,A,negedge,Y,rise,22,22,,132,132,0,0,sdf
+rfold14-hold0,in2reg,15,g_rfold_u_rot/U2233,AND2X1_RVT,A1,posedge,Y,rise,48,48,,3,3,0,0,sdf
+rfold14-hold0,in2reg,16,g_rfold_u_rot/U2281,OR3X1_RVT,A1,posedge,Y,rise,74,74,,37,37,0,0,sdf
+rfold14-hold0,in2reg,17,g_rfold_u_rot/rot_reg_x__21_,DFFX1_RVT,D,posedge,CLK,setup check,49,49,,,,,,setup check
+rpipe14,reg2reg,0,g_rpipe_u_rot/rot_z_reg_10__23_,DFFX1_RVT,CLK,posedge,QN,rise,157,157,,72,72,0,0,sdf
+rpipe14,reg2reg,1,g_rpipe_u_rot/U1337,NBUFFX8_RVT,A,posedge,Y,rise,68,68,,72,72,0,0,sdf
+rpipe14,reg2reg,2,g_rpipe_u_rot/U3444,INVX4_RVT,A,posedge,Y,fall,50,50,,72,72,0,0,sdf
+rpipe14,reg2reg,3,g_rpipe_u_rot/U3445,XNOR2X2_RVT,A2,negedge,Y,rise,115,115,114,21,21,0,0,sdf
+rpipe14,reg2reg,4,g_rpipe_u_rot/U3446,NBUFFX8_RVT,A,posedge,Y,rise,64,64,,97,97,0,0,sdf
+rpipe14,reg2reg,5,g_rpipe_u_rot/U3477,NOR2X0_RVT,A1,posedge,Y,fall,86,86,,14,14,0,0,sdf
+rpipe14,reg2reg,6,g_rpipe_u_rot/U949,INVX0_RVT,A,negedge,Y,rise,34,34,,50,50,0,0,sdf
+rpipe14,reg2reg,7,g_rpipe_u_rot/U3479,NAND2X0_RVT,A1,posedge,Y,fall,50,50,,10,10,0,0,sdf
+rpipe14,reg2reg,8,g_rpipe_u_rot/U1681,OAI21X1_RVT,A1,negedge,Y,rise,132,132,,0,0,0,0,not observed
+rpipe14,reg2reg,9,g_rpipe_u_rot/U3504,AOI21X1_RVT,A3,posedge,Y,fall,70,70,,10,10,0,0,sdf
+rpipe14,reg2reg,10,g_rpipe_u_rot/U3505,OAI21X1_RVT,A3,negedge,Y,rise,90,90,,21,21,0,0,sdf
+rpipe14,reg2reg,11,g_rpipe_u_rot/U3506,AOI21X1_RVT,A3,posedge,Y,fall,76,76,,35,35,0,0,sdf
+rpipe14,reg2reg,12,g_rpipe_u_rot/U40,OAI21X1_RVT,A2,negedge,Y,rise,116,116,,5,5,0,0,sdf
+rpipe14,reg2reg,13,g_rpipe_u_rot/U3514,FADDX1_RVT,CI,posedge,CO,rise,95,95,,5,5,0,0,sdf
+rpipe14,reg2reg,14,g_rpipe_u_rot/U3513,FADDX1_RVT,CI,posedge,CO,rise,99,99,,3,3,0,0,sdf
+rpipe14,reg2reg,15,g_rpipe_u_rot/U3512,FADDX1_RVT,CI,posedge,CO,rise,99,99,,12,12,0,0,sdf
+rpipe14,reg2reg,16,g_rpipe_u_rot/U3511,FADDX1_RVT,CI,posedge,CO,rise,99,99,,3,3,0,0,sdf
+rpipe14,reg2reg,17,g_rpipe_u_rot/U3515,FADDX1_RVT,CI,posedge,CO,rise,99,99,,9,9,0,0,sdf
+rpipe14,reg2reg,18,g_rpipe_u_rot/U3516,FADDX1_RVT,CI,posedge,CO,rise,94,94,,8,8,0,0,sdf
+rpipe14,reg2reg,19,g_rpipe_u_rot/U408,XOR2X1_RVT,A1,posedge,Y,fall,116,116,73,26,0,26,0,opposite
+rpipe14,reg2reg,20,g_rpipe_u_rot/rot_x_reg_11__24_,DFFX1_RVT,D,negedge,CLK,setup check,38,38,,,,,,setup check
+rpipe14,in2reg,0,U4,NBUFFX8_RVT,A,negedge,Y,fall,65,65,,72,72,0,0,sdf
+rpipe14,in2reg,1,g_rpipe_u_rot/U309,INVX4_RVT,A,negedge,Y,rise,46,46,,72,72,0,0,sdf
+rpipe14,in2reg,2,g_rpipe_u_rot/U2183,FADDX1_RVT,B,posedge,S,fall,153,153,111,9,0,9,0,opposite
+rpipe14,in2reg,3,g_rpipe_u_rot/U2266,FADDX1_RVT,CI,negedge,S,rise,162,162,98,9,9,0,0,sdf
+rpipe14,in2reg,4,g_rpipe_u_rot/U2301,FADDX1_RVT,CI,posedge,S,fall,144,144,91,8,0,8,0,opposite
+rpipe14,in2reg,5,g_rpipe_u_rot/U993,INVX0_RVT,A,negedge,Y,rise,39,39,,74,74,0,0,sdf
+rpipe14,in2reg,6,g_rpipe_u_rot/U915,OR2X1_RVT,A1,posedge,Y,rise,72,72,,19,19,0,0,sdf
+rpipe14,in2reg,7,g_rpipe_u_rot/U2308,AO21X1_RVT,A1,posedge,Y,rise,83,83,,4,4,0,0,sdf
+rpipe14,in2reg,8,g_rpipe_u_rot/U2311,AO21X1_RVT,A2,posedge,Y,rise,79,79,,16,16,0,0,sdf
+rpipe14,in2reg,9,g_rpipe_u_rot/U2312,AOI21X1_RVT,A3,posedge,Y,fall,78,78,,12,12,0,0,sdf
+rpipe14,in2reg,10,g_rpipe_u_rot/U2319,OA21X1_RVT,A2,negedge,Y,fall,72,72,,3,3,0,0,sdf
+rpipe14,in2reg,11,g_rpipe_u_rot/U2939,OA21X2_RVT,A1,negedge,Y,fall,109,109,,0,0,0,0,not observed
+rpipe14,in2reg,12,g_rpipe_u_rot/U1474,OA21X1_RVT,A2,negedge,Y,fall,79,79,,0,0,0,0,not observed
+rpipe14,in2reg,13,g_rpipe_u_rot/U1574,XOR2X2_RVT,A1,negedge,Y,rise,99,99,66,5,5,0,0,sdf
+rpipe14,in2reg,14,g_rpipe_u_rot/U1573,AO22X1_RVT,A1,posedge,Y,rise,83,83,,1,1,0,0,sdf
+rpipe14,in2reg,15,g_rpipe_u_rot/U1575,OR2X1_RVT,A2,posedge,Y,rise,53,53,,64,64,0,0,sdf
+rpipe14,in2reg,16,g_rpipe_u_rot/rot_y_reg_0__21_,DFFX1_RVT,D,posedge,CLK,setup check,45,45,,,,,,setup check
