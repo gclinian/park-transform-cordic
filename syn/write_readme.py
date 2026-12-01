@@ -25,6 +25,9 @@ STAGE = ("post-synthesis, pre-layout static timing on the NLDM slow corner ss0p9
          "no wire RC delay)")
 KEY = ("lut256", "fold14", "pipe14", "rfold14", "rpipe14")
 DATAPATH_BITS = 171   # docs/DESIGN.md 3.2, the register inventory check_synth.py counts
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from parse_reports import TIE_NS  # noqa: E402  (the tie rule of the first-fail attribution)
+TIE_PS = round(TIE_NS * 1000)
 # What each warning code found in the runs means for this design (reviewed by
 # hand against the messages' text in messages.csv; a new code prints as "not
 # reviewed" until it is added here).
@@ -59,6 +62,37 @@ def table(header: list[str], rows: list[list]) -> str:
     out = ["| " + " | ".join(header) + " |", "|" + "|".join("---" for _ in header) + "|"]
     out += ["| " + " | ".join(str(c) for c in r) + " |" for r in rows]
     return "\n".join(out)
+
+
+def xstart_text(r: dict) -> str:
+    """What the netlist delivered from unknown flip-flops (xinit_check.csv)."""
+    if r["outputs"] in ("", "0"):
+        return ""
+    total, unknown, zero = int(r["outputs"]), int(r["outputs_unknown"]), int(r["outputs_zero"])
+    text = f"From unknown flip-flops {unknown:,} of the {total:,} outputs the testbench printed are unknown"
+    if unknown == total:
+        return text + "; the harness stops at the first one. "
+    known = total - unknown
+    return (text + f"; the other {known:,} are " + ("all u = v = 0" if zero == known else f"{zero:,} times u = v = 0")
+            + f" (the accepted requests include {int(r['requests_zero_vector']):,} with x = y = 0, whose result is 0 "
+            "whatever the rotation), and the harness stops at the first unknown one. ")
+
+
+def shifter_verdict(fold_mid: str, rfold_mid: str, fold_step: str, rfold_step: str) -> str:
+    """What the folded-minus-pipelined slopes say about the variable shifters."""
+    try:
+        mid, step = (float(fold_mid), float(rfold_mid)), (float(fold_step), float(rfold_step))
+    except ValueError:
+        return ""
+    if min(mid) > 0 and max(step) < 0:
+        return (f"Both differences point to the variable shifters costing the folded forms about {min(mid):.2f} to "
+                f"{max(mid):.2f} ns per copy, but they are at the resolution of these measurements.")
+    return "These differences do not show a consistent cost of the variable shifters."
+
+
+def within(value: float, best: float, pct_: float) -> bool:
+    """Whether ``value`` exceeds ``best`` by less than ``pct_`` percent (analyse_synth.within)."""
+    return value <= best * (1 + pct_ / 100) + 1e-12
 
 
 def num(text: str, digits: int = 0) -> str:
@@ -100,6 +134,39 @@ def block_of(point: str) -> str:
     return f"`{point}`"
 
 
+# Short names of parse_reports.STAGES for the tables.
+STAGE_SHORT = {"mult": "multiplier stage", "dp_sum": "datapath sum stage", "lut_rom": "LUT ROM read",
+               "coef": "coefficient register", "rotation": "rotation chain", "engine_ctrl": "engine control",
+               "rot_rotation": "rotator rotation registers", "rot_out": "rotator output",
+               "rot_ctrl": "rotator control", "output": "output port"}
+
+
+def limit_text(stages: str, classes: str) -> str:
+    """'multiplier stage = LUT ROM read', 'rotator input path', ...: the stages
+    that fail first (ties joined by '='); for the rotators, whose input and
+    register paths end in the same rotation registers, the path class tells
+    them apart."""
+    if not stages:
+        return ""
+    names = []
+    cs = classes.split("=")
+    for s in stages.split("="):
+        if s == "rot_rotation":
+            names += (["rotator input path"] if "in2reg" in cs else []) + (["rotator chain"] if "reg2reg" in cs else [])
+        else:
+            names.append(STAGE_SHORT.get(s, s))
+    return " = ".join(dict.fromkeys(names))
+
+
+def stages_list(text: str, classes_slack: dict | None = None) -> str:
+    """'mult:-0.019 lut_rom:-0.015' -> 'multiplier stage -0.019, LUT ROM read -0.015'."""
+    parts = []
+    for item in text.split():
+        key, slack = item.rsplit(":", 1)
+        parts.append(f"{STAGE_SHORT.get(key, key)} {slack}")
+    return ", ".join(parts)
+
+
 class Readme:
     def __init__(self):
         self.parts: list[str] = []
@@ -134,6 +201,9 @@ def main() -> None:
     rot = read_csv("rotator_vs_datapath.csv")
     fvp = read_csv("fold_vs_pipe.csv")
     nets = read_csv("netlists.csv")
+    variation = read_csv("variation.csv")
+    fits = read_csv("unroll_fit.csv")
+    xinit = read_csv("xinit_check.csv")
     sources = read_csv("analysis_sources.csv")
     flows = read_csv("flow_sources.csv")
     wlm = read_csv("wire_load_models.csv")
@@ -245,16 +315,19 @@ def main() -> None:
       "each path class (`timing_{reg2reg,in2reg,reg2out,in2out}.rpt`), every register bit after "
       "elaboration (`registers_elab.rpt`) and in the mapped netlist with its cell and whether its output "
       "feeds back to its input (`registers.rpt`), and the combinational area of logic cones the "
-      "hierarchy does not separate (`cones.rpt`: the cone of the datapath's product registers, i.e. the "
-      "four multipliers; the logic between the x/y pins and the first registers, i.e. the rotators' "
-      "gain-compensation constant multipliers; and others).")
+      "hierarchy does not separate (`cones.rpt`: the cells inside `u_dp` in the fan-in of the datapath's "
+      "product registers, i.e. the four multipliers, and the same fan-in without that restriction; the "
+      "logic between the x/y pins and the first registers, i.e. the rotators' gain-compensation constant "
+      "multipliers; and others). Every report that existed before is unchanged; "
+      "`report_constraint -all_violators` (`constraints.rpt`) lists every endpoint that fails its setup "
+      "check, which section 3 sorts into pipeline stages.")
 
     # ------------------------------------------------------------------ campaigns
     w()
     w("## Campaigns")
     w()
     rows = []
-    for name in ("sweep", "extension", "inputs", "hold", "common", "netlists"):
+    for name in ("sweep", "extension", "inputs", "hold", "common", "xinit", "netlists"):
         c = campaigns.get(name)
         if c:
             rows.append([name, c["runs_finished"], c["runs_launched"], c["jobs_limit"], c["peak_concurrency"],
@@ -263,9 +336,15 @@ def main() -> None:
     w(table(["Campaign", "Finished runs", "Launched", "Job limit", "Peak", "License retries", "Failed",
              "Wall time (first start to last end)", "Sum of run wall times", "Shared pool"], rows))
     w()
+    pools = {c["campaign"]: c["pool"] for c in campaigns.values()}
+    shared = [k for k, v in pools.items() if len(v.split()) > 1]
+    alone = [k for k, v in pools.items() if len(v.split()) == 1]
     w(f"({cite('campaigns.csv')}.) Campaigns named on one command line share one pool of `dc_shell` "
       "processes, so their wall times overlap; the sum of run wall times is the work each campaign took. "
-      "`make synth` names all of them at once.")
+      + (f"`make synth` runs {joined(shared)} in one pool" if shared else "")
+      + (f", then {joined(alone)} in a pool of its own, so that its wall time is what `make netlists` takes "
+         "on its own" if alone == ["netlists"] else (f"; {joined(alone)} ran alone" if alone else ""))
+      + ".")
     w()
     w("- **sweep**: the 17 configurations of the brief over the ladder 5.0, 4.0, 3.0, 2.5, 2.2, 2.0, 1.9, "
       "1.8, 1.7, 1.6, 1.5, 1.4, 1.2, 1.0 ns; then each configuration's ladder is refined (on a 10 ps grid) "
@@ -280,6 +359,8 @@ def main() -> None:
     attempts = campaigns["common"]["period_attempts"]
     w(f"- **common**: every UNROLL = 1 row (27) at one period, with netlists. Rule: {campaigns['common']['period_rule']}. "
       f"Attempts: {attempts.replace(';', '; ')}. **The common clock is {float(period):.3f} ns.**")
+    w("- **xinit**: fold14u4's netlist at its achieved period, for the gate-level check of section 7 "
+      "(not handed to the regression).")
     w("- **netlists**: the gate-level netlists of the regression (section 7).")
     w()
     w("\"Achieved period\" is the smallest ladder period with non-negative worst slack; the true limit lies "
@@ -303,11 +384,17 @@ def main() -> None:
     w()
     unmet = [r["config"] for r in area if r["met"] != "yes"]
     remainder = max(abs(float(r["area_remainder_um2"] or 0)) for r in area)
+    bufs = [float(r["area_operand_buffers_outside_dp_um2"]) for r in area
+            if r.get("area_operand_buffers_outside_dp_um2") and r["family"] != "rotator"]
     w(f"({cite('area_common.csv')}; "
       + ("every run met the common clock" if not unmet else f"not met by {joined(unmet)}")
       + ". Areas in um^2. \"Four multipliers\" "
-      "is the combinational area in the fan-in cone of the datapath's four product registers, inside "
-      "`u_dp`; \"rotator input scaling\" is the combinational area between the x/y pins and the first "
+      "is the combinational area of the cells inside `u_dp` in the fan-in cone of the datapath's four "
+      "product registers; the same cone without the restriction to `u_dp` also holds "
+      + (f"{min(bufs):.2f} to {max(bufs):.2f} um^2 of buffers on the coefficient register's outputs inside "
+         "the engine (column `area_operand_buffers_outside_dp_um2`)" if bufs else
+         "the buffers on the coefficient register's outputs inside the engine")
+      + ". \"Rotator input scaling\" is the combinational area between the x/y pins and the first "
       "registers, i.e. the two gain-compensation constant multipliers, their rounding, the quarter turn "
       "and the load multiplexers of the rotator. Blocks: sine ROMs = table, engine = `u_trig` without the "
       f"ROMs, datapath = `u_dp`, rotator = `u_rot`; the remainder at top level is at most {remainder:.2f} um^2.)")
@@ -373,29 +460,54 @@ def main() -> None:
         rows.append([("**" + r["config"] + "**") if r["config"] in KEY else r["config"], r["unroll"],
                      r["latency_cycles"], r["ii_cycles"], r["achieved_period_ns"], r["achieved_freq_mhz"],
                      r["first_fail_below_ns"], r["area_um2"], r["ff_count"], r["time_per_transform_ns"],
-                     r["latency_ns"], r["throughput_mtps"], r["area_time_um2_ns"], r["limiting_class"],
+                     r["latency_ns"], r["throughput_mtps"], r["area_time_um2_ns"],
+                     limit_text(r["limiting_stage_at_first_fail"], r["limiting_class_at_first_fail"]),
                      "yes" if r["pareto"] else ""])
     w(table(["Config", "U", "Latency (cycles)", "II (cycles)", "Achieved period (ns)", "MHz",
              "First fail below (ns)", "Area (um^2)", "FF", "Time per transform II x P (ns)", "Latency (ns)",
-             "Throughput (M transforms/s)", "Area x time (um^2 ns)", "Limiting path class", "Pareto"], rows))
+             "Throughput (M transforms/s)", "Area x time (um^2 ns)", "Fails first (section 3)", "Pareto"], rows))
     w()
     w(f"({cite('performance.csv')}; stage: {STAGE}. Latency and II as observed by the regression; "
       "time per transform is the interval between independent transforms at full rate, latency the time "
       "from input to output transfer of one transform; area x time = area x II x period.)")
+    th = {r["quantity"]: float(r["threshold_pct"]) for r in variation}
+    pt, pa = th.get("period_ns", 0.0), th.get("area_um2", 0.0)
     front = [r for r in perf if r["pareto"]]
-    if front:
+    if front and variation:
         w()
-        fastest = min(perf, key=lambda r: float(r["time_per_transform_ns"]))
+        w(f"**Ties.** Synthesis alone moves the achieved period by up to {pt:.1f} % and the area by up to "
+          f"{pa:.1f} % between runs that the architecture says should be equal ({cite('variation.csv')}; "
+          "Limitations); differences smaller than that are reported as ties here, not as findings, and area x "
+          f"time differences below {pt + pa:.1f} % (the two added) likewise.")
+        w()
+        best_t = min(float(r["time_per_transform_ns"]) for r in perf)
+        exact = [r["config"] for r in perf if float(r["time_per_transform_ns"]) == best_t]
+        near = [r["config"] for r in perf if r["within_variation_of_fastest"] and r["config"] not in exact]
         smallest = min(perf, key=lambda r: float(r["area_um2"]))
+        small = [r["config"] for r in perf if r["within_variation_of_smallest"] and r is not smallest]
         best_at = min(perf, key=lambda r: float(r["area_time_um2_ns"]))
-        w(f"**Pareto front** (no other configuration is both smaller and faster per transform): "
-          + joined([f"{r['config']} ({r['time_per_transform_ns']} ns, {num(r['area_um2'])} um^2)"
-                    for r in sorted(front, key=lambda r: float(r["time_per_transform_ns"]))])
-          + f". Fastest per transform: {fastest['config']} ({fastest['time_per_transform_ns']} ns, "
-          f"{fastest['throughput_mtps']} M transforms/s); smallest: {smallest['config']} "
-          f"({num(smallest['area_um2'])} um^2); smallest area x time: {best_at['config']} "
-          f"({num(best_at['area_time_um2_ns'])} um^2 ns). The front weighs area against time only; the "
-          "accuracy of each configuration (which of them meet the 0.01 p.u. target) is in results/accuracy.")
+        at = [r["config"] for r in perf if r["within_variation_of_smallest_area_time"] and r is not best_at]
+        w(f"- **Fastest per transform**: {best_t:.3f} ns ({1000 / best_t:.1f} M transforms/s), reached by "
+          f"{joined(exact)}" + (f"; within the period variation also {joined(near)}, so these "
+                                f"{len(exact) + len(near)} configurations are not separated by speed" if near else "")
+          + ".")
+        w(f"- **Smallest**: {smallest['config']} ({num(smallest['area_um2'])} um^2)"
+          + (f"; within the area variation also {joined(small)}" if small else "") + ".")
+        w(f"- **Smallest area x time**: {best_at['config']} ({num(best_at['area_time_um2_ns'])} um^2 ns)"
+          + (f"; within the variation also {joined(at)}" if at else "") + ".")
+        unresolved = [r for r in front if r["pareto_not_separated_from"]]
+        w(f"- **Pareto front** (no other configuration is both smaller and faster per transform, compared "
+          "exactly): " + joined([f"{r['config']} ({r['time_per_transform_ns']} ns, {num(r['area_um2'])} um^2)"
+                                 for r in sorted(front, key=lambda r: float(r["time_per_transform_ns"]))])
+          + ". " + ("Within the variation, " + "; ".join(
+              f"{r['config']} is not separated from {joined(r['pareto_not_separated_from'].split())} (each within "
+              f"{pt:.1f} % in time and {pa:.1f} % in area)" for r in unresolved)
+              + (f"; no other configuration comes within the variation of "
+                 f"{joined([r['config'] for r in front if not r['pareto_not_separated_from']])} in both time and area"
+                 if len(unresolved) < len(front) else "") + "." if unresolved else
+              "Every member is separated from the others by more than the variation.")
+          + " The front weighs area against time only; the accuracy of each configuration (which of them "
+          "meet the 0.01 p.u. target) is in results/accuracy.")
     w()
     w("![Area against time per transform](pareto.png)")
     w()
@@ -409,99 +521,146 @@ def main() -> None:
         w()
         w(f"Tightening the constraint from 5.0 ns to the achieved period costs {min(grow):.1f} % to "
           f"{max(grow):.1f} % more area in the {len(grow)} UNROLL = 1 configurations (`area_growth_pct` of "
-          "the achieved-clock files): DC buys speed with area, most of it in the multipliers and adders.")
+          "the achieved-clock files): DC buys speed with area.")
 
     # ------------------------------------------------------------------ Q3
     w()
     w("## 3. What limits each clock")
     w()
     ach_paths = {r["config"]: r for r in paths if r["clock"] == "achieved"}
+    w("**Method.** At its achieved period DC has driven many paths of a design to exactly zero slack, so the "
+      "worst path reported there is one of them, picked at the report's 1 ps resolution, and does not show "
+      "what limits the clock. What does is what gives way one ladder step lower: at the first failing period "
+      "below the achieved one (`first_fail_below_ns`), every endpoint that fails its setup check "
+      "(`constraints.rpt`) is sorted into the pipeline stage its register belongs to, and the register-to-register "
+      "and input-to-register worst slacks are read apart. The stage (and path class) with the worst failing slack "
+      f"fails first; stages within {TIE_PS} ps of it are a tie (half the 10 ps grid of the refined ladder, a "
+      "difference no ladder step resolves) and are named together, joined by `=`. Stages, by register: "
+      "multiplier stage = the datapath's product registers `u_dp/p_*` (D1, after the four multipliers); datapath "
+      "sum stage = `u_dp` u, v, out_valid and the D1 mode/valid copies; LUT ROM read = the LUT engine's first-stage "
+      "registers `*_l1`, fed from the theta pins through the ROMs; coefficient register = the engine's `out_*`; "
+      "rotation chain = the CORDIC engines' rotation registers; for the rotators the input path (in2reg: x, y, "
+      "theta pins, after the 0.2 x period input delay, through gain compensation, rounding and quarter turn into "
+      "the first rotation register) and the rotator chain (reg2reg into a rotation register) are told apart by "
+      "their path class.")
+    w()
     rows = []
     for name in [r["config"] for r in perf]:
         r = ach_paths.get(name)
         if r:
-            rows.append([name, r["period_constraint_ns"], r["limiting_class"],
-                         f"`{r['crit_start']}` -> `{r['crit_end']}`", r["crit_arrival_ns"],
-                         r["reg2reg_slack_ns"], r["reg2reg_arrival_ns"], r["in2reg_slack_ns"],
-                         r["in2reg_arrival_ns"], r["reg2out_slack_ns"]])
-    w(table(["Config", "Achieved period (ns)", "Limiting class", "Worst path", "Arrival (ns)",
-             "reg2reg slack", "reg2reg arrival", "in2reg slack", "in2reg arrival", "reg2out slack"], rows))
+            rows.append([name, r["period_constraint_ns"], r["first_fail_below_ns"],
+                         limit_text(r["limiting_stage_at_first_fail"], r["limiting_class_at_first_fail"]),
+                         stages_list(r["failing_stages_at_first_fail"]), r["reg2reg_slack_at_first_fail_ns"],
+                         r["in2reg_slack_at_first_fail_ns"], f"`{r['crit_start']}` -> `{r['crit_end']}`"])
+    w(table(["Config", "Achieved period (ns)", "First fail (ns)", "Fails first", "Failing stages at first fail "
+             "(worst slack, ns)", "reg2reg slack at first fail", "in2reg slack at first fail",
+             "Worst path reported at the achieved period (one of its zero-slack paths)"], rows))
     w()
-    w(f"({cite('critical_paths.csv')}, which also holds every UNROLL = 1 row at the common clock; stage: "
-      f"{STAGE}. Path classes: register to register (reg2reg), input pin to register (in2reg, its arrival "
-      "includes the 0.2 x period input delay), register to output pin (reg2out); "
+    w(f"({cite('critical_paths.csv')}, which also holds every UNROLL = 1 row at the common clock and the class "
+      f"slacks and arrivals at the achieved period; stage: {STAGE}. Path classes: register to register "
+      "(reg2reg), input pin to register (in2reg, its arrival includes the 0.2 x period input delay), register "
+      "to output pin (reg2out); "
       + ("input to output has no path in any run" if not any(r["in2out_worst_slack_ns"] for r in summary)
          else "input to output (in2out) in `synth_summary.csv`")
       + ". In every run of every campaign the worst slack equals the smallest of the class slacks (check "
-      "`path-class split`, section 6), so the split covers every constrained path.)")
+      "`path-class split`, section 6), so the split covers every constrained path. A slack printed -0.000 "
+      "is a violation below 0.5 ps.)")
+    w()
+    dp_names = [c for c in perf_by if perf_by[c]["family"] in ("lut", "cordic") and perf_by[c]["unroll"] in ("", "1")]
+    rot_names = [c for c in perf_by if perf_by[c]["family"] == "rotator" and perf_by[c]["unroll"] == "1"]
+    unrolled = [c for c in perf_by if perf_by[c]["unroll"] not in ("", "1")]
+
+    def stages_of(c):
+        return ach_paths[c]["limiting_stage_at_first_fail"].split("=")
+
+    def classes_of(c):
+        return ach_paths[c]["limiting_class_at_first_fail"].split("=")
+    mult = [c for c in dp_names if c in ach_paths and "mult" in stages_of(c)]
+    alone = [c for c in mult if stages_of(c) == ["mult"]]
+    tied = [c for c in mult if c not in alone]
+    other = [c for c in dp_names if c not in mult]
+    w(f"- **Cores with the datapath** (UNROLL = 1): a path into the multiplier stage fails first in "
+      f"{len(mult)} of the {len(dp_names)}" + (f" (not in {joined(other)})" if other else "")
+      + (f"; alone in {len(alone)}, and tied within {TIE_PS} ps in " + joined(
+          [f"{c} (with the {limit_text('=' .join(s for s in stages_of(c) if s != 'mult'), ach_paths[c]['limiting_class_at_first_fail'])})"
+           for c in tied]) if tied else "")
+      + ". So the multiplier stage of the shared datapath sets the clock of these cores; where it ties, the "
+      "other stage is as long within the resolution.")
+    if rot_names:
+        inp = [c for c in rot_names if c in ach_paths and "in2reg" in classes_of(c)]
+        both = [c for c in inp if "reg2reg" in classes_of(c)]
+        rr_fail = [c for c in inp if c not in both and ach_paths[c]["reg2reg_slack_at_first_fail_ns"].startswith("-")]
+        w(f"- **Rotator cores** (UNROLL = 1): the input path fails first in {len(inp)} of the {len(rot_names)}"
+          + (f", tied within {TIE_PS} ps with the rotator chain in {joined(both)}" if both else "")
+          + (f"; in {joined(rr_fail)} register-to-register paths fail too, by more than {TIE_PS} ps less"
+             if rr_fail else "")
+          + ". The rotators' clock is set by the gain compensation in front of their first register, not by "
+          "their micro-rotations.")
+    if unrolled:
+        chain = [c for c in unrolled if c in ach_paths and any(s in ("rotation", "rot_rotation") for s in stages_of(c))
+                 and "reg2reg" in classes_of(c)]
+        tie = [c for c in chain if len(stages_of(c)) > 1]
+        w(f"- **UNROLL > 1**: the rotation chain (reg2reg into a rotation register) fails first in {len(chain)} of "
+          f"the {len(unrolled)}" + (f"; tied within {TIE_PS} ps with another stage in " + joined(
+              [f"{c} ({limit_text(ach_paths[c]['limiting_stage_at_first_fail'], ach_paths[c]['limiting_class_at_first_fail'])})"
+               for c in tie]) if tie else "") + ".")
     w()
     lines = []
     for name in KEY:
         r = ach_paths.get(name)
         if not r:
             continue
-        lines.append(f"**{name}** ({r['period_constraint_ns']} ns): worst path {r['limiting_class']}, from "
-                     f"{block_of(r['crit_start'])} to {block_of(r['crit_end'])} (`{r['crit_start']}` -> "
-                     f"`{r['crit_end']}`); reg2reg slack {r['reg2reg_slack_ns']} ns, in2reg slack "
-                     f"{r['in2reg_slack_ns']} ns.")
+        lines.append(f"**{name}** (achieved {r['period_constraint_ns']} ns, first fail {r['first_fail_below_ns']} ns): "
+                     f"fails first: {limit_text(r['limiting_stage_at_first_fail'], r['limiting_class_at_first_fail'])}; "
+                     f"failing stages {stages_list(r['failing_stages_at_first_fail'])}; reg2reg slack "
+                     f"{r['reg2reg_slack_at_first_fail_ns']} ns, in2reg slack {r['in2reg_slack_at_first_fail_ns']} ns.")
     w("\n".join(f"- {x}" for x in lines))
-    w()
-    dp_names = [c for c in perf_by if area_by.get(c, {}).get("family") in ("lut", "cordic")]
-    ends = {}
-    for c in dp_names:
-        e = ach_paths[c]["crit_end"] if c in ach_paths else ""
-        kind = ("product register (multiplier stage)" if e.startswith("u_dp/p_") else
-                "datapath output register (sum stage)" if e.startswith("u_dp/") else
-                "LUT register fed from the theta pins" if "g_lut_u_trig/" in e and ach_paths[c]["crit_start"].startswith("theta")
-                else "engine register")
-        ends.setdefault(kind, []).append(c)
-    w("**Configurations with the datapath** (UNROLL = 1, at their achieved clocks): the worst path ends at a "
-      + "; at a ".join(f"{k} in {len(v)} ({joined(v)})" for k, v in sorted(ends.items(), key=lambda kv: -len(kv[1])))
-      + (". The multiplier stage of the shared datapath therefore sets their clock; the engine is not the limit."
-         if len(ends) == 1 else
-         f". The multiplier stage of the shared datapath sets the clock of {len(ends.get('product register (multiplier stage)', []))} "
-         f"of these {len(dp_names)}; the other worst paths end at zero slack as well, at the same achieved period "
-         "within one ladder step, so the multiplier stage, the sum stage and the LUT's ROM path are about equally "
-         "long there."))
-    rots = [c for c in perf_by if area_by.get(c, {}).get("family") == "rotator"]
-    if rots:
-        w()
-        w("**Rotator cores** (UNROLL = 1): limiting class "
-          + "; ".join(f"{c} {ach_paths[c]['limiting_class']} at {ach_paths[c]['period_constraint_ns']} ns"
-                      for c in rots if c in ach_paths)
-          + ". `in2reg` is the path from the x, y or theta pins (after the 0.2 x period input delay) through the "
-          "gain-compensation multiplication, rounding and quarter turn into the first rotation register; "
-          "`reg2reg=in2reg` means both classes end at zero slack.")
     for r in ablation:
         w()
         w(f"**{r['config']} without the input paths.** Declaring every path from a data input false "
           f"(`CONSTRAIN_INPUTS = 0`, ablation), {r['config']} closes at {r['achieved_period_inputs_false_ns']} ns "
-          f"instead of {r['achieved_period_inputs_constrained_ns']} ns ({r['period_reduction_pct']} %, "
-          f"limiting class then {r['limiting_class_inputs_false']}; brackets {r['bracket_inputs_false_pct']} % "
-          f"and {r['bracket_constrained_pct']} %): that is how fast its own stages run when the input cycle "
-          f"is not the limit. Area there {num(r['area_inputs_false_um2'])} um^2 against "
-          f"{num(r['area_constrained_um2'])} um^2 ({cite('inputs_ablation.csv')}).")
+          f"instead of {r['achieved_period_inputs_constrained_ns']} ns ({r['period_reduction_pct']} % shorter; "
+          f"brackets {r['bracket_inputs_false_pct']} % and {r['bracket_constrained_pct']} %), and then its "
+          f"register-to-register paths fail first: that is how fast its own stages run when the input cycle is not "
+          f"the limit ({cite('inputs_ablation.csv')}). The two runs differ in period and in constraint set (the "
+          "input logic is untimed in the ablation), so their areas are not compared.")
     w()
-    w("![Path delay per class at the achieved clock](critical_paths.png)")
+    w("![What fails first one ladder step below the achieved period](critical_paths.png)")
     md.files.add("critical_paths.png")
 
     # ------------------------------------------------------------------ Q4
     w()
     w("## 4. Does unfolding pay? (UNROLL at N = 14)")
     w()
+
+    def mark(r):
+        out = []
+        if r["fastest_transform"]:
+            out.append("fastest")
+        elif r["within_variation_of_fastest"]:
+            out.append("ties fastest")
+        if r["smallest_area_time"]:
+            out.append("smallest A x T")
+        elif r["within_variation_of_smallest_area_time"]:
+            out.append("ties smallest A x T")
+        return ", ".join(out)
     rows = [[r["config"], r["unroll"], r["rotation_cycles"], r["latency_cycles"], r["ii_cycles"],
              r["achieved_period_ns"], r["bracket_pct"], r["area_um2"], r["ff_count"], r["time_per_transform_ns"],
-             r["latency_ns"], r["area_time_um2_ns"], r["limiting_class"], r["crit_arrival_ns"],
-             r["period_per_added_microrotation_ns"],
-             ("fastest" if r["fastest_transform"] else "") + (" smallest A x T" if r["smallest_area_time"] else "")]
-            for r in unroll]
+             r["latency_ns"], r["area_time_um2_ns"],
+             limit_text(r["limiting_stage_at_first_fail"], r["limiting_class_at_first_fail"]),
+             (f"{r['period_per_added_microrotation_ns']} +/- {r['resolution_per_microrotation_ns']}"
+              if r["period_per_added_microrotation_ns"] else ("limit changes" if r["step_note"] else "")),
+             mark(r)] for r in unroll]
     w(table(["Config", "U", "C", "Latency", "II", "Achieved period (ns)", "Bracket %", "Area", "FF",
-             "II x P (ns)", "Latency x P (ns)", "Area x time", "Limit", "Worst arrival (ns)",
-             "Period per added micro-rotation (ns)", "Optimum"], rows))
+             "II x P (ns)", "Latency x P (ns)", "Area x time", "Fails first", "Period per added micro-rotation (ns)",
+             "Best per kind"], rows))
     w()
     w(f"({cite('unroll.csv')}; each row at its own achieved clock; stage: {STAGE}. \"Period per added "
-      "micro-rotation\" is the change of the achieved period from the previous row divided by the change "
-      "in UNROLL; its resolution is the bracket of both rows.)")
+      "micro-rotation\" is the change of the achieved period from the previous row divided by the change in "
+      "UNROLL, given only where the rotation chain limits both rows (section 3), with the resolution the two "
+      "brackets allow; \"limit changes\" marks the step U = 1 -> 2, where the limiting path changes. \"Ties\" "
+      f"means within the synthesis variation of the best row of its kind ({pt:.1f} % in time, {pt + pa:.1f} % in "
+      "area x time).)")
     w()
     fast = [r for r in unroll if int(r["unroll"]) > 1 and float(r["achieved_period_ns"]) <= float(period)]
     fast_text = joined([f"{r['config']} ({r['achieved_period_ns']} ns)" for r in fast])
@@ -519,22 +678,43 @@ def main() -> None:
             return min(rs, key=lambda r: float(r[col]))
         bt, bl, ba = best("time_per_transform_ns"), best("latency_ns"), best("area_time_um2_ns")
         t1, l1 = float(base["time_per_transform_ns"]), float(base["latency_ns"])
-        margs = [r["period_per_added_microrotation_ns"] for r in rs[1:] if r["period_per_added_microrotation_ns"]]
-        verdict = ("unfolding pays in throughput" if bt["unroll"] != "1" else
-                   "unfolding does not pay in throughput (II is already 1, a longer period only slows it)")
-        w(f"- **{kind}14** ({verdict}): time per transform {base['time_per_transform_ns']} ns at U = 1, "
-          f"shortest {bt['time_per_transform_ns']} ns at U = {bt['unroll']} ({pct(float(bt['time_per_transform_ns']), t1)}, "
-          f"area {num(base['area_um2'])} -> {num(bt['area_um2'])} um^2); latency {base['latency_ns']} ns at U = 1, "
-          f"shortest {bl['latency_ns']} ns at U = {bl['unroll']} ({pct(float(bl['latency_ns']), l1)}); smallest "
-          f"area x time at U = {ba['unroll']} ({num(ba['area_time_um2_ns'])} um^2 ns against "
-          f"{num(base['area_time_um2_ns'])} at U = 1); flip-flops {base['ff_count']} at U = 1, "
-          f"{rs[-1]['ff_count']} at U = {rs[-1]['unroll']}. Period per added micro-rotation between successive "
-          f"rows: {', '.join(margs)} ns.")
-    free = [r for r in unroll if r["unroll"] == "2" and r["period_per_added_microrotation_ns"]
-            and float(r["period_per_added_microrotation_ns"]) < 0.1]
+        plateau = [r for r in rs if r["within_variation_of_fastest"]]
+        at_ties = [r for r in rs if r["within_variation_of_smallest_area_time"]]
+        pays = bt["unroll"] != "1" and not base["within_variation_of_fastest"]
+        verdict = ("unfolding pays in throughput" if pays else
+                   "unfolding does not pay in throughput" + (": II is 1 already, so a longer period only slows it"
+                                                             if base["ii_cycles"] == "1" else ""))
+        others = [r for r in plateau if r is not bt]
+        if bt is base:
+            speed = (f"the shortest of the kind"
+                     + (f"; U = {joined([r['unroll'] for r in others])} ("
+                        + ", ".join(r["time_per_transform_ns"] for r in others)
+                        + f" ns) within {pt:.1f} % of it" if others else "")
+                     + "; every larger U is slower")
+        else:
+            speed = (f"shortest {bt['time_per_transform_ns']} ns at U = {bt['unroll']} "
+                     f"({pct(float(bt['time_per_transform_ns']), t1)} against U = 1, area {num(base['area_um2'])} -> "
+                     f"{num(bt['area_um2'])} um^2)"
+                     + (f", but U = {joined([r['unroll'] for r in plateau])} ("
+                        + ", ".join(r["time_per_transform_ns"] for r in plateau)
+                        + f" ns) lie within {pt:.1f} % of each other: a plateau, not a single optimum"
+                        if len(plateau) > 1 else ""))
+        at_others = [r for r in at_ties if r is not ba]
+        at_text = ((f"smallest area x time at U = {ba['unroll']} ({num(ba['area_time_um2_ns'])} um^2 ns"
+                    + (f" against {num(base['area_time_um2_ns'])} at U = 1)" if ba is not base else ")"))
+                   + (", tied within the variation with U = " + joined([r["unroll"] for r in at_others])
+                      if at_others else ""))
+        w(f"- **{kind}14** ({verdict}): time per transform {base['time_per_transform_ns']} ns at U = 1, {speed}; "
+          f"latency {base['latency_ns']} ns at U = 1, shortest {bl['latency_ns']} ns at U = {bl['unroll']} "
+          f"({pct(float(bl['latency_ns']), l1)}); {at_text}; flip-flops {base['ff_count']} at U = 1, "
+          f"{rs[-1]['ff_count']} at U = {rs[-1]['unroll']}.")
+    free = [r for r in unroll if r["unroll"] == "2" and r["kind"] in ("pipe", "rpipe")
+            and within(float(r["achieved_period_ns"]),
+                       float(next(x["achieved_period_ns"] for x in unroll if x["kind"] == r["kind"] and x["unroll"] == "1")),
+                       pt)]
     if free:
         w()
-        w("**A second micro-rotation per stage costs the pipelined cores (almost) no clock**: "
+        w("**A second micro-rotation per stage costs the pipelined cores no clock that synthesis resolves**: "
           + joined([f"{r['config']} closes at {r['achieved_period_ns']} ns against "
                     f"{next(x['achieved_period_ns'] for x in unroll if x['kind'] == r['kind'] and x['unroll'] == '1')} ns "
                     f"at U = 1" for r in free])
@@ -542,30 +722,65 @@ def main() -> None:
           "input path of the rotator, section 3) and two chained micro-rotations still fit in that period. "
           "Halving the stage count then shortens the latency and removes flip-flops at nearly the same clock "
           "and area (rows above).")
-    w()
-    def chain_limited(r: dict) -> bool:
-        p = ach_paths.get(r["config"], {})
-        return "reg2reg" in p.get("limiting_class", "") and "/rot" in p.get("reg2reg_end", "")
-    chain = [r for r in unroll if int(r["unroll"]) > 1 and chain_limited(r)]
-    if chain:
-        def cnt(r):
-            return r["variable_shifters"] or "0"
+    if fits:
+        w()
+        by_fit = {(r["kind"], r["fit"]): r for r in fits}
+        names = list(dict.fromkeys(r["fit"] for r in fits))
+        rows = []
+        for kind in ("fold", "pipe", "rfold", "rpipe"):
+            row = [kind]
+            for name in names:
+                r = by_fit.get((kind, name))
+                row.append("" if not r else f"{r['slope_ns_per_microrotation']} +/- {r['resolution_ns_per_microrotation']}"
+                           + (f" (R^2 {r['r2']})" if r["r2"] else ""))
+            for name in names:
+                r = by_fit.get((kind, name))
+                row.append(r["slope_minus_pipelined_ns"] if r else "")
+            rows.append(row)
+        n_chain = sum(r["chain_limited"] == "yes" for r in unroll if r["unroll"] != "1")
+        n_unrolled = sum(r["unroll"] != "1" for r in unroll)
+        w("**Delay per micro-rotation.** Only rows whose clock the rotation chain limits measure it (section 3: "
+          + (f"every UNROLL > 1 row" if n_chain == n_unrolled else f"{n_chain} of the {n_unrolled} UNROLL > 1 rows")
+          + "). At U = 1 the multiplier stage (fold14, pipe14) or the input path (rfold14, "
+          "rpipe14) sets the clock instead, so the step from U = 1 to 2 is a change of limiting path, not the "
+          f"delay of a micro-rotation. Straight-line fits of the achieved period over U ({cite('unroll_fit.csv')}; "
+          "slope in ns per micro-rotation, +/- the resolution the brackets of the end points allow; synthesis "
+          f"variation of up to {pt:.1f} % per period comes on top):")
+        w()
+        w(table(["Kind"] + [f"Slope: {n}" for n in names] + [f"Folded minus pipelined: {n}" for n in names], rows))
+        w()
+        allfit = [by_fit[(k, names[0])] for k in ("fold", "pipe", "rfold", "rpipe") if (k, names[0]) in by_fit]
+        slopes = [float(r["slope_ns_per_microrotation"]) for r in allfit]
+        r2 = [float(r["r2"]) for r in allfit if r["r2"]]
+        mid, step = (names[1], names[2]) if len(names) > 2 else (None, None)
 
-        def start(r):
-            return f"{r['config']} `{ach_paths[r['config']]['reg2reg_start'].split('/')[-1]}`"
-        w("**Delay per micro-rotation and why it changes.** In " + joined([r["config"] for r in chain])
-          + " the worst register-to-register path ends at a rotation register, i.e. runs through the chained "
-          "copies; there the period grows by the values above per added micro-rotation (each with the "
-          "resolution of the two brackets). The folded engines hold two variable shifters per copy while "
-          "C > 1 (DesignWare `DW_rightsh` parts: "
-          + joined([f"{r['config']} {cnt(r)}" for r in unroll if r['kind'] in ('fold', 'rfold')])
-          + "): every copy's shift amount comes from the cycle counter through a table, and the worst path starts "
-          "at the counter or the rotation register (" + joined([start(r) for r in chain if r["kind"] in ("fold", "rfold")])
-          + "). At U = 14 there is one rotation cycle, every shift amount is a constant and no variable shifter "
-          "is left. The pipelined engines never have one ("
-          + joined([f"{r['config']} {cnt(r)}" for r in unroll if r['kind'] in ('pipe', 'rpipe')])
-          + "): their shifts are wiring, and their paths start at a residual-phase register ("
-          + joined([start(r) for r in chain if r["kind"] in ("pipe", "rpipe")]) + ").")
+        def d(kind, name):
+            return by_fit[(kind, name)]["slope_minus_pipelined_ns"] if (kind, name) in by_fit else "?"
+
+        def res(kind, name):
+            return by_fit[(kind, name)]["resolution_ns_per_microrotation"] if (kind, name) in by_fit else "?"
+
+        def steps(kind):
+            return ", ".join(r["period_per_added_microrotation_ns"] for r in unroll
+                             if r["kind"] == kind and r["period_per_added_microrotation_ns"])
+        shifters = {r["config"]: r["variable_shifters"] or "0" for r in unroll}
+        w(f"Each micro-rotation added to the chain lengthens the period by {min(slopes):.3f} to {max(slopes):.3f} ns "
+          f"over the chain-limited rows (R^2 {min(r2):.4f} or more). "
+          + (f"Over U = 2, 4, 7, where every copy of a folded engine carries a variable shifter whose shift amount "
+             "comes from the cycle counter through a table (`DW_rightsh` parts: "
+             + ", ".join(f"{k}14u{u} {shifters.get(f'{k}14u{u}')}" for k in ("fold", "rfold") for u in (2, 4, 7))
+             + "), the folded "
+             f"slope exceeds the pipelined one by {d('fold', mid)} ns (CORDIC) and {d('rfold', mid)} ns (rotator), "
+             f"against a resolution of {res('fold', mid)} to {res('rfold', mid)} ns. At U = 14 there is one rotation "
+             "cycle, every shift amount and arctangent is a constant and no variable shifter is left "
+             f"(fold14u14 {shifters.get('fold14u14')}, rfold14u14 {shifters.get('rfold14u14')}); over the step "
+             f"U = 7 -> 14 the folded forms add less per micro-rotation than the pipelined ones ({d('fold', step)} and "
+             f"{d('rfold', step)} ns). " + shifter_verdict(d('fold', mid), d('rfold', mid), d('fold', step),
+                                                           d('rfold', step)) + " The pipelined forms, "
+             "whose shifts are fixed wiring at every U (0 variable shifters), also add less per micro-rotation as U "
+             f"grows (steps {steps('pipe')} ns for pipe, {steps('rpipe')} ns for rpipe): part of the decline belongs "
+             "to the chain itself, and these measurements do not isolate its cause."
+             if mid and step else ""))
     w()
     w("![Unfolding](unroll.png)")
     md.files.add("unroll.png")
@@ -577,10 +792,10 @@ def main() -> None:
     rows = [[r["config"], r["hold_coef"], r["clock"], r["period_constraint_ns"], r["met"], r["worst_slack_ns"],
              r["area_total_cell_um2"], r["area_change_vs_hold0_um2"], r["area_seq_um2"], r["total_cells"],
              r["ff_count"], f"{r['held_register_ffs_with_feedback']} of {r['held_register_ffs']}",
-             r["held_register_cells"], r["achieved_period_ns"]] for r in hold]
+             r["held_register_cells"], r["achieved_period_ns"], r["both_met"]] for r in hold]
     w(table(["Config", "HOLD_COEF", "Clock", "Period (ns)", "Met", "Slack", "Area", "Area - HOLD_COEF 0 run",
              "Seq. area", "Cells", "FF", "Held-register FF with feedback", "Held-register cells",
-             "Achieved period of the variant (ns)"], rows))
+             "Achieved period of the variant (ns)", "Both runs met"], rows))
     w()
     bits = {r["config"]: r["held_register_ffs"] for r in hold if r["hold_coef"] == "1"}
     w(f"({cite('hold.csv')}; the held register is the coefficient register with its aligned mode/x/y copies "
@@ -596,18 +811,42 @@ def main() -> None:
                  and any(x["hold_coef"] == "0" and x["period_constraint_ns"] == r["period_constraint_ns"] for x in rs)]
         if not pairs:
             continue
+        met = [(a, b) for a, b in pairs if a["both_met"] == "yes"]
+        unmet = [(a, b) for a, b in pairs if a["both_met"] != "yes"]
         cost = "; ".join(f"{float(a['area_change_vs_hold0_um2']):+,.2f} um^2 "
                          f"({100 * float(a['area_change_vs_hold0_um2']) / float(b['area_total_cell_um2']):+.1f} %) and "
                          f"{int(a['cells_change_vs_hold0']):+d} cells at {a['period_constraint_ns']} ns"
-                         for a, b in pairs)
+                         for a, b in met)
+        skipped = "; ".join(
+            f"at {a['period_constraint_ns']} ns the HOLD_COEF = {x['hold_coef']} run fails (slack {x['worst_slack_ns']} ns), "
+            "so that pair is not a cost at met timing and is not quoted"
+            for a, b in unmet for x in (a, b) if x["met"] != "yes")
         ff = {r["ff_count"] for r in rs}
         ach = {r["hold_coef"]: r["achieved_period_ns"] for r in rs}
-        w(f"- **{config}**: the hold costs {cost}; flip-flops {'unchanged, ' + joined(sorted(ff)) if len(ff) == 1 else joined(sorted(ff))}. "
+        own = {h: next((r for r in rs if r["hold_coef"] == h and r["period_constraint_ns"] == ach.get(h)), None)
+               for h in ("1", "0")}
+        if ach.get("1") == ach.get("0"):
+            timing = f"Achieved period {ach.get('1')} ns with and without the hold (equal)."
+        else:
+            worse = "0" if float(ach["0"]) > float(ach["1"]) else "1"
+            better = "1" if worse == "0" else "0"
+            miss = next((r for r in rs if r["hold_coef"] == worse and r["period_constraint_ns"] == ach[better]), None)
+            diff = 100 * abs(float(ach["0"]) - float(ach["1"])) / min(float(ach["0"]), float(ach["1"]))
+            timing = (f"Achieved period {ach['1']} ns with the hold, {ach['0']} ns without"
+                      + (f"; the HOLD_COEF = {worse} run misses {ach[better]} ns by {abs(float(miss['worst_slack_ns'])):.3f} ns"
+                         + (f", less than the {TIE_PS} ps tie of section 3" if abs(float(miss['worst_slack_ns'])) < TIE_NS else "")
+                         if miss else "")
+                      + f". A {diff:.1f} % difference in achieved period between two different netlists is within the "
+                      f"{pt:.1f} % synthesis variation ({cite('variation.csv')}), so no timing effect of the hold is resolved.")
+        own_text = ("At each variant's own achieved clock: " + "; ".join(
+            f"{own[h]['area_total_cell_um2']} um^2 at {own[h]['period_constraint_ns']} ns "
+            + ("with" if h == "1" else "without") + " the hold" for h in ("1", "0") if own[h]) + ".")
+        w(f"- **{config}**: the hold costs " + (cost if cost else "nothing measurable at met timing")
+          + (f" (both runs of each pair meet the period)" if met and not unmet else "")
+          + (f"; {skipped}" if skipped else "")
+          + f"; flip-flops {'unchanged, ' + joined(sorted(ff)) if len(ff) == 1 else joined(sorted(ff))}. "
           f"All {pairs[0][0]['held_register_ffs']} held flip-flops feed back to their own input with HOLD_COEF = 1 and "
-          f"{pairs[0][1]['held_register_ffs_with_feedback']} with HOLD_COEF = 0. Achieved period "
-          f"{ach.get('1', '?')} ns with the hold, {ach.get('0', '?')} ns without"
-          + (" (equal)." if ach.get("1") == ach.get("0") else
-             " (one ladder step apart, within the bracket of a single run, so no timing effect is resolved)."))
+          f"{pairs[0][1]['held_register_ffs_with_feedback']} with HOLD_COEF = 0. {timing} {own_text}")
     record = (RESULTS_DIR / "flow_record.txt").read_text()
     families = re.search(r"Sequential lib cells\s+(.*)", record)
     families = families.group(1).split() if families else []
@@ -632,9 +871,9 @@ def main() -> None:
     w("**Flip-flops from docs/DESIGN.md to the netlist** "
       f"({cite('ff_count_check.csv')}). The register inventory of docs/DESIGN.md, read literally: datapath "
       "171 bits (four 34-bit products, mode, valid; u, v, out_valid); LUT engine 140; folded CORDIC "
-      "72 + counter + 2 + 35 + 70 (x, y, z; ceil(log2 C) counter bits; busy, done; held quadrant, mode, x, y; "
+      "72 + counter + 2 + 35 + 70 (x, y, z; max(1, ceil(log2 C)) counter bits; busy, done; held quadrant, mode, x, y; "
       "coefficient stage); pipelined CORDIC (C + 1) x 108 + 70 (P0 .. PC each with x, y, z, valid and the "
-      "35-bit tag; coefficient stage); folded rotator 74 + counter + 2 + 33 (x, y of 25 bits, z; busy, done; "
+      "35-bit tag; coefficient stage); folded rotator 74 + counter + 2 + 33 (x, y of 25 bits, z; the same counter; busy, done; "
       "u, v, out_valid); pipelined rotator C x 75 + 51 + 33 (R0 .. R(C-1) x, y, z, valid; RC x, y, valid; "
       "R(C+1) u, v, out_valid). Every core also instantiates the datapath (idle in the rotators). From there "
       "the chain is: minus what the RTL leaves out (pipelined CORDIC: P0's constant start vector and PC's "
@@ -739,15 +978,48 @@ def main() -> None:
           "such a name for the gate-level track's own runner.")
     w()
     w("**fold14u4 is not among the regression's netlists.** It was asked for, and its netlist meets timing at "
-      "its achieved period, but a gate-level run of it from the testbench's start never leaves X: DC maps part "
-      "of the rotation register's load path onto `MUX21X1_RVT` cells whose select comes from that register's "
-      "own stale data (the data registers have no reset, docs/DESIGN.md 4.1), and the library's simulation "
-      "primitive `s_mux21x1` has no table row for an unknown select with equal data inputs, so a multiplexer "
-      "whose two inputs are both 0 still drives X. With its flip-flops started from any defined value the same "
-      "netlist delivers the oracle's results (a check outside these scripts, recorded in the synthesis track's "
-      "report). `python syn/run_synth.py netlists --configs fold14u4` builds and collects it for a harness "
-      "that starts gate-level runs from defined register values; collected as things are, `tests/test_gls.py` "
-      "fails on it.")
+      "its achieved period, but the regression cannot simulate it: DC maps part of the rotation register's load "
+      "path onto `MUX21X1_RVT` cells whose select comes from that register's own data, which starts unknown (the "
+      "data registers have no reset, docs/DESIGN.md 4.1), and the library's simulation primitive `s_mux21x1` has "
+      "no table row for an unknown select with equal data inputs, so such a multiplexer whose two inputs are both "
+      "0 still drives X. `python syn/run_synth.py netlists --configs fold14u4` builds and collects it for a "
+      "harness that starts gate-level runs from defined register values; collected as things are, "
+      "`tests/test_gls.py` fails on it.")
+    if xinit:
+        w()
+        w(f"`syn/check_xinit.py` records both behaviours ({cite('xinit_check.csv')}): the xinit campaign's netlist "
+          "runs the stimuli of `tests/test_gls.py` (protocol scenario, directed batch, two seeded random streams), "
+          "scored against the integer oracle as that test scores them, once from unknown flip-flops as the "
+          "regression starts them, and once from each defined start: compiled with `+vcs+initreg+random` and run "
+          "with `+vcs+initreg+0`, `+1` or a seed, which set every register bit before the first edge.")
+        w()
+        w(table(["Config", "Period (ns)", "Start of the flip-flops", "Run option", "Outcome", "Transactions scored",
+                 "Mismatches", "Latency / II (cycles)", "Outputs: unknown / all", "Detail"],
+                [[r["config"], r["period_constraint_ns"], r["start"], f"`{r['run_option']}`" if r["run_option"] else "",
+                  r["outcome"], r["transactions"], r["mismatches"],
+                  f"{r['latency_cycles']} / {r['ii_cycles']}" if r["latency_cycles"] else "",
+                  f"{r['outputs_unknown']} / {r['outputs']}" if r["outputs"] != "" else "",
+                  r["detail"]] for r in xinit]))
+        w()
+        x = [r for r in xinit if r["start"] == "x"]
+        defined = [r for r in xinit if r["start"] != "x"]
+        ok = [r for r in defined if r["outcome"] == "oracle"]
+        w(f"({xinit[0]['simulator']}; the netlist is the campaign's: "
+          + ("yes" if all(r["netlist_is_the_campaigns"] == "yes" for r in xinit) else "NO")
+          + "; RTL current: " + ("yes" if all(r["rtl_is_current"] == "yes" for r in xinit) else "NO") + ".) "
+          + (xstart_text(x[0]) if x else "")
+          + (f"From every one of the {len(defined)} defined starts the same netlist delivers the oracle's results "
+             f"for all {defined[0]['transactions']} transactions, at the contract latency and II. So the netlist "
+             "computes the right results whatever defined values its flip-flops start from, and the unknown outputs "
+             "come from the simulation model, not from the netlist; only a defined start (a harness option, or a "
+             "reset of the rotation registers in the RTL) removes them. The multiplexer mechanism above was traced "
+             "by hand in a waveform; this script does not test it."
+             if defined and len(ok) == len(defined) else
+             f"Only {len(ok)} of {len(defined)} defined starts deliver the oracle's results."))
+    else:
+        w()
+        w("The gate-level check of fold14u4 from defined register values (`syn/check_xinit.py`, VCS) has not run "
+          "for this build, so this README states nothing about that netlist's results.")
 
     # ------------------------------------------------------------------ ROM
     w()
@@ -775,11 +1047,19 @@ def main() -> None:
     w("- **No layout, no clock tree.** Ideal clock with a 50 ps uncertainty; net capacitance from a "
       "statistical wire-load model and no wire resistance. results/pnr measures the effect of layout.")
     w("- **One corner.** Only ss0p95v125c; no hold, multi-corner or on-chip-variation analysis.")
-    w("- **Achieved periods are ladder points.** The true limit lies within the bracket (`bracket_pct`, at "
-      "most 5 % after refinement); differences smaller than the bracket are not resolved.")
-    w("- **Synthesis variation.** Near the timing limit DC results vary by a few percent between nearly "
-      "identical designs (the datapath, identical RTL in 17 configurations, spreads as `scaling_check.csv` "
-      "row `area_datapath_um2` shows); single-run differences of that size are not architectural.")
+    brackets = [float(r["bracket_pct"]) for r in achieved.values() if r.get("bracket_pct")]
+    w("- **Achieved periods are ladder points.** The true limit lies within the bracket (`bracket_pct`, "
+      + (f"{min(brackets):.1f} % to {max(brackets):.1f} % after refinement" if brackets else "at most 5 %")
+      + "); differences smaller than the bracket are not resolved.")
+    if variation:
+        w("- **Synthesis variation.** DC results differ between runs that the architecture says should be equal: "
+          + "; ".join(f"{r['set']}: {r['spread_pct']} % ({r['min_config']} {r['min']} to {r['max_config']} {r['max']})"
+                      for r in variation)
+          + f" ({cite('variation.csv')}, largest relative difference (max - min) / min). Differences below "
+          f"{pa:.1f} % in area or {pt:.1f} % in period are therefore reported as ties, not as architectural effects. "
+          "A run is deterministic: the same RTL at the same period gives the same netlist (check `reruns`).")
+    w(f"- **Ties in slack.** Stages or path classes whose failing slacks lie within {TIE_PS} ps of each other "
+      "are named together (section 3).")
     w("- **Power is an estimate** (`est_*`: vectorless, default toggle rate). Measured power of the netlists "
       "is in results/gls.")
     w("- **Cones overlap**: a cell feeding two cones is counted in both; the cone areas are not a partition.")
@@ -798,7 +1078,10 @@ def main() -> None:
         "campaigns.csv": "runs, pool, license retries, wall time per campaign; `common_period_ns`",
         "area_common.csv": "section 1", "rotator_vs_datapath.csv": "section 1", "fold_vs_pipe.csv": "section 1",
         "performance.csv": "section 2", "critical_paths.csv": "section 3", "inputs_ablation.csv": "section 3",
-        "unroll.csv": "section 4", "hold.csv": "section 5", "checks.csv": "section 6",
+        "unroll.csv": "section 4", "unroll_fit.csv": "section 4", "hold.csv": "section 5",
+        "variation.csv": "sections 2, 4, 5 and Limitations: synthesis variation, the threshold of a tie",
+        "xinit_check.csv": "section 7: fold14u4's netlist from unknown and from defined register values",
+        "checks.csv": "section 6",
         "ff_count_check.csv": "section 6", "scaling_check.csv": "section 6", "rerun_check.csv": "section 6",
         "netlists.csv": "section 7",
         "cell_types.csv": "cell count and area per library cell, reference run of every configuration",

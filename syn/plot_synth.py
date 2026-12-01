@@ -6,8 +6,9 @@
   area_vs_period.png       cell area against the clock constraint: lut256, fold14,
                            pipe14 and their rotator counterparts rfold14, rpipe14
   area_vs_period_all.png   the same for every UNROLL = 1 row, one panel per architecture
-  critical_paths.png       register-to-register and input-to-register path delay
-                           at the achieved clock, and the rotators without input paths
+  critical_paths.png       what fails first one ladder step below the achieved clock
+                           (worst failing slack per stage), and the rotators without
+                           their input paths
   unroll.png               achieved period, time per transform and area against
                            UNROLL for the four CORDIC kinds at N = 14
   pareto.png               area against time per transform of all 43 configurations
@@ -127,7 +128,8 @@ def plot_area_common() -> None:
         ("By cell class", [("Combinational (excl. buf/inv)", lambda r: float(r["area_comb_excl_bufinv_um2"])),
                            ("Buffers / inverters", lambda r: float(r["area_bufinv_um2"])),
                            ("Sequential (flip-flops)", lambda r: float(r["area_seq_um2"]))]),
-        ("By block", [("Four 16 x 18 multipliers (u_dp product cone)", lambda r: float(r["area_multipliers_um2"] or 0)),
+        ("By block", [("Four 16 x 18 multipliers (cells of u_dp feeding its product registers)",
+                       lambda r: float(r["area_multipliers_um2"] or 0)),
                       ("Rest of datapath u_dp (sums, rounding, registers)", dp_rest),
                       ("Trig engine u_trig (excl. ROM)", lambda r: float(r["area_engine_um2"] or 0)),
                       ("Sine ROMs u_rom_a + u_rom_b", lambda r: float(r["area_table_um2"] or 0)),
@@ -233,37 +235,83 @@ def plot_area_vs_period_all(summary: list[dict]) -> None:
     save(fig, "area_vs_period_all.png")
 
 
+# Stage groups of the first-fail figure (parse_reports.STAGES; the rotators'
+# rotation registers split by path class), with their colour slots.
+FAIL_GROUPS = (("mult", "Multiplier stage (u_dp products)"),
+               ("dp_sum", "Datapath sum stage and control"),
+               ("lut_rom", "LUT ROM read (theta to L1)"),
+               ("rotation", "Engine rotation chain"),
+               ("rot_in", "Rotator input path (in2reg)"),
+               ("rot_chain", "Rotator chain (reg2reg)"),
+               ("other", "Other stage"))
+
+
+def first_fail_points(r: dict) -> dict[str, float]:
+    """Worst failing slack (ns) per stage group at the first failing period."""
+    out: dict[str, float] = {}
+    for item in r["failing_stages_at_first_fail"].split():
+        key, slack = item.rsplit(":", 1)
+        if key == "rot_rotation":
+            for cls, group in (("in2reg", "rot_in"), ("reg2reg", "rot_chain")):
+                value = r[f"{cls}_slack_at_first_fail_ns"]
+                if value and value.startswith("-"):
+                    out[group] = float(value)
+        else:
+            group = key if key in dict(FAIL_GROUPS) else "other"
+            out[group] = min(out.get(group, 0.0), float(slack))
+    return out
+
+
 def plot_critical_paths() -> None:
-    paths = {r["config"]: r for r in load("critical_paths.csv") if r["clock"] == "achieved"}
-    ablation = {r["config"]: r for r in load("inputs_ablation.csv")} if (RESULTS_DIR / "inputs_ablation.csv").exists() else {}
-    configs = [c for c in ("lut256", "fold14", "pipe14", "rfold14", "rpipe14") if c in paths]
-    fig, ax = plt.subplots(figsize=(9.5, 5.2), facecolor=SURFACE)
-    style_axes(ax, "y")
-    x = range(len(configs))
-    width = 0.36
-    classes = (("reg2reg", "Register to register", SERIES[0]), ("in2reg", "Input pin to register", SERIES[1]))
-    for k, (cls, label, color) in enumerate(classes):
-        vals = [float(paths[c][f"{cls}_arrival_ns"] or 0) for c in configs]
-        xs = [i + (k - 0.5) * width for i in x]
-        ax.bar(xs, vals, width=width - 0.04, color=color, label=f"{label}: data arrival", edgecolor=SURFACE,
-               linewidth=1.5)
-        for xi, v in zip(xs, vals):
-            ax.text(xi, v + 0.03, f"{v:.2f}", ha="center", fontsize=8, color=TEXT_MUTED)
-    periods = [float(paths[c]["period_constraint_ns"]) for c in configs]
-    ax.scatter(list(x), periods, marker="_", s=900, color=TEXT, linewidth=2, zorder=4,
-               label="achieved period (constraint)")
-    abl = [(i, float(ablation[c]["achieved_period_inputs_false_ns"])) for i, c in enumerate(configs) if c in ablation]
-    if abl:
-        ax.scatter([i for i, _ in abl], [p for _, p in abl], marker="_", s=900, color=SERIES[3], linewidth=2,
-                   zorder=4, label="achieved period with the input paths false (ablation)")
-    ax.set_xticks(list(x))
-    ax.set_xticklabels(configs)
-    ax.set_ylabel("ns", color=TEXT)
-    ax.set_ylim(0, max(periods) * 1.25)
-    ax.set_title("What limits the clock: worst path per class at the achieved clock (measured)\n"
-                 f"input delay 0.2 x period is part of the input path's arrival; {STAGE}",
+    rows = [r for r in load("critical_paths.csv") if r["clock"] == "achieved" and r["unroll"] in ("", "1")
+            and r["first_fail_below_ns"] and r["config"] not in ("fold14-hold0", "rfold14-hold0")]
+    rows.sort(key=lambda r: family_order({"arch": r["arch"], "precision": "".join(ch for ch in r["config"] if ch.isdigit())}),
+              reverse=True)
+    ablation = load("inputs_ablation.csv") if (RESULTS_DIR / "inputs_ablation.csv").exists() else []
+    fig, (ax, ax2) = plt.subplots(1, 2, figsize=(14, 9.5), facecolor=SURFACE,
+                                  gridspec_kw={"width_ratios": [3.2, 1]})
+    style_axes(ax, "x")
+    colors = {g: SERIES[i] for i, (g, _) in enumerate(FAIL_GROUPS)}
+    used = set()
+    for y, r in enumerate(rows):
+        pts = first_fail_points(r)
+        worst = min(pts.values()) if pts else 0.0
+        # The tie band: stages within 5 ps of the worst fail first together.
+        ax.plot([worst * 1000, worst * 1000 + 5], [y, y], color=GRID, linewidth=7, solid_capstyle="butt", zorder=1)
+        for g, v in pts.items():
+            ax.scatter([v * 1000], [y], s=55, color=colors[g], edgecolor=SURFACE, linewidth=1.2, zorder=3,
+                       label=dict(FAIL_GROUPS)[g] if g not in used else None)
+            used.add(g)
+    ax.axvline(0, color=AXIS, linewidth=1)
+    ax.set_yticks(range(len(rows)))
+    ax.set_yticklabels([f"{r['config']}  ({r['period_constraint_ns']} -> {r['first_fail_below_ns']} ns)" for r in rows],
+                       fontsize=8.5)
+    ax.set_xlabel("Worst failing slack at the first failing period (ps; left = fails worst)", color=TEXT)
+    ax.set_title("What fails one ladder step below the achieved period (measured)\n"
+                 "grey band: within 5 ps of the worst stage, a tie; labels: achieved -> first failing period",
                  loc="left", color=TEXT, fontsize=10)
-    ax.legend(frameon=False, fontsize=8.5, labelcolor=TEXT, loc="upper left", ncol=2)
+    ax.legend(frameon=False, fontsize=8.5, labelcolor=TEXT, loc="lower left")
+    style_axes(ax2, "y")
+    if ablation:
+        names = [r["config"] for r in ablation]
+        xs = range(len(names))
+        con = [float(r["achieved_period_inputs_constrained_ns"]) for r in ablation]
+        free = [float(r["achieved_period_inputs_false_ns"]) for r in ablation]
+        ax2.bar([x - 0.2 for x in xs], con, width=0.36, color=TEXT_MUTED, edgecolor=SURFACE,
+                label="input paths constrained")
+        ax2.bar([x + 0.2 for x in xs], free, width=0.36, color=SERIES[6], edgecolor=SURFACE,
+                label="input paths false (ablation)")
+        for x, a, b in zip(xs, con, free):
+            ax2.text(x - 0.2, a + 0.03, f"{a:.2f}", ha="center", fontsize=8, color=TEXT_MUTED)
+            ax2.text(x + 0.2, b + 0.03, f"{b:.2f}", ha="center", fontsize=8, color=TEXT_MUTED)
+        ax2.set_xticks(list(xs))
+        ax2.set_xticklabels(names)
+        ax2.set_ylim(0, max(con) * 1.3)
+        ax2.set_ylabel("Achieved period (ns)", color=TEXT)
+        ax2.set_title("Rotators without their input paths", loc="left", color=TEXT, fontsize=10)
+        ax2.legend(frameon=False, fontsize=8.5, labelcolor=TEXT, loc="upper right")
+    fig.suptitle(f"Clock limits of the UNROLL = 1 configurations; {STAGE}", x=0.01, ha="left", color=TEXT,
+                 fontsize=10.5)
     fig.tight_layout()
     save(fig, "critical_paths.png")
 
@@ -285,8 +333,9 @@ def plot_unroll() -> None:
             ax.plot(xs, ys, color=ARCH_COLOR[kind], linewidth=2, marker=ARCH_MARKER[kind], markersize=8,
                     markeredgecolor=SURFACE, markeredgewidth=1.5, label=f"{kind}14u<U>", zorder=3)
             if col == "time_per_transform_ns":
-                best = min(pts, key=lambda p: p[1])
-                ax.scatter([best[0]], [best[1]], s=180, facecolor="none", edgecolor=TEXT, linewidth=1.2, zorder=4)
+                ring = [p for p in pts if p[2]["within_variation_of_fastest"]]
+                ax.scatter([p[0] for p in ring], [p[1] for p in ring], s=180, facecolor="none", edgecolor=TEXT,
+                           linewidth=1.2, zorder=4)
             ends.append((xs[-1], ys[-1], kind))
         ax.set_xscale("log", base=2)
         ax.set_xticks([1, 2, 4, 7, 14])
@@ -302,7 +351,8 @@ def plot_unroll() -> None:
         end_labels(ax, ends)
     axes[0].legend(frameon=False, fontsize=8.5, labelcolor=TEXT)
     fig.suptitle("Unfolding the micro-rotations: each configuration at its own achieved clock (measured "
-                 f"periods and areas; II from the regression); ring = fastest transform per kind; {STAGE}",
+                 f"periods and areas; II from the regression); {STAGE}\nrings: the fastest transform of each kind "
+                 "and the rows within synthesis variation of it (README section 4)",
                  x=0.01, ha="left", color=TEXT, fontsize=10)
     fig.tight_layout()
     save(fig, "unroll.png")
@@ -327,14 +377,21 @@ def plot_pareto() -> None:
         xs.append(t)
         ys.append(a)
     ax.plot(xs, ys, color=TEXT, linewidth=1.2, linestyle="--", zorder=2, label="Pareto front (area, time)")
-    for t, a, name in front:
-        ax.annotate(name, (t, a), xytext=(6, 4), textcoords="offset points", fontsize=8.5, color=TEXT)
+    # Labels below the front, where no point lies (nothing is smaller at equal
+    # or shorter time), each tied to its point by a leader line.
+    for i, (t, a, name) in enumerate(front):
+        ax.annotate(name, (t, a), xytext=(0, -26 - 10 * (i % 2)), textcoords="offset points", fontsize=8.5,
+                    color=TEXT, ha="center", va="top",
+                    arrowprops={"arrowstyle": "-", "color": TEXT_MUTED, "linewidth": 0.8, "shrinkA": 0, "shrinkB": 4})
     log_axis(ax, "x", TIME_TICKS)
     ax.set_xlabel("Time per transform at full rate = II x achieved period (ns, log scale)", color=TEXT)
     ax.set_ylabel("Cell area at the achieved clock (um$^2$)", color=TEXT)
     thousands(ax)
+    areas = [float(r["area_um2"]) for r in rows]
+    ax.set_ylim(min(areas) - 0.12 * (max(areas) - min(areas)), max(areas) + 0.04 * (max(areas) - min(areas)))
     ax.set_title(f"All {len(rows)} configurations at their own achieved clock (measured area and period; "
-                 f"II from the regression)\nlower left is better; labelled points are on the front; {STAGE}",
+                 f"II from the regression)\n{STAGE}; lower left is better\nlabelled points are on the front "
+                 "(exact comparison; the README names the ties within synthesis variation)",
                  loc="left", color=TEXT, fontsize=10)
     ax.legend(frameon=False, fontsize=9, labelcolor=TEXT, loc="upper right")
     fig.tight_layout()

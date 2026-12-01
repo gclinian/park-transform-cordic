@@ -22,7 +22,14 @@ RTL it simulated), and writes, under results/synth/:
   inputs_ablation.csv      rfold14 and rpipe14 with and without the input paths
                            constrained: the clock of the rotators' own stages
   unroll.csv               the four CORDIC kinds at N = 14 over UNROLL
+  unroll_fit.csv           period per micro-rotation: straight-line fits of
+                           the achieved period over UNROLL, rows limited by
+                           the rotation chain only
   hold.csv                 fold14 and rfold14 with HOLD_COEF = 1 and 0
+  variation.csv            how much synthesis alone moves area and achieved
+                           period (sets of runs whose architecture says they
+                           should be equal); differences below these
+                           thresholds are reported as ties, not as findings
   analysis_sources.csv     SHA-256 of every file read, and whether the file
                            describes the RTL as it is now
 
@@ -182,6 +189,9 @@ def area_common(inputs: Inputs) -> list[dict]:
             "area_remainder_um2": r["area_remainder_um2"],
             "area_multipliers_um2": r["area_dp_products_um2"],
             "multiplier_share_pct": f"{100 * mult / total:.1f}",
+            "area_multipliers_fanin_um2": r["area_dp_products_fanin_um2"],
+            "area_operand_buffers_outside_dp_um2": (
+                f2(float(r["area_dp_products_fanin_um2"]) - mult) if r["area_dp_products_fanin_um2"] else ""),
             "area_dp_sums_um2": r["area_dp_sums_um2"], "area_in_xy_um2": r["area_in_xy_um2"],
             "area_rotation_um2": r["area_rotation_um2"], "area_post_um2": r["area_post_um2"],
             "ff_count": r["ff_count"], "total_cells": r["total_cells"], "nand2_eq_gates": r["nand2_eq_gates"],
@@ -257,6 +267,76 @@ def pareto(points: list[tuple[float, float]]) -> list[bool]:
     return out
 
 
+def variation(area: list[dict], perf: list[dict]) -> tuple[list[dict], dict[str, float]]:
+    """How far synthesis alone moves area and achieved period.
+
+    Each set holds runs that the architecture says should be equal: the
+    identical datapath RTL across the configurations that have it, the folded
+    cores over N (one stage reused, N only changes the angle table and the
+    counter), and the achieved period of the configurations whose clock the
+    identical multiplier stage limits.  The spread of a set is its largest
+    relative difference, (max - min) / min.  The thresholds are the largest
+    spread of each quantity; differences below them are ties, not findings.
+    """
+    rows = []
+
+    def add(quantity: str, name: str, why: str, members: list[tuple[str, float]]) -> None:
+        if len(members) < 2:
+            return
+        values = [v for _, v in members]
+        lo, hi = min(values), max(values)
+        fmt = f2 if quantity == "area_um2" else f3
+        rows.append({"quantity": quantity, "set": name, "why_equal": why, "members": len(members),
+                     "min": fmt(lo), "min_config": next(c for c, v in members if v == lo),
+                     "max": fmt(hi), "max_config": next(c for c, v in members if v == hi),
+                     "spread_pct": f"{100 * (hi - lo) / lo:.1f}"})
+    dp = [r for r in area if r["family"] != "rotator"]
+    add("area_um2", "datapath u_dp at the common clock", "identical RTL in every configuration with the datapath",
+        [(r["config"], float(r["area_datapath_um2"])) for r in dp])
+    for arch in ("fold", "rfold"):
+        add("area_um2", f"{arch} N = {', '.join(sorted((r['precision'] for r in area if r['arch'] == arch), key=int))}, whole core "
+            "at the common clock", "one stage reused: N changes only the angle table and the counter",
+            [(r["config"], float(r["area_total_cell_um2"])) for r in area if r["arch"] == arch])
+    mult = [r for r in perf if r["family"] in ("lut", "cordic") and str(r["unroll"]) in ("", "1")
+            and "mult" in r["limiting_stage_at_first_fail"].split("=")]
+    add("period_ns", "achieved period of the UNROLL = 1 configurations with the datapath whose first failing "
+        "path ends in the multiplier stage", "the identical multiplier stage of u_dp limits each of them",
+        [(r["config"], float(r["achieved_period_ns"])) for r in mult])
+    thresholds = {}
+    for quantity in ("area_um2", "period_ns"):
+        spreads = [float(r["spread_pct"]) for r in rows if r["quantity"] == quantity]
+        thresholds[quantity] = max(spreads) if spreads else 0.0
+    for r in rows:
+        r["threshold_pct"] = f"{thresholds[r['quantity']]:.1f}"
+        r["sets_threshold"] = "yes" if float(r["spread_pct"]) == thresholds[r["quantity"]] else ""
+    # Area x time: the relative variations of area and period add (first order).
+    thresholds["area_time"] = thresholds["area_um2"] + thresholds["period_ns"]
+    return rows, thresholds
+
+
+def within(value: float, best: float, pct: float) -> bool:
+    """Whether ``value`` exceeds ``best`` by less than ``pct`` percent."""
+    return value <= best * (1 + pct / 100) + 1e-12
+
+
+def mark_ties(perf: list[dict], thresholds: dict[str, float]) -> None:
+    """Pareto front members that synthesis variation does not separate from
+    another configuration, and the rows within variation of the best time,
+    area and area x time."""
+    pt, pa, pat = thresholds["period_ns"], thresholds["area_um2"], thresholds["area_time"]
+    best_t = min(float(r["time_per_transform_ns"]) for r in perf)
+    best_a = min(float(r["area_um2"]) for r in perf)
+    best_at = min(float(r["area_time_um2_ns"]) for r in perf)
+    for r in perf:
+        t, a = float(r["time_per_transform_ns"]), float(r["area_um2"])
+        r["within_variation_of_fastest"] = "yes" if within(t, best_t, pt) else ""
+        r["within_variation_of_smallest"] = "yes" if within(a, best_a, pa) else ""
+        r["within_variation_of_smallest_area_time"] = "yes" if within(float(r["area_time_um2_ns"]), best_at, pat) else ""
+        near = [o["config"] for o in perf if o is not r and r["pareto"]
+                and within(float(o["time_per_transform_ns"]), t, pt) and within(float(o["area_um2"]), a, pa)]
+        r["pareto_not_separated_from"] = " ".join(near)
+
+
 def performance(inputs: Inputs) -> list[dict]:
     out = []
     for cfg in inputs.manifest["configs"]:
@@ -278,6 +358,9 @@ def performance(inputs: Inputs) -> list[dict]:
             "throughput_mtps": f"{1000 / (ii * p):.1f}",
             "area_time_um2_ns": f"{area * ii * p:.0f}",
             "limiting_class": a["limiting_class"], "campaign": a["campaign"], "stage": a["stage"],
+            "limiting_stage_at_first_fail": a["limiting_stage_at_first_fail"],
+            "limiting_class_at_first_fail": a["limiting_class_at_first_fail"],
+            "failing_stages_at_first_fail": a["failing_stages_at_first_fail"],
         })
     front = pareto([(float(r["time_per_transform_ns"]), float(r["area_um2"])) for r in out])
     for r, on in zip(out, front):
@@ -289,12 +372,17 @@ def performance(inputs: Inputs) -> list[dict]:
 # Q3: what limits each clock
 # ---------------------------------------------------------------------------
 def critical_paths(inputs: Inputs) -> list[dict]:
+    """The worst paths at the achieved and the common clock, and, for the
+    achieved clock, what fails one ladder step below it (achieved_clock*.csv):
+    at the achieved period DC leaves many paths at zero slack, so the worst
+    path reported there is one of them, picked at 1 ps resolution."""
     out = []
     names = [c["name"] for c in inputs.manifest["configs"]] + list(run_synth.HOLD_VARIANTS)
     for name in names:
         for clock, r in (("achieved", inputs.at_achieved(name)), ("common", inputs.common(name))):
             if r is None:
                 continue
+            a = inputs.achieved.get(name, {}) if clock == "achieved" else {}
             out.append({
                 "config": name, "arch": r["arch"], "unroll": r["unroll"], "clock": clock,
                 "period_constraint_ns": r["period_constraint_ns"], "met": r["met"],
@@ -307,6 +395,13 @@ def critical_paths(inputs: Inputs) -> list[dict]:
                 "in2reg_start": r["in2reg_start"], "in2reg_end": r["in2reg_end"],
                 "reg2out_slack_ns": r["reg2out_worst_slack_ns"], "in2out_slack_ns": r["in2out_worst_slack_ns"],
                 "stage": r["timing_stage"],
+                "first_fail_below_ns": a.get("first_fail_below_ns", ""),
+                "limiting_stage_at_first_fail": a.get("limiting_stage_at_first_fail", ""),
+                "limiting_class_at_first_fail": a.get("limiting_class_at_first_fail", ""),
+                "failing_stages_at_first_fail": a.get("failing_stages_at_first_fail", ""),
+                "reg2reg_slack_at_first_fail_ns": a.get("reg2reg_slack_at_first_fail_ns", ""),
+                "in2reg_slack_at_first_fail_ns": a.get("in2reg_slack_at_first_fail_ns", ""),
+                "worst_slack_at_first_fail_ns": a.get("slack_at_first_fail_ns", ""),
             })
     return out
 
@@ -328,6 +423,7 @@ def inputs_ablation(inputs: Inputs) -> list[dict]:
             "period_reduction_ns": f3(pa - pb), "period_reduction_pct": f"{100 * (pa - pb) / pa:.1f}",
             "bracket_constrained_pct": a["bracket_pct"], "bracket_inputs_false_pct": b["bracket_pct"],
             "area_constrained_um2": a["area_at_achieved_um2"], "area_inputs_false_um2": b["area_at_achieved_um2"],
+            "area_comparable": "no: different period and constraint set (input paths untimed in the ablation)",
             "reg2reg_arrival_inputs_false_ns": b["reg2reg_arrival_at_achieved_ns"],
             "stage": a["stage"],
         })
@@ -337,7 +433,28 @@ def inputs_ablation(inputs: Inputs) -> list[dict]:
 # ---------------------------------------------------------------------------
 # Q4: unfolding
 # ---------------------------------------------------------------------------
-def unroll_table(perf: list[dict], inputs: Inputs) -> list[dict]:
+CHAIN_STAGES = ("rotation", "rot_rotation")   # parse_reports.STAGES: rotation registers
+
+
+def chain_limited(a: dict) -> bool:
+    """Whether the rotation chain limits a configuration's clock: at its first
+    failing period the worst failing paths (ties within parse_reports.TIE_NS)
+    include register-to-register paths into a rotation register."""
+    stages = a.get("limiting_stage_at_first_fail", "").split("=")
+    classes = a.get("limiting_class_at_first_fail", "").split("=")
+    return any(s in CHAIN_STAGES for s in stages) and "reg2reg" in classes
+
+
+def bracket_ns(a: dict) -> float:
+    return float(a["achieved_period_ns"]) - float(a["first_fail_below_ns"])
+
+
+def unroll_table(perf: list[dict], inputs: Inputs, thresholds: dict[str, float]) -> list[dict]:
+    """The four CORDIC kinds at N = 14 over UNROLL, each row at its own
+    achieved clock.  The period added per micro-rotation is given only
+    between two rows whose clocks the rotation chain limits; where the
+    limiting path changes (U = 1, set by the multiplier stage or the input
+    path, against U = 2) the step is named instead."""
     by = {r["config"]: r for r in perf}
     out = []
     for kind in KINDS:
@@ -352,13 +469,17 @@ def unroll_table(perf: list[dict], inputs: Inputs) -> list[dict]:
         prev = None
         for u, r, a in rows:
             p = float(r["achieved_period_ns"])
-            arrival = float(a["crit_arrival_at_achieved_ns"]) if a["crit_arrival_at_achieved_ns"] else None
-            marg = marg_arr = ""
+            chain = chain_limited(a)
+            marg = res = note = ""
             if prev:
-                pu, pp, parr = prev
-                marg = f3((p - pp) / (u - pu))
-                if arrival is not None and parr is not None:
-                    marg_arr = f3((arrival - parr) / (u - pu))
+                pu, pp, pa, pchain = prev
+                if chain and pchain:
+                    marg = f3((p - pp) / (u - pu))
+                    res = f3((bracket_ns(a) + bracket_ns(pa)) / (u - pu))
+                else:
+                    note = (f"limiting path changes: {pa['limiting_stage_at_first_fail']} "
+                            f"({pa['limiting_class_at_first_fail']}) at U = {pu} -> "
+                            f"{a['limiting_stage_at_first_fail']} ({a['limiting_class_at_first_fail']})")
             out.append({
                 "kind": kind, "config": r["config"], "unroll": u, "rotation_cycles": -(-STUDY_N // u),
                 "latency_cycles": r["latency_cycles"], "ii_cycles": r["ii_cycles"],
@@ -367,16 +488,72 @@ def unroll_table(perf: list[dict], inputs: Inputs) -> list[dict]:
                 "time_per_transform_ns": r["time_per_transform_ns"], "latency_ns": r["latency_ns"],
                 "area_time_um2_ns": r["area_time_um2_ns"],
                 "limiting_class": r["limiting_class"],
+                "limiting_stage_at_first_fail": a["limiting_stage_at_first_fail"],
+                "limiting_class_at_first_fail": a["limiting_class_at_first_fail"],
+                "chain_limited": "yes" if chain else "no",
                 "crit_arrival_ns": a["crit_arrival_at_achieved_ns"],
                 "crit_arrival_at_first_fail_ns": a["crit_arrival_at_first_fail_ns"],
                 "period_per_added_microrotation_ns": marg,
-                "arrival_per_added_microrotation_ns": marg_arr,
+                "resolution_per_microrotation_ns": res,
+                "step_note": note,
                 "variable_shifters": (inputs.at_achieved(r["config"]) or {}).get("dw_shifter_parts", ""),
                 "area_rotation_cone_um2": (inputs.at_achieved(r["config"]) or {}).get("area_rotation_um2", ""),
                 "fastest_transform": "yes" if float(r["time_per_transform_ns"]) == best_t else "",
                 "smallest_area_time": "yes" if float(r["area_time_um2_ns"]) == best_at else "",
+                "within_variation_of_fastest": (
+                    "yes" if within(float(r["time_per_transform_ns"]), best_t, thresholds["period_ns"]) else ""),
+                "within_variation_of_smallest_area_time": (
+                    "yes" if within(float(r["area_time_um2_ns"]), best_at, thresholds["area_time"]) else ""),
             })
-            prev = (u, p, arrival)
+            prev = (u, p, a, chain)
+    return out
+
+
+def linear_fit(xs: list[float], ys: list[float]) -> tuple[float, float, float]:
+    n = len(xs)
+    mx, my = sum(xs) / n, sum(ys) / n
+    sxx = sum((x - mx) ** 2 for x in xs)
+    sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    slope = sxy / sxx
+    intercept = my - slope * mx
+    ss_tot = sum((y - my) ** 2 for y in ys)
+    ss_res = sum((y - intercept - slope * x) ** 2 for x, y in zip(xs, ys))
+    return slope, intercept, (1 - ss_res / ss_tot) if ss_tot else 1.0
+
+
+def unroll_fit(unroll: list[dict], inputs: Inputs) -> list[dict]:
+    """Period per micro-rotation from the rows the rotation chain limits:
+    straight-line fits of the achieved period over UNROLL, (a) over every
+    such row, (b) over U = 2, 4, 7, where the folded engines chain a variable
+    shifter per copy, and (c) the step U = 7 -> 14, after which the folded
+    engines have none.  Resolution: the brackets of the first and last row
+    divided by their UNROLL distance (synthesis variation comes on top)."""
+    out = []
+    fits = (("chain-limited rows", None), ("U 2, 4, 7", (2, 4, 7)), ("step U 7 -> 14", (7, 14)))
+    slopes: dict[tuple[str, str], float] = {}
+    for kind in KINDS:
+        chain = [r for r in unroll if r["kind"] == kind and r["chain_limited"] == "yes"]
+        for name, us in fits:
+            pts = [r for r in chain if us is None or r["unroll"] in us]
+            if len(pts) < 2 or (us is not None and len(pts) != len(us)):
+                continue
+            xs = [r["unroll"] for r in pts]
+            ys = [float(r["achieved_period_ns"]) for r in pts]
+            slope, intercept, r2 = linear_fit(xs, ys)
+            first, last = (inputs.achieved[pts[0]["config"]], inputs.achieved[pts[-1]["config"]])
+            slopes[(kind, name)] = slope
+            out.append({
+                "fit": name, "kind": kind, "unroll_points": " ".join(map(str, xs)),
+                "achieved_periods_ns": " ".join(r["achieved_period_ns"] for r in pts),
+                "slope_ns_per_microrotation": f3(slope), "intercept_ns": f3(intercept),
+                "r2": f"{r2:.4f}" if len(pts) > 2 else "",
+                "resolution_ns_per_microrotation": f3((bracket_ns(first) + bracket_ns(last)) / (xs[-1] - xs[0])),
+                "variable_shifters": " ".join(str(r["variable_shifters"]) for r in pts),
+            })
+    for row in out:
+        other = {"fold": "pipe", "rfold": "rpipe"}.get(row["kind"])
+        row["slope_minus_pipelined_ns"] = (f3(slopes[(row["kind"], row["fit"])] - slopes[(other, row["fit"])])
+                                           if other and (other, row["fit"]) in slopes else "")
     return out
 
 
@@ -422,6 +599,9 @@ def hold_table(inputs: Inputs) -> list[dict]:
                     "area_change_vs_hold0_um2": (f2(float(r["area_total_cell_um2"]) - float(ref["area_total_cell_um2"]))
                                                  if ref else ""),
                     "cells_change_vs_hold0": int(r["total_cells"]) - int(ref["total_cells"]) if ref else "",
+                    # A cost is only a cost at equal, met constraints: both runs of the pair meet the period.
+                    "both_met": ("yes" if all(x["met"] == "yes" for x in pair.values()) else "no")
+                                if len(pair) == 2 else "",
                 })
     return out
 
@@ -432,14 +612,19 @@ def main() -> None:
     inputs = Inputs(manifest)
     area = area_common(inputs)
     perf = performance(inputs)
+    var, thresholds = variation(area, perf)
+    mark_ties(perf, thresholds)
+    unroll = unroll_table(perf, inputs, thresholds)
     tables = {
         "area_common.csv": area,
         "rotator_vs_datapath.csv": rotator_vs_datapath(area, inputs),
         "fold_vs_pipe.csv": fold_vs_pipe(area, inputs),
         "performance.csv": perf,
+        "variation.csv": var,
         "critical_paths.csv": critical_paths(inputs),
         "inputs_ablation.csv": inputs_ablation(inputs),
-        "unroll.csv": unroll_table(perf, inputs),
+        "unroll.csv": unroll,
+        "unroll_fit.csv": unroll_fit(unroll, inputs),
         "hold.csv": hold_table(inputs),
     }
     for name, rows in tables.items():

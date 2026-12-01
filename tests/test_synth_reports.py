@@ -120,6 +120,173 @@ def test_scrubbed_reports_name_no_site_path(tmp_path):
     assert not parse_reports.SITE_PATH.search(out.replace("<site-path>", ""))
 
 
+CONSTRAINTS = """
+   max_delay/setup ('clk' group)
+
+                             Required        Actual
+   Endpoint                 Path Delay     Path Delay        Slack
+   -----------------------------------------------------------------
+   u_dp/p_xs_reg_27_/D         1.651          1.670 r       -0.019  (VIOLATED)
+   g_lut_u_trig/b_l1_reg_14_/D    1.651       1.666 r       -0.015  (VIOLATED)
+   u_dp/v_reg_0_/D             1.651          1.659 r       -0.008  (VIOLATED)
+   u_dp/p_yc_reg_3_/D          1.651          1.660 r       -0.009  (VIOLATED)
+   u_dp/v_reg_14_/D            1.651          1.651 r        0.000  (VIOLATED: increase significant digits)
+
+
+   max_transition
+
+                             Required        Actual
+   Net                      Transition     Transition        Slack
+   -----------------------------------------------------------------
+   g_fold_u_trig/N421          0.086          0.102         -0.017  (VIOLATED)
+       PIN :   g_fold_u_trig/rot_reg_y__23_/Q    0.086    0.102   -0.017 (VIOLATED)
+"""
+
+
+def test_failing_endpoints_are_sorted_into_pipeline_stages(tmp_path):
+    """Section 3 names what limits a clock from the endpoints that fail one
+    ladder step below it, not from the worst path at the achieved period."""
+    (tmp_path / "constraints.rpt").write_text(CONSTRAINTS)
+    viol = parse_reports.parse_setup_violators(tmp_path / "constraints.rpt")
+    assert len(viol) == 5 and viol[-1] == ("u_dp/v_reg_14_/D", parse_reports.SUB_PS_VIOLATION)
+    slacks = parse_reports.stage_slacks(viol)
+    assert slacks == {"mult": -0.019, "lut_rom": -0.015, "dp_sum": -0.008}
+    assert parse_reports.stages_text(slacks) == "mult:-0.019 lut_rom:-0.015 dp_sum:-0.008"
+    assert parse_reports.tied_worst(slacks) == ["mult", "lut_rom"]          # 4 ps apart: a tie
+    assert parse_reports.tied_worst({"mult": -0.019, "lut_rom": -0.013}) == ["mult"]
+    assert parse_reports.tied_worst({"mult": 0.001}) == []
+    # a violation below the report's resolution prints as -0.000, not -0.001
+    assert parse_reports.stages_text({"dp_sum": parse_reports.SUB_PS_VIOLATION}) == "dp_sum:-0.000"
+    (tmp_path / "met.rpt").write_text("\n   max_transition\n")
+    assert parse_reports.parse_setup_violators(tmp_path / "met.rpt") == []
+    stage = parse_reports.endpoint_stage
+    assert [stage(e) for e in ("u_dp/p_xc_reg_3_/D", "u_dp/out_valid_reg/D", "g_lut_u_trig/a_l1_reg_2_/D",
+                               "g_fold_u_trig/out_cos_reg_1_/D", "g_pipe_u_trig/rot_z_reg_4__23_/D",
+                               "g_fold_u_trig/cnt_reg_0_/D", "g_rpipe_u_rot/rot_x_reg_0__12_/D",
+                               "g_rfold_u_rot/u_reg_3_/D", "g_rfold_u_rot/busy_reg/SETB", "u[3]")] == [
+        "mult", "dp_sum", "lut_rom", "coef", "rotation", "engine_ctrl", "rot_rotation", "rot_out", "rot_ctrl",
+        "output"]
+
+
+def test_the_path_class_that_fails_first_ignores_classes_that_meet():
+    def path(slack, met):
+        return {"slack_ns": slack, "met": met}
+    row = {"_split": {"reg2reg": path(-0.002, False), "in2reg": path(0.0, False), "reg2out": path(1.1, True),
+                      "in2out": None}}
+    assert parse_reports.first_fail_classes(row) == ["reg2reg", "in2reg"]   # in2reg fails below 0.5 ps
+    row["_split"]["in2reg"] = path(0.0, True)
+    assert parse_reports.first_fail_classes(row) == ["reg2reg"]
+    row["_split"]["in2reg"] = path(-0.028, False)
+    row["_split"]["reg2reg"] = path(-0.013, False)
+    assert parse_reports.first_fail_classes(row) == ["in2reg"]
+
+
+def test_xinit_rows_come_from_the_check_record(tmp_path, monkeypatch):
+    build = tmp_path / "build"
+    run = build / "xinit" / "fold14u4_4000ps"
+    run.mkdir(parents=True)
+    (run / "park_core.v").write_text("// Date : today\nmodule park_core;\nendmodule\n")
+    (build / "xinit" / "rtl_snapshot").mkdir()
+    (build / "xinit" / "rtl_snapshot" / "hashes.json").write_text("{}")
+    record = {"simulator": "VCS X", "starts": ["x", "0"], "netlists": [{
+        "config": "fold14u4", "campaign": "xinit", "period_ps": 4000,
+        "netlist_sha256": parse_reports.netlist_sha256(run / "park_core.v"),
+        "rtl_sha256": run_synth.current_rtl_hashes(ROOT),
+        "runs": [{"start": "x", "compile_option": "", "run_option": "", "outcome": "testbench error",
+                  "total_outputs": 7, "total_unknown": 7, "total_zero_outputs": 0, "total_zero_requests": 0,
+                  "detail": f"protocol: malformed event line 'O 14 x x' in {tmp_path}/run/sim.log"},
+                 {"start": "0", "compile_option": "+vcs+initreg+random", "run_option": "+vcs+initreg+0",
+                  "outcome": "oracle", "transactions": 10, "mismatches": 0, "latency_cycles": [8],
+                  "ii_cycles": [5], "total_outputs": 7, "total_unknown": 0, "detail": ""}]}]}
+    (build / "xinit" / "xinit_check.json").write_text(__import__("json").dumps(record))
+    monkeypatch.setattr(parse_reports, "BUILD_DIR", build)
+    rows = parse_reports.xinit_rows(parse_reports.scrubber())
+    assert [(r["start"], r["outcome"]) for r in rows] == [("x", "testbench error"), ("0", "oracle")]
+    assert rows[1]["latency_cycles"] == "8" and rows[1]["ii_cycles"] == "5"
+    assert all(r["netlist_is_the_campaigns"] == "yes" and r["rtl_is_current"] == "yes" for r in rows)
+    assert str(tmp_path) not in rows[0]["detail"]
+    (run / "park_core.v").write_text("module other;\nendmodule\n")
+    assert parse_reports.xinit_rows(parse_reports.scrubber())[0]["netlist_is_the_campaigns"] == "no"
+
+
+def test_the_multiplier_cone_is_restricted_to_the_datapath():
+    """all_fanin -flat crosses instance boundaries: the product cone took about
+    80 um^2 of operand buffers inside the engine until it was filtered."""
+    text = (ROOT / "syn" / "dc_synth.tcl").read_text()
+    assert re.search(r'dp_products fanin \[data_pins_of "u_dp/p_\*_reg\*"\] u_dp/', text)
+    assert re.search(r'dp_products_fanin fanin \[data_pins_of "u_dp/p_\*_reg\*"\] ""', text)
+    assert 'filter_collection $cells "full_name=~${within}*"' in text
+    assert parse_reports.CONES["dp_products_fanin"] == "area_dp_products_fanin_um2"
+
+
+# ---------------------------------------------------------------------------
+# Ties: synthesis variation and the per-micro-rotation delay
+# ---------------------------------------------------------------------------
+def test_variation_thresholds_and_ties():
+    area = ([{"config": f"lut{n}", "family": "lut", "arch": "lut", "precision": str(n),
+              "area_datapath_um2": str(a), "area_total_cell_um2": "1"} for n, a in ((64, 100.0), (128, 102.0))]
+            + [{"config": f"rfold{n}", "family": "rotator", "arch": "rfold", "precision": str(n),
+                "area_datapath_um2": "0", "area_total_cell_um2": str(a)} for n, a in ((8, 95.0), (10, 100.0))])
+    perf = [{"config": c, "family": f, "unroll": u, "limiting_stage_at_first_fail": s, "achieved_period_ns": p,
+             "time_per_transform_ns": tt, "area_um2": a, "area_time_um2_ns": str(float(tt) * float(a)), "pareto": pa}
+            for c, f, u, s, p, tt, a, pa in (
+                ("lut64", "lut", "", "mult", "1.750", "1.750", "100", "yes"),
+                ("lut128", "lut", "", "mult=lut_rom", "1.800", "1.800", "102", ""),
+                ("rfold8", "rotator", "1", "rot_rotation", "1.900", "17.100", "90", "yes"),
+                ("rfold10", "rotator", "1", "rot_rotation", "1.850", "20.350", "200", ""))]
+    rows, th = analyse_synth.variation(area, perf)
+    assert th["area_um2"] == pytest.approx(5.3) and th["period_ns"] == pytest.approx(2.9)
+    assert th["area_time"] == pytest.approx(5.3 + 2.9)
+    assert [r["sets_threshold"] for r in rows] == ["", "yes", "yes"]
+    analyse_synth.mark_ties(perf, th)
+    by = {r["config"]: r for r in perf}
+    assert by["lut128"]["within_variation_of_fastest"] == "yes"       # 2.9 % slower: a tie
+    assert by["rfold8"]["within_variation_of_fastest"] == ""
+    assert by["lut64"]["pareto_not_separated_from"] == "lut128"
+    assert by["rfold8"]["pareto_not_separated_from"] == ""
+    assert by["lut64"]["within_variation_of_smallest"] == "" and by["rfold8"]["within_variation_of_smallest"] == "yes"
+
+
+def test_the_micro_rotation_delay_comes_from_chain_limited_rows_only(monkeypatch):
+    def achieved(name, p, ff, stage, cls):
+        return {"achieved_period_ns": p, "first_fail_below_ns": ff, "limiting_stage_at_first_fail": stage,
+                "limiting_class_at_first_fail": cls, "crit_arrival_at_achieved_ns": "",
+                "crit_arrival_at_first_fail_ns": ""}
+    ach = {"pipe14": achieved("pipe14", "1.800", "1.750", "mult", "reg2reg"),
+           "pipe14u2": achieved("pipe14u2", "2.000", "1.950", "rotation", "reg2reg"),
+           "pipe14u4": achieved("pipe14u4", "3.200", "3.100", "rotation", "reg2reg"),
+           "pipe14u7": achieved("pipe14u7", "5.000", "4.900", "rotation=mult", "reg2reg")}
+
+    class FakeInputs:
+        achieved = ach
+
+        def at_achieved(self, name):
+            return {"dw_shifter_parts": 0, "area_rotation_um2": "1"}
+    perf = [{"config": c, "latency_cycles": "1", "ii_cycles": "1", "achieved_period_ns": a["achieved_period_ns"],
+             "bracket_pct": "1", "area_um2": "10", "ff_count": "1", "time_per_transform_ns": a["achieved_period_ns"],
+             "latency_ns": "1", "area_time_um2_ns": "10", "limiting_class": ""} for c, a in ach.items()]
+    rows = analyse_synth.unroll_table(perf, FakeInputs(), {"period_ns": 5.0, "area_time": 10.0})
+    by = {r["unroll"]: r for r in rows}
+    assert by[1]["chain_limited"] == "no" and by[2]["chain_limited"] == "yes"
+    assert by[2]["period_per_added_microrotation_ns"] == "" and by[2]["step_note"].startswith("limiting path changes")
+    assert by[4]["period_per_added_microrotation_ns"] == "0.600"
+    assert by[4]["resolution_per_microrotation_ns"] == "0.075"              # (0.1 + 0.05) / 2
+    assert by[7]["period_per_added_microrotation_ns"] == "0.600"            # a tie with the chain counts
+    fits = analyse_synth.unroll_fit(rows, FakeInputs())
+    full = next(f for f in fits if f["fit"] == "chain-limited rows")
+    assert full["unroll_points"] == "2 4 7" and full["slope_ns_per_microrotation"] == "0.600"
+    assert full["r2"] == "1.0000"
+
+
+def test_readme_helpers_name_stages_and_judge_the_shifters():
+    assert write_readme.limit_text("mult=lut_rom", "reg2reg=in2reg") == "multiplier stage = LUT ROM read"
+    assert write_readme.limit_text("rot_rotation", "in2reg") == "rotator input path"
+    assert write_readme.limit_text("rot_rotation", "reg2reg=in2reg") == "rotator input path = rotator chain"
+    assert write_readme.stages_list("mult:-0.019 dp_sum:-0.000") == "multiplier stage -0.019, datapath sum stage -0.000"
+    assert write_readme.shifter_verdict("0.046", "0.114", "-0.067", "-0.089").startswith("Both differences")
+    assert write_readme.shifter_verdict("-0.010", "0.114", "-0.067", "-0.089").startswith("These differences do not")
+
+
 # ---------------------------------------------------------------------------
 # The register inventory of docs/DESIGN.md
 # ---------------------------------------------------------------------------
@@ -178,6 +345,12 @@ def test_netlist_hash_ignores_the_date_line(tmp_path):
     assert parse_reports.netlist_sha256(a) != parse_reports.netlist_sha256(b)
 
 
+def test_the_counter_width_is_the_rtls_and_the_readme_says_so():
+    assert [check_synth.counter_bits(c) for c in (1, 2, 4, 7, 14, 16)] == [1, 1, 2, 3, 4, 4]
+    if (ROOT / "results" / "synth" / "README.md").exists():
+        assert "max(1, ceil(log2 C))" in (ROOT / "results" / "synth" / "README.md").read_text()
+
+
 def test_pareto_front_keeps_points_nothing_beats_in_both():
     points = [(1.0, 10.0), (2.0, 5.0), (2.0, 6.0), (3.0, 5.0), (0.5, 20.0)]
     assert analyse_synth.pareto(points) == [True, True, False, False, True]
@@ -202,7 +375,8 @@ import write_readme  # noqa: E402
 
 COMMITTED = ROOT / "results" / "synth"
 ANALYSIS_TABLES = ("area_common.csv", "rotator_vs_datapath.csv", "fold_vs_pipe.csv", "performance.csv",
-                   "critical_paths.csv", "inputs_ablation.csv", "unroll.csv", "hold.csv", "analysis_sources.csv")
+                   "variation.csv", "critical_paths.csv", "inputs_ablation.csv", "unroll.csv", "unroll_fit.csv",
+                   "hold.csv", "analysis_sources.csv")
 
 
 @pytest.mark.skipif(not (COMMITTED / "performance.csv").exists(), reason="no committed analysis tables")
@@ -235,3 +409,93 @@ def test_committed_results_name_no_site_path_host_or_user():
     texts = [p for p in COMMITTED.rglob("*") if p.is_file() and p.suffix != ".png"]
     assert texts
     parse_reports.assert_clean(texts)      # exits with the offending text otherwise
+
+
+# ---------------------------------------------------------------------------
+# Statements of the committed README that the verification found wrong once
+# ---------------------------------------------------------------------------
+def committed(name: str) -> list[dict]:
+    import csv
+    with open(COMMITTED / name, newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+@pytest.mark.skipif(not (COMMITTED / "hold.csv").exists(), reason="no committed tables")
+def test_the_hold_cost_is_quoted_only_where_both_runs_meet_timing():
+    readme = (COMMITTED / "README.md").read_text()
+    section = readme[readme.index("## 5."):readme.index("## 6.")]
+    for r in committed("hold.csv"):
+        if r["hold_coef"] != "1" or not r["area_change_vs_hold0_um2"]:
+            continue
+        quoted = f"{float(r['area_change_vs_hold0_um2']):+,.2f} um^2" in section
+        assert quoted == (r["both_met"] == "yes"), (r["config"], r["period_constraint_ns"])
+    assert "within the bracket" not in section
+
+
+@pytest.mark.skipif(not (COMMITTED / "unroll.csv").exists(), reason="no committed tables")
+def test_a_micro_rotation_delay_is_given_only_between_chain_limited_rows():
+    rows = committed("unroll.csv")
+    for prev, row in zip(rows, rows[1:]):
+        if row["kind"] != prev["kind"]:
+            continue
+        has = bool(row["period_per_added_microrotation_ns"])
+        assert has == (row["chain_limited"] == prev["chain_limited"] == "yes"), row["config"]
+    assert not any(r["period_per_added_microrotation_ns"] for r in rows if r["unroll"] == "2")
+
+
+@pytest.mark.skipif(not (COMMITTED / "critical_paths.csv").exists(), reason="no committed tables")
+def test_every_clock_limit_is_read_one_ladder_step_below():
+    for r in committed("critical_paths.csv"):
+        if r["clock"] == "achieved":
+            assert r["first_fail_below_ns"] and r["limiting_stage_at_first_fail"], r["config"]
+            assert float(r["first_fail_below_ns"]) < float(r["period_constraint_ns"])
+
+
+@pytest.mark.skipif(not (COMMITTED / "inputs_ablation.csv").exists(), reason="no committed tables")
+def test_the_ablation_areas_are_not_compared():
+    readme = (COMMITTED / "README.md").read_text()
+    for r in committed("inputs_ablation.csv"):
+        para = readme[readme.index(f"**{r['config']} without the input paths.**"):]
+        para = para[:para.index("\n")]
+        assert f"{float(r['area_inputs_false_um2']):,.0f}" not in para and "not compared" in para
+
+
+@pytest.mark.skipif(not (COMMITTED / "checks.csv").exists(), reason="no committed tables")
+def test_every_check_says_what_it_established():
+    for r in committed("checks.csv"):
+        assert r["pass"] == "yes" and len(r["detail"]) > 40, r["check"]
+
+
+def test_the_xinit_check_changes_the_harness_only_while_it_runs(monkeypatch, tmp_path):
+    import check_xinit
+    import rtlsim
+    from parkfx import Config
+    monkeypatch.setenv("SAED32_ROOT", str(tmp_path))
+    cfg = Config.from_name("fold14u4")
+    assert [check_xinit.run_option(s) for s in check_xinit.STARTS] == [
+        "", "+vcs+initreg+0", "+vcs+initreg+1", "+vcs+initreg+12345", "+vcs+initreg+777"]
+    plain = rtlsim._compile_command(cfg, "vcs", tmp_path, tmp_path / "n.v")[0]
+    originals = (rtlsim._compile_command, rtlsim._run_command, rtlsim.build_dir)
+    with check_xinit.initialised("seed 777"):
+        argv = rtlsim._compile_command(cfg, "vcs", tmp_path, tmp_path / "n.v")[0]
+        assert argv == [*plain, "+vcs+initreg+random"]
+        run = rtlsim._run_command("vcs", tmp_path / "simv", ["+cmd=c"], tmp_path / "l")
+        assert "+cmd=c" in run and "+vcs+initreg+777" in run
+        assert rtlsim.build_dir(cfg, "vcs", tmp_path / "n.v").name.endswith("-initreg")
+    assert (rtlsim._compile_command, rtlsim._run_command, rtlsim.build_dir) == originals
+    with check_xinit.initialised("x"):
+        assert rtlsim._compile_command is originals[0]
+    scrub = parse_reports.scrubber()
+    text = (f"vcs run of fold14u4 failed; kept {ROOT}/build/run/x\nfirst\n"
+            "testbench reported 2 error(s)\n  E unknown value on u at edge 9\n  E other")
+    assert check_xinit.first_error(text, scrub) == "2 error(s): E unknown value on u at edge 9"
+
+
+def test_the_unknown_start_is_counted_output_by_output():
+    import check_xinit
+    lines = ["Z 0", "A 3 0 0 100 0 0", "A 4 1 0 100 5 6", "O 10 0 0", "O 11 x x", "O 12 -3 x", "E unknown value"]
+    assert check_xinit.tally(lines) == {"outputs": 3, "unknown": 2, "zero_outputs": 1, "zero_requests": 1}
+    row = {"outputs": "3", "outputs_unknown": "2", "outputs_zero": "1", "requests_zero_vector": "1"}
+    text = write_readme.xstart_text(row)
+    assert text.startswith("From unknown flip-flops 2 of the 3 outputs") and "all u = v = 0" in text
+    assert "harness stops" in write_readme.xstart_text({**row, "outputs_unknown": "3"})
