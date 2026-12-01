@@ -231,11 +231,15 @@ def parse_timing_blocks(path: Path) -> dict[str, dict | None]:
 
 
 def parse_timing_optional(path: Path) -> dict | None:
-    """Worst path of a report that may hold none ("No paths." or no file)."""
+    """Worst constrained path of a report that may hold none: no file, "No
+    paths.", or only an unconstrained path (a class declared false, as the
+    input paths of a CONSTRAIN_INPUTS = 0 run)."""
     if not path.exists():
         return None
     text = read(path)
-    return parse_timing_text(text) if "  Startpoint: " in text else None
+    if "  Startpoint: " not in text or "(Path is unconstrained)" in text:
+        return None
+    return parse_timing_text(text)
 
 
 def canonical_register(name: str) -> str:
@@ -379,9 +383,14 @@ FAMILY = {"lut": "lut", "fold": "cordic", "pipe": "cordic", "rfold": "rotator", 
 
 
 def limiting_class(split: dict) -> str:
-    """The path class with the smallest worst slack ('' without the split)."""
-    present = {k: v for k, v in split.items() if v}
-    return min(present, key=lambda k: present[k]["slack_ns"]) if present else ""
+    """The path class with the smallest worst slack ('' without the split);
+    classes whose worst slacks tie (as report_timing prints them, to 1 ps)
+    are all named, 'reg2reg=in2reg'."""
+    present = {k: v["slack_ns"] for k, v in split.items() if v}
+    if not present:
+        return ""
+    worst = min(present.values())
+    return "=".join(k for k in PATH_CLASSES if k in present and present[k] - worst < 0.0005)
 
 
 def _count(items) -> dict:
@@ -1011,6 +1020,15 @@ def wire_load_rows(library: str, used_model: str) -> list[dict]:
     return rows
 
 
+def library_sequential_cells(library: str) -> str:
+    """Families of the library's flip-flop and latch cells (drive strengths
+    folded), from the Liberty source next to the .db: which register cells
+    the mapping could choose from (e.g. whether a clock-enable flip-flop exists)."""
+    lib = Path(os.environ["SAED32_ROOT"]) / "lib" / "stdcell_rvt" / "db_nldm" / f"{library}.lib"
+    names = re.findall(r'^\s*cell\s*\(\s*"?(\w*(?:DFF|LATCH)\w*?)X\d+_RVT"?\s*\)', read(lib), re.M)
+    return " ".join(sorted(set(names)))
+
+
 def flow_record(rows: list[dict], scrub) -> str:
     info = rows[0]["_info"]
     jobs = {r["campaign"]: r["jobs_limit"] for r in campaign_rows()}
@@ -1051,6 +1069,7 @@ def flow_record(rows: list[dict], scrub) -> str:
         f"I/O constraints        input and output delay {info['io_delay_fraction']} x period, "
         f"driving cell {info['driving_cell']}, output load {float(info['output_load_ff']):.3f} fF (4 x DFFX1_RVT/D)",
         f"Gate-equivalent unit   {info['unit_nand2']} = {info['unit_nand2_area_um2']} um2",
+        "Sequential lib cells   " + library_sequential_cells(info["library"]),
         f"Python                 {platform.python_version()}, numpy {numpy.__version__}, matplotlib {matplotlib.__version__}",
         "",
         "dc_shell command of one run (the runner fills CONFIG, ARCH, LUT_BITS, N_ITER, UNROLL, PERIOD_NS",

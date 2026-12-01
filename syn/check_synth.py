@@ -177,14 +177,19 @@ def ff_check(reference: list[dict]) -> tuple[list[dict], bool]:
         silent = chain["silent"] if chain else []
         explained = {n: predicted_silent(cfg, n) for n in silent}
         unexplained = [n for n, why in explained.items() if not why]
+        # The rotators' datapath idles (docs/DESIGN.md 9.2): none of its bits may survive.
+        idle_kept = ([x["name"] for x in r["_registers"] if x["name"].startswith("u_dp/")]
+                     if cfg["arch"] in ("rfold", "rpipe") and r["_registers"] is not None else [])
         names_ok = bool(chain) and len(r["_elaborated"]) == elab and not chain["unmatched"] \
-            and not chain["not_elaborated"] and not chain["removed_but_mapped"] and not unexplained
+            and not chain["not_elaborated"] and not chain["removed_but_mapped"] and not unexplained \
+            and not idle_kept
         removed = {k: len(v) for k, v in chain["removed"].items()} if chain else {}
         compile_ok = bool(chain) and elab - sum(removed.values()) - len(silent) == mapped
         ok &= elab_ok and compile_ok and names_ok and r["_elab_latch_bits"] == 0
         groups = {}
         for n in silent:
-            groups.setdefault(register_group(n), []).append(n.rsplit("_reg", 1)[1].strip("_"))
+            index = n.rsplit("_reg", 1)[1].strip("_")
+            groups.setdefault(register_group(n), []).append("".join(f"[{i}]" for i in index.split("__")) if index else "")
         rows.append({
             "config": r["config"], "arch": r["arch"], "unroll": r["unroll"], "hold_coef": r["hold_coef"],
             "role": r["role"], "campaign": r["campaign"], "period_constraint_ns": r["period_constraint_ns"],
@@ -198,9 +203,13 @@ def ff_check(reference: list[dict]) -> tuple[list[dict], bool]:
             "removed_unloaded": removed.get("unloaded", ""),
             "merged": removed.get("merged", ""),
             "removed_without_message": len(silent),
-            "removed_without_message_bits": "; ".join(f"{g}[{','.join(b)}]" for g, b in sorted(groups.items())),
+            "removed_without_message_bits": "; ".join(
+                f"{g} " + (" ".join(b) if any(b) and len(b) <= 8 else f"({len(b)} bits)")
+                for g, b in sorted(groups.items())),
             "removed_without_message_reason": "; ".join(sorted(set(explained.values()))) if silent else "",
             "unexplained_bits": " ".join(unexplained),
+            "residual_lsb_bits_mapped": (len(residual_lsb_constant(cfg) & {x["name"] for x in r["_registers"]})
+                                         if r["_registers"] is not None and cfg["arch"] in ("pipe", "rpipe") else ""),
             "mapped_ff": mapped,
             "design_md_minus_mapped": design_md - mapped,
             "elaboration_explained": "yes" if elab_ok else "no",
@@ -328,18 +337,18 @@ def rerun_check(runs: dict[str, list[dict]], manifest: dict) -> tuple[list[dict]
     for (config, period), rows in sorted(groups.items(), key=lambda kv: (order[kv[0][0]], float(kv[0][1]))):
         if len(rows) < 2:
             continue
-        ref = rows[0]
-        for other in rows[1:]:
-            differ = [c for c in RERUN_COLUMNS if ref[c] != other[c]]
-            hashes = [x["netlist_sha256"] for x in (ref, other) if x["netlist_sha256"]]
-            netlist = ("equal" if len(hashes) == 2 and hashes[0] == hashes[1] else
-                       "differ" if len(hashes) == 2 else "not both written")
-            same = not differ and netlist != "differ"
-            ok &= same
-            out.append({"config": config, "period_constraint_ns": period,
-                        "run_a": run_name(ref), "run_b": run_name(other),
-                        "compared": " ".join(RERUN_COLUMNS), "differing": " ".join(differ),
-                        "netlist_without_date_line": netlist, "same": "yes" if same else "no"})
+        for i, ref in enumerate(rows):
+            for other in rows[i + 1:]:
+                differ = [c for c in RERUN_COLUMNS if ref[c] != other[c]]
+                hashes = [x["netlist_sha256"] for x in (ref, other) if x["netlist_sha256"]]
+                netlist = ("equal" if len(hashes) == 2 and hashes[0] == hashes[1] else
+                           "differ" if len(hashes) == 2 else "not both written")
+                same = not differ and netlist != "differ"
+                ok &= same
+                out.append({"config": config, "period_constraint_ns": period,
+                            "run_a": run_name(ref), "run_b": run_name(other),
+                            "compared": " ".join(RERUN_COLUMNS), "differing": " ".join(differ),
+                            "netlist_without_date_line": netlist, "same": "yes" if same else "no"})
     return out, ok
 
 

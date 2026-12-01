@@ -98,8 +98,15 @@ Implementation Report
     (tmp_path / "timing_in2out.rpt").write_text("Report : timing\nWire Load Model Mode: top\nNo paths.\n")
     assert parse_reports.parse_timing_optional(tmp_path / "timing_in2out.rpt") is None
     assert parse_reports.parse_timing_optional(tmp_path / "missing.rpt") is None
+    (tmp_path / "timing_in2reg.rpt").write_text(
+        "  Startpoint: x[2] (input port clocked by clk)\n  Endpoint: r_reg\n  Path Group: (none)\n"
+        "  Point   Incr   Path\n  ------------------------------\n  x[2] (in)   0.046   0.646 r\n"
+        "  data arrival time   4.908\n  ---------------\n  (Path is unconstrained)\n")
+    assert parse_reports.parse_timing_optional(tmp_path / "timing_in2reg.rpt") is None
     assert parse_reports.limiting_class({"reg2reg": {"slack_ns": 0.2}, "in2reg": {"slack_ns": 0.0},
                                          "reg2out": None, "in2out": None}) == "in2reg"
+    assert parse_reports.limiting_class({"reg2reg": {"slack_ns": 0.0}, "in2reg": {"slack_ns": 0.0},
+                                         "reg2out": {"slack_ns": 1.2}, "in2out": None}) == "reg2reg=in2reg"
 
 
 def test_scrubbed_reports_name_no_site_path(tmp_path):
