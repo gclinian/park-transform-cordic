@@ -11,7 +11,7 @@ Report : timing
 	-sort_by slack
 Design : park_core
 Version: T-2022.03
-Date   : Tue Dec  1 07:09:25 2026
+Date   : Tue Dec  1 19:42:24 2026
 ****************************************
 
 
@@ -28,23 +28,23 @@ Date   : Tue Dec  1 07:09:25 2026
   clock clk (rise edge)                                              0.000      0.000
   clock source latency                                               0.000      0.000
   clk (in)                                                0.000      0.000 &    0.000 r
-  clk (net)                               5   41.972 
+  clk (net)                               5   42.001 
   NBUFFX32_RVT_G1B1I5/A (NBUFFX32_RVT)                    0.006      0.001 &    0.001 r
   NBUFFX32_RVT_G1B1I5/Y (NBUFFX32_RVT)                    0.038      0.055 &    0.056 r
-  clk_G1B1I5 (net)                       67   63.573 
-  u_dp/valid_d1_reg/CLK (DFFSSRX1_RVT)                    0.038      0.002 &    0.059 r
-  u_dp/valid_d1_reg/Q (DFFSSRX1_RVT)                      0.029      0.166 &    0.224 f
-  u_dp/valid_d1 (net)                     1    0.608 
+  clk_G1B1I5 (net)                       67   62.514 
+  u_dp/valid_d1_reg/CLK (DFFSSRX1_RVT)                    0.038      0.002 &    0.058 r
+  u_dp/valid_d1_reg/Q (DFFSSRX1_RVT)                      0.029      0.165 &    0.224 f
+  u_dp/valid_d1 (net)                     1    0.597 
   u_dp/out_valid_reg/D (DFFSSRX1_RVT)                     0.029      0.000 &    0.224 f
   data arrival time                                                             0.224
 
   clock clk (rise edge)                                              0.000      0.000
   clock source latency                                               0.000      0.000
   clk (in)                                                0.000      0.000 &    0.000 r
-  clk (net)                               5   47.309 
+  clk (net)                               5   47.338 
   NBUFFX32_RVT_G1B1I5/A (NBUFFX32_RVT)                    0.007      0.002 &    0.002 r
-  NBUFFX32_RVT_G1B1I5/Y (NBUFFX32_RVT)                    0.042      0.058 &    0.059 r
-  clk_G1B1I5 (net)                       67   76.622 
+  NBUFFX32_RVT_G1B1I5/Y (NBUFFX32_RVT)                    0.041      0.058 &    0.059 r
+  clk_G1B1I5 (net)                       67   75.563 
   u_dp/out_valid_reg/CLK (DFFSSRX1_RVT)                   0.042      0.002 &    0.062 r
   clock reconvergence pessimism                                      0.000      0.062
   library hold time                                                 -0.036      0.026
@@ -53,7 +53,7 @@ Date   : Tue Dec  1 07:09:25 2026
   data required time                                                            0.026
   data arrival time                                                            -0.224
   --------------------------------------------------------------------------------------
-  slack (MET)                                                                   0.198
+  slack (MET)                                                                   0.197
 
 
 1

@@ -3,13 +3,13 @@ Report : clock timing
 	-type summary
 Design : park_core
 Version: T-2022.03
-Date   : Tue Dec  1 07:04:58 2026
+Date   : Tue Dec  1 19:44:47 2026
 ****************************************
 
   Clock: clk                                                   
 ----------------------------------------------------------------------------
   Maximum setup launch latency:
-      g_fold_u_trig/out_valid_reg/CLK                          0.085   rp-+
+      g_fold_u_trig/rot_reg_z__23_/CLK                         0.091   rp-+
 
   Minimum setup capture latency:
       g_fold_u_trig/out_y_reg_9_/CLK                           0.053   rp-+
@@ -18,21 +18,21 @@ Date   : Tue Dec  1 07:04:58 2026
       g_fold_u_trig/out_y_reg_9_/CLK                           0.053   rp-+
 
   Maximum hold capture latency:
-      g_fold_u_trig/out_valid_reg/CLK                          0.085   rp-+
+      g_fold_u_trig/rot_reg_z__23_/CLK                         0.091   rp-+
 
   Maximum active transition:
-      g_fold_u_trig/out_cos_reg_12_/CLK                        0.070   rp-+
+      g_fold_u_trig/rot_reg_z__4_/CLK                          0.064   rp-+
 
   Minimum active transition:
-      g_fold_u_trig/out_y_reg_7_/CLK                           0.041   rp-+
+      u_dp/p_xc_reg_2_/CLK                                     0.039   rp-+
 
   Maximum setup skew:
-      g_fold_u_trig/done_reg/CLK                                       rp-+
-      g_fold_u_trig/out_y_reg_9_/CLK                           0.032   rp-+
+      u_dp/p_ys_reg_10_/CLK                                            rp-+
+      u_dp/u_reg_15_/CLK                                       0.025   rp-+
 
   Maximum hold skew:
       g_fold_u_trig/out_y_reg_9_/CLK                                   rp-+
-      u_dp/p_ys_reg_14_/CLK                                    0.032   rp-+
+      u_dp/p_ys_reg_10_/CLK                                    0.038   rp-+
 ----------------------------------------------------------------------------
 
 1

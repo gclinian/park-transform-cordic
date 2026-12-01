@@ -1,0 +1,83 @@
+ 
+****************************************
+Report : timing
+        -path full
+        -delay max
+        -max_paths 1
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 21:47:14 2026
+****************************************
+
+ # A fanout number of 1000 was used for high fanout net computations.
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+  Startpoint: g_rpipe_u_rot/rot_z_reg_6__23_
+              (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: g_rpipe_u_rot/rot_x_reg_7__24_
+            (rising edge-triggered flip-flop clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Des/Clust/Port     Wire Load Model       Library
+  ------------------------------------------------
+  park_core          ForQA                 saed32rvt_ss0p95v125c
+
+  Point                                               Incr       Path
+  ----------------------------------------------------------------------
+  clock clk (rise edge)                              0.000      0.000
+  clock network delay (ideal)                        0.000      0.000
+  g_rpipe_u_rot/rot_z_reg_6__23_/CLK (DFFX1_RVT)     0.000 #    0.000 r
+  g_rpipe_u_rot/rot_z_reg_6__23_/Q (DFFX1_RVT)       0.190      0.190 f
+  g_rpipe_u_rot/U2298/Y (NOR2X0_RVT)                 0.094      0.284 r
+  g_rpipe_u_rot/U2300/Y (OR2X1_RVT)                  0.064      0.348 r
+  g_rpipe_u_rot/intadd_6_U12/CO (FADDX1_RVT)         0.107      0.455 r
+  g_rpipe_u_rot/intadd_6_U11/CO (FADDX1_RVT)         0.099      0.554 r
+  g_rpipe_u_rot/intadd_6_U10/CO (FADDX1_RVT)         0.099      0.653 r
+  g_rpipe_u_rot/intadd_6_U9/CO (FADDX1_RVT)          0.099      0.752 r
+  g_rpipe_u_rot/intadd_6_U8/CO (FADDX1_RVT)          0.099      0.851 r
+  g_rpipe_u_rot/intadd_6_U7/CO (FADDX1_RVT)          0.099      0.950 r
+  g_rpipe_u_rot/intadd_6_U6/CO (FADDX1_RVT)          0.099      1.049 r
+  g_rpipe_u_rot/intadd_6_U5/CO (FADDX1_RVT)          0.099      1.148 r
+  g_rpipe_u_rot/intadd_6_U4/CO (FADDX1_RVT)          0.099      1.247 r
+  g_rpipe_u_rot/intadd_6_U3/CO (FADDX1_RVT)          0.099      1.346 r
+  g_rpipe_u_rot/intadd_6_U2/CO (FADDX1_RVT)          0.107      1.452 r
+  g_rpipe_u_rot/U1323/Y (INVX1_RVT)                  0.025      1.478 f
+  g_rpipe_u_rot/U1324/Y (NOR2X0_RVT)                 0.073      1.550 r
+  g_rpipe_u_rot/U1325/Y (OR2X1_RVT)                  0.055      1.605 r
+  g_rpipe_u_rot/U1326/Y (NAND2X0_RVT)                0.047      1.653 f
+  g_rpipe_u_rot/U39/Y (OAI21X1_RVT)                  0.113      1.766 r
+  g_rpipe_u_rot/U1327/Y (NAND2X0_RVT)                0.048      1.814 f
+  g_rpipe_u_rot/U1328/Y (OA21X1_RVT)                 0.079      1.893 f
+  g_rpipe_u_rot/U1331/Y (NAND2X0_RVT)                0.067      1.960 r
+  g_rpipe_u_rot/U1334/Y (NAND2X0_RVT)                0.058      2.018 f
+  g_rpipe_u_rot/U1335/Y (NAND2X0_RVT)                0.076      2.094 r
+  g_rpipe_u_rot/U1336/Y (NAND2X0_RVT)                0.056      2.150 f
+  g_rpipe_u_rot/U1337/Y (OA21X1_RVT)                 0.094      2.244 f
+  g_rpipe_u_rot/U1338/Y (NOR3X0_RVT)                 0.098      2.342 r
+  g_rpipe_u_rot/U1340/Y (AO22X1_RVT)                 0.099      2.442 r
+  g_rpipe_u_rot/U2175/Y (INVX1_RVT)                  0.023      2.465 f
+  g_rpipe_u_rot/U2176/Y (AO221X1_RVT)                0.077      2.541 f
+  g_rpipe_u_rot/U2292/Y (AO221X1_RVT)                0.082      2.624 f
+  g_rpipe_u_rot/U2294/Y (NOR2X0_RVT)                 0.093      2.716 r
+  g_rpipe_u_rot/U2297/Y (AO22X1_RVT)                 0.072      2.788 r
+  g_rpipe_u_rot/U54/Y (XNOR2X1_RVT)                  0.109      2.897 r
+  g_rpipe_u_rot/rot_x_reg_7__24_/D (DFFX1_RVT)       0.000      2.897 r
+  data arrival time                                             2.897
+
+  clock clk (rise edge)                              3.000      3.000
+  clock network delay (ideal)                        0.000      3.000
+  clock uncertainty                                 -0.050      2.950
+  g_rpipe_u_rot/rot_x_reg_7__24_/CLK (DFFX1_RVT)     0.000      2.950 r
+  library setup time                                -0.051      2.899
+  data required time                                            2.899
+  ----------------------------------------------------------------------
+  data required time                                            2.899
+  data arrival time                                            -2.897
+  ----------------------------------------------------------------------
+  slack (MET)                                                   0.002
+
+
+1

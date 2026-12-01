@@ -1,0 +1,72 @@
+ 
+****************************************
+Report : timing
+        -path full
+        -delay max
+        -max_paths 1
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 20:10:25 2026
+****************************************
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+  Startpoint: g_fold_u_trig/out_y_reg_11_
+              (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: u_dp/p_yc_reg_32_
+            (rising edge-triggered flip-flop clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Des/Clust/Port     Wire Load Model       Library
+  ------------------------------------------------
+  park_core          ForQA                 saed32rvt_ss0p95v125c
+
+  Point                                                    Incr       Path
+  ---------------------------------------------------------------------------
+  clock clk (rise edge)                                   0.000      0.000
+  clock network delay (ideal)                             0.000      0.000
+  g_fold_u_trig/out_y_reg_11_/CLK (DFFX1_RVT)             0.000      0.000 r
+  g_fold_u_trig/out_y_reg_11_/Q (DFFX1_RVT)               0.200      0.200 f
+  g_fold_u_trig/out_y[11] (trig_cordic_folded_14_1_1)     0.000      0.200 f
+  u_dp/in_y[11] (park_datapath)                           0.000      0.200 f
+  u_dp/U656/Y (INVX2_RVT)                                 0.039      0.240 r
+  u_dp/U1323/Y (INVX2_RVT)                                0.075      0.314 f
+  u_dp/U1324/Y (XNOR2X2_RVT)                              0.150      0.464 f
+  u_dp/U1325/Y (NBUFFX4_RVT)                              0.115      0.579 f
+  u_dp/U645/Y (AND2X1_RVT)                                0.108      0.687 f
+  u_dp/U113/Y (INVX8_RVT)                                 0.067      0.754 r
+  u_dp/U23/Y (OAI22X1_RVT)                                0.093      0.846 f
+  u_dp/U2472/S (FADDX1_RVT)                               0.147      0.993 r
+  u_dp/U2479/CO (FADDX1_RVT)                              0.102      1.096 r
+  u_dp/U2475/S (FADDX1_RVT)                               0.151      1.246 f
+  u_dp/U2499/S (FADDX1_RVT)                               0.153      1.399 r
+  u_dp/U2739/Y (NAND2X0_RVT)                              0.069      1.468 f
+  u_dp/U42/Y (OAI21X1_RVT)                                0.149      1.617 r
+  u_dp/U2744/Y (AOI21X1_RVT)                              0.092      1.709 f
+  u_dp/U258/Y (OAI21X1_RVT)                               0.090      1.799 r
+  u_dp/U2745/Y (AOI21X1_RVT)                              0.077      1.876 f
+  u_dp/U8/Y (OAI21X1_RVT)                                 0.117      1.993 r
+  u_dp/U2975/CO (FADDX1_RVT)                              0.095      2.088 r
+  u_dp/U2974/CO (FADDX1_RVT)                              0.099      2.187 r
+  u_dp/U2973/CO (FADDX1_RVT)                              0.106      2.294 r
+  u_dp/U652/Y (AO22X1_RVT)                                0.078      2.371 r
+  u_dp/U2978/S (FADDX1_RVT)                               0.140      2.511 f
+  u_dp/p_yc_reg_32_/D (DFFX1_RVT)                         0.000      2.511 f
+  data arrival time                                                  2.511
+
+  clock clk (rise edge)                                   2.600      2.600
+  clock network delay (ideal)                             0.000      2.600
+  clock uncertainty                                      -0.050      2.550
+  u_dp/p_yc_reg_32_/CLK (DFFX1_RVT)                       0.000      2.550 r
+  library setup time                                     -0.037      2.513
+  data required time                                                 2.513
+  ---------------------------------------------------------------------------
+  data required time                                                 2.513
+  data arrival time                                                 -2.511
+  ---------------------------------------------------------------------------
+  slack (MET)                                                        0.001
+
+
+1

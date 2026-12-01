@@ -1,0 +1,47 @@
+ 
+****************************************
+Report : area
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 20:11:58 2026
+****************************************
+
+Library(s) Used:
+
+    saed32rvt_ss0p95v125c (File: $SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db)
+
+Number of ports:                           86
+Number of nets:                           160
+Number of cells:                            5
+Number of combinational cells:              3
+Number of sequential cells:                 0
+Number of macros/black boxes:               0
+Number of buf/inv:                          3
+Number of references:                       5
+
+Combinational area:              14250.870472
+Buf/Inv area:                     1152.288895
+Noncombinational area:            2058.566465
+Macro/Black Box area:                0.000000
+Net Interconnect area:            5112.654231
+
+Total cell area:                 16309.436937
+Total area:                      21422.091168
+
+Hierarchical area distribution
+------------------------------
+
+                                  Global cell area            Local cell area
+                                  -------------------  ----------------------------- 
+Hierarchical cell                 Absolute    Percent  Combi-      Noncombi-  Black-
+                                  Total       Total    national    national   boxes   Design
+--------------------------------  ----------  -------  ----------  ---------  ------  -------------------
+park_core                         16309.4369    100.0     14.7404     0.0000  0.0000  park_core
+g_lut_u_trig                       3901.6187     23.9    621.3821   927.1173  0.0000  trig_lut_LUT_BITS8
+g_lut_u_trig/u_rom_a               1079.3496      6.6   1079.3496     0.0000  0.0000  sin_rom_LUT_BITS8_1
+g_lut_u_trig/u_rom_b               1273.7697      7.8   1273.7697     0.0000  0.0000  sin_rom_LUT_BITS8_0
+u_dp                              12393.0778     76.0  11261.6287  1131.4491  0.0000  park_datapath
+--------------------------------  ----------  -------  ----------  ---------  ------  -------------------
+Total                                                  14250.8705  2058.5665  0.0000
+
+1

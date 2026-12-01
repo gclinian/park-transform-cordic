@@ -11,7 +11,7 @@ Report : timing
 	-sort_by slack
 Design : park_core
 Version: T-2022.03
-Date   : Tue Dec  1 07:23:00 2026
+Date   : Tue Dec  1 19:57:31 2026
 ****************************************
 
 
@@ -28,32 +28,32 @@ Date   : Tue Dec  1 07:23:00 2026
   clock clk (rise edge)                                                          0.000      0.000
   clock source latency                                                           0.000      0.000
   clk (in)                                                            0.000      0.000 &    0.000 r
-  clk (net)                                           4   33.745 
+  clk (net)                                           4   33.694 
   g_lut_u_trig/NBUFFX32_RVT_G1B1I3/A (NBUFFX32_RVT)                   0.001      0.001 &    0.001 r
   g_lut_u_trig/NBUFFX32_RVT_G1B1I3/Y (NBUFFX32_RVT)                   0.020      0.022 &    0.023 r
-  g_lut_u_trig/clk_G1B1I3 (net)                     117  106.893 
+  g_lut_u_trig/clk_G1B1I3 (net)                     117  107.243 
   g_lut_u_trig/x_l1_reg_4_/CLK (DFFX1_RVT)                            0.020      0.002 &    0.025 r
   g_lut_u_trig/x_l1_reg_4_/Q (DFFX1_RVT)                              0.018      0.053 &    0.078 r
-  g_lut_u_trig/x_l1[4] (net)                          1    3.603 
+  g_lut_u_trig/x_l1[4] (net)                          1    3.773 
   g_lut_u_trig/out_x_reg_4_/D (DFFX2_RVT)                             0.018      0.000 &    0.078 r
   data arrival time                                                                         0.078
 
   clock clk (rise edge)                                                          0.000      0.000
   clock source latency                                                           0.000      0.000
   clk (in)                                                            0.000      0.000 &    0.000 r
-  clk (net)                                           4   36.351 
+  clk (net)                                           4   36.300 
   g_lut_u_trig/NBUFFX32_RVT_G1B1I3/A (NBUFFX32_RVT)                   0.001      0.001 &    0.001 r
-  g_lut_u_trig/NBUFFX32_RVT_G1B1I3/Y (NBUFFX32_RVT)                   0.021      0.023 &    0.023 r
-  g_lut_u_trig/clk_G1B1I3 (net)                     117  121.635 
-  g_lut_u_trig/out_x_reg_4_/CLK (DFFX2_RVT)                           0.027      0.011 &    0.034 r
-  clock reconvergence pessimism                                                  0.000      0.034
-  library hold time                                                             -0.000      0.034
-  data required time                                                                        0.034
+  g_lut_u_trig/NBUFFX32_RVT_G1B1I3/Y (NBUFFX32_RVT)                   0.021      0.023 &    0.024 r
+  g_lut_u_trig/clk_G1B1I3 (net)                     117  121.985 
+  g_lut_u_trig/out_x_reg_4_/CLK (DFFX2_RVT)                           0.026      0.010 &    0.033 r
+  clock reconvergence pessimism                                                  0.000      0.033
+  library hold time                                                             -0.001      0.033
+  data required time                                                                        0.033
   --------------------------------------------------------------------------------------------------
-  data required time                                                                        0.034
+  data required time                                                                        0.033
   data arrival time                                                                        -0.078
   --------------------------------------------------------------------------------------------------
-  slack (MET)                                                                               0.044
+  slack (MET)                                                                               0.045
 
 
 1

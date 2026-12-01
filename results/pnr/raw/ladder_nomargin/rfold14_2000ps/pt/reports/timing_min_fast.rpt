@@ -11,13 +11,13 @@ Report : timing
 	-sort_by slack
 Design : park_core
 Version: T-2022.03
-Date   : Tue Dec  1 07:07:24 2026
+Date   : Tue Dec  1 19:42:13 2026
 ****************************************
 
 
-  Startpoint: g_rfold_u_rot/rot_reg_z__0_
+  Startpoint: g_rfold_u_rot/rot_reg_z__6_
                (rising edge-triggered flip-flop clocked by clk)
-  Endpoint: g_rfold_u_rot/rot_reg_z__0_
+  Endpoint: g_rfold_u_rot/rot_reg_z__6_
                (rising edge-triggered flip-flop clocked by clk)
   Last common pin: clk
   Path Group: clk
@@ -28,27 +28,27 @@ Date   : Tue Dec  1 07:07:24 2026
   clock clk (rise edge)                                                    0.000      0.000
   clock source latency                                                     0.000      0.000
   clk (in)                                                      0.000      0.000 &    0.000 r
-  clk (net)                                   113  126.734 
-  g_rfold_u_rot/rot_reg_z__0_/CLK (DFFX1_RVT)                   0.046      0.021 &    0.021 r
-  g_rfold_u_rot/rot_reg_z__0_/QN (DFFX1_RVT)                    0.015      0.039 &    0.060 f
-  g_rfold_u_rot/n3714 (net)                     1    0.588 
-  g_rfold_u_rot/U3148/A3 (OAI22X1_RVT)                          0.015      0.000 &    0.060 f
-  g_rfold_u_rot/U3148/Y (OAI22X1_RVT)                           0.008      0.025 &    0.086 r
-  g_rfold_u_rot/n620 (net)                      1    0.862 
-  g_rfold_u_rot/rot_reg_z__0_/D (DFFX1_RVT)                     0.008      0.000 &    0.086 r
-  data arrival time                                                                   0.086
+  clk (net)                                   113  128.073 
+  g_rfold_u_rot/rot_reg_z__6_/CLK (DFFX1_RVT)                   0.045      0.025 &    0.025 r
+  g_rfold_u_rot/rot_reg_z__6_/QN (DFFX1_RVT)                    0.016      0.040 &    0.064 f
+  g_rfold_u_rot/n3715 (net)                     1    0.737 
+  g_rfold_u_rot/U3129/A3 (OAI22X1_RVT)                          0.016      0.000 &    0.064 f
+  g_rfold_u_rot/U3129/Y (OAI22X1_RVT)                           0.008      0.025 &    0.090 r
+  g_rfold_u_rot/n614 (net)                      1    0.793 
+  g_rfold_u_rot/rot_reg_z__6_/D (DFFX1_RVT)                     0.008      0.000 &    0.090 r
+  data arrival time                                                                   0.090
 
   clock clk (rise edge)                                                    0.000      0.000
   clock source latency                                                     0.000      0.000
   clk (in)                                                      0.000      0.000 &    0.000 r
-  clk (net)                                   113  140.982 
-  g_rfold_u_rot/rot_reg_z__0_/CLK (DFFX1_RVT)                   0.051      0.023 &    0.023 r
-  clock reconvergence pessimism                                            0.000      0.023
-  library hold time                                                        0.001      0.025
-  data required time                                                                  0.025
+  clk (net)                                   113  142.321 
+  g_rfold_u_rot/rot_reg_z__6_/CLK (DFFX1_RVT)                   0.051      0.027 &    0.027 r
+  clock reconvergence pessimism                                            0.000      0.027
+  library hold time                                                        0.001      0.029
+  data required time                                                                  0.029
   --------------------------------------------------------------------------------------------
-  data required time                                                                  0.025
-  data arrival time                                                                  -0.086
+  data required time                                                                  0.029
+  data arrival time                                                                  -0.090
   --------------------------------------------------------------------------------------------
   slack (MET)                                                                         0.061
 

@@ -1,0 +1,30 @@
+ 
+****************************************
+Report : constraint
+        -all_violators
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 21:45:28 2026
+****************************************
+
+
+   max_transition
+
+                             Required        Actual
+   Net                      Transition     Transition        Slack
+   -----------------------------------------------------------------
+   g_lut_u_trig/quad_l1[0]     0.086          0.087         -0.002  (VIOLATED)
+       PIN :   g_lut_u_trig/quad_l1_reg_0_/Q    0.086    0.087   -0.002 (VIOLATED)
+
+   -----------------------------------------------------------------
+   Total                      1                 -0.002  
+
+   max_leakage_power
+
+                             Required        Actual
+   Design                   Leakage Power  Leakage Power     Slack
+   -----------------------------------------------------------------
+   park_core                   0.000       909486080.000  -909486080.000 (VIOLATED)
+
+
+1

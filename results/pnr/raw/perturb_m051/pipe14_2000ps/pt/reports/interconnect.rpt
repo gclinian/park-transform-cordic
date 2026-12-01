@@ -1,0 +1,215 @@
+Worst setup path with the extracted parasitics (slow corner)
+****************************************
+Report : timing
+	-path_type full
+	-delay_type max
+	-input_pins
+	-nets
+	-max_paths 1
+	-capacitance
+	-sort_by slack
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 20:59:28 2026
+****************************************
+
+
+  Startpoint: g_pipe_u_trig/out_y_reg_7_
+               (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: u_dp/p_ys_reg_31_
+               (rising edge-triggered flip-flop clocked by clk)
+  Last common pin: clk
+  Path Group: clk
+  Path Type: max
+
+  Point                                     Fanout    Cap       Incr       Path
+  --------------------------------------------------------------------------------
+  clock clk (rise edge)                                       0.0000     0.0000
+  clock network delay (propagated)                            0.1276     0.1276
+  g_pipe_u_trig/out_y_reg_7_/CLK (DFFX2_RVT)                  0.0000     0.1276 r
+  g_pipe_u_trig/out_y_reg_7_/QN (DFFX2_RVT)                   0.1446 &   0.2722 r
+  g_pipe_u_trig/n4623 (net)                    1   1.7088 
+  g_pipe_u_trig/U868/A (IBUFFX32_RVT)                         0.0000 &   0.2722 r
+  g_pipe_u_trig/U868/Y (IBUFFX32_RVT)                         0.0855 &   0.3577 f
+  g_pipe_u_trig/out_y[7] (net)                39  78.4338 
+  u_dp/U245/A1 (XNOR2X2_RVT)                                  0.0013 &   0.3590 f
+  u_dp/U245/Y (XNOR2X2_RVT)                                   0.0925 &   0.4515 f
+  u_dp/n2145 (net)                             1   2.4399 
+  u_dp/U1528/A (NBUFFX16_RVT)                                 0.0000 &   0.4515 f
+  u_dp/U1528/Y (NBUFFX16_RVT)                                 0.0656 &   0.5171 f
+  u_dp/n4348 (net)                            40  42.9048 
+  u_dp/U772/A2 (AND2X2_RVT)                                   0.0009 &   0.5180 f
+  u_dp/U772/Y (AND2X2_RVT)                                    0.0870 &   0.6050 f
+  u_dp/n2582 (net)                             1   5.4299 
+  u_dp/U2059/A (INVX8_RVT)                                    0.0000 &   0.6050 f
+  u_dp/U2059/Y (INVX8_RVT)                                    0.0465 &   0.6515 r
+  u_dp/n4358 (net)                            26  32.9078 
+  u_dp/U202/A4 (OAI22X1_RVT)                                  0.0010 &   0.6525 r
+  u_dp/U202/Y (OAI22X1_RVT)                                   0.0937 &   0.7462 f
+  u_dp/n1050 (net)                             1   3.1425 
+  u_dp/U1717/A (FADDX1_RVT)                                   0.0000 &   0.7463 f
+  u_dp/U1717/S (FADDX1_RVT)                                   0.1630 &   0.9092 r
+  u_dp/n1070 (net)                             1   2.6704 
+  u_dp/U1724/B (FADDX1_RVT)                                   0.0000 &   0.9093 r
+  u_dp/U1724/CO (FADDX1_RVT)                                  0.1040 &   1.0133 r
+  u_dp/n1054 (net)                             1   1.7753 
+  u_dp/U1719/CI (FADDX1_RVT)                                  0.0000 &   1.0133 r
+  u_dp/U1719/S (FADDX1_RVT)                                   0.1603 &   1.1736 f
+  u_dp/n1096 (net)                             3   2.9030 
+  u_dp/U720/A1 (NAND2X0_RVT)                                  0.0000 &   1.1736 f
+  u_dp/U720/Y (NAND2X0_RVT)                                   0.0662 &   1.2398 r
+  u_dp/n81 (net)                               2   1.6632 
+  u_dp/U722/A2 (NAND3X0_RVT)                                  0.0000 &   1.2398 r
+  u_dp/U722/Y (NAND3X0_RVT)                                   0.0646 &   1.3045 f
+  u_dp/n1420 (net)                             1   0.9370 
+  u_dp/U723/A2 (NOR2X0_RVT)                                   0.0000 &   1.3045 f
+  u_dp/U723/Y (NOR2X0_RVT)                                    0.0955 &   1.4000 r
+  u_dp/n3710 (net)                             3   2.8844 
+  u_dp/U1982/A2 (OAI21X1_RVT)                                 0.0000 &   1.4000 r
+  u_dp/U1982/Y (OAI21X1_RVT)                                  0.1189 &   1.5188 f
+  u_dp/n3685 (net)                             3   2.6125 
+  u_dp/U1986/A1 (AOI21X1_RVT)                                 0.0000 &   1.5189 f
+  u_dp/U1986/Y (AOI21X1_RVT)                                  0.1008 &   1.6196 r
+  u_dp/n1427 (net)                             1   0.9003 
+  u_dp/U1987/A3 (OA21X1_RVT)                                  0.0000 &   1.6196 r
+  u_dp/U1987/Y (OA21X1_RVT)                                   0.0587 &   1.6783 r
+  u_dp/n1429 (net)                             1   0.7567 
+  u_dp/U1988/A3 (OA21X1_RVT)                                  0.0000 &   1.6783 r
+  u_dp/U1988/Y (OA21X1_RVT)                                   0.0689 &   1.7473 r
+  u_dp/n3742 (net)                             1   1.7533 
+  u_dp/U4043/A (NBUFFX8_RVT)                                  0.0000 &   1.7473 r
+  u_dp/U4043/Y (NBUFFX8_RVT)                                  0.0570 &   1.8043 r
+  u_dp/n4376 (net)                            11  13.1384 
+  u_dp/U4117/A2 (OA21X1_RVT)                                  0.0013 &   1.8056 r
+  u_dp/U4117/Y (OA21X1_RVT)                                   0.0697 &   1.8753 r
+  u_dp/n4544 (net)                             1   1.1442 
+  u_dp/U4116/A1 (XOR2X1_RVT)                                  0.0000 &   1.8753 r
+  u_dp/U4116/Y (XOR2X1_RVT)                                   0.1158 &   1.9911 f
+  u_dp/N67 (net)                               1   1.0691 
+  u_dp/p_ys_reg_31_/D (DFFX1_RVT)                             0.0000 &   1.9911 f
+  data arrival time                                                      1.9911
+
+  clock clk (rise edge)                                       2.0000     2.0000
+  clock network delay (propagated)                            0.1168     2.1168
+  clock reconvergence pessimism                               0.0000     2.1168
+  clock uncertainty                                          -0.0500     2.0668
+  u_dp/p_ys_reg_31_/CLK (DFFX1_RVT)                                      2.0668 r
+  library setup time                                         -0.0393     2.0275
+  data required time                                                     2.0275
+  --------------------------------------------------------------------------------
+  data required time                                                     2.0275
+  data arrival time                                                     -1.9911
+  --------------------------------------------------------------------------------
+  slack (MET)                                                            0.0364
+
+
+1
+
+The same path (every pin) with zero wire resistance and capacitance on every net
+****************************************
+Report : timing
+	-path_type full
+	-delay_type max
+	-input_pins
+	-nets
+	-max_paths 1
+	-capacitance
+	-sort_by slack
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 20:59:28 2026
+****************************************
+
+
+  Startpoint: g_pipe_u_trig/out_y_reg_7_
+               (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: u_dp/p_ys_reg_31_
+               (rising edge-triggered flip-flop clocked by clk)
+  Last common pin: clk
+  Path Group: clk
+  Path Type: max
+
+  Point                                       Fanout    Cap       Incr       Path
+  ----------------------------------------------------------------------------------
+  clock clk (rise edge)                                         0.0000     0.0000
+  clock network delay (propagated)                              0.0569     0.0569
+  g_pipe_u_trig/out_y_reg_7_/CLK (DFFX2_RVT)                    0.0000     0.0569 r
+  g_pipe_u_trig/out_y_reg_7_/QN (DFFX2_RVT) <-                  0.1358 +   0.1927 r
+  g_pipe_u_trig/n4623 (net)                      1   1.4284 
+  g_pipe_u_trig/U868/A (IBUFFX32_RVT) <-                        0.0000 +   0.1927 r
+  g_pipe_u_trig/U868/Y (IBUFFX32_RVT) <-                        0.0836 +   0.2763 f
+  g_pipe_u_trig/out_y[7] (net)                  39  46.8425 
+  u_dp/U245/A1 (XNOR2X2_RVT) <-                                 0.0000 +   0.2763 f
+  u_dp/U245/Y (XNOR2X2_RVT) <-                                  0.0872 +   0.3635 f
+  u_dp/n2145 (net)                               1   2.0602 
+  u_dp/U1528/A (NBUFFX16_RVT) <-                                0.0000 +   0.3635 f
+  u_dp/U1528/Y (NBUFFX16_RVT) <-                                0.0575 +   0.4210 f
+  u_dp/n4348 (net)                              40  21.8709 
+  u_dp/U772/A2 (AND2X2_RVT) <-                                  0.0000 +   0.4210 f
+  u_dp/U772/Y (AND2X2_RVT) <-                                   0.0804 +   0.5014 f
+  u_dp/n2582 (net)                               1   5.3049 
+  u_dp/U2059/A (INVX8_RVT) <-                                   0.0000 +   0.5014 f
+  u_dp/U2059/Y (INVX8_RVT) <-                                   0.0343 +   0.5357 r
+  u_dp/n4358 (net)                              26  16.5592 
+  u_dp/U202/A4 (OAI22X1_RVT) <-                                 0.0000 +   0.5357 r
+  u_dp/U202/Y (OAI22X1_RVT) <-                                  0.0825 +   0.6182 f
+  u_dp/n1050 (net)                               1   1.9131 
+  u_dp/U1717/A (FADDX1_RVT) <-                                  0.0000 +   0.6182 f
+  u_dp/U1717/S (FADDX1_RVT) <-                                  0.1528 +   0.7710 r
+  u_dp/n1070 (net)                               1   1.9290 
+  u_dp/U1724/B (FADDX1_RVT) <-                                  0.0000 +   0.7710 r
+  u_dp/U1724/CO (FADDX1_RVT) <-                                 0.0990 +   0.8700 r
+  u_dp/n1054 (net)                               1   1.4488 
+  u_dp/U1719/CI (FADDX1_RVT) <-                                 0.0000 +   0.8700 r
+  u_dp/U1719/S (FADDX1_RVT) <-                                  0.1523 +   1.0223 f
+  u_dp/n1096 (net)                               3   1.9400 
+  u_dp/U720/A1 (NAND2X0_RVT) <-                                 0.0000 +   1.0223 f
+  u_dp/U720/Y (NAND2X0_RVT) <-                                  0.0535 +   1.0758 r
+  u_dp/n81 (net)                                 2   1.0799 
+  u_dp/U722/A2 (NAND3X0_RVT) <-                                 0.0000 +   1.0758 r
+  u_dp/U722/Y (NAND3X0_RVT) <-                                  0.0557 +   1.1315 f
+  u_dp/n1420 (net)                               1   0.6950 
+  u_dp/U723/A2 (NOR2X0_RVT) <-                                  0.0000 +   1.1315 f
+  u_dp/U723/Y (NOR2X0_RVT) <-                                   0.0860 +   1.2174 r
+  u_dp/n3710 (net)                               3   1.7305 
+  u_dp/U1982/A2 (OAI21X1_RVT) <-                                0.0000 +   1.2174 r
+  u_dp/U1982/Y (OAI21X1_RVT) <-                                 0.1101 +   1.3275 f
+  u_dp/n3685 (net)                               3   1.6939 
+  u_dp/U1986/A1 (AOI21X1_RVT) <-                                0.0000 +   1.3275 f
+  u_dp/U1986/Y (AOI21X1_RVT) <-                                 0.0943 +   1.4219 r
+  u_dp/n1427 (net)                               1   0.4681 
+  u_dp/U1987/A3 (OA21X1_RVT) <-                                 0.0000 +   1.4219 r
+  u_dp/U1987/Y (OA21X1_RVT) <-                                  0.0550 +   1.4769 r
+  u_dp/n1429 (net)                               1   0.4681 
+  u_dp/U1988/A3 (OA21X1_RVT) <-                                 0.0000 +   1.4769 r
+  u_dp/U1988/Y (OA21X1_RVT) <-                                  0.0655 +   1.5424 r
+  u_dp/n3742 (net)                               1   1.4261 
+  u_dp/U4043/A (NBUFFX8_RVT) <-                                 0.0000 +   1.5424 r
+  u_dp/U4043/Y (NBUFFX8_RVT) <-                                 0.0506 +   1.5930 r
+  u_dp/n4376 (net)                              11   6.7276 
+  u_dp/U4117/A2 (OA21X1_RVT) <-                                 0.0000 +   1.5930 r
+  u_dp/U4117/Y (OA21X1_RVT) <-                                  0.0666 +   1.6595 r
+  u_dp/n4544 (net)                               1   0.9779 
+  u_dp/U4116/A1 (XOR2X1_RVT) <-                                 0.0000 +   1.6595 r
+  u_dp/U4116/Y (XOR2X1_RVT) <-                                  0.1093 +   1.7689 f
+  u_dp/N67 (net)                                 1   0.5449 
+  u_dp/p_ys_reg_31_/D (DFFX1_RVT)                               0.0000 +   1.7689 f
+  data arrival time                                                        1.7689
+
+  clock clk (rise edge)                                         2.0000     2.0000
+  clock network delay (propagated)                              0.0525     2.0525
+  clock reconvergence pessimism                                 0.0000     2.0525
+  clock uncertainty                                            -0.0500     2.0025
+  u_dp/p_ys_reg_31_/CLK (DFFX1_RVT)                                        2.0025 r
+  library setup time                                           -0.0404     1.9621
+  data required time                                                       1.9621
+  ----------------------------------------------------------------------------------
+  data required time                                                       1.9621
+  data arrival time                                                       -1.7689
+  ----------------------------------------------------------------------------------
+  slack (MET)                                                              0.1932
+
+
+
+SUMMARY nets_driven=20 wire_cap_ff=84.066448 pin_cap_ff=117.617728
+SUMMARY data_path_ns=1.863546 data_path_nowire_ns=1.711946 slack_nowire_ns=0.193234

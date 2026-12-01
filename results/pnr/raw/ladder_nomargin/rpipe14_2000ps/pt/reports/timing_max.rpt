@@ -11,13 +11,13 @@ Report : timing
 	-sort_by slack
 Design : park_core
 Version: T-2022.03
-Date   : Tue Dec  1 07:10:39 2026
+Date   : Tue Dec  1 19:46:35 2026
 ****************************************
 
 
-  Startpoint: g_rpipe_u_rot/rot_z_reg_10__23_
+  Startpoint: g_rpipe_u_rot/rot_z_reg_12__23_
                (rising edge-triggered flip-flop clocked by clk)
-  Endpoint: g_rpipe_u_rot/rot_x_reg_11__24_
+  Endpoint: g_rpipe_u_rot/rot_x_reg_13__24_
                (rising edge-triggered flip-flop clocked by clk)
   Last common pin: clk
   Path Group: clk
@@ -29,89 +29,89 @@ Date   : Tue Dec  1 07:10:39 2026
   clock source latency                                                            0.000      0.000
   clk (in)                                                             0.000      0.000 &    0.000 r
   clk (net)                                           11   89.920 
-  g_rpipe_u_rot/NBUFFX32_RVT_G1B1I6/A (NBUFFX32_RVT)                   0.038      0.024 &    0.024 r
-  g_rpipe_u_rot/NBUFFX32_RVT_G1B1I6/Y (NBUFFX32_RVT)                   0.054      0.075 &    0.099 r
-  g_rpipe_u_rot/clk_G1B1I6 (net)                     105  112.856 
-  g_rpipe_u_rot/rot_z_reg_10__23_/CLK (DFFX1_RVT)                      0.055      0.008 &    0.107 r
-  g_rpipe_u_rot/rot_z_reg_10__23_/Q (DFFX1_RVT)                        0.028      0.162 &    0.269 f
-  g_rpipe_u_rot/n127 (net)                             1    0.849 
-  g_rpipe_u_rot/U1204/A (NBUFFX2_RVT)                                  0.028      0.000 &    0.269 f
-  g_rpipe_u_rot/U1204/Y (NBUFFX2_RVT)                                  0.049      0.068 &    0.337 f
-  g_rpipe_u_rot/n2860 (net)                            3    8.291 
-  g_rpipe_u_rot/U1529/A2 (XNOR2X1_RVT)                                 0.049      0.000 &    0.337 f
-  g_rpipe_u_rot/U1529/Y (XNOR2X1_RVT)                                  0.040      0.126 &    0.464 r
-  g_rpipe_u_rot/n1253 (net)                            1    0.975 
-  g_rpipe_u_rot/U7692/A (NBUFFX4_RVT)                                  0.040      0.000 &    0.464 r
-  g_rpipe_u_rot/U7692/Y (NBUFFX4_RVT)                                  0.066      0.084 &    0.548 r
-  g_rpipe_u_rot/n7336 (net)                           12   23.263 
-  g_rpipe_u_rot/U2545/A1 (NOR2X0_RVT)                                  0.066      0.000 &    0.548 r
-  g_rpipe_u_rot/U2545/Y (NOR2X0_RVT)                                   0.026      0.094 &    0.642 f
-  g_rpipe_u_rot/n2191 (net)                            2    1.386 
-  g_rpipe_u_rot/U882/A (INVX0_RVT)                                     0.026      0.000 &    0.642 f
-  g_rpipe_u_rot/U882/Y (INVX0_RVT)                                     0.030      0.031 &    0.673 r
-  g_rpipe_u_rot/n2196 (net)                            2    1.435 
-  g_rpipe_u_rot/U2546/A1 (NAND2X0_RVT)                                 0.030      0.000 &    0.673 r
-  g_rpipe_u_rot/U2546/Y (NAND2X0_RVT)                                  0.057      0.048 &    0.721 f
-  g_rpipe_u_rot/n1279 (net)                            2    1.599 
-  g_rpipe_u_rot/U2570/A1 (OAI21X1_RVT)                                 0.057      0.000 &    0.721 f
-  g_rpipe_u_rot/U2570/Y (OAI21X1_RVT)                                  0.032      0.134 &    0.855 r
-  g_rpipe_u_rot/n1280 (net)                            1    1.029 
-  g_rpipe_u_rot/U2571/A3 (AOI21X1_RVT)                                 0.032      0.000 &    0.855 r
-  g_rpipe_u_rot/U2571/Y (AOI21X1_RVT)                                  0.023      0.072 &    0.927 f
-  g_rpipe_u_rot/n1282 (net)                            1    0.920 
-  g_rpipe_u_rot/U2572/A3 (OAI21X1_RVT)                                 0.023      0.000 &    0.927 f
-  g_rpipe_u_rot/U2572/Y (OAI21X1_RVT)                                  0.029      0.091 &    1.018 r
-  g_rpipe_u_rot/n1284 (net)                            1    0.792 
-  g_rpipe_u_rot/U2573/A3 (AO21X1_RVT)                                  0.029      0.000 &    1.018 r
-  g_rpipe_u_rot/U2573/Y (AO21X1_RVT)                                   0.042      0.057 &    1.075 r
-  g_rpipe_u_rot/n2180 (net)                            1    2.023 
-  g_rpipe_u_rot/U3335/CI (FADDX1_RVT)                                  0.042      0.000 &    1.075 r
-  g_rpipe_u_rot/U3335/CO (FADDX1_RVT)                                  0.052      0.101 &    1.177 r
-  g_rpipe_u_rot/n2179 (net)                            1    2.131 
-  g_rpipe_u_rot/U3334/CI (FADDX1_RVT)                                  0.052      0.000 &    1.177 r
-  g_rpipe_u_rot/U3334/CO (FADDX1_RVT)                                  0.054      0.106 &    1.283 r
-  g_rpipe_u_rot/n2178 (net)                            1    2.321 
-  g_rpipe_u_rot/U3333/CI (FADDX1_RVT)                                  0.054      0.000 &    1.283 r
-  g_rpipe_u_rot/U3333/CO (FADDX1_RVT)                                  0.049      0.101 &    1.384 r
-  g_rpipe_u_rot/n2177 (net)                            1    1.750 
-  g_rpipe_u_rot/U3332/CI (FADDX1_RVT)                                  0.049      0.000 &    1.384 r
-  g_rpipe_u_rot/U3332/CO (FADDX1_RVT)                                  0.049      0.100 &    1.485 r
-  g_rpipe_u_rot/n2176 (net)                            1    1.793 
-  g_rpipe_u_rot/U3331/CI (FADDX1_RVT)                                  0.049      0.000 &    1.485 r
-  g_rpipe_u_rot/U3331/CO (FADDX1_RVT)                                  0.051      0.102 &    1.587 r
-  g_rpipe_u_rot/n2175 (net)                            1    1.963 
-  g_rpipe_u_rot/U3330/CI (FADDX1_RVT)                                  0.051      0.000 &    1.587 r
-  g_rpipe_u_rot/U3330/CO (FADDX1_RVT)                                  0.049      0.100 &    1.687 r
-  g_rpipe_u_rot/n2174 (net)                            1    1.760 
-  g_rpipe_u_rot/U3329/CI (FADDX1_RVT)                                  0.049      0.000 &    1.687 r
-  g_rpipe_u_rot/U3329/CO (FADDX1_RVT)                                  0.047      0.098 &    1.786 r
-  g_rpipe_u_rot/n2173 (net)                            1    1.621 
-  g_rpipe_u_rot/U3328/CI (FADDX1_RVT)                                  0.047      0.000 &    1.786 r
-  g_rpipe_u_rot/U3328/CO (FADDX1_RVT)                                  0.045      0.095 &    1.881 r
-  g_rpipe_u_rot/n1287 (net)                            1    1.347 
-  g_rpipe_u_rot/U318/A1 (XOR2X1_RVT)                                   0.045      0.000 &    1.881 r
-  g_rpipe_u_rot/U318/Y (XOR2X1_RVT)                                    0.041      0.118 &    1.999 f
-  g_rpipe_u_rot/g_stage_10__chain_1__x__24_ (net)      1    1.013 
-  g_rpipe_u_rot/rot_x_reg_11__24_/D (DFFX1_RVT)                        0.041      0.000 &    1.999 f
-  data arrival time                                                                          1.999
+  g_rpipe_u_rot/NBUFFX32_RVT_G1B1I9/A (NBUFFX32_RVT)                   0.038      0.024 &    0.024 r
+  g_rpipe_u_rot/NBUFFX32_RVT_G1B1I9/Y (NBUFFX32_RVT)                   0.049      0.071 &    0.095 r
+  g_rpipe_u_rot/clk_G1B1I9 (net)                      85   90.991 
+  g_rpipe_u_rot/rot_z_reg_12__23_/CLK (DFFX2_RVT)                      0.051      0.008 &    0.103 r
+  g_rpipe_u_rot/rot_z_reg_12__23_/QN (DFFX2_RVT)                       0.046      0.141 &    0.244 r
+  g_rpipe_u_rot/n7176 (net)                            1    1.721 
+  g_rpipe_u_rot/U1171/A (NBUFFX8_RVT)                                  0.046      0.000 &    0.244 r
+  g_rpipe_u_rot/U1171/Y (NBUFFX8_RVT)                                  0.040      0.066 &    0.311 r
+  g_rpipe_u_rot/n1886 (net)                           16   21.854 
+  g_rpipe_u_rot/U1172/A (INVX8_RVT)                                    0.040      0.001 &    0.311 r
+  g_rpipe_u_rot/U1172/Y (INVX8_RVT)                                    0.074      0.054 &    0.365 f
+  g_rpipe_u_rot/n1931 (net)                           34   52.872 
+  g_rpipe_u_rot/U3395/A2 (XNOR2X2_RVT)                                 0.075      0.009 &    0.374 f
+  g_rpipe_u_rot/U3395/Y (XNOR2X2_RVT)                                  0.062      0.146 &    0.520 r
+  g_rpipe_u_rot/n2280 (net)                            9    7.989 
+  g_rpipe_u_rot/U3440/A1 (NAND2X0_RVT)                                 0.062      0.000 &    0.520 r
+  g_rpipe_u_rot/U3440/Y (NAND2X0_RVT)                                  0.080      0.070 &    0.590 f
+  g_rpipe_u_rot/n2349 (net)                            3    2.335 
+  g_rpipe_u_rot/U3441/A (INVX0_RVT)                                    0.080      0.000 &    0.590 f
+  g_rpipe_u_rot/U3441/Y (INVX0_RVT)                                    0.044      0.042 &    0.633 r
+  g_rpipe_u_rot/n2302 (net)                            1    0.838 
+  g_rpipe_u_rot/U3444/A1 (NOR2X0_RVT)                                  0.044      0.000 &    0.633 r
+  g_rpipe_u_rot/U3444/Y (NOR2X0_RVT)                                   0.022      0.083 &    0.715 f
+  g_rpipe_u_rot/n2303 (net)                            1    0.887 
+  g_rpipe_u_rot/U111/A3 (OAI21X1_RVT)                                  0.022      0.000 &    0.715 f
+  g_rpipe_u_rot/U111/Y (OAI21X1_RVT)                                   0.035      0.096 &    0.812 r
+  g_rpipe_u_rot/n2327 (net)                            2    1.522 
+  g_rpipe_u_rot/U3448/A1 (AOI21X1_RVT)                                 0.035      0.000 &    0.812 r
+  g_rpipe_u_rot/U3448/Y (AOI21X1_RVT)                                  0.021      0.091 &    0.903 f
+  g_rpipe_u_rot/n2307 (net)                            1    0.698 
+  g_rpipe_u_rot/U3449/A3 (OAI21X1_RVT)                                 0.021      0.000 &    0.903 f
+  g_rpipe_u_rot/U3449/Y (OAI21X1_RVT)                                  0.033      0.094 &    0.998 r
+  g_rpipe_u_rot/n2309 (net)                            1    1.305 
+  g_rpipe_u_rot/U3450/A3 (AO21X1_RVT)                                  0.033      0.000 &    0.998 r
+  g_rpipe_u_rot/U3450/Y (AO21X1_RVT)                                   0.045      0.061 &    1.058 r
+  g_rpipe_u_rot/n2316 (net)                            1    2.356 
+  g_rpipe_u_rot/U3456/CI (FADDX1_RVT)                                  0.045      0.000 &    1.058 r
+  g_rpipe_u_rot/U3456/CO (FADDX1_RVT)                                  0.047      0.097 &    1.155 r
+  g_rpipe_u_rot/n2315 (net)                            1    1.627 
+  g_rpipe_u_rot/U3455/CI (FADDX1_RVT)                                  0.047      0.000 &    1.155 r
+  g_rpipe_u_rot/U3455/CO (FADDX1_RVT)                                  0.049      0.100 &    1.255 r
+  g_rpipe_u_rot/n2314 (net)                            1    1.773 
+  g_rpipe_u_rot/U3454/CI (FADDX1_RVT)                                  0.049      0.000 &    1.255 r
+  g_rpipe_u_rot/U3454/CO (FADDX1_RVT)                                  0.050      0.101 &    1.356 r
+  g_rpipe_u_rot/n2313 (net)                            1    1.890 
+  g_rpipe_u_rot/U3453/CI (FADDX1_RVT)                                  0.050      0.000 &    1.356 r
+  g_rpipe_u_rot/U3453/CO (FADDX1_RVT)                                  0.055      0.107 &    1.463 r
+  g_rpipe_u_rot/n2312 (net)                            1    2.522 
+  g_rpipe_u_rot/U3452/CI (FADDX1_RVT)                                  0.055      0.000 &    1.463 r
+  g_rpipe_u_rot/U3452/CO (FADDX1_RVT)                                  0.065      0.118 &    1.581 r
+  g_rpipe_u_rot/n2311 (net)                            1    3.598 
+  g_rpipe_u_rot/U3451/CI (FADDX1_RVT)                                  0.065      0.000 &    1.581 r
+  g_rpipe_u_rot/U3451/CO (FADDX1_RVT)                                  0.049      0.105 &    1.686 r
+  g_rpipe_u_rot/n2317 (net)                            1    1.760 
+  g_rpipe_u_rot/U3457/CI (FADDX1_RVT)                                  0.049      0.000 &    1.686 r
+  g_rpipe_u_rot/U3457/CO (FADDX1_RVT)                                  0.051      0.102 &    1.789 r
+  g_rpipe_u_rot/n2318 (net)                            1    1.998 
+  g_rpipe_u_rot/U3458/CI (FADDX1_RVT)                                  0.051      0.000 &    1.789 r
+  g_rpipe_u_rot/U3458/CO (FADDX1_RVT)                                  0.044      0.095 &    1.884 r
+  g_rpipe_u_rot/n2322 (net)                            1    1.242 
+  g_rpipe_u_rot/U316/A1 (XOR2X1_RVT)                                   0.044      0.000 &    1.884 r
+  g_rpipe_u_rot/U316/Y (XOR2X1_RVT)                                    0.040      0.117 &    2.001 f
+  g_rpipe_u_rot/g_stage_12__chain_1__x__24_ (net)      1    0.923 
+  g_rpipe_u_rot/rot_x_reg_13__24_/D (DFFX1_RVT)                        0.040      0.000 &    2.001 f
+  data arrival time                                                                          2.001
 
   clock clk (rise edge)                                                           2.000      2.000
   clock source latency                                                            0.000      2.000
   clk (in)                                                             0.000      0.000 &    2.000 r
   clk (net)                                           11   78.178 
-  g_rpipe_u_rot/NBUFFX32_RVT_G1B1I3/A (NBUFFX32_RVT)                   0.033      0.019 &    2.019 r
-  g_rpipe_u_rot/NBUFFX32_RVT_G1B1I3/Y (NBUFFX32_RVT)                   0.042      0.066 &    2.085 r
-  g_rpipe_u_rot/clk_G1B1I3 (net)                      73   67.624 
-  g_rpipe_u_rot/rot_x_reg_11__24_/CLK (DFFX1_RVT)                      0.042      0.007 &    2.092 r
-  clock reconvergence pessimism                                                   0.000      2.092
-  clock uncertainty                                                              -0.050      2.042
-  library setup time                                                             -0.041      2.001
-  data required time                                                                         2.001
+  g_rpipe_u_rot/NBUFFX32_RVT_G1B1I5/A (NBUFFX32_RVT)                   0.032      0.018 &    2.018 r
+  g_rpipe_u_rot/NBUFFX32_RVT_G1B1I5/Y (NBUFFX32_RVT)                   0.049      0.071 &    2.089 r
+  g_rpipe_u_rot/clk_G1B1I5 (net)                     107   96.635 
+  g_rpipe_u_rot/rot_x_reg_13__24_/CLK (DFFX1_RVT)                      0.049      0.005 &    2.094 r
+  clock reconvergence pessimism                                                   0.000      2.094
+  clock uncertainty                                                              -0.050      2.044
+  library setup time                                                             -0.039      2.005
+  data required time                                                                         2.005
   ---------------------------------------------------------------------------------------------------
-  data required time                                                                         2.001
-  data arrival time                                                                         -1.999
+  data required time                                                                         2.005
+  data arrival time                                                                         -2.001
   ---------------------------------------------------------------------------------------------------
-  slack (MET)                                                                                0.002
+  slack (MET)                                                                                0.004
 
 
 1

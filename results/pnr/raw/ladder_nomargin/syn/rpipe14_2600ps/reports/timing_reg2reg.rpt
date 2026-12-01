@@ -1,0 +1,75 @@
+ 
+****************************************
+Report : timing
+        -path full
+        -delay max
+        -max_paths 1
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 20:10:27 2026
+****************************************
+
+ # A fanout number of 1000 was used for high fanout net computations.
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+  Startpoint: g_rpipe_u_rot/rot_z_reg_4__21_
+              (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: g_rpipe_u_rot/rot_z_reg_5__23_
+            (rising edge-triggered flip-flop clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Des/Clust/Port     Wire Load Model       Library
+  ------------------------------------------------
+  park_core          ForQA                 saed32rvt_ss0p95v125c
+
+  Point                                               Incr       Path
+  ----------------------------------------------------------------------
+  clock clk (rise edge)                              0.000      0.000
+  clock network delay (ideal)                        0.000      0.000
+  g_rpipe_u_rot/rot_z_reg_4__21_/CLK (DFFX2_RVT)     0.000 #    0.000 r
+  g_rpipe_u_rot/rot_z_reg_4__21_/QN (DFFX2_RVT)      0.159      0.159 r
+  g_rpipe_u_rot/U46/Y (NBUFFX2_RVT)                  0.088      0.247 r
+  g_rpipe_u_rot/U697/Y (INVX0_RVT)                   0.028      0.275 f
+  g_rpipe_u_rot/U3591/Y (NAND2X0_RVT)                0.060      0.335 r
+  g_rpipe_u_rot/intadd_0_U22/CO (FADDX1_RVT)         0.103      0.438 r
+  g_rpipe_u_rot/intadd_0_U21/CO (FADDX1_RVT)         0.099      0.537 r
+  g_rpipe_u_rot/intadd_0_U20/CO (FADDX1_RVT)         0.099      0.636 r
+  g_rpipe_u_rot/intadd_0_U19/CO (FADDX1_RVT)         0.099      0.735 r
+  g_rpipe_u_rot/intadd_0_U18/CO (FADDX1_RVT)         0.099      0.834 r
+  g_rpipe_u_rot/intadd_0_U17/CO (FADDX1_RVT)         0.099      0.933 r
+  g_rpipe_u_rot/intadd_0_U16/CO (FADDX1_RVT)         0.099      1.032 r
+  g_rpipe_u_rot/intadd_0_U15/CO (FADDX1_RVT)         0.099      1.131 r
+  g_rpipe_u_rot/intadd_0_U14/CO (FADDX1_RVT)         0.099      1.230 r
+  g_rpipe_u_rot/intadd_0_U13/CO (FADDX1_RVT)         0.099      1.329 r
+  g_rpipe_u_rot/intadd_0_U12/CO (FADDX1_RVT)         0.099      1.428 r
+  g_rpipe_u_rot/intadd_0_U11/CO (FADDX1_RVT)         0.099      1.527 r
+  g_rpipe_u_rot/intadd_0_U10/CO (FADDX1_RVT)         0.099      1.626 r
+  g_rpipe_u_rot/intadd_0_U9/CO (FADDX1_RVT)          0.099      1.725 r
+  g_rpipe_u_rot/intadd_0_U8/CO (FADDX1_RVT)          0.099      1.825 r
+  g_rpipe_u_rot/intadd_0_U7/CO (FADDX1_RVT)          0.099      1.924 r
+  g_rpipe_u_rot/intadd_0_U6/CO (FADDX1_RVT)          0.099      2.023 r
+  g_rpipe_u_rot/intadd_0_U5/CO (FADDX1_RVT)          0.099      2.121 r
+  g_rpipe_u_rot/intadd_0_U4/CO (FADDX1_RVT)          0.099      2.220 r
+  g_rpipe_u_rot/U5150/CO (FADDX1_RVT)                0.112      2.333 r
+  g_rpipe_u_rot/U3588/Y (NAND2X0_RVT)                0.045      2.377 f
+  g_rpipe_u_rot/U3589/Y (AND3X1_RVT)                 0.083      2.460 f
+  g_rpipe_u_rot/rot_z_reg_5__23_/D (DFFX2_RVT)       0.000      2.460 f
+  data arrival time                                             2.460
+
+  clock clk (rise edge)                              2.600      2.600
+  clock network delay (ideal)                        0.000      2.600
+  clock uncertainty                                 -0.050      2.550
+  g_rpipe_u_rot/rot_z_reg_5__23_/CLK (DFFX2_RVT)     0.000      2.550 r
+  library setup time                                -0.034      2.516
+  data required time                                            2.516
+  ----------------------------------------------------------------------
+  data required time                                            2.516
+  data arrival time                                            -2.460
+  ----------------------------------------------------------------------
+  slack (MET)                                                   0.056
+
+
+1

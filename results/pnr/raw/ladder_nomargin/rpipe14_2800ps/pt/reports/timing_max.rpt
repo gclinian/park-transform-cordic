@@ -1,0 +1,150 @@
+****************************************
+Report : timing
+	-path_type full_clock_expanded
+	-delay_type max
+	-input_pins
+	-nets
+	-slack_lesser_than 100.000
+	-max_paths 1
+	-transition_time
+	-capacitance
+	-sort_by slack
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 21:41:36 2026
+****************************************
+
+
+  Startpoint: g_rpipe_u_rot/rot_z_reg_1__21_
+               (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: g_rpipe_u_rot/rot_y_reg_2__24_
+               (rising edge-triggered flip-flop clocked by clk)
+  Last common pin: clk
+  Path Group: clk
+  Path Type: max
+
+  Point                                              Fanout    Cap      Trans       Incr       Path
+  ----------------------------------------------------------------------------------------------------
+  clock clk (rise edge)                                                            0.000      0.000
+  clock source latency                                                             0.000      0.000
+  clk (in)                                                              0.000      0.000 &    0.000 r
+  clk (net)                                            10   80.521 
+  g_rpipe_u_rot/NBUFFX32_RVT_G1B1I3/A (NBUFFX32_RVT)                    0.034      0.023 &    0.023 r
+  g_rpipe_u_rot/NBUFFX32_RVT_G1B1I3/Y (NBUFFX32_RVT)                    0.056      0.076 &    0.099 r
+  g_rpipe_u_rot/clk_G1B1I3 (net)                      109  116.122 
+  g_rpipe_u_rot/rot_z_reg_1__21_/CLK (DFFX1_RVT)                        0.056      0.003 &    0.102 r
+  g_rpipe_u_rot/rot_z_reg_1__21_/QN (DFFX1_RVT)                         0.074      0.171 &    0.273 r
+  g_rpipe_u_rot/n5521 (net)                             3    4.841 
+  g_rpipe_u_rot/U5804/A (INVX2_RVT)                                     0.074      0.000 &    0.273 r
+  g_rpipe_u_rot/U5804/Y (INVX2_RVT)                                     0.061      0.054 &    0.327 f
+  g_rpipe_u_rot/n5696 (net)                             5    8.132 
+  g_rpipe_u_rot/U5846/A1 (XNOR2X1_RVT)                                  0.061      0.000 &    0.327 f
+  g_rpipe_u_rot/U5846/Y (XNOR2X1_RVT)                                   0.038      0.107 &    0.434 f
+  g_rpipe_u_rot/n5733 (net)                             1    1.158 
+  g_rpipe_u_rot/U1033/A1 (OR2X1_RVT)                                    0.038      0.000 &    0.434 f
+  g_rpipe_u_rot/U1033/Y (OR2X1_RVT)                                     0.033      0.070 &    0.504 f
+  g_rpipe_u_rot/n124 (net)                              2    1.892 
+  g_rpipe_u_rot/U5850/A2 (NAND2X0_RVT)                                  0.033      0.000 &    0.504 f
+  g_rpipe_u_rot/U5850/Y (NAND2X0_RVT)                                   0.042      0.045 &    0.549 r
+  g_rpipe_u_rot/n5737 (net)                             1    0.845 
+  g_rpipe_u_rot/U1373/A3 (AO22X1_RVT)                                   0.042      0.000 &    0.549 r
+  g_rpipe_u_rot/U1373/Y (AO22X1_RVT)                                    0.043      0.076 &    0.625 r
+  g_rpipe_u_rot/n704 (net)                              2    1.990 
+  g_rpipe_u_rot/U1374/A2 (NOR2X0_RVT)                                   0.043      0.000 &    0.625 r
+  g_rpipe_u_rot/U1374/Y (NOR2X0_RVT)                                    0.022      0.076 &    0.701 f
+  g_rpipe_u_rot/n127 (net)                              1    0.837 
+  g_rpipe_u_rot/U652/A2 (OR2X1_RVT)                                     0.022      0.000 &    0.701 f
+  g_rpipe_u_rot/U652/Y (OR2X1_RVT)                                      0.033      0.057 &    0.758 f
+  g_rpipe_u_rot/n387 (net)                              2    2.266 
+  g_rpipe_u_rot/U1375/A4 (OA22X1_RVT)                                   0.033      0.000 &    0.758 f
+  g_rpipe_u_rot/U1375/Y (OA22X1_RVT)                                    0.043      0.077 &    0.835 f
+  g_rpipe_u_rot/n538 (net)                              2    2.282 
+  g_rpipe_u_rot/U607/A1 (AOI21X1_RVT)                                   0.043      0.000 &    0.835 f
+  g_rpipe_u_rot/U607/Y (AOI21X1_RVT)                                    0.034      0.110 &    0.945 r
+  g_rpipe_u_rot/n254 (net)                              2    2.325 
+  g_rpipe_u_rot/U1380/A3 (AO22X1_RVT)                                   0.034      0.000 &    0.945 r
+  g_rpipe_u_rot/U1380/Y (AO22X1_RVT)                                    0.047      0.077 &    1.022 r
+  g_rpipe_u_rot/n256 (net)                              2    2.464 
+  g_rpipe_u_rot/U1382/A2 (OA21X1_RVT)                                   0.047      0.000 &    1.022 r
+  g_rpipe_u_rot/U1382/Y (OA21X1_RVT)                                    0.040      0.080 &    1.102 r
+  g_rpipe_u_rot/n274 (net)                              2    1.995 
+  g_rpipe_u_rot/U1101/A1 (AOI21X1_RVT)                                  0.040      0.000 &    1.102 r
+  g_rpipe_u_rot/U1101/Y (AOI21X1_RVT)                                   0.032      0.103 &    1.204 f
+  g_rpipe_u_rot/n149 (net)                              2    2.201 
+  g_rpipe_u_rot/U1409/A1 (AOI21X1_RVT)                                  0.032      0.000 &    1.204 f
+  g_rpipe_u_rot/U1409/Y (AOI21X1_RVT)                                   0.036      0.106 &    1.311 r
+  g_rpipe_u_rot/n3118 (net)                             2    2.629 
+  g_rpipe_u_rot/U1413/A1 (AO21X1_RVT)                                   0.036      0.000 &    1.311 r
+  g_rpipe_u_rot/U1413/Y (AO21X1_RVT)                                    0.044      0.088 &    1.399 r
+  g_rpipe_u_rot/n154 (net)                              2    2.311 
+  g_rpipe_u_rot/U1418/A2 (OA21X1_RVT)                                   0.044      0.000 &    1.399 r
+  g_rpipe_u_rot/U1418/Y (OA21X1_RVT)                                    0.041      0.081 &    1.480 r
+  g_rpipe_u_rot/n1232 (net)                             2    2.157 
+  g_rpipe_u_rot/U465/A3 (AOI22X1_RVT)                                   0.041      0.000 &    1.480 r
+  g_rpipe_u_rot/U465/Y (AOI22X1_RVT)                                    0.032      0.094 &    1.573 f
+  g_rpipe_u_rot/n1291 (net)                             2    2.040 
+  g_rpipe_u_rot/U456/A1 (AOI21X1_RVT)                                   0.032      0.000 &    1.573 f
+  g_rpipe_u_rot/U456/Y (AOI21X1_RVT)                                    0.037      0.106 &    1.680 r
+  g_rpipe_u_rot/n3291 (net)                             2    2.660 
+  g_rpipe_u_rot/U2757/A1 (AO21X1_RVT)                                   0.037      0.000 &    1.680 r
+  g_rpipe_u_rot/U2757/Y (AO21X1_RVT)                                    0.044      0.088 &    1.767 r
+  g_rpipe_u_rot/n1330 (net)                             2    2.230 
+  g_rpipe_u_rot/U2788/A2 (NOR2X0_RVT)                                   0.044      0.000 &    1.767 r
+  g_rpipe_u_rot/U2788/Y (NOR2X0_RVT)                                    0.023      0.077 &    1.845 f
+  g_rpipe_u_rot/n1332 (net)                             1    1.002 
+  g_rpipe_u_rot/U396/A2 (OR2X1_RVT)                                     0.023      0.000 &    1.845 f
+  g_rpipe_u_rot/U396/Y (OR2X1_RVT)                                      0.034      0.058 &    1.903 f
+  g_rpipe_u_rot/n1367 (net)                             2    2.358 
+  g_rpipe_u_rot/U388/A4 (OAI22X1_RVT)                                   0.034      0.000 &    1.903 f
+  g_rpipe_u_rot/U388/Y (OAI22X1_RVT)                                    0.031      0.086 &    1.989 r
+  g_rpipe_u_rot/n1384 (net)                             2    2.199 
+  g_rpipe_u_rot/U2833/A2 (OA21X1_RVT)                                   0.031      0.000 &    1.989 r
+  g_rpipe_u_rot/U2833/Y (OA21X1_RVT)                                    0.045      0.081 &    2.069 r
+  g_rpipe_u_rot/n1431 (net)                             2    2.719 
+  g_rpipe_u_rot/U342/A3 (AOI22X1_RVT)                                   0.045      0.000 &    2.069 r
+  g_rpipe_u_rot/U342/Y (AOI22X1_RVT)                                    0.032      0.095 &    2.165 f
+  g_rpipe_u_rot/n1454 (net)                             2    2.088 
+  g_rpipe_u_rot/U2902/A2 (MUX21X2_RVT)                                  0.032      0.000 &    2.165 f
+  g_rpipe_u_rot/U2902/Y (MUX21X2_RVT)                                   0.045      0.088 &    2.253 f
+  g_rpipe_u_rot/n1504 (net)                             2    2.479 
+  g_rpipe_u_rot/U313/A4 (OAI22X1_RVT)                                   0.045      0.000 &    2.253 f
+  g_rpipe_u_rot/U313/Y (OAI22X1_RVT)                                    0.038      0.095 &    2.347 r
+  g_rpipe_u_rot/n1606 (net)                             3    3.112 
+  g_rpipe_u_rot/U5758/A2 (OA21X1_RVT)                                   0.038      0.000 &    2.347 r
+  g_rpipe_u_rot/U5758/Y (OA21X1_RVT)                                    0.032      0.070 &    2.417 r
+  g_rpipe_u_rot/n5656 (net)                             1    0.958 
+  g_rpipe_u_rot/U243/A3 (AOI22X1_RVT)                                   0.032      0.000 &    2.417 r
+  g_rpipe_u_rot/U243/Y (AOI22X1_RVT)                                    0.038      0.096 &    2.513 f
+  g_rpipe_u_rot/n1939 (net)                             2    2.846 
+  g_rpipe_u_rot/U3278/A1 (XNOR2X1_RVT)                                  0.038      0.000 &    2.513 f
+  g_rpipe_u_rot/U3278/Y (XNOR2X1_RVT)                                   0.040      0.111 &    2.624 r
+  g_rpipe_u_rot/n1940 (net)                             1    0.952 
+  g_rpipe_u_rot/U206/A2 (OR2X1_RVT)                                     0.040      0.000 &    2.624 r
+  g_rpipe_u_rot/U206/Y (OR2X1_RVT)                                      0.029      0.058 &    2.681 r
+  g_rpipe_u_rot/n1942 (net)                             1    1.174 
+  g_rpipe_u_rot/U3279/A1 (XOR2X1_RVT)                                   0.029      0.000 &    2.681 r
+  g_rpipe_u_rot/U3279/Y (XOR2X1_RVT)                                    0.038      0.109 &    2.790 f
+  g_rpipe_u_rot/g_stage_1__chain_1__y__24_ (net)        1    0.607 
+  g_rpipe_u_rot/rot_y_reg_2__24_/D (DFFX1_RVT)                          0.038      0.000 &    2.790 f
+  data arrival time                                                                           2.790
+
+  clock clk (rise edge)                                                            2.800      2.800
+  clock source latency                                                             0.000      2.800
+  clk (in)                                                              0.000      0.000 &    2.800 r
+  clk (net)                                            10   69.847 
+  g_rpipe_u_rot/NBUFFX32_RVT_G1B1I10/A (NBUFFX32_RVT)                   0.011      0.002 &    2.802 r
+  g_rpipe_u_rot/NBUFFX32_RVT_G1B1I10/Y (NBUFFX32_RVT)                   0.052      0.063 &    2.865 r
+  g_rpipe_u_rot/clk_G1B1I10 (net)                     107  102.717 
+  g_rpipe_u_rot/rot_y_reg_2__24_/CLK (DFFX1_RVT)                        0.052      0.009 &    2.874 r
+  clock reconvergence pessimism                                                    0.000      2.874
+  clock uncertainty                                                               -0.050      2.824
+  library setup time                                                              -0.037      2.787
+  data required time                                                                          2.787
+  ----------------------------------------------------------------------------------------------------
+  data required time                                                                          2.787
+  data arrival time                                                                          -2.790
+  ----------------------------------------------------------------------------------------------------
+  slack (VIOLATED)                                                                           -0.003
+
+
+1

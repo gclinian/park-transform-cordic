@@ -1,0 +1,45 @@
+ 
+****************************************
+Report : area
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 21:46:58 2026
+****************************************
+
+Library(s) Used:
+
+    saed32rvt_ss0p95v125c (File: $SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db)
+
+Number of ports:                           86
+Number of nets:                           196
+Number of cells:                           40
+Number of combinational cells:             38
+Number of sequential cells:                 0
+Number of macros/black boxes:               0
+Number of buf/inv:                         38
+Number of references:                       8
+
+Combinational area:              14977.976448
+Buf/Inv area:                     1346.709065
+Noncombinational area:            2377.771334
+Macro/Black Box area:                0.000000
+Net Interconnect area:            5221.716301
+
+Total cell area:                 17355.747782
+Total area:                      22577.464083
+
+Hierarchical area distribution
+------------------------------
+
+                                  Global cell area            Local cell area
+                                  -------------------  ----------------------------- 
+Hierarchical cell                 Absolute    Percent  Combi-      Noncombi-  Black-
+                                  Total       Total    national    national   boxes   Design
+--------------------------------  ----------  -------  ----------  ---------  ------  -------------------------
+park_core                         17355.7478    100.0    212.9727     0.0000  0.0000  park_core
+g_fold_u_trig                      5090.2502     29.3   3847.9943  1242.2559  0.0000  trig_cordic_folded_14_1_1
+u_dp                              12052.5249     69.4  10917.0095  1135.5154  0.0000  park_datapath
+--------------------------------  ----------  -------  ----------  ---------  ------  -------------------------
+Total                                                  14977.9764  2377.7713  0.0000
+
+1

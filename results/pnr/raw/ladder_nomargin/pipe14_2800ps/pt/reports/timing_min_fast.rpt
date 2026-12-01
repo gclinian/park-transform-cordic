@@ -1,0 +1,62 @@
+****************************************
+Report : timing
+	-path_type full_clock_expanded
+	-delay_type min
+	-input_pins
+	-nets
+	-slack_lesser_than 100.000
+	-max_paths 1
+	-transition_time
+	-capacitance
+	-sort_by slack
+Design : park_core
+Version: T-2022.03
+Date   : Tue Dec  1 21:43:33 2026
+****************************************
+
+
+  Startpoint: g_pipe_u_trig/rot_z_reg_6__1_
+               (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: g_pipe_u_trig/rot_z_reg_7__1_
+               (rising edge-triggered flip-flop clocked by clk)
+  Last common pin: clk
+  Path Group: clk
+  Path Type: min
+
+  Point                                              Fanout    Cap      Trans       Incr       Path
+  ----------------------------------------------------------------------------------------------------
+  clock clk (rise edge)                                                            0.000      0.000
+  clock source latency                                                             0.000      0.000
+  clk (in)                                                              0.000      0.000 &    0.000 r
+  clk (net)                                            17  110.139 
+  g_pipe_u_trig/NBUFFX32_RVT_G1B1I2/A (NBUFFX32_RVT)                    0.002      0.001 &    0.001 r
+  g_pipe_u_trig/NBUFFX32_RVT_G1B1I2/Y (NBUFFX32_RVT)                    0.020      0.021 &    0.022 r
+  g_pipe_u_trig/clk_G1B1I2 (net)                      101   96.967 
+  g_pipe_u_trig/rot_z_reg_6__1_/CLK (DFFX1_RVT)                         0.020      0.007 &    0.029 r
+  g_pipe_u_trig/rot_z_reg_6__1_/QN (DFFX1_RVT)                          0.017      0.039 &    0.069 f
+  g_pipe_u_trig/n3203 (net)                             2    1.396 
+  g_pipe_u_trig/U3639/A (NBUFFX2_RVT)                                   0.017      0.000 &    0.069 f
+  g_pipe_u_trig/U3639/Y (NBUFFX2_RVT)                                   0.010      0.016 &    0.085 f
+  g_pipe_u_trig/n3393 (net)                             1    1.609 
+  g_pipe_u_trig/rot_z_reg_7__1_/D (DFFX1_RVT)                           0.010      0.000 &    0.085 f
+  data arrival time                                                                           0.085
+
+  clock clk (rise edge)                                                            0.000      0.000
+  clock source latency                                                             0.000      0.000
+  clk (in)                                                              0.000      0.000 &    0.000 r
+  clk (net)                                            17  123.316 
+  g_pipe_u_trig/NBUFFX32_RVT_G1B1I14/A (NBUFFX32_RVT)                   0.038      0.024 &    0.024 r
+  g_pipe_u_trig/NBUFFX32_RVT_G1B1I14/Y (NBUFFX32_RVT)                   0.026      0.028 &    0.052 r
+  g_pipe_u_trig/clk_G1B1I14 (net)                     108  114.523 
+  g_pipe_u_trig/rot_z_reg_7__1_/CLK (DFFX1_RVT)                         0.030      0.009 &    0.061 r
+  clock reconvergence pessimism                                                    0.000      0.061
+  library hold time                                                                0.002      0.064
+  data required time                                                                          0.064
+  ----------------------------------------------------------------------------------------------------
+  data required time                                                                          0.064
+  data arrival time                                                                          -0.085
+  ----------------------------------------------------------------------------------------------------
+  slack (MET)                                                                                 0.021
+
+
+1
