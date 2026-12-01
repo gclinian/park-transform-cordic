@@ -33,7 +33,7 @@ TEST_STAGE   := build/test_record
 
 .PHONY: help setup gen gen-check test figures figures-check sweep accuracy accuracy-report \
         cycle cycle-report synth synth-report netlists gls pnr pnr-report demo demo-report demo-model \
-        summary summary-check report report-check slides slides-check clean
+        summary summary-check report report-check slides slides-check media media-check clean
 
 help: ## list the targets and variables
 	@echo "targets:"
@@ -190,6 +190,19 @@ slides: report ## make report, then the narrated deck slides/park_transform.pptx
 
 slides-check: report-check ## fail if the deck, previews or scripts are stale, or a slide breaks a rule (fit, fonts, timing, numbers)
 	$(ENV) python -m slides.build_slides --check
+
+# `media` draws the shareable images of docs/media (hero, design space,
+# rotator), puts a caption band on the robot animation of the smallest core
+# (arm.gif, arm.mp4), records every number drawn (docs/media/numbers.csv) and
+# writes the drafts of posts for X and LinkedIn into social/ (not committed),
+# all from the claims of report/claims.py. It stops when a claim no longer
+# holds, a claim an image or post relied on now states something else, or an
+# image or draft breaks a rule (size, legibility, numbers, post length).
+media: report ## make report, then docs/media (images, captioned animation, README) and the post drafts in social/
+	$(ENV) python -m analysis.media
+
+media-check: report-check ## fail if docs/media is stale or an image or post draft breaks a rule
+	$(ENV) python -m analysis.media --check
 
 clean: ## remove build/ (simulator and synthesis scratch) and Python caches
 	rm -rf build .pytest_cache

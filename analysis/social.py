@@ -1,0 +1,371 @@
+"""Drafts of posts for X and LinkedIn, written from the claims.
+
+``make media`` (``python -m analysis.media``) writes them into ``social/``,
+which is not committed: they are drafts for the student, rebuilt whenever
+the measurements change so the numbers stay current. They are written in the
+student's voice (first person singular) with placeholders in square brackets
+for what only the student knows: the course name as they want it written,
+the teammates to credit, the GitHub account that hosts the repository.
+
+No number is typed here. Every number is a placeholder
+``{claim:key|style}`` resolved from the registry of claims
+(``analysis/media_numbers.py``); ``basis`` names the claim statements each
+post's wording relies on, and the build stops when one of them changes.
+
+Rules the build checks (``RULES``): an X thread of 5 to 7 posts, each within
+280 characters as X counts them (a link 23, a CJK character 2); the first
+post stands alone with the hero image and says that this is a course project
+built with an AI coding agent; every later post but the closing one carries
+one finding and its image; LinkedIn drafts of 150 to 300 words whose first
+two lines carry the point; at most three hashtags, no emoji, no superlative
+the data does not carry; every number from a claim; the placeholders marked.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from analysis.media_numbers import (EMOJI_RE, HASHTAG_RE, X_LIMIT, Number, plain, resolve, stray_numbers, words,
+                                    x_length)
+
+SOCIAL = "social"
+REPO = "https://github.com/[YOUR-GITHUB-NAME]/park-transform-cordic"
+PLACEHOLDERS = ("[COURSE NAME]", "[TEAMMATES TO CREDIT]", "[YOUR-GITHUB-NAME]")
+THREAD_MIN, THREAD_MAX = 5, 7
+LINKEDIN_MIN_WORDS, LINKEDIN_MAX_WORDS = 150, 300
+MAX_HASHTAGS = 3
+# words that claim more than the data carries (sales language, novelty, rankings no claim states)
+BANNED = re.compile(r"\b(?:novel|first[- ]ever|world'?s|breakthrough|revolutionar\w*|state[- ]of[- ]the[- ]art|"
+                    r"cutting[- ]edge|game[- ]chang\w*|groundbreaking|unprecedented|best|fastest|blazing|"
+                    r"amazing|incredible|massive|huge|insane|excited to (?:share|announce))\b"
+                    r"|首創|首次|突破性|革命性|最快|最佳|驚人|超強", re.I)
+
+
+@dataclass
+class Post:
+    image: str                                 # docs/media file posted with it, "" for the closing post
+    en: str
+    zh: str
+    basis: dict[str, str] = field(default_factory=dict)
+
+
+# ------------------------------------------------------------------ X thread
+
+THREAD = [
+    Post("docs/media/hero.png",
+         "1/5 Course project ([COURSE NAME]): one fixed-point Park transform for robot-joint motor control in "
+         "five architectures, each taken from SystemVerilog RTL to routed layout (32 nm educational library). An "
+         "AI coding agent, Claude Code, wrote the code under my direction.",
+         "1/5 [COURSE NAME] 期末專題：替機器人關節馬達控制器做一個定點數 Park 轉換，用 SystemVerilog 寫成五種"
+         "硬體架構，每一種都從 RTL 做到 32 奈米教學元件庫的佈局繞線。程式碼由 AI 程式開發代理 Claude Code "
+         "在我的指導下撰寫。",
+         {"pnr.closure": "every default design closes after layout"}),
+    Post("docs/media/design_space.png",
+         "2/5 Area vs time per transform, {rq1.target:n_all|int} configurations. Of those meeting the "
+         "accuracy target, none beats lut256 (sine table), rfold8 or rpipe8 (rotators) in both beyond run-to-run "
+         "variation. Folding cuts a CORDIC's area to {tech.folding:fold_area_ratio|x2} but stretches a transform "
+         "from {ans.fold_price:pipe14|ns1} to {ans.fold_price:fold14|ns1}.",
+         "2/5 面積對每次轉換時間，{rq1.target:n_all|int} 種組態。在達到精度目標的組態裡，扣除合成的重複誤差後，"
+         "沒有一個能同時勝過 lut256（正弦查表）、rfold8 與 rpipe8（旋轉器）。摺疊讓 CORDIC 面積降到 "
+         "{tech.folding:fold_area_ratio|x2}，但每次轉換從 {ans.fold_price:pipe14|ns1} 拉長到 "
+         "{ans.fold_price:fold14|ns1}。",
+         {"rq1.front_time": "the configurations no other one dominates beyond the variation are lut256, rfold8 "
+                            "and rpipe8",
+          "ans.fold_price": "the folded CORDIC's area saving costs throughput",
+          "tech.folding": "folding (resource sharing) makes the core smaller beyond the variation"}),
+    Post("docs/media/arm.mp4",
+         "3/5 More throughput for the control loop? Not here. With the RTL in a simulated arm's "
+         "loop, a folded CORDIC (new input every {ans.throughput:ii_fold14|int} cycles) and a pipelined one (every "
+         "cycle) leave identical traces: each tick waits on two dependent transforms. A stream gains: "
+         "{ans.throughput:ratio|x1} the rate.",
+         "3/5 吞吐量高，對控制迴路有幫助嗎？這裡沒有。把 RTL 接進模擬手臂的電流迴路，摺疊式 CORDIC（每 "
+         "{ans.throughput:ii_fold14|int} 個週期收一筆輸入）和管線化（每個週期一筆）留下完全相同的軌跡：每個"
+         "控制週期都要等兩個前後相依的轉換。只有獨立向量串流受益：速率 {ans.throughput:ratio|x1}。",
+         {"ans.throughput": "in the feedback loop the folded and the pipelined core leave identical traces; in a "
+                            "stream the pipelined core sustains more than ten times the folded core's rate",
+          "rq2.loop": "although their II differs"}),
+    Post("docs/media/rotator.png",
+         "4/5 Beyond the brief: a CORDIC that rotates the current vector itself needs no multipliers. A known "
+         "technique; here it cut cell area by {tech.rotator:rfold14_area_pct|apct1} (folded) and "
+         "{tech.rotator:rpipe14_area_pct|apct1} (pipelined), saved {tech.rotator:rfold14_latency_less|int} cycles "
+         "and kept the accuracy. The clock did not improve: a tie, set by the input path.",
+         "4/5 題目之外：讓 CORDIC 直接旋轉電流向量，就不需要乘法器。這是已知的技術；在這裡它讓摺疊式核心的面積"
+         "少了 {tech.rotator:rfold14_area_pct|apct1}、管線化少了 {tech.rotator:rpipe14_area_pct|apct1}，延遲少 "
+         "{tech.rotator:rfold14_latency_less|int} 個週期，精度沒有變差。時脈沒有變快：在誤差內打平，由輸入路徑"
+         "決定。",
+         {"tech.rotator": "removing the multipliers makes both schedules smaller beyond the variation, two cycles "
+                          "shorter, lower in energy per transform and no less accurate at N = 14; the rotators' "
+                          "clock ties with the multiplier cores' and is limited by the input path"}),
+    Post("",
+         "5/5 Checks and limits: {ver.regression:vcs_tx|int} RTL transactions, {ver.regression:mismatches|int} "
+         "mismatches against bit-exact models. Power and energy are tool estimates; one slow process corner, one robot "
+         "trajectory. Every number links to the CSV it comes from: " + REPO + " With [TEAMMATES TO CREDIT].",
+         "5/5 驗證與限制：{ver.regression:vcs_tx|int} 筆 RTL 交易，與位元精確模型比對 "
+         "{ver.regression:mismatches|int} 筆不符。功耗與能量是工具估計值；只跑一個製程角、一條機器人軌跡。"
+         "每個數字都連到來源 CSV：" + REPO + " 合作夥伴：[TEAMMATES TO CREDIT]",
+         {"ver.regression": "the regression found no mismatch, loss, duplicate or stale result on either simulator",
+          "lim.estimates": "power and energy are tool estimates"}),
+]
+
+
+# ------------------------------------------------------------------ LinkedIn
+
+LINKEDIN_EN = """\
+Does a robot joint's current loop need a pipelined transform? In my measurements, no.
+I took one fixed-point Park transform through five hardware architectures, from SystemVerilog RTL to routed layout, and measured what each one costs.
+
+This was my term project for [COURSE NAME], with [TEAMMATES TO CREDIT]. Results (SAED 32 nm educational library, Synopsys and Cadence tools):
+
+• Loop against stream. With the RTL in the current loop of a simulated robot arm, the folded CORDIC (a new input every {ans.throughput:ii_fold14|int} cycles) and the pipelined one (every cycle) left identical traces: each control tick waits on two dependent transforms. Only a stream of independent vectors gains, at {ans.throughput:ratio|x1} the rate. What the loop can use is lower latency.
+• Cost at equal accuracy ({rq1.target:target|pu} peak error), after synthesis at {ans.conditions:period|ns3}: the cheapest passing sine table is {rq1.brief_order:lut|area}, every passing folded CORDIC {rq1.brief_order:fold_min|areak} to {rq1.brief_order:fold_max|area}, the cheapest pipelined CORDIC {rq1.brief_order:pipe|area}. The table's lead over the folded CORDIC disappears under a relaxed clock.
+• Smaller is not lower energy: the folded CORDIC has {tech.folding:fold_area_ratio|x2} the pipelined one's area but spends {tech.folding:fold_energy_post|x2} its energy per transform after layout, though at the robot's duty it draws {tech.folding:fold_duty_power|x2} the power (tool estimates).
+• Rotating the current vector with the CORDIC itself, a known technique, removes the four multipliers: {tech.rotator:rfold14_area_pct|spct1} area folded, {tech.rotator:rpipe14_area_pct|spct1} pipelined, no loss of accuracy. The clock did not improve; the input path sets it.
+• {ver.regression:vcs_tx|int} RTL transactions, {ver.regression:mismatches|int} mismatches against bit-exact models.
+
+Limits: one slow library corner, power from tools, one robot trajectory using a small part of the input range.
+
+Claude Code, an AI coding agent, wrote the RTL, scripts and analysis under my direction; every number comes from running that code with the EDA tools, and links to its CSV: """ + REPO + """
+
+#VLSI #DigitalDesign #MotorControl
+"""
+
+LINKEDIN_ZH = """\
+機器人關節的電流迴路，需要管線化的座標轉換嗎？我量到的答案是：不需要。
+我把同一個定點數 Park 轉換做成五種硬體架構，從 SystemVerilog RTL 一路做到佈局繞線，量測每一種的代價。
+
+這是我在 [COURSE NAME] 的期末專題，和 [TEAMMATES TO CREDIT] 一起完成。結果如下（SAED 32 奈米教學元件庫，Synopsys 與 Cadence 工具）：
+
+• 迴路與串流。把 RTL 接進模擬機械手臂的電流迴路，摺疊式 CORDIC（每 {ans.throughput:ii_fold14|int} 個週期收一筆輸入）和管線化（每個週期一筆）留下完全相同的軌跡：每個控制週期都要等兩個前後相依的轉換。只有獨立向量的串流受益，速率是 {ans.throughput:ratio|x1}。迴路真正用得到的是較低的延遲。
+• 精度相同（峰值誤差 {rq1.target:target|pu}）時的面積，合成時脈限制 {ans.conditions:period|ns3}：達標的正弦查表最小 {rq1.brief_order:lut|area}，達標的摺疊式 CORDIC 都在 {rq1.brief_order:fold_min|areak} 到 {rq1.brief_order:fold_max|area}，管線化 CORDIC 最小 {rq1.brief_order:pipe|area}。時脈放寬時，查表對摺疊式 CORDIC 的面積優勢就消失了。
+• 面積小不代表能量低：摺疊式 CORDIC 面積是管線化的 {tech.folding:fold_area_ratio|x2}，佈局後每次轉換的能量卻是 {tech.folding:fold_energy_post|x2}；不過在機器人的工作週期下，它的平均功耗只有 {tech.folding:fold_duty_power|x2}（皆為工具估計值）。
+• 讓 CORDIC 直接旋轉電流向量（已知的技術），可以拿掉四個乘法器：摺疊式面積 {tech.rotator:rfold14_area_pct|spct1}、管線化 {tech.rotator:rpipe14_area_pct|spct1}，精度沒有變差。時脈沒有變快，由輸入路徑決定。
+• {ver.regression:vcs_tx|int} 筆 RTL 交易，與位元精確模型比對 {ver.regression:mismatches|int} 筆不符。
+
+限制：只有一個慢速製程角，功耗與能量是工具估計，機器人只跑一條軌跡，只用到輸入範圍的一小部分。
+
+RTL、腳本與分析由 AI 程式開發代理 Claude Code 在我的指導下撰寫；每個數字都是用 EDA 工具執行這些程式得到的，並連到它的來源 CSV：""" + REPO + """
+
+#VLSI #DigitalDesign #MotorControl
+"""
+
+LINKEDIN_BASIS = {
+    "ans.throughput": "in the feedback loop the folded and the pipelined core leave identical traces; in a stream "
+                      "the pipelined core sustains more than ten times the folded core's rate",
+    "rq2.answer": "the loop gains from lower latency",
+    "rq1.brief_order": "at comparable accuracy the brief's three architectures order lut < fold < pipe in area",
+    "rw.rom": "the table core is smaller than the folded CORDIC beyond the spread of identical RTL under a tight "
+              "clock but not under the most relaxed one",
+    "tech.folding": "folding (resource sharing) makes the core smaller beyond the variation at equal latency and "
+                    "raises the energy per transform, post-synthesis and post-route; at the robot duty the folded "
+                    "core draws less power",
+    "tech.rotator": "removing the multipliers makes both schedules smaller beyond the variation, two cycles "
+                    "shorter, lower in energy per transform and no less accurate at N = 14; the rotators' clock "
+                    "ties with the multiplier cores' and is limited by the input path",
+    "ver.regression": "the regression found no mismatch, loss, duplicate or stale result on either simulator",
+    "lim.estimates": "power and energy are tool estimates",
+    "lim.scope": "the robot loop exercises a small part of the input word",
+}
+
+AI_SENTENCE = {"en": "Claude Code", "zh": "Claude Code"}
+COURSE_WORDS = {"en": re.compile(r"\b(?:course|term) project\b", re.I), "zh": re.compile(r"期末專題|課程專題")}
+
+
+# ------------------------------------------------------------------- build
+
+@dataclass
+class Draft:
+    name: str                 # file under social/
+    lang: str
+    kind: str                 # x or linkedin
+    texts: list[str]          # marked texts (one per post, or one)
+    images: list[str]
+    basis: dict[str, str]
+
+
+@dataclass
+class Drafts:
+    drafts: list[Draft]
+    numbers: list[tuple[str, int, Number]]
+    R: dict
+    ctx: object
+
+    def files(self) -> dict[str, str]:
+        out = {}
+        for d in self.drafts:
+            out[f"{SOCIAL}/{d.name}"] = render_draft(d)
+        out[f"{SOCIAL}/numbers.md"] = numbers_md(self)
+        out[f"{SOCIAL}/README.md"] = readme_md(self)
+        return out
+
+
+def build(R: dict, ctx) -> Drafts:
+    from analysis.media import BasisChanged, RuleBroken, check_basis
+    numbers: list[tuple[str, int, Number]] = []
+
+    def res(name, i, template, lang):
+        nums: list[Number] = []
+        out = resolve(template, R, lang, nums)
+        numbers.extend((name, i, n) for n in nums)
+        return out
+
+    basis_all = {f"X thread post {i + 1}": p.basis for i, p in enumerate(THREAD)}
+    basis_all["LinkedIn"] = LINKEDIN_BASIS
+    bad = check_basis(R, basis_all)
+    if bad:
+        raise BasisChanged("\n".join(bad))
+    drafts = []
+    for lang in ("en", "zh"):
+        name = f"x_thread_{lang}.md"
+        texts = [res(name, i + 1, getattr(p, lang), lang) for i, p in enumerate(THREAD)]
+        drafts.append(Draft(name, lang, "x", texts, [p.image for p in THREAD],
+                            {k: v for p in THREAD for k, v in p.basis.items()}))
+    for lang, tpl in (("en", LINKEDIN_EN), ("zh", LINKEDIN_ZH)):
+        name = f"linkedin_{lang}.md"
+        drafts.append(Draft(name, lang, "linkedin", [res(name, 1, tpl, lang)], ["docs/media/hero.png"],
+                            LINKEDIN_BASIS))
+    d = Drafts(drafts, numbers, R, ctx)
+    problems = rule_problems(d)
+    if problems:
+        raise RuleBroken("\n".join(problems))
+    return d
+
+
+def rule_problems(d: Drafts) -> list[str]:
+    out = []
+    for dr in d.drafts:
+        where = f"{SOCIAL}/{dr.name}"
+        whole = "\n".join(plain(t) for t in dr.texts)
+        for t in dr.texts:
+            stray = stray_numbers(t)
+            if stray:
+                out.append(f"{where}: digits that come from no claim: {stray}")
+        if EMOJI_RE.search(whole):
+            out.append(f"{where}: emoji")
+        tags = HASHTAG_RE.findall(whole)
+        if len(tags) > MAX_HASHTAGS:
+            out.append(f"{where}: {len(tags)} hashtags, more than {MAX_HASHTAGS}")
+        m = BANNED.search(whole)
+        if m:
+            out.append(f"{where}: '{m.group(0)}' claims more than the data carries")
+        for ph in PLACEHOLDERS:
+            if ph not in whole:
+                out.append(f"{where}: placeholder {ph} missing")
+        if not re.search(r"\bAI\b", whole) or AI_SENTENCE[dr.lang] not in whole:
+            out.append(f"{where}: does not say that an AI coding agent (Claude Code) wrote the code")
+        if REPO not in whole:
+            out.append(f"{where}: no link to the repository")
+        if dr.kind == "x":
+            if not THREAD_MIN <= len(dr.texts) <= THREAD_MAX:
+                out.append(f"{where}: {len(dr.texts)} posts, not {THREAD_MIN} to {THREAD_MAX}")
+            for i, (t, img) in enumerate(zip(dr.texts, dr.images), 1):
+                n = x_length(t)
+                if n > X_LIMIT:
+                    out.append(f"{where}: post {i} is {n} characters as X counts them, over {X_LIMIT}")
+                if not plain(t).startswith(f"{i}/{len(dr.texts)} "):
+                    out.append(f"{where}: post {i} does not start with its number {i}/{len(dr.texts)}")
+                if not img and i != len(dr.texts):
+                    out.append(f"{where}: post {i} has no image (only the closing post may have none)")
+            first = plain(dr.texts[0])
+            if dr.images[0] != "docs/media/hero.png":
+                out.append(f"{where}: the first post does not carry the hero image")
+            if not COURSE_WORDS[dr.lang].search(first) or AI_SENTENCE[dr.lang] not in first:
+                out.append(f"{where}: the first post does not say it is a course project built with an AI agent")
+        else:
+            n = words(dr.texts[0], dr.lang)
+            if not LINKEDIN_MIN_WORDS <= n <= LINKEDIN_MAX_WORDS:
+                out.append(f"{where}: {n:.0f} words, not {LINKEDIN_MIN_WORDS} to {LINKEDIN_MAX_WORDS}")
+            lines = plain(dr.texts[0]).splitlines()
+            if len(lines) < 2 or not lines[0].strip() or not lines[1].strip():
+                out.append(f"{where}: the first two lines must carry the point")
+    return out
+
+
+# ---------------------------------------------------------------- writing
+
+def render_draft(d: Draft) -> str:
+    zh = d.lang == "zh"
+    if d.kind == "x":
+        head = ["# X 討論串（草稿，繁體中文）" if zh else "# X thread (draft, English)", "",
+                ("由 `make media` 從量測結果產生；數字都來自 `report/claims.py`（來源見 `numbers.md`）。發文前請把方括號"
+                 "內的文字換成你的資訊，並重新檢查字數。" if zh else
+                 "Generated by `make media` from the measurements; every number comes from `report/claims.py` (sources "
+                 "in `numbers.md`). Replace the bracketed placeholders before posting and recheck the length."), ""]
+        out = head
+        for i, (t, img) in enumerate(zip(d.texts, d.images), 1):
+            n = x_length(t)
+            media = f"`{img}`" if img else ("無圖" if zh else "no image")
+            out += [f"## {i}/{len(d.texts)}", "",
+                    f"*{'圖' if zh else 'Image'}: {media}; {'X 計算長度' if zh else 'length as X counts it'} "
+                    f"{n} / {X_LIMIT}*", "", plain(t), ""]
+        return "\n".join(out)
+    n = words(d.texts[0], d.lang)
+    head = ["# LinkedIn 貼文（草稿，繁體中文）" if zh else "# LinkedIn post (draft, English)", "",
+            (f"由 `make media` 產生；約 {n:.0f} 個詞（每兩個中文字算一個詞）。建議附圖：`docs/media/hero.png`。"
+             "發文前請把方括號內的文字換成你的資訊。" if zh else
+             f"Generated by `make media`; {n:.0f} words. Suggested image: `docs/media/hero.png`. Replace the "
+             "bracketed placeholders before posting."), "", "---", ""]
+    return "\n".join(head + [plain(d.texts[0]).rstrip(), ""])
+
+
+def numbers_md(d: Drafts) -> str:
+    from report.claims import stage_text
+    rows, seen = [], set()
+    for name, i, n in d.numbers:
+        key = (name, i, n.printed, n.claim, n.key)
+        if key in seen:
+            continue
+        seen.add(key)
+        c = d.R[n.claim].claim
+        where = f"{name} post {i}" if name.startswith("x_") else name
+        src = "; ".join(f"`{f}`: {col}" for f, col in n.sources)
+        rows.append(f"| {where} | {n.printed} | `{n.claim}` ({n.key}) | {c.kind} | {stage_text(d.ctx, c.stage)} | "
+                    f"{src} |")
+    return "\n".join(["# Where every number of the drafts comes from", "",
+                      "Generated by `make media`. One row per number of each draft: the claim of `report/claims.py` "
+                      "it comes from, its kind and stage, and the file and column the claim read it from.", "",
+                      "| Draft | Printed | Claim (value) | Kind | Stage | Source |", "|---|---|---|---|---|---|",
+                      *rows, ""])
+
+
+def readme_md(d: Drafts) -> str:
+    return "\n".join([
+        "# Drafts of posts (not committed)", "",
+        "Written by `make media` (`analysis/social.py`) from the registry of claims, so the numbers follow the "
+        "measurements; `make media-check` checks the rules below and says when these files are stale. They are "
+        "drafts in your voice: change the wording, keep the numbers (or rerun `make media` after the results "
+        "change).", "",
+        "| File | What |", "|---|---|",
+        "| `x_thread_en.md`, `x_thread_zh.md` | the X thread in English and Traditional Chinese (Taiwan), one image "
+        "per post from `docs/media/` (the closing post has none) |",
+        "| `linkedin_en.md`, `linkedin_zh.md` | the LinkedIn post in English and Traditional Chinese |",
+        "| `numbers.md` | every number of the drafts with its claim, kind, stage and source |", "",
+        "Placeholders to replace: `[COURSE NAME]` (the course name as you want it written), `[TEAMMATES TO "
+        "CREDIT]`, `[YOUR-GITHUB-NAME]` (in the repository link). X counts a link as 23 characters whatever its "
+        "length; a placeholder is counted as written, so recheck a post's length if what replaces it is longer.", "",
+        "Rules checked: a thread of 5 to 7 posts, each within 280 characters as X counts them (a CJK character "
+        "counts 2); the first post stands alone with the hero image and says that this is a course project built "
+        "with an AI coding agent; LinkedIn posts of 150 to 300 words (Chinese: two characters a word) whose first "
+        "two lines carry the point; at most three hashtags, no emoji; no novelty or superlative the data does not "
+        "carry (a CORDIC that rotates the vector itself is a known technique, `docs/related_work.md`); every "
+        "number from a claim.", ""])
+
+
+def write(root: Path, d: Drafts) -> list[str]:
+    files = d.files()
+    for rel, text in files.items():
+        p = root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+    return sorted(files)
+
+
+def stale(root: Path, d: Drafts) -> list[str]:
+    """Drafts that exist under social/ but differ from what the build writes (social/ is not committed, so a
+    missing draft is not a problem)."""
+    out = []
+    for rel, text in d.files().items():
+        p = root / rel
+        if p.exists() and p.read_text(encoding="utf-8") != text:
+            out.append(f"stale draft: {rel} (run `make media`; it is not committed)")
+    return out
