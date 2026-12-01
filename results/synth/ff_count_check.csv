@@ -1,18 +1,46 @@
-config,role,period_constraint_ns,design_md_count_ff,rtl_omitted_bits,rtl_register_bits,predicted_unread_bits,elaborated_ff_bits,elaborated_latch_bits,removed_constant,removed_unloaded,merged,mapped_ff,design_md_minus_mapped,elaboration_explained,compile_explained
-lut64,sweep,1.900,311,0,311,0,311,0,1,0,0,310,1,yes,yes
-lut256,default,1.900,311,0,311,0,311,0,1,0,0,310,1,yes,yes
-lut1024,sweep,1.900,311,0,311,0,311,0,0,0,0,311,0,yes,yes
-fold10,sweep,1.900,354,0,354,0,354,0,0,0,0,354,0,yes,yes
-fold14,default,1.900,354,0,354,0,354,0,0,0,0,354,0,yes,yes
-fold16,sweep,1.900,354,0,354,0,354,0,0,0,0,354,0,yes,yes
-pipe10,sweep,1.900,1429,72,1357,23,1334,0,103,4,43,1184,245,yes,yes
-pipe14,default,1.900,1861,72,1789,23,1766,0,106,6,43,1611,250,yes,yes
-pipe16,sweep,1.900,2077,72,2005,23,1982,0,111,0,40,1831,246,yes,yes
-lut128,extension,1.900,311,0,311,0,311,0,1,0,0,310,1,yes,yes
-lut512,extension,1.900,311,0,311,0,311,0,0,0,0,311,0,yes,yes
-fold6,extension,1.900,353,0,353,0,353,0,0,0,0,353,0,yes,yes
-fold8,extension,1.900,353,0,353,0,353,0,0,0,0,353,0,yes,yes
-fold12,extension,1.900,354,0,354,0,354,0,0,0,0,354,0,yes,yes
-pipe6,extension,1.900,997,72,925,23,902,0,107,0,42,753,244,yes,yes
-pipe8,extension,1.900,1213,72,1141,23,1118,0,101,2,46,969,244,yes,yes
-pipe12,extension,1.900,1645,72,1573,23,1550,0,108,4,40,1398,247,yes,yes
+config,arch,unroll,hold_coef,role,campaign,period_constraint_ns,design_md_count_ff,rtl_omitted_bits,rtl_register_bits,predicted_unread_bits,elaborated_ff_bits,elaborated_latch_bits,removed_constant,removed_unloaded,merged,removed_without_message,removed_without_message_bits,removed_without_message_reason,unexplained_bits,residual_lsb_bits_mapped,mapped_ff,design_md_minus_mapped,elaboration_explained,compile_explained
+lut64,lut,,,sweep,common,1.900,311,0,311,0,311,0,1,0,0,0,,,,,310,1,yes,yes
+lut256,lut,,,default,common,1.900,311,0,311,0,311,0,1,0,0,0,,,,,310,1,yes,yes
+lut1024,lut,,,sweep,common,1.900,311,0,311,0,311,0,0,0,0,0,,,,,311,0,yes,yes
+fold10,fold,1,1,sweep,common,1.900,354,0,354,0,354,0,0,0,0,0,,,,,354,0,yes,yes
+fold14,fold,1,1,default,common,1.900,354,0,354,0,354,0,0,0,0,0,,,,,354,0,yes,yes
+fold14-hold0,fold,1,0,ablation,hold,1.900,354,0,354,0,354,0,0,0,0,0,,,,,354,0,yes,yes
+fold16,fold,1,1,sweep,common,1.900,354,0,354,0,354,0,0,0,0,0,,,,,354,0,yes,yes
+pipe10,pipe,1,,sweep,common,1.900,1429,72,1357,23,1334,0,103,0,43,4,g_pipe_u_trig/rot_z_reg [5][0] [6][0] [7][0] [8][0],"residual-phase bit 0, fixed by the parity of the arctangent table",,0,1184,245,yes,yes
+pipe14,pipe,1,,default,common,1.900,1861,72,1789,23,1766,0,106,6,35,0,,,,0,1619,242,yes,yes
+pipe16,pipe,1,,sweep,common,1.900,2077,72,2005,23,1982,0,111,0,33,0,,,,0,1838,239,yes,yes
+lut128,lut,,,extension,common,1.900,311,0,311,0,311,0,1,0,0,0,,,,,310,1,yes,yes
+lut512,lut,,,extension,common,1.900,311,0,311,0,311,0,0,0,0,0,,,,,311,0,yes,yes
+fold6,fold,1,1,extension,common,1.900,353,0,353,0,353,0,0,0,0,0,,,,,353,0,yes,yes
+fold8,fold,1,1,extension,common,1.900,353,0,353,0,353,0,0,0,0,0,,,,,353,0,yes,yes
+fold12,fold,1,1,extension,common,1.900,354,0,354,0,354,0,0,0,0,0,,,,,354,0,yes,yes
+pipe6,pipe,1,,extension,common,1.900,997,72,925,23,902,0,107,0,44,0,,,,0,751,246,yes,yes
+pipe8,pipe,1,,extension,common,1.900,1213,72,1141,23,1118,0,101,0,42,2,g_pipe_u_trig/rot_z_reg [5][0] [6][0],"residual-phase bit 0, fixed by the parity of the arctangent table",,0,973,240,yes,yes
+pipe12,pipe,1,,extension,common,1.900,1645,72,1573,23,1550,0,108,4,34,0,,,,0,1404,241,yes,yes
+fold14u2,fold,2,1,arch-extension,extension,2.500,353,0,353,0,353,0,0,0,0,0,,,,,353,0,yes,yes
+fold14u4,fold,4,1,arch-extension,extension,4.000,352,0,352,0,352,0,0,0,0,0,,,,,352,0,yes,yes
+fold14u7,fold,7,1,arch-extension,extension,5.940,351,0,351,0,351,0,0,0,0,0,,,,,351,0,yes,yes
+fold14u14,fold,14,1,arch-extension,extension,9.380,351,0,351,0,351,0,0,0,0,0,,,,,351,0,yes,yes
+pipe14u2,pipe,2,,arch-extension,extension,1.800,1105,72,1033,0,1033,0,45,3,26,0,,,,0,959,146,yes,yes
+pipe14u4,pipe,4,,arch-extension,extension,3.120,781,72,709,0,709,0,13,1,6,0,,,,0,689,92,yes,yes
+pipe14u7,pipe,7,,arch-extension,extension,5.000,565,72,493,0,493,0,11,0,2,0,,,,0,480,85,yes,yes
+pipe14u14,pipe,14,,arch-extension,extension,8.910,457,72,385,0,385,0,10,0,0,0,,,,0,375,82,yes,yes
+rfold14u2,rfold,2,1,arch-extension,extension,2.420,283,0,283,0,283,0,0,34,0,137,u_dp/mode_d1_reg (1 bits); u_dp/p_xc_reg (34 bits); u_dp/p_xs_reg (34 bits); u_dp/p_yc_reg (34 bits); u_dp/p_ys_reg (34 bits),idle datapath of a rotator core (DESIGN.md 9.2),,,112,171,yes,yes
+rfold14u4,rfold,4,1,arch-extension,extension,4.000,282,0,282,0,282,0,0,34,0,137,u_dp/mode_d1_reg (1 bits); u_dp/p_xc_reg (34 bits); u_dp/p_xs_reg (34 bits); u_dp/p_yc_reg (34 bits); u_dp/p_ys_reg (34 bits),idle datapath of a rotator core (DESIGN.md 9.2),,,111,171,yes,yes
+rfold14u7,rfold,7,1,arch-extension,extension,6.250,281,0,281,0,281,0,0,34,0,137,u_dp/mode_d1_reg (1 bits); u_dp/p_xc_reg (34 bits); u_dp/p_xs_reg (34 bits); u_dp/p_yc_reg (34 bits); u_dp/p_ys_reg (34 bits),idle datapath of a rotator core (DESIGN.md 9.2),,,110,171,yes,yes
+rfold14u14,rfold,14,1,arch-extension,extension,9.850,281,0,281,0,281,0,0,34,0,137,u_dp/mode_d1_reg (1 bits); u_dp/p_xc_reg (34 bits); u_dp/p_xs_reg (34 bits); u_dp/p_yc_reg (34 bits); u_dp/p_ys_reg (34 bits),idle datapath of a rotator core (DESIGN.md 9.2),,,110,171,yes,yes
+rpipe14u2,rpipe,2,,arch-extension,extension,1.900,780,0,780,0,780,0,15,37,10,137,u_dp/mode_d1_reg (1 bits); u_dp/p_xc_reg (34 bits); u_dp/p_xs_reg (34 bits); u_dp/p_yc_reg (34 bits); u_dp/p_ys_reg (34 bits),idle datapath of a rotator core (DESIGN.md 9.2),,0,581,199,yes,yes
+rpipe14u4,rpipe,4,,arch-extension,extension,3.250,555,0,555,0,555,0,13,35,7,137,u_dp/mode_d1_reg (1 bits); u_dp/p_xc_reg (34 bits); u_dp/p_xs_reg (34 bits); u_dp/p_yc_reg (34 bits); u_dp/p_ys_reg (34 bits),idle datapath of a rotator core (DESIGN.md 9.2),,0,363,192,yes,yes
+rpipe14u7,rpipe,7,,arch-extension,extension,5.160,405,0,405,0,405,0,11,34,4,137,u_dp/mode_d1_reg (1 bits); u_dp/p_xc_reg (34 bits); u_dp/p_xs_reg (34 bits); u_dp/p_yc_reg (34 bits); u_dp/p_ys_reg (34 bits),idle datapath of a rotator core (DESIGN.md 9.2),,0,219,186,yes,yes
+rpipe14u14,rpipe,14,,arch-extension,extension,9.380,330,0,330,0,330,0,10,34,2,137,u_dp/mode_d1_reg (1 bits); u_dp/p_xc_reg (34 bits); u_dp/p_xs_reg (34 bits); u_dp/p_yc_reg (34 bits); u_dp/p_ys_reg (34 bits),idle datapath of a rotator core (DESIGN.md 9.2),,0,147,183,yes,yes
+rfold8,rfold,1,1,arch-extension,common,1.900,283,0,283,0,283,0,0,34,0,137,u_dp/mode_d1_reg (1 bits); u_dp/p_xc_reg (34 bits); u_dp/p_xs_reg (34 bits); u_dp/p_yc_reg (34 bits); u_dp/p_ys_reg (34 bits),idle datapath of a rotator core (DESIGN.md 9.2),,,112,171,yes,yes
+rfold10,rfold,1,1,arch-extension,common,1.900,284,0,284,0,284,0,0,34,0,137,u_dp/mode_d1_reg (1 bits); u_dp/p_xc_reg (34 bits); u_dp/p_xs_reg (34 bits); u_dp/p_yc_reg (34 bits); u_dp/p_ys_reg (34 bits),idle datapath of a rotator core (DESIGN.md 9.2),,,113,171,yes,yes
+rfold12,rfold,1,1,arch-extension,common,1.900,284,0,284,0,284,0,0,34,0,137,u_dp/mode_d1_reg (1 bits); u_dp/p_xc_reg (34 bits); u_dp/p_xs_reg (34 bits); u_dp/p_yc_reg (34 bits); u_dp/p_ys_reg (34 bits),idle datapath of a rotator core (DESIGN.md 9.2),,,113,171,yes,yes
+rfold14,rfold,1,1,arch-extension,common,1.900,284,0,284,0,284,0,0,34,0,137,u_dp/mode_d1_reg (1 bits); u_dp/p_xc_reg (34 bits); u_dp/p_xs_reg (34 bits); u_dp/p_yc_reg (34 bits); u_dp/p_ys_reg (34 bits),idle datapath of a rotator core (DESIGN.md 9.2),,,113,171,yes,yes
+rfold14-hold0,rfold,1,0,ablation,hold,1.900,284,0,284,0,284,0,0,34,0,137,u_dp/mode_d1_reg (1 bits); u_dp/p_xc_reg (34 bits); u_dp/p_xs_reg (34 bits); u_dp/p_yc_reg (34 bits); u_dp/p_ys_reg (34 bits),idle datapath of a rotator core (DESIGN.md 9.2),,,113,171,yes,yes
+rfold16,rfold,1,1,arch-extension,common,1.900,284,0,284,0,284,0,0,34,0,137,u_dp/mode_d1_reg (1 bits); u_dp/p_xc_reg (34 bits); u_dp/p_xs_reg (34 bits); u_dp/p_yc_reg (34 bits); u_dp/p_ys_reg (34 bits),idle datapath of a rotator core (DESIGN.md 9.2),,,113,171,yes,yes
+rpipe8,rpipe,1,,arch-extension,common,1.900,855,0,855,23,832,0,21,34,16,139,g_rpipe_u_rot/rot_z_reg [5][0] [6][0]; u_dp/mode_d1_reg (1 bits); u_dp/p_xc_reg (34 bits); u_dp/p_xs_reg (34 bits); u_dp/p_yc_reg (34 bits); u_dp/p_ys_reg (34 bits),"idle datapath of a rotator core (DESIGN.md 9.2); residual-phase bit 0, fixed by the parity of the arctangent table",,0,622,233,yes,yes
+rpipe10,rpipe,1,,arch-extension,common,1.900,1005,0,1005,23,982,0,21,34,16,141,g_rpipe_u_rot/rot_z_reg [5][0] [6][0] [7][0] [8][0]; u_dp/mode_d1_reg (1 bits); u_dp/p_xc_reg (34 bits); u_dp/p_xs_reg (34 bits); u_dp/p_yc_reg (34 bits); u_dp/p_ys_reg (34 bits),"idle datapath of a rotator core (DESIGN.md 9.2); residual-phase bit 0, fixed by the parity of the arctangent table",,0,770,235,yes,yes
+rpipe12,rpipe,1,,arch-extension,common,1.900,1155,0,1155,23,1132,0,26,38,16,137,u_dp/mode_d1_reg (1 bits); u_dp/p_xc_reg (34 bits); u_dp/p_xs_reg (34 bits); u_dp/p_yc_reg (34 bits); u_dp/p_ys_reg (34 bits),idle datapath of a rotator core (DESIGN.md 9.2),,0,915,240,yes,yes
+rpipe14,rpipe,1,,arch-extension,common,1.900,1305,0,1305,23,1282,0,26,40,16,137,u_dp/mode_d1_reg (1 bits); u_dp/p_xc_reg (34 bits); u_dp/p_xs_reg (34 bits); u_dp/p_yc_reg (34 bits); u_dp/p_ys_reg (34 bits),idle datapath of a rotator core (DESIGN.md 9.2),,0,1063,242,yes,yes
+rpipe16,rpipe,1,,arch-extension,common,1.900,1455,0,1455,23,1432,0,31,34,16,137,u_dp/mode_d1_reg (1 bits); u_dp/p_xc_reg (34 bits); u_dp/p_xs_reg (34 bits); u_dp/p_yc_reg (34 bits); u_dp/p_ys_reg (34 bits),idle datapath of a rotator core (DESIGN.md 9.2),,0,1214,241,yes,yes

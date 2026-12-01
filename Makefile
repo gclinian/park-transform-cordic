@@ -17,7 +17,7 @@ SIM ?= vcs
 PYTEST_ARGS ?=
 # Interpreter that creates .venv when uv is not installed.
 PYTHON ?= python3.12
-# Concurrent Design Compiler runs of `make synth`.
+# Concurrent Design Compiler runs of `make synth` and `make netlists`.
 JOBS ?= 8
 # Concurrent place-and-route runs of `make pnr`.
 PNR_JOBS ?= 4
@@ -32,7 +32,7 @@ TEST_RESULTS := results/tests
 TEST_STAGE   := build/test_record
 
 .PHONY: help setup gen gen-check test figures figures-check sweep accuracy accuracy-report \
-        cycle cycle-report synth synth-report gls pnr pnr-report demo demo-model clean
+        cycle cycle-report synth synth-report netlists gls pnr pnr-report demo demo-model clean
 
 help: ## list the targets and variables
 	@echo "targets:"
@@ -97,15 +97,21 @@ cycle-report: ## rebuild results/cycle from the committed logs (no simulator)
 	$(ENV) python -m experiments.workload
 	$(ENV) python -m experiments.cycle_readme
 
-synth: ## run both Design Compiler campaigns (about an hour), then synth-report
-	$(ENV) python syn/run_synth.py sweep --jobs $(JOBS)
-	$(ENV) python syn/run_synth.py common --jobs $(JOBS) --period-ns auto
+synth: ## every Design Compiler campaign, the regression netlists and the X-start check (hours), then synth-report
+	$(ENV) python syn/run_synth.py sweep common hold inputs extension xinit --jobs $(JOBS)
+	$(ENV) python syn/run_synth.py netlists --jobs $(JOBS)
+	$(ENV) python syn/check_xinit.py
 	$(MAKE) synth-report
 
-synth-report: ## rebuild results/synth (tables, checks, figures) from the reports in build/syn
+synth-report: ## rebuild results/synth (tables, checks, figures, README) from the reports in build/syn
 	$(ENV) python syn/parse_reports.py
 	$(ENV) python syn/check_synth.py
+	$(ENV) python syn/analyse_synth.py
 	$(ENV) python syn/plot_synth.py
+	$(ENV) python syn/write_readme.py
+
+netlists: ## the gate-level netlists make test simulates (6 configurations, a few minutes)
+	$(ENV) python syn/run_synth.py netlists --jobs $(JOBS)
 
 gls: ## gate-level simulation and activity-based power of the default netlists; writes results/gls
 	$(ENV) python syn/gls/netlists.py
