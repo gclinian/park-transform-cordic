@@ -427,6 +427,7 @@ def test_the_hold_is_judged_on_the_parts_it_changes():
     assert rows["area_hold_um2"]["hold1_minus_hold0"] == "95.00"
     assert rows["area_hold_um2"]["part_set"] == "result_logic"
     assert rows["duty_leakage_hold_uw"]["hold1_minus_hold0"] == "4.00"
+    # Data-dependent: stream minus duty dynamic power of the register and its logic.
     assert rows["dynamic_hold_pj"]["hold1_minus_hold0"] == f"{(185.0 - 210.0) * pj:.2f}"
     assert rows["dynamic_hold_pj"]["part_set"] == "result_register + result_logic"
     assert rows["total_hold_pj"]["hold1_minus_hold0"] == f"{(185.0 + 24.0 - 210.0 - 20.0) * pj:.2f}"
@@ -456,9 +457,12 @@ def test_break_even_of_the_parts_the_hold_changes():
     row = next(r for r in compare.hold_rate_rows(res) if r["pair"] == "rfold14")
     saved = 25.0 * 1.9 * 15 / 1000
     rate = 16 / (421056 * 1900e-12)
-    idle = 3.6 + rate * saved * 1e-6
+    # At the duty: the multiplexers' leakage, less the duty rate times the register's saving per transform;
+    # at zero rate: the leakage alone.
+    idle = 3.6
     assert row["hold_parts_dynamic_energy_saved_per_transform_pj"] == f"{saved:.2f}"
-    assert row["hold_parts_duty_difference_uw"] == "3.60"
+    assert row["hold_parts_duty_difference_uw"] == f"{3.6 - rate * saved * 1e-6:.2f}"
+    assert row["hold_parts_idle_difference_uw"] == "3.60"
     assert row["hold_parts_break_even_rate_per_s"] == f"{float(f'{idle / (saved * 1e-6):.2g}'):.0f}"
     assert row["full_rate_per_s"] == f"{1e12 / (1900 * 15):.0f}"
     assert float(row["hold_parts_break_even_busy_pct"]) == pytest.approx(
@@ -480,3 +484,16 @@ def test_rotator_rows_group_the_rotation_loop_and_split_the_input_logic():
     assert loop["rotator_value"] == "2.000" and loop["quantity"].endswith("rotation_logic + rotation_registers")
     leak = rows["rfold14 vs fold14", "input_logic_leakage_pj"]
     assert leak["rotator_value"] == f"{0.3 * 1.9 * 15 / 1000:.3f}"
+
+
+def test_idle_clock_power_of_the_registers_is_not_counted_as_the_hold():
+    """At idle every held register has D = Q with or without the hold, so a
+    difference in the flip-flops' idle (clock-pin) power is the cell choice of
+    two synthesis runs: it goes to the rest of the core, not to the hold."""
+    res = FakeResults()
+    for config, idle in (("fold14-hold0", 488.4), ("fold14", 497.6)):
+        set_part(res, config, "duty", "datapath_registers", idle, 82.0)
+        set_part(res, config, "stream", "datapath_registers", idle + 100.0, 82.0)
+    rows = {r["key"]: r for r in compare.hold_rows(res) if r["pair"] == "fold14"}
+    assert rows["dynamic_hold_pj"]["hold1_minus_hold0"] == "0.00"
+    assert rows["duty_hold_uw"]["hold1_minus_hold0"] == "0.00"

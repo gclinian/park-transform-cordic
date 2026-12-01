@@ -227,28 +227,38 @@ def hold_activity_parts(config: str) -> tuple[str, ...]:
 
 
 def hold_split(res: "Results", config: str) -> dict[str, float]:
-    """The quantities of ``config`` that the hold changes and the rest of the
-    core: area and robot-duty leakage of HOLD_STRUCTURE_PARTS, dynamic energy
-    per transform and robot-duty dynamic power of the activity parts, their
-    sums, and each against the whole core (rest = whole - hold parts; the
-    clock net is in the rest)."""
+    """The quantities of ``config`` that the hold changes, and the whole core
+    (the rest of the core is whole minus hold; the clock net is in the rest).
+
+    The hold's standing cost is the leakage and idle (duty) dynamic power of
+    the structure it adds, HOLD_STRUCTURE_PARTS.  Its effect per transform is
+    the data-dependent dynamic energy of the activity parts: their dynamic
+    power in the stream minus that at the duty, times clock period x II (the
+    split of block_energy.csv).  The activity parts' idle dynamic power, mostly
+    their flip-flops' clock pins, does not depend on the hold (every held
+    register sees D = Q when the core is idle, with the hold or without), so
+    a difference there is the cell choice of two synthesis runs and counts as
+    rest.  Robot-duty power the hold changes = standing cost + duty rate x the
+    data-dependent energy of the activity parts outside the structure (whose
+    duty power is already in the standing cost)."""
     structure, activity = HOLD_STRUCTURE_PARTS, hold_activity_parts(config)
     pj = res.to_pj(config)
-    out = {
+    dyn = lambda parts, w: res.parts_sum(config, parts, "dynamic_uw", w)  # noqa: E731
+    leak = lambda parts, w: res.parts_sum(config, parts, "leakage_uw", w)  # noqa: E731
+    data_pj = lambda parts: (dyn(parts, "stream") - dyn(parts, "duty")) * pj  # noqa: E731
+    outside = tuple(q for q in activity if q not in structure)
+    return {
         "area_hold": res.parts_sum(config, structure, "area_um2"),
         "area_core": res.area(config),
-        "leakage_hold_uw": res.parts_sum(config, structure, "leakage_uw", "duty"),
+        "leakage_hold_uw": leak(structure, "duty"),
         "leakage_core_uw": float(res.power[config, "duty"]["est_leakage_uw"]),
-        "dynamic_hold_pj": res.parts_sum(config, activity, "dynamic_uw") * pj,
+        "dynamic_hold_pj": data_pj(activity),
         "dynamic_core_pj": res.energy(config, "est_dynamic_energy_per_transform_pj"),
-        "total_hold_pj": (res.parts_sum(config, activity, "dynamic_uw")
-                          + res.parts_sum(config, structure, "leakage_uw")) * pj,
+        "total_hold_pj": data_pj(activity) + (leak(structure, "stream") + dyn(structure, "duty")) * pj,
         "total_core_pj": res.energy(config),
-        "duty_hold_uw": (res.parts_sum(config, activity, "dynamic_uw", "duty")
-                         + res.parts_sum(config, structure, "leakage_uw", "duty")),
+        "duty_hold_uw": leak(structure, "duty") + dyn(structure, "duty") + res.duty_rate(config) * data_pj(outside) * 1e-6,
         "duty_core_uw": res.duty_uw(config),
     }
-    return out
 
 
 def hold_rows(res: Results) -> list[dict]:
@@ -308,13 +318,14 @@ def hold_rows(res: Results) -> list[dict]:
                  "its multiplexers)", "um^2", "synthesis", "area", 2, structure),
                 ("duty_leakage", "leakage power of that logic at the robot duty", "uW", "estimate", "leakage",
                  2, structure),
-                ("dynamic", f"dynamic energy per transform of {what}", "pJ", "estimate", "dynamic", 2, activity),
-                ("total", f"energy per transform the hold changes: dynamic energy of {what}, leakage of the "
-                 "logic in front of the register", "pJ", "estimate", "total", 2,
-                 f"dynamic: {activity}; leakage: {structure}"),
-                ("duty", f"robot-duty power the hold changes: dynamic power of {what}, leakage of the logic "
-                 "in front of the register", "uW", "estimate", "duty", 2,
-                 f"dynamic: {activity}; leakage: {structure}")):
+                ("dynamic", f"data-dependent dynamic energy per transform (stream minus duty level) of {what}",
+                 "pJ", "estimate", "dynamic", 2, activity),
+                ("total", f"energy per transform the hold changes: data-dependent dynamic energy of {what}, "
+                 "leakage and idle dynamic power of the logic in front of the register", "pJ", "estimate", "total",
+                 2, f"data-dependent: {activity}; leakage and idle: {structure}"),
+                ("duty", "robot-duty power the hold changes: leakage and idle dynamic power of the logic in front "
+                 f"of the register, plus the duty rate times the data-dependent energy of {what}", "uW",
+                 "estimate", "duty", 2, f"leakage and idle: {structure}; data-dependent: {activity}")):
             suffix = {"area": "", "leakage": "_uw", "dynamic": "_pj", "total": "_pj", "duty": "_uw"}[name]
             hold_key, core_key = f"{name}_hold{suffix}", f"{name}_core{suffix}"
             add(f"{key}_hold_{unit.replace('^2', '2').lower()}", quantity, unit, kind, h0[hold_key], h1[hold_key],
@@ -322,8 +333,9 @@ def hold_rows(res: Results) -> list[dict]:
             add(f"{key}_elsewhere_{unit.replace('^2', '2').lower()}",
                 "the same, rest of the core (same RTL and activity in both settings)", unit, kind,
                 h0[core_key] - h0[hold_key], h1[core_key] - h1[hold_key], "energy_parts.csv, power.csv",
-                digits, core=h0[core_key], part_set="every other part" + ("" if name == "area" else
-                                                                         ", the clock net"))
+                digits, core=h0[core_key], part_set=(
+                    "every other part" if name in ("area", "leakage") else
+                    "every other part, the clock net, the idle dynamic power of the parts above"))
         # The largest difference of a single part of the rest: the size of the variation between
         # two synthesis runs part by part, which the net difference of the rest can hide.
         for key, quantity, unit, workload, digits in (
