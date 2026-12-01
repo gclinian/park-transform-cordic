@@ -776,7 +776,9 @@ def run_outcome(run_dir: Path) -> dict:
         if not stage_done(run_dir / stage):
             runner = load_runner(run_dir)
             st = next((s for s in runner.get("stages", []) if s["stage"] == stage), {})
-            reason = f"{stage} did not finish" + (f" (exit {st['exit']})" if "exit" in st else "")
+            reason = (f"{stage} stopped at its {st['timeout_s']} s time limit (run_pnr.py STAGE_TIMEOUT_S)"
+                      if st.get("status") == "timeout" else
+                      f"{stage} did not finish" + (f" (exit {st['exit']})" if "exit" in st else ""))
             return {"met": False, "outcome": f"failed ({stage})", "reason": reason}
     pt = synparse.parse_kv(run_dir / "pt" / "run_info.txt")
     setup, hold = float(pt["setup_wns_ns"]), float(pt["hold_wns_ns"])

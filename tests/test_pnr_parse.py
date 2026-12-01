@@ -519,3 +519,17 @@ def test_the_layout_caption_says_what_closing_means():
     note = render_layout.signoff_note(achieved, ext)
     assert "post-route sign-off" in note and "ss0p95v125c" in note and "0.05 ns setup margin" in note
     assert "margin 0.05 ns" in render_layout.signoff_note(achieved, ext, short=True)
+
+
+# ---------------------------------------------------------------- runner time limit
+def test_a_tool_run_past_its_time_limit_is_stopped_with_its_children(tmp_path, monkeypatch):
+    import run_pnr
+    monkeypatch.setitem(run_pnr.STAGE_TIMEOUT_S, "slow", 1)
+    marker = tmp_path / "child_survived"
+    # the 'tool' starts a child that would write the marker after 3 s
+    cmd = ["bash", "-c", f"(sleep 3; touch {marker}) & sleep 30"]
+    result = run_pnr.run_stage(tmp_path / "stage", "slow", cmd, run_pnr.Limiter(1))
+    assert result["status"] == "timeout" and result["timeout_s"] == 1 and result["wall_s"] < 10
+    import time
+    time.sleep(3.5)
+    assert not marker.exists()

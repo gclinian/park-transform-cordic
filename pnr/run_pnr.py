@@ -66,6 +66,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -99,6 +100,13 @@ ROTATOR_DEFAULTS = ["rfold14", "rpipe14"]
 MARGIN_OVERRIDE: str | None = None   # --impl-margin-ns; None keeps pnr/icc_flow.tcl's MARGIN_NS
 LICENSE_RETRY_PAUSE_S = 60
 MAX_LICENSE_RETRIES = 5
+# Wall-clock limit per tool run.  A finished IC Compiler run of this flow
+# takes 1.5 to 4.5 min on the shared machine (run_times.csv); one whose
+# router does not converge (pipe14 at 2.6 ns without margin: about 14,000
+# shorts and spacing violations, iteration after iteration) would otherwise
+# hold the campaign for hours.  A run stopped here is recorded as timed out
+# (runner.json, status 'timeout') and counts as not met.
+STAGE_TIMEOUT_S = {"dc": 1800, "icc": 1200, "pt": 600}
 STAGES = ("syn", "icc", "pt")
 
 
@@ -274,12 +282,23 @@ def run_stage(stage_dir: Path, tool: str, cmd: list[str], limiter: Limiter) -> d
             shutil.rmtree(stage_dir)
         stage_dir.mkdir(parents=True)
         (stage_dir / "command.json").write_text(json.dumps({"argv": cmd}, indent=1) + "\n")
+        timed_out = False
         with limiter:
             t0 = time.time()
             with open(stage_dir / f"{tool}.log", "w") as log:
-                proc = subprocess.run(cmd, cwd=stage_dir, stdin=subprocess.DEVNULL,
-                                      stdout=log, stderr=subprocess.STDOUT)
+                # own process group, so a timeout stops the tool and the wrapper's children
+                proc = subprocess.Popen(cmd, cwd=stage_dir, stdin=subprocess.DEVNULL, stdout=log,
+                                        stderr=subprocess.STDOUT, start_new_session=True)
+                try:
+                    proc.wait(timeout=STAGE_TIMEOUT_S.get(tool))
+                except subprocess.TimeoutExpired:
+                    timed_out = True
+                    os.killpg(proc.pid, signal.SIGKILL)
+                    proc.wait()
             wall = time.time() - t0
+        if timed_out:
+            return {"stage": stage_dir.name, "wall_s": round(wall, 1), "exit": proc.returncode,
+                    "license_retries": retries, "status": "timeout", "timeout_s": STAGE_TIMEOUT_S[tool]}
         text = (stage_dir / f"{tool}.log").read_text(errors="replace")
         if stage_done(stage_dir):
             return {"stage": stage_dir.name, "wall_s": round(wall, 1), "exit": proc.returncode,
