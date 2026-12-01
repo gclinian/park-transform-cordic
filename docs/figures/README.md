@@ -62,8 +62,8 @@ Area, clock and power follow from synthesis, not from these counts; the overview
 | `results/synth/rtl_sources.csv` | 87fe8875d8c54c30 | campaign sweep: this revision; campaign common: this revision; campaign extension: this revision; campaign hold: this revision; campaign inputs: this revision; campaign xinit: this revision; campaign netlists: this revision | RTL check of the synthesis campaigns |
 | `results/pnr/achieved_clock.csv` | 0c365038df7d0cdb | campaign ladder: this revision | lut256 post-route period; fold14 post-route period; pipe14 post-route period; rfold14 post-route period; rpipe14 post-route period |
 | `results/pnr/raw/ladder/rtl_hashes.json` | c5e7fa8003380d3a | campaign ladder: this revision | RTL check of the place-and-route campaign ladder |
-| `results/tests/summary_vcs.csv` | b1810678f26a2a4f | regression (vcs): this revision | lut256 latency and II; fold14 latency and II; pipe14 latency and II; rfold14 latency and II; rpipe14 latency and II |
-| `results/tests/versions_vcs.json` | 444e8e6deaba81ad | regression (vcs): this revision | RTL check of the regression |
+| `results/tests/summary_vcs.csv` | 87a7ed7019579639 | regression (vcs): this revision | lut256 latency and II; fold14 latency and II; pipe14 latency and II; rfold14 latency and II; rpipe14 latency and II |
+| `results/tests/versions_vcs.json` | 5c258e5ec675ec24 | regression (vcs): this revision | RTL check of the regression |
 
 Every number `architectures_overview` and the bars of `architectures_area` draw (`overview_values.csv`). *measured*: read from a tool report by the track named; *derived*: computed here from measured and designed values; *constraint*: a target given to the tool; *condition*: a setting under which the numbers were measured.
 
