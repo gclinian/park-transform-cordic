@@ -32,6 +32,14 @@ flip-flops, worst slack and timing verdict.  A configuration that a cost
 campaign synthesised only at other periods (an UNROLL row whose ladder stops
 above the common period) is recorded in ``other_periods``, so that the cost
 table can say it was not run at the common clock rather than not synthesised.
+
+The synthesis track's own measure of single-run noise, ``variation.csv``, is
+read as well: its area rows give the spread between runs that the
+architecture says should be equal, and the threshold below which that track
+calls an area difference a tie (``threshold_pct``).  The cost join uses that
+threshold, so that both tracks call the same differences ties; it is used
+only when campaign ``common``, from whose runs it is derived, describes the
+measured RTL.
 """
 from __future__ import annotations
 
@@ -41,7 +49,8 @@ from pathlib import Path
 
 from experiments.accuracy_files import read_csv
 
-SYNTH_FILES = ("synth_summary.csv", "campaigns.csv", "rtl_sources.csv")
+SYNTH_FILES = ("synth_summary.csv", "campaigns.csv", "rtl_sources.csv", "variation.csv")
+AREA_QUANTITY = "area_um2"          # the area rows of variation.csv
 COMMON = "common"
 COST_CAMPAIGNS = (COMMON, "extension")
 FILE_LIST = "rtl/files.f"
@@ -75,6 +84,8 @@ class SynthInputs:
     stale: dict[str, dict] = field(default_factory=dict)      # config -> row of another revision
     repeats: dict[str, dict] = field(default_factory=dict)    # config -> the run not used
     other_periods: dict[str, list[str]] = field(default_factory=dict)  # config -> periods (ns)
+    area_variation: list[dict] = field(default_factory=list)  # area rows of variation.csv
+    area_tie: dict = field(default_factory=dict)  # threshold_pct, the set that sets it, its ends
 
     def status(self, campaign: str) -> str:
         """``measured RTL``, or why the campaign's areas are not used."""
@@ -95,7 +106,8 @@ class SynthInputs:
                 "rows_of_other_revisions": sorted(self.stale),
                 "repeated_runs": {k: self.repeats[k] for k in sorted(self.repeats)},
                 "only_at_other_periods": {k: self.other_periods[k]
-                                          for k in sorted(self.other_periods)}}
+                                          for k in sorted(self.other_periods)},
+                "area_variation": self.area_variation, "area_tie": self.area_tie}
 
 
 def campaign_rtl(rows: list[dict]) -> dict[str, dict[str, str]]:
@@ -117,6 +129,20 @@ def is_ablation(row: dict) -> bool:
     variant); blank columns are summaries written before the column existed."""
     return (not is_default_hold(row) or row.get("variant", "") != ""
             or row.get("constrain_inputs", "") == "0")
+
+
+def area_variation(rows: list[dict]) -> tuple[list[dict], dict]:
+    """The area rows of ``variation.csv`` and the tie threshold they set: the
+    largest ``threshold_pct`` with the row of the largest spread behind it."""
+    keep = ("set", "members", "min", "min_config", "max", "max_config", "spread_pct",
+            "threshold_pct")
+    area = [{k: r.get(k, "") for k in keep} for r in rows if r.get("quantity") == AREA_QUANTITY]
+    thresholds = [float(r["threshold_pct"]) for r in area if r["threshold_pct"]]
+    if not thresholds:
+        return area, {}
+    widest = max(area, key=lambda r: float(r["spread_pct"] or 0))
+    return area, {"threshold_pct": max(thresholds), "set": widest["set"],
+                  "min_config": widest["min_config"], "max_config": widest["max_config"]}
 
 
 def same_result(a: dict, b: dict) -> str:
@@ -154,6 +180,8 @@ def read_synth(synth_dir: Path, measured_rtl: dict[str, str], checkout_rtl: dict
                                "rtl_matches_checkout": "no" if vs_checkout else "yes",
                                "files_differing_from_measured": vs_measured,
                                "files_differing_from_checkout": vs_checkout}
+    if out.files["variation.csv"] != "missing" and out.status(COMMON) == MEASURED:
+        out.area_variation, out.area_tie = area_variation(read_csv(synth_dir / "variation.csv"))
     if not out.period:
         return out
     runs: dict[str, dict[str, dict]] = {}       # config -> campaign -> run at the period

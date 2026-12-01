@@ -128,7 +128,8 @@ LOWEST_COST_COLUMNS = [
     "family_points", "family_slope_um2_per_unit", "family_slope_stderr_um2", "family_fit_r2",
     "family_slope_p_value", "family_area_tracks_precision", "cheapest_resolved",
     "qualifying_by_area", "non_qualifying", "not_synthesised", "synth_campaign",
-    "not_run_at_common_clock"]
+    "not_run_at_common_clock", "synth_area_tie_pct", "synth_area_tie_set",
+    "synth_area_tie_from_this_family", "margin_exceeds_synth_area_tie"]
 
 
 # --------------------------------------------------------------------------
@@ -457,7 +458,7 @@ def report(out: Path, synth_dir: Path) -> None:
     provenance = provenance_record(synth, measured, checkout)
     costs = cost_rows([(cfg, by_set[cfg.name][COMBINED], "") for cfg in configs]
                       + unroll_cost_configs(schedule, by_set), synth)
-    lowest = lowest_cost_rows(costs, synth.rows)
+    lowest = lowest_cost_rows(costs, synth.rows, synth.area_tie)
     bounds = bound_rows(configs)
     comparison = comparison_rows(by_set, {r["config"]: r for r in decomposition},
                                  {r["config"]: r for r in predictions}, axis)
