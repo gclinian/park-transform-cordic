@@ -1,0 +1,45 @@
+ 
+****************************************
+Report : area
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 14:36:25 2026
+****************************************
+
+Library(s) Used:
+
+    saed32rvt_ss0p95v125c (File: $SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db)
+
+Number of ports:                          314
+Number of nets:                          6843
+Number of cells:                         6025
+Number of combinational cells:           5664
+Number of sequential cells:               354
+Number of macros/black boxes:               0
+Number of buf/inv:                        840
+Number of references:                       2
+
+Combinational area:              16167.370367
+Buf/Inv area:                     1242.510025
+Noncombinational area:            2347.274059
+Macro/Black Box area:                0.000000
+Net Interconnect area:            1709.821565
+
+Total cell area:                 18514.644427
+Total area:                      20224.465992
+
+Hierarchical area distribution
+------------------------------
+
+                                  Global cell area            Local cell area
+                                  -------------------  ----------------------------- 
+Hierarchical cell                 Absolute    Percent  Combi-      Noncombi-  Black-
+                                  Total       Total    national    national   boxes   Design
+--------------------------------  ----------  -------  ----------  ---------  ------  -------------------------
+park_core                         18514.6444    100.0      0.0000     0.0000  0.0000  park_core
+g_fold_u_trig                      5088.4712     27.5   3872.6463  1215.8249  0.0000  trig_cordic_folded_14_1_0
+u_dp                              13426.1732     72.5  12294.7241  1131.4491  0.0000  park_datapath
+--------------------------------  ----------  -------  ----------  ---------  ------  -------------------------
+Total                                                  16167.3704  2347.2741  0.0000
+
+1

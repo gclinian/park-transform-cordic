@@ -2,9 +2,11 @@
 
     source env.sh && python -m pytest tests/test_gls.py
 
-``make synth`` (its common campaign, ``syn/run_synth.py common``) leaves the
-netlist of each default configuration in ``build/syn/gls/<config>/park_core.v``
-with ``rtl_sources.json``, the SHA-256 of the RTL it was synthesised from.
+``make netlists`` (``syn/run_synth.py netlists``, a few minutes; ``make synth``
+runs it too) leaves the netlists of the default configurations, of rfold14,
+rpipe14 and rfold14u4 in ``build/syn/gls/<config>/park_core.v``,
+each at a period it meets, with ``rtl_sources.json``, the SHA-256 of the RTL it
+was synthesised from.
 For every manifest configuration with a netlist there, the netlist (SAED32
 cell models, ``+define+GLS``) runs the regression's own stimuli: the protocol
 scenario of tests/test_protocol.py, the directed batch of tests/test_arith.py
@@ -48,8 +50,8 @@ def netlist(cfg: Config) -> Path:
 def config_param(cfg: Config):
     path = netlist(cfg)
     marks = () if path.is_file() else pytest.mark.skip(
-        reason=f"no gate-level netlist {path.relative_to(ROOT)} (make synth writes the "
-               f"netlists of the default configurations)")
+        reason=f"no gate-level netlist {path.relative_to(ROOT)} (make netlists writes the "
+               f"netlists the regression simulates)")
     return pytest.param(cfg, marks=marks, id=cfg.name)
 
 
@@ -109,8 +111,8 @@ def test_the_default_configurations_have_netlists():
     model-only run (-m "not rtl") needs no netlist."""
     missing = [cfg.name for cfg in DEFAULTS if not netlist(cfg).is_file()]
     assert not missing, (f"no gate-level netlist for {', '.join(missing)} in "
-                         f"{NETLISTS.relative_to(ROOT)}; make them with make synth, or with "
-                         f"python syn/run_synth.py common --period-ns 1.9")
+                         f"{NETLISTS.relative_to(ROOT)}; make them with `make netlists` (a few minutes, "
+                         f"python syn/run_synth.py netlists), then run the regression again")
 
 
 @pytest.mark.rtl

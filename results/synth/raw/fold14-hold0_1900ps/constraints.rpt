@@ -1,0 +1,56 @@
+ 
+****************************************
+Report : constraint
+        -all_violators
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 14:36:25 2026
+****************************************
+
+
+   max_transition
+
+                             Required        Actual
+   Net                      Transition     Transition        Slack
+   -----------------------------------------------------------------
+   g_fold_u_trig/chain_0__y__14_    0.086     0.093         -0.007  (VIOLATED)
+       PIN :   g_fold_u_trig/rot_reg_y__14_/Q    0.086    0.093   -0.007 (VIOLATED)
+   g_fold_u_trig/chain_0__x__10_    0.086     0.092         -0.007  (VIOLATED)
+       PIN :   g_fold_u_trig/rot_reg_x__10_/Q    0.086    0.092   -0.007 (VIOLATED)
+   g_fold_u_trig/chain_0__x__14_    0.086     0.092         -0.006  (VIOLATED)
+       PIN :   g_fold_u_trig/rot_reg_x__14_/Q    0.086    0.092   -0.006 (VIOLATED)
+   g_fold_u_trig/chain_0__x__8_    0.086      0.092         -0.006  (VIOLATED)
+       PIN :   g_fold_u_trig/rot_reg_x__8_/Q    0.086    0.092   -0.006 (VIOLATED)
+   g_fold_u_trig/chain_0__x__11_    0.087     0.093         -0.006  (VIOLATED)
+       PIN :   g_fold_u_trig/rot_reg_x__11_/Q    0.087    0.093   -0.006 (VIOLATED)
+   g_fold_u_trig/chain_0__x__9_    0.086      0.091         -0.006  (VIOLATED)
+       PIN :   g_fold_u_trig/rot_reg_x__9_/Q    0.086    0.091   -0.006 (VIOLATED)
+   g_fold_u_trig/chain_0__x__13_    0.086     0.091         -0.006  (VIOLATED)
+       PIN :   g_fold_u_trig/rot_reg_x__13_/Q    0.086    0.091   -0.006 (VIOLATED)
+   g_fold_u_trig/busy          0.087          0.091         -0.004  (VIOLATED)
+       PIN :   g_fold_u_trig/busy_reg/Q    0.087    0.091   -0.004  (VIOLATED)
+   g_fold_u_trig/chain_0__x__21_    0.086     0.090         -0.004  (VIOLATED)
+       PIN :   g_fold_u_trig/rot_reg_x__21_/Q    0.086    0.090   -0.004 (VIOLATED)
+
+   -----------------------------------------------------------------
+   Total                      9                 -0.051  
+
+   max_capacitance
+
+                             Required        Actual
+   Net                      Capacitance    Capacitance       Slack
+   -----------------------------------------------------------------
+   g_fold_u_trig/chain_0__y__14_    8.000     8.004         -0.004  (VIOLATED)
+
+   -----------------------------------------------------------------
+   Total                      1                 -0.004  
+
+   max_leakage_power
+
+                             Required        Actual
+   Design                   Leakage Power  Leakage Power     Slack
+   -----------------------------------------------------------------
+   park_core                   0.000       1084497792.000 -1084497792.000 (VIOLATED)
+
+
+1

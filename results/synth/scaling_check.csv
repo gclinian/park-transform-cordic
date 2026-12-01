@@ -1,6 +1,10 @@
 family,metric,points,values_um2,slope_um2_per_iteration,intercept_um2,r2,spread_pct,criterion,pass
-pipe,area_total_cell_um2,N_ITER 6 8 10 12 14 16,24396 29752 34730 39592 44689 49704,2517.4,9453,0.9998,68.1,straight-line fit R^2 >= 0.98,yes
-pipe,area_trig_engine_um2,N_ITER 6 8 10 12 14 16,9844 15172 20058 24988 30189 35212,2526.0,-5209,0.9999,112.4,straight-line fit R^2 >= 0.98,yes
-fold,area_total_cell_um2,N_ITER 6 8 10 12 14 16,20492 20398 21151 21444 20859 20939,55.8,20266,0.2807,5.0,(max - min) / mean <= 10%,yes
-fold,area_trig_engine_um2,N_ITER 6 8 10 12 14 16,5939 5905 6621 6603 6301 6324,44.3,5795,0.2858,11.4,reported only,
-all,area_datapath_um2,17 configurations,min 14458 max 14840 mean 14561,,,,2.6,reported only: same RTL in every configuration,
+pipe,area_total_cell_um2,N_ITER 6 8 10 12 14 16,21573 25573 29280 32981 36454 40227,1851.6,10647,0.9996,60.1,straight-line fit R^2 >= 0.98,yes
+pipe,area_trig_engine_um2,N_ITER 6 8 10 12 14 16,8093 12179 15813 19490 23071 26844,1858.7,-2864,0.9996,106.7,straight-line fit R^2 >= 0.98,yes
+fold,area_total_cell_um2,N_ITER 6 8 10 12 14 16,18962 19030 19150 18937 18972 19031,-0.6,19020,0.0009,1.1,(max - min) / mean <= 10%,yes
+fold,area_trig_engine_um2,N_ITER 6 8 10 12 14 16,5457 5439 5552 5535 5536 5593,13.6,5369,0.7491,2.8,reported only,
+rpipe,area_total_cell_um2,N_ITER 8 10 12 14 16,17980 21101 24074 27685 30868,1618.0,4926,0.9991,52.9,straight-line fit R^2 >= 0.98,yes
+rpipe,area_rotator_um2,N_ITER 8 10 12 14 16,17976 21101 24074 27682 30868,1618.1,4922,0.9991,53.0,straight-line fit R^2 >= 0.98,yes
+rfold,area_total_cell_um2,N_ITER 8 10 12 14 16,9203 9059 8733 9057 9051,-15.3,9204,0.0780,5.2,(max - min) / mean <= 10%,yes
+rfold,area_rotator_um2,N_ITER 8 10 12 14 16,9203 9059 8733 9057 9051,-15.3,9204,0.0780,5.2,reported only,
+"lut, fold, pipe",area_datapath_um2,17 configurations,min 13339 max 13597 mean 13447,,,,1.9,reported only: same RTL in every configuration,

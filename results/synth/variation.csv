@@ -1,0 +1,5 @@
+quantity,set,why_equal,members,min,min_config,max,max_config,spread_pct,threshold_pct,sets_threshold
+area_um2,datapath u_dp at the common clock,identical RTL in every configuration with the datapath,17,13339.00,lut256,13597.47,fold10,1.9,5.4,
+area_um2,"fold N = 6, 8, 10, 12, 14, 16, whole core at the common clock",one stage reused: N changes only the angle table and the counter,6,18936.52,fold12,19149.50,fold10,1.1,5.4,
+area_um2,"rfold N = 8, 10, 12, 14, 16, whole core at the common clock",one stage reused: N changes only the angle table and the counter,5,8732.64,rfold12,9203.32,rfold8,5.4,5.4,yes
+period_ns,achieved period of the UNROLL = 1 configurations with the datapath whose first failing path ends in the multiplier stage,the identical multiplier stage of u_dp limits each of them,17,1.750,lut64,1.850,fold6,5.7,5.7,yes
