@@ -622,6 +622,67 @@ def _hold_rfold(ctx):
     return holds, text, {"saved": -e, "area": a, "duty_extra": d, "break_even": be}
 
 
+SYN_SUMMARY = "results/synth/synth_summary.csv"
+
+
+@claim("cost.rom", "cost", MEASURED, "syn",
+       [SYN_SUMMARY + ": campaign common, config lut*, rom_entries, rom_logical_bits, rom_copies, "
+        "rom_bits_incl_copies, area_rom_a_um2, area_rom_b_um2, area_rom_um2"],
+       "the table is lowered to standard-cell logic with one copy per read address, so the cells hold its logical "
+       "bits twice")
+def _cost_rom(ctx):
+    r = _first(ctx.csv(SYN_SUMMARY), campaign="common", config="lut256")
+    copies = ctx.cv(SYN_SUMMARY, r, "rom_copies")
+    logical = ctx.cv(SYN_SUMMARY, r, "rom_logical_bits")
+    total = ctx.cv(SYN_SUMMARY, r, "rom_bits_incl_copies")
+    a, b = ctx.cv(SYN_SUMMARY, r, "area_rom_a_um2"), ctx.cv(SYN_SUMMARY, r, "area_rom_b_um2")
+    holds = float(copies) == 2 and float(total) == float(logical) * float(copies) and a > 0 and b > 0
+    entries = ctx.cv(SYN_SUMMARY, r, "rom_entries")
+    text = (f"ROM lowering: no memory macro exists in this flow, so lut256's quarter-wave table, {cnt(entries)} "
+            f"entries of {cnt(logical / entries, 'bits')} or {cnt(logical, 'bits')} of logical content, becomes "
+            f"combinational logic, once per read address: {cnt(copies)} copies, {cnt(total, 'bits')} in all, taking "
+            f"{area(a)} and {area(b)} at the common clock.")
+    return holds, text, {"logical": logical, "copies": copies, "area_a": a, "area_b": b}
+
+
+@claim("robot.fault", "robot", MEASURED, "robot",
+       [ROBOT_METRICS + ": fault_injection_runs[].config, injection, measured.max_angle_deg, criterion.lift_completed",
+        ROBOT_CORES + ": budget_share_pct_achieved"],
+       "with the returned stationary voltages zeroed the arm does not complete the lift with any core, and no "
+       "control tick of the normal runs misses its transform budget")
+def _robot_fault(ctx):
+    m = ctx.json(ROBOT_METRICS)
+    runs = m["fault_injection_runs"]
+    failed = [f for f in runs if f["criterion"]["lift_completed"] is False]
+    peak = max((Val(f["measured"]["max_angle_deg"], {(ROBOT_METRICS, "fault_injection_runs[].measured.max_angle_deg")})
+                for f in runs), key=float)
+    cores = ctx.csv(ROBOT_CORES)
+    share = max((ctx.cv(ROBOT_CORES, r, "budget_share_pct_achieved") for r in cores), key=float)
+    holds = bool(runs) and len(failed) == len(runs) and share < 100
+    text = (f"The integration test of the brief: with the stationary voltages returned by the inverse transform "
+            f"replaced by zero, the arm completes the lift with none of the {len(runs)} cores (it rises to at most "
+            f"{num(peak, '.1f', 'deg')}), so the loop's motion comes from the RTL's results. In the normal runs no "
+            f"control tick misses its transform budget: the two transforms of a tick take at most {pct(share, 3)} "
+            f"of it at each core's achieved clock.")
+    return holds, text, {"n_fault": Val(len(runs), {(ROBOT_METRICS, "fault_injection_runs")}), "share": share}
+
+
+@claim("conn.robot", "ans", MEASURED, "robot",
+       [ROBOT_CORES + ": dev_float_theta_peak_deg, tracking_peak_deg"],
+       "the joint-angle differences between the cores and the float64 run are below a hundredth of the tracking "
+       "error")
+def _conn_robot(ctx):
+    cores = ctx.csv(ROBOT_CORES)
+    dev = max((ctx.cv(ROBOT_CORES, r, "dev_float_theta_peak_deg") for r in cores), key=float)
+    track = min((ctx.cv(ROBOT_CORES, r, "tracking_peak_deg") for r in cores), key=float)
+    holds = dev < track / 100
+    text = (f"The robot trace puts this in proportion: every core's joint angle stays within "
+            f"{num(dev * 1e6, '.1f', 'microdegree')} of the float64 run, {pct(100 * dev / track, 3)} of the "
+            f"{num(track, '.4f', 'deg')} peak tracking error, so at this load precision matters for meeting the "
+            f"transform target and folding or pipelining matters for cost.")
+    return holds, text, {"dev_udeg": dev * 1e6, "share": 100 * dev / track}
+
+
 # ============================================================================
 # Layout
 # ============================================================================
@@ -754,7 +815,8 @@ def _tracking(ctx):
 
 
 @claim("robot.pairs", "robot", MEASURED, "robot",
-       [PAIRS_FILE + ": open_loop_fwd_differing_pct, open_loop_fwd_max_lsb, theta_peak_diff_deg"],
+       [PAIRS_FILE + ": open_loop_fwd_differing_pct, open_loop_fwd_distinct_differing_pct, "
+                     "open_loop_fwd_zero_input_pct, open_loop_fwd_max_lsb, theta_peak_diff_deg"],
        "last-bit differences between cores do not grow in the loop; the table core differs from the CORDIC by more "
        "than the last bit")
 def _pairs(ctx):
@@ -764,7 +826,9 @@ def _pairs(ctx):
             f"of the forward outputs, by at most {ctx.cs(PAIRS_FILE, fr, 'open_loop_fwd_max_lsb', 'LSB')}, and in the "
             f"closed loop their joint angles differ by at most "
             f"{num(ctx.cv(PAIRS_FILE, fr, 'theta_peak_diff_deg') * 1e6, '.1f', 'microdegree')}; lut256 differs from "
-            f"fold14 in {pct(ctx.cv(PAIRS_FILE, lf, 'open_loop_fwd_differing_pct'))} of the forward outputs, by up to "
+            f"fold14 in {pct(ctx.cv(PAIRS_FILE, lf, 'open_loop_fwd_differing_pct'))} of the forward outputs "
+            f"({pct(ctx.cv(PAIRS_FILE, lf, 'open_loop_fwd_distinct_differing_pct'))} of the distinct forward inputs; "
+            f"{pct(ctx.cv(PAIRS_FILE, lf, 'open_loop_fwd_zero_input_pct'))} of all are the zero input at rest), by up to "
             f"{ctx.cs(PAIRS_FILE, lf, 'open_loop_fwd_max_lsb', 'LSB')}, the phase truncation of its table, which "
             f"becomes {num(ctx.cv(PAIRS_FILE, lf, 'theta_peak_diff_deg') * 1e6, '.1f', 'microdegree')} of joint angle.")
     return holds, text, {"rfold_differing_pct": ctx.cv(PAIRS_FILE, fr, "open_loop_fwd_differing_pct"),
@@ -1038,7 +1102,8 @@ def _xinit(ctx):
             f"unknown select unknown; no script tests that cause); from each of {len(defined)} defined starts all "
             f"{cnt(ctx.cv(XINIT, defined[0], 'transactions'))} transactions match the integer model. It is therefore "
             f"not among the regression's gate-level netlists.")
-    return holds, text, {}
+    return holds, text, {"config": x["config"], "unknown": ctx.cv(XINIT, x, "outputs_unknown"),
+                         "outputs": ctx.cv(XINIT, x, "outputs")}
 
 
 @claim("repro.provenance", "repro", PROVENANCE, "records",
@@ -1174,7 +1239,7 @@ def _five(ctx):
 AREA_BLOCKS = [("syn_common_area_um2", "Total"), ("syn_common_area_multipliers_um2", "Four multipliers"),
                ("syn_common_area_rom_um2", "Sine ROMs"), ("syn_common_area_engine_um2", "Engine excl. ROM"),
                ("syn_common_area_datapath_um2", "Datapath u_dp"), ("syn_common_area_rotator_um2", "Rotator u_rot"),
-               ("syn_common_area_input_scaling_um2", "Rotator input scaling"),
+               ("syn_common_area_input_scaling_um2", "Input logic (rotators: gain correction)"),
                ("syn_common_area_seq_um2", "Sequential"), ("syn_common_ff", "Flip-flops")]
 
 

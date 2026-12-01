@@ -605,8 +605,9 @@
   {
    "n": 5,
    "id": "verification",
-   "budget_s": 30,
+   "budget_s": 35,
    "claims": [
+    "lim.xinit",
     "ver.experiments",
     "ver.gate",
     "ver.regression",
@@ -616,10 +617,11 @@
     "ver.regression": "no mismatch, loss, duplicate or stale result on either simulator",
     "ver.experiments": "matched the integer model",
     "ver.gate": "computes the integer model's results",
-    "ver.robot": "computes what the integer model computes"
+    "ver.robot": "computes what the integer model computes",
+    "lim.xinit": "one unrolled folded netlist cannot be simulated from unknown register values"
    },
-   "notes_en": "We used two oracles: a float64 rotation for accuracy, and an integer model of each architecture that the RTL must match bit for bit. The regression ran ⟦5.8 million‖ver.regression:vcs_tx|big⟧ transactions on VCS and ⟦920 thousand‖ver.regression:xrun_tx|big⟧ on Xcelium, the accuracy sweep another ⟦32.3 million‖ver.experiments:acc_tx|big⟧. None gave a mismatch or a lost, duplicated or stale result, and neither did gate-level, post-layout or robot-loop simulation.",
-   "notes_zh": "我們用兩個參考模型：精度和 float64 的旋轉比，位元正確性則和每個架構的整數模型逐位元比對。回歸測試在 VCS 上跑了 ⟦580 萬‖ver.regression:vcs_tx|big⟧筆交易，在 Xcelium 上跑了 ⟦92 萬‖ver.regression:xrun_tx|big⟧筆，精度掃描又跑了 ⟦3,225 萬‖ver.experiments:acc_tx|big⟧筆。沒有一筆不符，也沒有遺失、重複或過時的結果；閘級、佈局後和機器人迴路的模擬也一樣。",
+   "notes_en": "Two oracles: a float64 rotation for accuracy, and an integer model of each architecture that the RTL must match bit for bit. The regression ran ⟦5.8 million‖ver.regression:vcs_tx|big⟧ transactions on VCS and ⟦920 thousand‖ver.regression:xrun_tx|big⟧ on Xcelium, the accuracy sweep another ⟦32.3 million‖ver.experiments:acc_tx|big⟧, with no mismatch, loss or stale result; so did the gate-level, post-layout and robot runs. One gap: started from unknown register values, the fold14u4 netlist gives unknown outputs.",
+   "notes_zh": "兩個參考模型：精度和 float64 的旋轉比，位元正確性則和每個架構的整數模型逐位元比對。回歸測試在 VCS 上跑了 ⟦580 萬‖ver.regression:vcs_tx|big⟧筆交易，在 Xcelium 上跑了 ⟦92 萬‖ver.regression:xrun_tx|big⟧筆，精度掃描又跑了 ⟦3,225 萬‖ver.experiments:acc_tx|big⟧筆，全部相符；閘級、佈局後和機器人迴路也一樣。唯一的缺口：fold14u4 的網表從未知初值開始時輸出未知，從確定初值開始則正確。",
    "shapes": [
     {
      "kind": "title",
@@ -639,7 +641,7 @@
        "space_before": 0.0,
        "runs": [
         {
-         "text": "Every simulated output matched the bit-exact integer model",
+         "text": "Every regression, experiment and robot run matched the bit-exact integer model",
          "size": 28,
          "bold": true,
          "color": "191919"
@@ -704,7 +706,7 @@
        "space_before": 6,
        "runs": [
         {
-         "text": "Also clean: gate-level netlists, routed layouts with SDF delays, the robot loop",
+         "text": "One gap: from unknown register values the fold14u4 netlist gives unknown outputs",
          "size": 20,
          "bold": false,
          "color": "191919"

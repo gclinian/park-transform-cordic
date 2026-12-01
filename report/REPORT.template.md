@@ -4,6 +4,8 @@
 
 Abbreviations: CORDIC, coordinate rotation digital computer (rotation by shifts and adds); LUT, look-up table (here a quarter-wave sine ROM, read-only memory); RTL, register-transfer level; II, initiation interval (defined in section 3); p.u., per unit (a current or voltage divided by its base value); LSB, least significant bit of the output word; RMS, root mean square; EDA, electronic design automation; FPGA, field-programmable gate array.
 
+Configuration names: `lut` followed by the number of quarter-wave intervals of its table (`lut256`); `fold` and `pipe` followed by the number N of micro-rotations of the folded and the pipelined CORDIC (`fold14`, `pipe14`); `rfold` and `rpipe` for the folded and the pipelined rotator, a CORDIC that rotates the input vector itself (`rfold14`, `rpipe14`); a `u` suffix gives UNROLL, the micro-rotations per clock (`fold14u2`), and `-hold0` marks HOLD_COEF = 0. The five default designs are `lut256`, `fold14`, `pipe14`, `rfold14` and `rpipe14`. A configuration *qualifies* when its peak error meets the accuracy target; its *achieved clock* is the shortest passing period of a ladder of trial periods.
+
 ## 1. Question and answer
 
 **Question** ([SPEC.md](../SPEC.md)). For a robot joint controller, what do quarter-wave lookup, folded CORDIC and pipelined CORDIC cost at comparable transform accuracy? Does faster sustained throughput benefit a single feedback loop, a stream of independent vectors, or both?
@@ -64,11 +66,11 @@ Latency and II come from the event logs of a continuous stream, a stream with ra
 
 ## 7. Cost
 
-Areas are cell areas after synthesis with one script and one set of constraints ([`results/synth/README.md`](../results/synth/README.md)).
+Areas are cell areas after synthesis with one script and one set of constraints ([`results/synth/README.md`](../results/synth/README.md)). {{claim:cost.rom}}
 
 {{table:table.area_blocks}}
 
-*Table 2. Cell area by block at the common clock. Multipliers: the combinational cells of the datapath that feed its product registers; rotator input scaling: the logic between the pins and the first register. Cones can overlap, so the rows are not a partition.*
+*Table 2. Cell area by block at the common clock. Multipliers: the combinational cells of the datapath that feed its product registers; input logic: the logic between the pins and the first register, which in the rotators is the constant gain correction. Cones can overlap, so the rows are not a partition.*
 
 **What limits each clock.** {{claim:cost.limits}}
 
@@ -106,7 +108,7 @@ Each control tick of the robot joint runs a forward transform of the measured cu
 
 *Figure 6. The one-link arm lifting and returning, every Park transform computed by the RTL of lut256 in a VCS simulation, with the float64 run as overlay and the q-axis current below ([`results/robot/README.md`](../results/robot/README.md)).*
 
-What the trace shows. {{claim:robot.tracking}} {{claim:robot.pairs}} What it cannot show. One loop never offers a second request while the first is in flight, so the folded and the pipelined core leave identical traces and II never appears; stream rates come from the cycle measurements and the synthesis clocks.
+What the trace shows. {{claim:robot.tracking}} {{claim:robot.pairs}} {{claim:robot.fault}} What it cannot show. One loop never offers a second request while the first is in flight, so the folded and the pipelined core leave identical traces and II never appears; stream rates come from the cycle measurements and the synthesis clocks.
 
 ## 10. Comparison with existing architectures
 
@@ -125,17 +127,17 @@ The related work lists what each cited figure measures and marks where our predi
 
 **Unfolding and pipelining ↔ initiation interval.** Pipelining the unfolded recurrence admits a request every cycle for any N; unfolding a folded core by U cuts its rotation cycles to C = ceil(N / U), so its II to C + 1 (the load cycle stays), at the price of a longer period. II sets a stream's rate; latency only bounds how fast a single loop could run, which in this robot is far above its control rate (section 1). {{claim:conn.ii}}
 
-**Word length and ROM depth ↔ numerical error.** The table's error is its angle grid, set by the ROM depth; the CORDIC's is its residual angle, set by N; the internal words only have to stay out of the way. {{claim:conn.precision}} The robot trace puts this in proportion: the joint-angle differences between cores are far below the tracking error (section 9), so at this load precision matters for meeting the transform target and folding or pipelining matters for cost.
+**Word length and ROM depth ↔ numerical error.** The table's error is its angle grid, set by the ROM depth; the CORDIC's is its residual angle, set by N; the internal words only have to stay out of the way. {{claim:conn.precision}} {{claim:conn.robot}}
 
 ## 12. Limitations and what was not measured
 
-{{claim:lim.ties}} {{claim:lim.input_path}} {{claim:lim.scope}} {{claim:lim.xinit}} Power and energy are tool estimates whose own variation is unknown ([`lim.estimates`](#claim-lim.estimates)).
+{{claim:lim.ties}} {{claim:lim.input_path}} {{claim:lim.scope}} {{claim:lim.xinit}} {{claim:lim.estimates}}
 
 Not measured: power after layout at the robot's duty; a repeat of either power analysis, so energy differences are not tested for ties; the common-clock area of most unrolled configurations, which miss that clock; the input-path ablation of any core but the two rotators; the registered-input rotator the contract describes; a typical corner, on-chip variation, crosstalk, IR drop and sign-off rule decks; any robot load but one trajectory. Failures kept visible: the configurations that miss the target and the failed lower-edge prediction (section 5), the margin-free layout campaign (section 8) and the netlist above.
 
 ## 13. How to reproduce
 
-Every file under `results/` is written by scripts from tool output, none by hand. After `source env.sh`: `make setup`, `make test` (`SIM=xrun` for Xcelium), `make sweep`, `make cycle`, `make synth`, `make netlists`, `make gls`, `make pnr`, `make demo`, `make figures`, and without any EDA tool `make summary` and `make report`; the README lists their check and report-only forms ([`README.md`](../README.md#run-it)). {{claim:repro.versions}} Recorded run times are in the README ([`repro.times`](#claim-repro.times)); every results directory measured the RTL of this revision ([`repro.provenance`](#claim-repro.provenance)).
+Every file under `results/` is written by the committed scripts from tool output, and each results README names the command that writes it; a rerun of the whole flow from an empty build directory is not recorded in this revision. After `source env.sh`: `make setup`, `make test` (`SIM=xrun` for Xcelium), `make sweep`, `make cycle`, `make synth`, `make netlists`, `make gls`, `make pnr`, `make demo`, `make figures`, and without any EDA tool `make summary`, `make report`, `make slides` and `make media`; the README lists their check and report-only forms ([`README.md`](../README.md#run-it)). {{claim:repro.versions}} Recorded run times are in the README ([`repro.times`](#claim-repro.times)); every results directory measured the RTL of this revision ([`repro.provenance`](#claim-repro.provenance)).
 
 ## 14. Use of AI tools
 

@@ -248,7 +248,7 @@ Post-synthesis: the netlist at the synthesis common clock, power by Design Compi
 
 | Column | Unit | Kind | Source | Definition |
 |---|---|---|---|---|
-| config |  | identifier | params/manifest.json; results/synth/achieved_clock_ablation.csv: config | configuration name (docs/DESIGN.md 9.3); a variant is <base>-<variant> |
+| config |  | identifier | params/manifest.json; results/synth/achieved_clock_ablation.csv: config | configuration name (docs/DESIGN.md 9.3); a variant is &lt;base>-&lt;variant> |
 | base_config |  | identifier | derived from config | the manifest configuration a variant modifies; the configuration itself otherwise |
 | variant |  | design value | results/synth/achieved_clock_ablation.csv: variant | empty for a manifest configuration; HOLD_COEF = 0 (folded cores loading the register after the rotation on every edge) or input paths untimed (every path from a data input declared false in synthesis: another constraint set, not another design) |
 | arch |  | design value | params/manifest.json: arch | lut (quarter-wave table), fold / pipe (folded / pipelined CORDIC feeding four multipliers), rfold / rpipe (folded / pipelined CORDIC rotating the input vector, no multiplier) |
@@ -309,7 +309,7 @@ Post-synthesis: the netlist at the synthesis common clock, power by Design Compi
 | gls_dynamic_energy_per_transform_pj | pJ | estimated | results/gls/energy_area_time.csv: est_dynamic_energy_per_transform_pj | the same without leakage |
 | gls_stream_power_uw | uW | estimated | results/gls/energy_area_time.csv: est_stream_power_uw | average power in the full-rate stream |
 | gls_duty_power_uw | uW | estimated | results/gls/energy_area_time.csv: est_duty_power_uw | average power at the robot duty: one forward and one inverse transform per control tick of params/robot.json, idle otherwise |
-| gls_duty_trace |  | provenance | results/gls/power_record.json: configs.<config>.robot_slice.trace | robot trace whose inputs drove the duty workload |
+| gls_duty_trace |  | provenance | results/gls/power_record.json: configs.&lt;config>.robot_slice.trace | robot trace whose inputs drove the duty workload |
 | pnr_achieved_period_ns | ns | measured | results/pnr/achieved_clock.csv: achieved_period_ns, campaign ladder | fastest closing ladder period after layout, with IC Compiler's implementation margin |
 | pnr_achieved_range_min_ns | ns | derived from measured values | results/pnr/achieved_clock.csv: achieved_range_ns | lower end of the achieved period allowing for the measured tool noise |
 | pnr_achieved_range_max_ns | ns | derived from measured values | results/pnr/achieved_clock.csv: achieved_range_ns | upper end of that range |

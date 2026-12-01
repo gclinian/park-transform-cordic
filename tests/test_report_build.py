@@ -208,3 +208,18 @@ def test_the_report_lists_every_reference_it_cites(rendered):
     listed = {int(n) for n in re.findall(r"^- \[(\d+)\]", refs, re.M)}
     assert cited and cited == listed, (sorted(cited), sorted(listed))
     assert ". ." not in refs
+
+
+TAG_LIKE = re.compile(r"<(?!/?(?:a|sup|br|img|source|video|p|div|details|summary)\b)[A-Za-z][^>]*>")
+
+
+def test_no_placeholder_in_angle_brackets_is_left_for_a_renderer_to_swallow(rendered):
+    """A path such as results/pnr/raw/<campaign>/... outside a code span would lose its <campaign> on GitHub."""
+    files, _ = rendered
+    texts = dict(files)
+    texts["results/summary/README.md"] = (ROOT / "results/summary/README.md").read_text()
+    # only the generated blocks of the related work are ours; its hand-written formulas keep their own markup
+    texts[build.RELATED] = "\n".join(m.group(3) for m in build.BLOCK.finditer(texts[build.RELATED]))
+    for rel, text in texts.items():
+        bare = build.strip_code(text)
+        assert not TAG_LIKE.search(bare), (rel, TAG_LIKE.search(bare).group(0))

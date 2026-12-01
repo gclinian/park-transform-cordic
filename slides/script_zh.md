@@ -1,6 +1,6 @@
 # 講稿（草稿，繁體中文）
 
-**這是草稿，請同學改寫成自己的說法。** 本檔由 `make slides` 從 `slides/content.py` 產生；所有數字都由 `report/claims.py` 從量測結果計算而來，與英文講稿使用同一組數字（每個數字的來源見 `slides/numbers.csv`）。以每分鐘約 240 個音節估計，唸完約需 9:24；各頁時間預算合計 9:20，課程上限為 10:00。方括號內是需要團隊自行填寫的地方。
+**這是草稿，請同學改寫成自己的說法。** 本檔由 `make slides` 從 `slides/content.py` 產生；所有數字都由 `report/claims.py` 從量測結果計算而來，與英文講稿使用同一組數字（每個數字的來源見 `slides/numbers.csv`）。以每分鐘約 240 個音節估計，唸完約需 9:27；各頁時間預算合計 9:25，課程上限為 10:00。方括號內是需要團隊自行填寫的地方。
 
 ## 第 1 頁：Table, folded or pipelined CORDIC: what a robot-joint Park transform costs in hardware
 
@@ -26,11 +26,11 @@ Park 轉換把靜止座標的電流向量轉到轉子座標，也就是把向量
 
 三種引擎都把 cos 和 sin 送進同一條資料路徑，裡面有四個 16 x 18 的乘法器。查表核心同時讀兩份四分之一波正弦 ROM。CORDIC 用微旋轉轉動單位向量，每一步加減另一個座標的移位值。摺疊讓 N 個步驟共用同一級硬體，所以每 N 加一個週期才能進一筆新請求，這個間隔叫做啟動間隔 II。管線化在每一級都放暫存器，所以 II 是一。N = 14 時兩者的延遲都是 18 個週期，查表是 4 個。
 
-## 第 5 頁：Every simulated output matched the bit-exact integer model
+## 第 5 頁：Every regression, experiment and robot run matched the bit-exact integer model
 
-*時間預算 30 秒；本段約 30 秒。數字來源：ver.experiments, ver.gate, ver.regression, ver.robot。*
+*時間預算 35 秒；本段約 33 秒。數字來源：lim.xinit, ver.experiments, ver.gate, ver.regression, ver.robot。*
 
-我們用兩個參考模型：精度和 float64 的旋轉比，位元正確性則和每個架構的整數模型逐位元比對。回歸測試在 VCS 上跑了 580 萬筆交易，在 Xcelium 上跑了 92 萬筆，精度掃描又跑了 3,225 萬筆。沒有一筆不符，也沒有遺失、重複或過時的結果；閘級、佈局後和機器人迴路的模擬也一樣。
+兩個參考模型：精度和 float64 的旋轉比，位元正確性則和每個架構的整數模型逐位元比對。回歸測試在 VCS 上跑了 580 萬筆交易，在 Xcelium 上跑了 92 萬筆，精度掃描又跑了 3,225 萬筆，全部相符；閘級、佈局後和機器人迴路也一樣。唯一的缺口：fold14u4 的網表從未知初值開始時輸出未知，從確定初值開始則正確。
 
 ## 第 6 頁：Table depth and iteration count set the error
 

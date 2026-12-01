@@ -106,25 +106,29 @@ SLIDES = [
                  "查表是 {cyc.contract:lat_lut256|int} 個。",
     ),
     SlideText(
-        "verification", 30, "wide", "Every simulated output matched the bit-exact integer model",
+        "verification", 35, "wide",
+        "Every regression, experiment and robot run matched the bit-exact integer model",
         lines=["Two oracles: a float64 rotation for accuracy, an integer model per architecture for every bit",
                "Regression: {ver.regression:vcs_tx|big} transactions on VCS, {ver.regression:xrun_tx|big} on "
                "Xcelium, {ver.regression:mismatches|int} mismatches",
-               "Also clean: gate-level netlists, routed layouts with SDF delays, the robot loop"],
+               "One gap: from unknown register values the fold14u4 netlist gives unknown outputs"],
         figure="verification",
         basis={"ver.regression": "no mismatch, loss, duplicate or stale result on either simulator",
                "ver.experiments": "matched the integer model",
                "ver.gate": "computes the integer model's results",
-               "ver.robot": "computes what the integer model computes"},
-        notes_en="We used two oracles: a float64 rotation for accuracy, and an integer model of each architecture "
-                 "that the RTL must match bit for bit. The regression ran {ver.regression:vcs_tx|big} transactions "
-                 "on VCS and {ver.regression:xrun_tx|big} on Xcelium, the accuracy sweep another "
-                 "{ver.experiments:acc_tx|big}. None gave a mismatch or a lost, duplicated or stale result, and "
-                 "neither did gate-level, post-layout or robot-loop simulation.",
-        notes_zh="我們用兩個參考模型：精度和 float64 的旋轉比，位元正確性則和每個架構的整數模型逐位元比對。回歸"
-                 "測試在 VCS 上跑了 {ver.regression:vcs_tx|big}筆交易，在 Xcelium 上跑了 "
-                 "{ver.regression:xrun_tx|big}筆，精度掃描又跑了 {ver.experiments:acc_tx|big}筆。沒有一筆不符，"
-                 "也沒有遺失、重複或過時的結果；閘級、佈局後和機器人迴路的模擬也一樣。",
+               "ver.robot": "computes what the integer model computes",
+               "lim.xinit": "one unrolled folded netlist cannot be simulated from unknown register values"},
+        claims=["lim.xinit"],
+        notes_en="Two oracles: a float64 rotation for accuracy, and an integer model of each architecture that the "
+                 "RTL must match bit for bit. The regression ran {ver.regression:vcs_tx|big} transactions on VCS "
+                 "and {ver.regression:xrun_tx|big} on Xcelium, the accuracy sweep another "
+                 "{ver.experiments:acc_tx|big}, with no mismatch, loss or stale result; so did the gate-level, "
+                 "post-layout and robot runs. One gap: started from unknown register values, the fold14u4 netlist "
+                 "gives unknown outputs.",
+        notes_zh="兩個參考模型：精度和 float64 的旋轉比，位元正確性則和每個架構的整數模型逐位元比對。回歸測試在 "
+                 "VCS 上跑了 {ver.regression:vcs_tx|big}筆交易，在 Xcelium 上跑了 {ver.regression:xrun_tx|big}筆，"
+                 "精度掃描又跑了 {ver.experiments:acc_tx|big}筆，全部相符；閘級、佈局後和機器人迴路也一樣。唯一的"
+                 "缺口：fold14u4 的網表從未知初值開始時輸出未知，從確定初值開始則正確。",
     ),
     SlideText(
         "accuracy", 35, "wide", "Table depth and iteration count set the error",

@@ -5,21 +5,30 @@ cell of a table generated in the same build; the text around them has none.
 """
 from __future__ import annotations
 
+import re
+
 from analysis.pareto import RING_RULE
 
 from analysis.tables import NOT_QUALIFIED
 from report.claims import by_id, stale_inputs_claim
 
 
+def escape_tags(text: str) -> str:
+    """``<`` before a letter written as ``&lt;``, so that a placeholder such as ``<base>`` is shown, not taken for
+    an HTML tag by the renderer."""
+    return re.sub(r"<(?=[A-Za-z/])", "&lt;", text)
+
+
 def md_table(rows: list[dict], cols: list[tuple[str, str]]) -> str:
     head = "| " + " | ".join(h for _, h in cols) + " |"
     sep = "|" + "|".join("---" for _ in cols) + "|"
-    body = ["| " + " | ".join(str(r.get(c, "")).replace("|", "/") for c, _ in cols) + " |" for r in rows]
+    body = ["| " + " | ".join(escape_tags(str(r.get(c, "")).replace("|", "/")) for c, _ in cols) + " |"
+            for r in rows]
     return "\n".join([head, sep, *body])
 
 
 def cite(result) -> str:
-    return f"{result.text} [`{result.claim.id}`; {result.claim.kind}]"
+    return f"{escape_tags(result.text)} [`{result.claim.id}`; {result.claim.kind}]"
 
 
 TERMS = [

@@ -2,6 +2,8 @@
 
 A term project for the course "DSP in VLSI Design" (Implementation track). One synthesizable SystemVerilog core, `park_core`, computes the forward and inverse Park transform of a motor current loop in fixed point, with five interchangeable architectures: a quarter-wave sine table, a folded and a pipelined CORDIC (the three the brief asks for, each feeding one four-multiplier datapath), and two CORDIC rotators that turn the input vector itself, a known technique, and need no general multiplier, only a constant gain correction. The project measures what each costs at comparable accuracy: RTL simulation against two oracles, synthesis and place and route in the SAED 32 nm educational standard-cell library, gate-level power estimates, and a simulated robot arm with the RTL in its control loop. Every number below is generated from the committed measurements and links to its source.
 
+Configuration names: `lut` followed by the number of quarter-wave intervals of its table (`lut256`); `fold` and `pipe` followed by the number N of micro-rotations of the folded and the pipelined CORDIC (`fold14`, `pipe14`); `rfold` and `rpipe` for the folded and the pipelined rotator, a CORDIC that rotates the input vector itself (`rfold14`, `rpipe14`); a `u` suffix gives UNROLL, the micro-rotations per clock (`fold14u2`), and `-hold0` marks HOLD_COEF = 0. The five default designs are `lut256`, `fold14`, `pipe14`, `rfold14` and `rpipe14`. A configuration *qualifies* when its peak error meets the accuracy target; its *achieved clock* is the shortest passing period of a ladder of trial periods.
+
 ![The five routed cores at one scale](results/pnr/layout_all.png)
 
 | The arm with the RTL of `lut256` in the loop | Area against time per transform, every configuration |
@@ -63,8 +65,9 @@ The argument, the verification, the limits and the comparison with published arc
 | `make summary` | joins every track into `results/summary`: design table, Pareto analysis, claims | none | not recorded |
 | `make report` | `make summary`, then this README's generated blocks, `report/REPORT.md` and the measured blocks of `docs/related_work.md` | none | not recorded |
 | `make slides` | `make report`, then the narrated deck `slides/park_transform.pptx`, a preview image of every slide and the narration scripts | none | not recorded |
+| `make media` | `make report`, then the shareable images and captioned animation of `docs/media` and the post drafts in `social/` (not committed) | none | not recorded |
 
-Each measurement target has a report-only form that rebuilds its directory from the committed logs without a tool (`make accuracy-report`, `make cycle-report`, `make synth-report`, `make pnr-report`, `make demo-report`), and the deliverables have check forms that rebuild into a scratch directory and fail on any difference (`make figures-check`, `make summary-check`, `make report-check`, `make slides-check`). `make` lists every target. The targets that need no EDA tool finish within a minute on the machine used (not recorded).
+Each measurement target has a report-only form that rebuilds its directory from the committed logs without a tool (`make accuracy-report`, `make cycle-report`, `make synth-report`, `make pnr-report`, `make demo-report`), and the deliverables have check forms that rebuild into a scratch directory and fail on any difference (`make figures-check`, `make summary-check`, `make report-check`, `make slides-check`, `make media-check`). `make` lists every target.
 
 <!-- BEGIN generated: run-times (make report; do not edit) -->
 Recorded run times on the shared machine used: the VCS regression [189 s](results/tests/pytest_vcs.log), the Xcelium subset [42 s](results/tests/pytest_xrun.log); synthesis [561](results/synth/campaigns.csv) Design Compiler runs, [38.1 h](results/synth/campaigns.csv) of tool time in a pool of [8](results/synth/campaigns.csv) jobs, the longest campaign (extension) spanning [3.7 h](results/synth/campaigns.csv); the regression netlists alone [258 s](results/synth/campaigns.csv); the place-and-route ladder campaign [27 min](results/pnr/raw/ladder/campaign.json) of wall time (the other campaigns are in results/pnr/README.md); the robot loop's 11 runs, fault runs included, [61 s](results/robot/simulation_record.json) of simulation. <sup>[repro.times](report/REPORT.md#claim-repro.times)</sup>
@@ -89,7 +92,7 @@ Tool versions as the runs recorded them: [VCS Q-2020.03](results/tests/versions_
 | `syn/`, `syn/gls/` | Design Compiler scripts and parsers; gate-level simulation and power |
 | `pnr/` | IC Compiler, PrimeTime and PrimePower scripts, layout rendering |
 | `robot/` | motor, arm and controllers, the RTL-in-the-loop run, the animations |
-| `analysis/` | the cross-track join, Pareto analysis and figures behind `results/summary` |
+| `analysis/` | the cross-track join, Pareto analysis and figures behind `results/summary`; the shareable images of `docs/media` and the post drafts (`media.py`, `social.py`) |
 | `report/` | the registry of claims (`claims.py`, `claims_report.py`), the report template and its builder |
 | `slides/` | the deck builder (`build_slides.py`), what the slides and the narration say (`content.py`), their figures and checks |
 | [`docs/figures/`](docs/figures/README.md) | architecture and timing diagrams |
@@ -102,6 +105,7 @@ Tool versions as the runs recorded them: [VCS Q-2020.03](results/tests/versions_
 |---|---|
 | [`report/REPORT.md`](report/REPORT.md) | the final report: question, answer, every finding with its source |
 | [`slides/`](slides/script.md) | the narrated deck `park_transform.pptx` (a draft for the team), a preview image of every slide in `slides/preview/`, the narration in English (`script.md`) and Traditional Chinese (`script_zh.md`), and `numbers.csv`, which traces every number of the deck to its claim, file and column |
+| [`docs/media/`](docs/media/README.md) | shareable images (the project in one image, the design space, the rotator) and the robot animation with a caption band; `numbers.csv` traces every number drawn to its claim, file and column |
 | [`results/summary/`](results/summary/README.md) | one row per configuration joining every track; Pareto fronts; the claims |
 | [`results/tests/`](results/tests/README.md) | the regression: every SPEC check, both simulators, the gate-level check |
 | [`results/accuracy/`](results/accuracy/README.md) | peak error and RMS error of every configuration, predicted against measured |
