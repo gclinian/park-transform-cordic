@@ -112,12 +112,13 @@ synth-report: ## rebuild results/synth (tables, checks, figures, README) from th
 netlists: ## the gate-level netlists make test simulates (6 configurations, a few minutes)
 	$(ENV) python syn/run_synth.py netlists --jobs $(JOBS)
 
-gls: ## gate-level simulation and activity-based power of the default netlists; writes results/gls
+gls: ## gate-level simulation and activity-based power of five designs and two hold ablations (8 jobs per step); writes results/gls
 	$(ENV) python syn/gls/netlists.py
 	$(ENV) python syn/gls/functional.py
 	$(ENV) python syn/gls/timing.py
 	$(ENV) python syn/gls/sdf_check.py
 	$(ENV) python syn/gls/power.py
+	$(ENV) python syn/gls/compare.py
 	$(ENV) python syn/gls/plot.py
 	$(ENV) python syn/gls/report.py
 

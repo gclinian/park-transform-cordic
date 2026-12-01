@@ -553,28 +553,30 @@ def test_figure_segments_add_up_to_the_total():
     assert sum(parts.values()) == pytest.approx(float(row["est_total_uw"]), abs=0.5)
 
 
+HOLD = {(pair, key): {"hold_coef_0": h0, "hold_coef_1": h1}
+        for pair, key, h0, h1 in (("fold14", "coef_toggles", "170.00", "18.00"),
+                                  ("rfold14", "output_toggles", "200.00", "16.00"))}
+
+
 def test_mechanism_notes_only_for_architectures_checked_in_their_rtl():
     from parkfx.config import ARCH_CODES
     assert set(report.MECHANISMS) <= set(ARCH_CODES)
-    energy = {c: {"energy_per_transform": 20.0, "leakage": 5.0, "idle_dynamic": 5.0, "data_dependent": 10.0}
-              for c in ("lut256", "pipe14", "fold14")}
-    toggles = {c: {"in_cos": 9.0, "in_sin": 9.0} for c in energy}
-    _, rel, checked = report.MECHANISMS["fold"]
-    assert report.mechanism_notes({c: energy[c] for c in ("lut256", "pipe14")}, toggles, {}) == ""
-    note = report.mechanism_notes(energy, toggles, {rel: checked})
-    assert note.count("\n* ") == 1 and "fold14" in note and "Prediction, not measured" in note
+    measured = {rel: checked for _, rel, checked in report.MECHANISMS.values()}
+    assert report.mechanism_notes(["lut", "pipe", "rpipe"], HOLD, measured) == ""
+    note = report.mechanism_notes(["fold", "fold", "rfold"], HOLD, measured)
+    assert note.count("\n* ") == 2 and "fold14, how" in note and "rfold14, how" in note
+    assert "170.0 coefficient-input toggles" in note and "200.0 toggles" in note
 
 
 def test_a_mechanism_note_is_refused_for_other_rtl():
-    """The folded engine's note says the coefficient register loaded on every
-    edge: true of the RTL it was checked in, false of the RTL with the hold."""
-    energy = {"fold14": {"energy_per_transform": 20.0, "leakage": 5.0, "idle_dynamic": 5.0,
-                         "data_dependent": 10.0}}
-    toggles = {"fold14": {"in_cos": 9.0, "in_sin": 9.0}}
-    _, rel, checked = report.MECHANISMS["fold"]
-    with pytest.raises(SystemExit, match="check the note against that RTL"):
-        report.mechanism_notes(energy, toggles, {rel: "0" * 64})
-    assert report.current_rtl()[rel] != checked     # the hold changed the file
+    """Each note describes the register after the rotation as the RTL it was
+    checked in builds it; the note written before the hold existed became
+    false with it, so a note is refused for any other version of its file."""
+    for arch, (_, rel, checked) in report.MECHANISMS.items():
+        with pytest.raises(SystemExit, match="check the note against that RTL"):
+            report.mechanism_notes([arch], HOLD, {rel: "0" * 64})
+    assert all(report.current_rtl()[rel] == checked for _, rel, checked in report.MECHANISMS.values()), \
+        "an RTL file a note is bound to changed: check the note against it and update MECHANISMS"
 
 
 def test_the_report_names_the_rtl_files_that_differ_from_the_measured_ones():
