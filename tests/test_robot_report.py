@@ -345,10 +345,33 @@ def test_agreement_with_the_synthesis_tables(derived_root):
     assert synth_inputs.agreement("lut256", None, None, rtl, root)["passed"] is None
 
 
-def test_synthesis_numbers_are_written_as_read():
+def test_synthesis_numbers_are_written_as_read(derived_root, tmp_path):
+    """cores.csv carries the text results/synth wrote: a slack of -0.000 (a
+    violation below 0.5 ps) must not become -0.0, which most readers take for
+    zero, and 1.850 must not become 1.85."""
+    root, rtl = derived_root
+    synth = root / "results" / "synth"
+    with open(synth / "achieved_clock_extension.csv", "a") as f:
+        f.write("rpipe14,1.850,1.800,2.7,extension,post-synthesis test stage\n")
+    with open(synth / "critical_paths.csv", "a") as f:
+        f.write("rpipe14,achieved,in2reg,rot_rotation,rot_rotation:-0.015,-0.000,-0.015\n")
+    limit = synth_inputs.clock_limit("rpipe14", rtl, root)
+    slack = limit["reg2reg_slack_at_first_fail_ns"]
+    assert slack == 0.0 and math.copysign(1.0, slack) < 0      # computes as the float it is
+    area = synth_inputs.area_at_common_period("fold14", rtl, root)["area_um2"]
+    achieved = next(c for c in PARAMS.clocks if c.kind == "achieved")
+    period = checks.resolve_clock(achieved, "fold14", root=root, rtl=rtl)["period_ns"]
+    row = {"config": "rpipe14", "reg2reg_slack_at_first_fail_ns": slack,
+           "clock_achieved_period_ns": limit["achieved_period_ns"], "area_um2": area,
+           "clock_first_fail_below_ns": period, "tracking_rmse_deg": 0.16391234}
+    report.write_csv(tmp_path / "c.csv", [row])
+    written = report.read_csv_rows(tmp_path / "c.csv")[0]
+    assert written == {"config": "rpipe14", "reg2reg_slack_at_first_fail_ns": "-0.000",
+                       "clock_achieved_period_ns": "1.850", "area_um2": "19000.5",
+                       "clock_first_fail_below_ns": "1.800", "tracking_rmse_deg": "0.163912"}
+    # Plain floats in those columns (not read from results/synth): shortest exact form.
     assert report._csv_cell(17568.47, exact=True) == "17568.47"
     assert report._csv_cell(17568.47) == "17568.5"
-    assert report._csv_cell(-0.0, exact=True) == "-0.0"
     assert {"area_um2", "clock_achieved_period_ns"} <= report.EXACT_COLUMNS
 
 

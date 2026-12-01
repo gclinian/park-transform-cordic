@@ -62,6 +62,21 @@ PERIOD_COLUMN = "period_constraint_ns"
 SAME_NUMBER = 1e-9
 
 
+class SynthNumber(float):
+    """A number read from results/synth that keeps the text it was written as.
+
+    It computes like the float it parses to; the report writes ``text`` back
+    into its own tables, so "-0.000" (a violation below 0.5 ps) stays
+    "-0.000" instead of becoming "-0.0", and "1.750" stays "1.750"."""
+
+    text: str
+
+    def __new__(cls, text: str) -> "SynthNumber":
+        value = super().__new__(cls, text)
+        value.text = text.strip()
+        return value
+
+
 def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -177,7 +192,7 @@ def area_at_common_period(config: str, simulated: dict[str, str] | None,
     if not rows:
         return entry | {"period_ns": period, "reason": reason}
     row = next((r for r in rows if r.get("campaign") == COMMON_CAMPAIGN), rows[0])
-    return entry | {"available": True, "area_um2": float(row[AREA_COLUMN]), "period_ns": period,
+    return entry | {"available": True, "area_um2": SynthNumber(row[AREA_COLUMN]), "period_ns": period,
                     "campaign": row.get("campaign"),
                     "stage": "post-synthesis (Design Compiler), before placement"}
 
@@ -208,9 +223,9 @@ def _row_of(path: Path, config: str, **match: str) -> dict[str, str] | None:
                  and all(r.get(k) == v for k, v in match.items())), None)
 
 
-def _number(text: str | None) -> float | None:
+def _number(text: str | None) -> SynthNumber | None:
     try:
-        return float(text) if text not in (None, "") else None
+        return SynthNumber(text) if text not in (None, "") else None
     except ValueError:
         return None
 

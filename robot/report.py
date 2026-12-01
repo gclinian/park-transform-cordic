@@ -308,8 +308,9 @@ def pair_rows(core_traces: dict[str, Trace], params: RobotParams) -> list[dict]:
     return rows
 
 
-# Numbers read from results/synth, written as read (shortest exact form)
-# instead of rounded to six significant digits.
+# Numbers read from results/synth.  They are written back with the text
+# results/synth wrote (synth_inputs.SynthNumber), never rounded; a plain float
+# in one of these columns is written in its shortest exact form.
 EXACT_COLUMNS = frozenset({
     "area_um2", "clock_achieved_period_ns", "clock_first_fail_below_ns", "clock_bracket_pct",
     "reg2reg_slack_at_first_fail_ns", "in2reg_slack_at_first_fail_ns", "clock_period_inputs_untimed_ns"})
@@ -320,6 +321,8 @@ def _csv_cell(value, exact: bool = False) -> str:
         return ""
     if isinstance(value, bool):
         return "yes" if value else "no"
+    if isinstance(value, synth_inputs.SynthNumber):
+        return value.text
     if isinstance(value, float) and exact:
         return repr(value)
     if isinstance(value, float):
