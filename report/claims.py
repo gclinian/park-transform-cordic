@@ -567,11 +567,12 @@ def _rotator(ctx):
                      f"against {ns(ctx.v(m, 'syn_ach_period_ns'))} (a tie)")
     abl = [ctx.row(c) for c in ("rfold14-inputs0", "rpipe14-inputs0")]
     text = ("Rotating the input vector itself instead of a unit vector removes the coefficient datapath and its "
-            "four multipliers. " + "; ".join(parts) + f". Peak error at N = 14 is {pu(ctx.v('rfold14', 'acc_peak_err_pu'))} "
-            f"against {pu(ctx.v('fold14', 'acc_peak_err_pu'))}. The rotators' clock is limited by the input path "
-            f"through the gain compensation in front of the first register: with every input path declared false they "
+            "four multipliers. " + "; ".join(parts) + f". At N = 14 the rotator's peak error is no larger than the "
+            f"CORDIC's ({pu(ctx.v('rfold14', 'acc_peak_err_pu'))} against {pu(ctx.v('fold14', 'acc_peak_err_pu'))}). "
+            f"The rotators' clock is limited by the input path through the "
+            f"gain compensation in front of the first register: with every input path declared false, "
             + names(f"{a['base_config']} closes at {ns(float(a['syn_ach_period_ns']))}" for a in abl)
-            + ", a different constraint set, not a clock these designs meet with their inputs timed.")
+            + "; that is another constraint set, not a clock these designs meet with their inputs timed.")
     return holds, text, {}
 
 
