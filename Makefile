@@ -125,6 +125,8 @@ pnr: ## place and route the five default designs (IC Compiler, PrimeTime, PrimeP
 	$(ENV) python pnr/run_pnr.py ladder --jobs $(PNR_JOBS) --fresh
 	$(ENV) python pnr/run_pnr.py ladder --campaign ladder_nomargin --impl-margin-ns 0 --jobs $(PNR_JOBS) --fresh
 	$(ENV) python pnr/run_pnr.py ladder --campaign repeat --at-common-of ladder --jobs $(PNR_JOBS) --fresh
+	$(ENV) python pnr/run_pnr.py ladder --campaign perturb_m049 --at-common-of ladder --impl-margin-ns 0.049 --jobs $(PNR_JOBS) --fresh
+	$(ENV) python pnr/run_pnr.py ladder --campaign perturb_m051 --at-common-of ladder --impl-margin-ns 0.051 --jobs $(PNR_JOBS) --fresh
 	$(ENV) python pnr/probe_flow.py --jobs $(PNR_JOBS)
 	$(ENV) python pnr/gls_pnr.py --random 4000
 	$(ENV) python pnr/power_pnr.py
