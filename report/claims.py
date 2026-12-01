@@ -794,7 +794,7 @@ def _unfold_folded(ctx):
         t1 = ctx.v(u1["config"], "time_per_transform_ns")
         tied = [r["unroll"] for r in rows if r is not best
                 and is_tie(float(r["time_per_transform_ns"]), tb, ctx.th.period_pct)]
-        holds &= (best is not u1 and not is_tie(tb, t1, ctx.th.period_pct)
+        holds &= (best is not u1 and not is_tie(tb, t1, ctx.th.period_pct) and bool(tied)
                   and float(best["syn_ach_area_um2"]) > float(u1["syn_ach_area_um2"]))
         vals.update({f"{arch}_t1": t1, f"{arch}_best": tb, f"{arch}_best_unroll": Val(float(best["unroll"]),
                      {(DESIGNS, "unroll")}), f"{arch}_change_pct": 100 * (tb / t1 - 1),

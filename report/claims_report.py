@@ -592,8 +592,9 @@ def _closure(ctx):
             f"margin by one picosecond moves the sign-off setup slack by up to {num(noise, '.1f', 'ps')}: a run that "
             f"meets or misses its period by less could have gone either way.")
     pnr = [ctx.v(c, "pnr_achieved_period_ns") for c in DEFAULTS_ORDER]
+    syn = [ctx.v(c, "syn_ach_period_ns") for c in DEFAULTS_ORDER]
     return holds, text, {"common": common, "noise": noise, "pnr_min": min(pnr, key=float),
-                         "pnr_max": max(pnr, key=float),
+                         "pnr_max": max(pnr, key=float), "syn_min": min(syn, key=float), "syn_max": max(syn, key=float),
                          **{f"pnr_{c}": ctx.v(c, "pnr_achieved_period_ns") for c in DEFAULTS_ORDER},
                          **{f"syn_{c}": ctx.v(c, "syn_ach_period_ns") for c in DEFAULTS_ORDER}}
 
