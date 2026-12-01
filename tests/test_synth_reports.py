@@ -14,6 +14,19 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "syn"))
 
 import analyse_synth  # noqa: E402
+
+
+def _load(name: str, path: Path):
+    """Import ``path`` as module ``name`` (once)."""
+    import importlib.util
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return sys.modules[name]
+
+
 import check_synth  # noqa: E402
 import parse_reports  # noqa: E402
 import run_synth  # noqa: E402
@@ -371,7 +384,10 @@ def test_the_netlist_guard_names_the_make_target():
 # ---------------------------------------------------------------------------
 import shutil  # noqa: E402
 
-import write_readme  # noqa: E402
+# syn/write_readme.py and pnr/write_readme.py share a module name; each test
+# module loads its own by path, so the order the suite imports them in does
+# not decide which one a test gets.
+write_readme = _load("synth_write_readme", ROOT / "syn" / "write_readme.py")
 
 COMMITTED = ROOT / "results" / "synth"
 ANALYSIS_TABLES = ("area_common.csv", "rotator_vs_datapath.csv", "fold_vs_pipe.csv", "performance.csv",

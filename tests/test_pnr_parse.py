@@ -28,7 +28,22 @@ import gls_pnr  # noqa: E402
 import layout  # noqa: E402
 import parse_pnr  # noqa: E402
 import render_layout  # noqa: E402
-import write_readme  # noqa: E402
+
+
+def _load(name: str, path: Path):
+    """Import ``path`` as module ``name`` (once): syn/write_readme.py and
+    pnr/write_readme.py share a module name, so each test module loads its own
+    by path."""
+    import importlib.util
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return sys.modules[name]
+
+
+write_readme = _load("pnr_write_readme", ROOT / "pnr" / "write_readme.py")
 
 
 # ---------------------------------------------------------------- blocks
