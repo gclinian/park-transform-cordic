@@ -353,8 +353,12 @@ must write_register_inventory [file join $rpt_dir registers.rpt]
 
 # Combinational cells by the registers they feed or the pins they hang from,
 # so that blocks the hierarchy does not separate get an area of their own:
-#   dp_products  the cone of u_dp's product registers: the four 16 x 18
-#                multipliers (and the buffering of their operands)
+#   dp_products  the cone of u_dp's product registers, cells inside u_dp
+#                only: the four 16 x 18 multipliers (and the buffering of
+#                their operands inside u_dp)
+#   dp_products_fanin  the same cone without that restriction: it also holds
+#                the buffers on the coefficient register's outputs inside the
+#                engine (u_trig) that drive the multipliers' operands
 #   dp_sums      the cone of u_dp's u/v registers: sums, rounding, saturation
 #   in_xy        everything between the x, y pins and the first registers:
 #                for the rotators the gain-compensation constant multipliers,
@@ -367,14 +371,18 @@ must write_register_inventory [file join $rpt_dir registers.rpt]
 #                and, where it holds, its recirculating multiplexers
 # Cones may overlap (a cell in two cones is counted in both); a cone without
 # registers or pins in this design is reported as 0 cells.
-proc cone_cells {kind objects} {
+proc cone_cells {kind objects {within ""}} {
     if {[sizeof_collection $objects] == 0} { return {} }
     if {$kind eq "fanin"} {
         set cells [all_fanin -to $objects -flat -only_cells]
     } else {
         set cells [all_fanout -from $objects -flat -only_cells]
     }
-    return [filter_collection $cells "is_sequential!=true"]
+    set cells [filter_collection $cells "is_sequential!=true"]
+    # all_fanin -flat crosses instance boundaries; "within" keeps the cells of
+    # one instance (full name prefix), e.g. u_dp/ for the multipliers.
+    if {$within ne ""} { set cells [filter_collection $cells "full_name=~${within}*"] }
+    return $cells
 }
 proc data_pins_of {pattern} {
     set regs [get_cells -quiet -hierarchical -filter "is_sequential==true && full_name=~$pattern"]
@@ -384,19 +392,21 @@ proc data_pins_of {pattern} {
 proc write_cones {path} {
     set fh [open $path w]
     puts $fh "# cone  combinational_cells  area_um2"
+    # label  fanin|fanout  objects  instance the cells must lie in ("" = any)
     set specs [list \
-        dp_products fanin [data_pins_of "u_dp/p_*_reg*"] \
-        dp_sums     fanin [add_to_collection [data_pins_of "u_dp/u_reg*"] [data_pins_of "u_dp/v_reg*"]] \
-        in_xy       fanout [get_ports -quiet {x[*] y[*]}] \
-        in_theta    fanout [get_ports -quiet {theta[*]}] \
-        rotation    fanin [data_pins_of "*u_*/rot*_reg*"] \
+        dp_products fanin [data_pins_of "u_dp/p_*_reg*"] u_dp/ \
+        dp_products_fanin fanin [data_pins_of "u_dp/p_*_reg*"] "" \
+        dp_sums     fanin [add_to_collection [data_pins_of "u_dp/u_reg*"] [data_pins_of "u_dp/v_reg*"]] "" \
+        in_xy       fanout [get_ports -quiet {x[*] y[*]}] "" \
+        in_theta    fanout [get_ports -quiet {theta[*]}] "" \
+        rotation    fanin [data_pins_of "*u_*/rot*_reg*"] "" \
         post        fanin [add_to_collection [add_to_collection [data_pins_of "*u_trig/out_cos_reg*"] \
                               [data_pins_of "*u_trig/out_sin_reg*"]] \
-                              [add_to_collection [data_pins_of "*u_rot/u_reg*"] [data_pins_of "*u_rot/v_reg*"]]]]
-    foreach {label kind objects} $specs {
+                              [add_to_collection [data_pins_of "*u_rot/u_reg*"] [data_pins_of "*u_rot/v_reg*"]]] ""]
+    foreach {label kind objects within} $specs {
         set n 0
         set area 0.0
-        foreach_in_collection c [cone_cells $kind $objects] {
+        foreach_in_collection c [cone_cells $kind $objects $within] {
             set a [get_attribute -quiet $c area]
             if {$a eq ""} { continue }
             incr n
