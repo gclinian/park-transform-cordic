@@ -241,6 +241,117 @@ def test_area_at_the_common_period(synth_root):
     assert synth_inputs.file_record(root)["results/synth/synth_summary.csv"] is not None
 
 
+def test_rows_with_untimed_inputs_are_not_the_default_build(synth_root):
+    """The inputs ablation (every input path false) closes faster; it is
+    another constraint set and never the demo's clock or area."""
+    root, rtl = synth_root
+    summary = root / "results/synth/synth_summary.csv"
+    lines = summary.read_text().splitlines()
+    lines[0] += ",constrain_inputs"
+    lines[1:] = [line + ",1" for line in lines[1:]]
+    lines += ["fold14,common,1.500,666.7,yes,1,9000.0,0", "fold14,common,1.900,526.3,yes,1,8000.0,0"]
+    summary.write_text("\n".join(lines) + "\n")
+    achieved = next(c for c in PARAMS.clocks if c.kind == "achieved")
+    fold = checks.resolve_clock(achieved, "fold14", root=root, rtl=rtl)
+    assert fold["frequency_hz"] == pytest.approx(555.6e6) and fold["period_ns"] == 1.8
+    assert synth_inputs.area_at_common_period("fold14", rtl, root)["area_um2"] == 19000.5
+    assert not synth_inputs.default_build({"config": "x", "hold_coef": "1", "constrain_inputs": "0"})
+    assert synth_inputs.default_build({"config": "x"})
+
+
+def test_budget_uses_the_synthesised_period_not_the_rounded_frequency(synth_root):
+    root, rtl = synth_root
+    achieved = next(c for c in PARAMS.clocks if c.kind == "achieved")
+    params = replace(PARAMS, clocks=(achieved,))
+    trace = model_run("fold14", 0.01)
+    clock = checks.budget_metrics(params, trace, root=root, rtl=rtl)["clocks"][0]
+    assert clock["period_ns"] == 1.8 and clock["frequency_hz"] == pytest.approx(555.6e6)
+    # 36 cycles x 1.800 ns, not 36 / 555.6 MHz = 64.7948 ns.
+    assert 1e9 * clock["transform_time_per_tick_max_s"] == pytest.approx(64.8, abs=1e-9)
+    assert clock["budget_cycles"] == pytest.approx(1e-4 / 1.8e-9)
+    assert clock["missed_ticks"] == 0
+
+
+DERIVED = {
+    "achieved_clock.csv": ("config,achieved_period_ns,first_fail_below_ns,bracket_pct,campaign,stage\n"
+                           "fold14,1.800,1.750,2.8,common,post-synthesis test stage\n"),
+    "achieved_clock_extension.csv": ("config,achieved_period_ns,first_fail_below_ns,bracket_pct,campaign,stage\n"
+                                     "rfold14,1.850,1.800,2.7,extension,post-synthesis test stage\n"),
+    "critical_paths.csv": ("config,clock,limiting_class_at_first_fail,limiting_stage_at_first_fail,"
+                           "failing_stages_at_first_fail,reg2reg_slack_at_first_fail_ns,"
+                           "in2reg_slack_at_first_fail_ns\n"
+                           "fold14,common,,,,,\n"
+                           "fold14,achieved,reg2reg,mult,mult:-0.002,-0.002,0.753\n"
+                           "rfold14,achieved,in2reg,rot_rotation,rot_rotation:-0.028,-0.013,-0.028\n"),
+    "inputs_ablation.csv": "config,achieved_period_inputs_false_ns,limiting_class_inputs_false\nrfold14,1.550,reg2reg\n",
+    "variation.csv": ("quantity,set,threshold_pct,sets_threshold\narea_um2,a,5.4,\narea_um2,b,5.4,yes\n"
+                      "period_ns,c,5.7,yes\n"),
+    "area_common.csv": "config,area_total_cell_um2\nfold14,19000.50\n",
+}
+
+
+@pytest.fixture
+def derived_root(synth_root):
+    """synth_root with the synthesis track's derived tables, every campaign of
+    the simulated RTL."""
+    root, rtl = synth_root
+    synth = root / "results" / "synth"
+    rows = ["campaign,file,sha256"] + [f"{c},{f},{h}" for c in ("common", "extension") for f, h in rtl.items()]
+    (synth / "rtl_sources.csv").write_text("\n".join(rows) + "\n")
+    for name, text in DERIVED.items():
+        (synth / name).write_text(text)
+    return root, rtl
+
+
+def test_clock_limit_and_thresholds_from_the_derived_tables(derived_root):
+    root, rtl = derived_root
+    rot = synth_inputs.clock_limit("rfold14", rtl, root)
+    assert rot["available"] and rot["achieved_period_ns"] == 1.85 and rot["first_fail_below_ns"] == 1.8
+    assert rot["limiting_class_at_first_fail"] == "in2reg"
+    assert (rot["reg2reg_slack_at_first_fail_ns"], rot["in2reg_slack_at_first_fail_ns"]) == (-0.013, -0.028)
+    assert rot["achieved_period_inputs_false_ns"] == 1.55 and rot["achieved_campaign"] == "extension"
+    fold = synth_inputs.clock_limit("fold14", rtl, root)
+    assert fold["limiting_stage_at_first_fail"] == "mult" and "achieved_period_inputs_false_ns" not in fold
+    assert "no row for 'lut256'" in synth_inputs.clock_limit("lut256", rtl, root)["reason"]
+    assert synth_inputs.variation_thresholds(rtl, root) == {"period_pct": 5.7, "area_pct": 5.4}
+    record = synth_inputs.file_record(root)
+    assert record["results/synth/critical_paths.csv"] and record["results/synth/variation.csv"]
+
+
+def test_derived_tables_are_not_used_when_a_campaign_is_of_another_revision(derived_root):
+    """They mix campaigns without naming each row's, so one stale campaign
+    excludes all of them."""
+    root, rtl = derived_root
+    sources = root / "results/synth/rtl_sources.csv"
+    sources.write_text(sources.read_text() + "".join(f"old,{f},{'0' * 64}\n" for f in rtl))
+    limit = synth_inputs.clock_limit("rfold14", rtl, root)
+    assert not limit["available"] and "another RTL revision (old)" in limit["reason"]
+    assert synth_inputs.variation_thresholds(rtl, root) == {"period_pct": None, "area_pct": None}
+    assert synth_inputs.agreement("fold14", 1.8, 19000.5, rtl, root)["passed"] is None
+    assert synth_inputs.derived_tables_usable(None, root)
+
+
+def test_agreement_with_the_synthesis_tables(derived_root):
+    root, rtl = derived_root
+    same = synth_inputs.agreement("fold14", 1.8, 19000.5, rtl, root)
+    assert same["passed"] is True
+    assert same["compared"]["area_common_um2"] == {
+        "robot": 19000.5, "synthesis": 19000.5, "table": "results/synth/area_common.csv", "equal": True}
+    assert synth_inputs.agreement("fold14", 1.75, 19000.5, rtl, root)["passed"] is False
+    assert synth_inputs.agreement("fold14", 1.8, 19100.0, rtl, root)["passed"] is False
+    # rfold14 has no area_common row here: only the period is compared.
+    partial = synth_inputs.agreement("rfold14", 1.85, None, rtl, root)
+    assert partial["passed"] is True and partial["compared"]["area_common_um2"]["equal"] is None
+    assert synth_inputs.agreement("lut256", None, None, rtl, root)["passed"] is None
+
+
+def test_synthesis_numbers_are_written_as_read():
+    assert report._csv_cell(17568.47, exact=True) == "17568.47"
+    assert report._csv_cell(17568.47) == "17568.5"
+    assert report._csv_cell(-0.0, exact=True) == "-0.0"
+    assert {"area_um2", "clock_achieved_period_ns"} <= report.EXACT_COLUMNS
+
+
 # --------------------------------------------------------------------------
 # Report step on a recorded (shortened) simulation
 # --------------------------------------------------------------------------

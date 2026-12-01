@@ -171,7 +171,10 @@ def resolve_clock(clock: ClockAssumption, config: str, root: Path = REPO_ROOT,
     An achieved clock is the highest frequency among the configuration's rows of
     the synthesis summary that met timing; violating rows are never used.  With
     ``rtl`` (SHA-256 per RTL file of the simulated core) only rows whose
-    synthesis campaign recorded that same RTL are used.
+    synthesis campaign recorded that same RTL are used.  ``period_ns`` is the
+    period constraint of the selected rows (None without that column); the
+    budget arithmetic of :func:`budget_metrics` uses it instead of the
+    frequency column, which is rounded to 0.1 MHz.
     """
     entry = {"clock": clock.name, "kind": clock.kind}
     if clock.kind == "assumed":
@@ -202,11 +205,17 @@ def resolve_clock(clock: ClockAssumption, config: str, root: Path = REPO_ROOT,
         except ValueError:
             continue
         if math.isfinite(freq) and freq > 0:
-            freqs.append(freq)
+            freqs.append((freq, row))
     if not freqs:
         return unavailable(f"no row for {config!r} in {clock.source} met timing "
                            f"({len(rows)} rows for the configuration)")
-    return entry | {"available": True, "frequency_hz": max(freqs), "source": clock.source,
+    best = max(f for f, _ in freqs)
+    # The frequency column is rounded (0.1 MHz); the period of the same rows is
+    # the constraint as synthesised, so times are computed from it when present.
+    periods = sorted({float(r[synth_inputs.PERIOD_COLUMN]) for f, r in freqs
+                      if f == best and r.get(synth_inputs.PERIOD_COLUMN, "") != ""})
+    return entry | {"available": True, "frequency_hz": best,
+                    "period_ns": periods[0] if periods else None, "source": clock.source,
                     "selection": "highest frequency among the configuration's rows that met timing",
                     "rows_for_config": len(rows), "rows_met_timing": len(met),
                     "campaigns": sorted({r.get("campaign", "") for r in met}),
@@ -220,7 +229,14 @@ def budget_metrics(params: RobotParams, trace: Trace, root: Path = REPO_ROOT,
     clocks = []
     for clock in params.clocks:
         entry = resolve_clock(clock, trace.config, root, rtl)
-        if entry["available"]:
+        if entry["available"] and entry.get("period_ns"):
+            # The synthesised period (exact) rather than its rounded frequency.
+            period_s, budget_s = entry["period_ns"] * 1e-9, budget_ticks / fs
+            entry["budget_cycles"] = budget_s / period_s
+            entry["missed_ticks"] = int(np.sum(cycles * period_s > budget_s))
+            entry["transform_time_per_tick_max_s"] = float(cycles.max()) * period_s
+            entry["budget_share_max_pct"] = 100.0 * float(cycles.max()) * period_s / budget_s
+        elif entry["available"]:
             f = entry["frequency_hz"]
             entry["budget_cycles"] = f * budget_ticks / fs
             entry["missed_ticks"] = int(np.sum(cycles * fs > f * budget_ticks))

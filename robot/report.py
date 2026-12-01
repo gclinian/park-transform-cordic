@@ -19,7 +19,9 @@ Inputs, all read when the step runs:
   with (SHA-256);
 * ``results/synth`` (:mod:`robot.synth_inputs`): achieved post-synthesis clock
   and cell area per core, used only from synthesis campaigns of the simulated
-  RTL; the SHA-256 of each file read is recorded.
+  RTL, and from the synthesis track's derived tables what limits each clock
+  and the variation between equal runs; the achieved period and area are
+  checked against those tables, and the SHA-256 of each file read is recorded.
 
 Outputs: ``metrics.json``, ``metrics.md``, ``cores.csv`` (one row per core),
 ``core_pairs.csv`` (one row per pair of cores), ``README.md`` (its tables are
@@ -253,6 +255,22 @@ def core_rows(runs: list[dict], comparisons: dict[str, dict], pairs: list[dict],
                     "clock_achieved_note": achieved["reason"] if achieved else "no achieved clock declared"}
         row |= {"area_um2": area["area_um2"], "area_period_ns": area.get("period_ns"),
                 "area_note": (f"campaign {area['campaign']}" if area["available"] else area["reason"])}
+        # Added after the columns above: the achieved period itself and what
+        # the synthesis track measured about it (results/synth, read now).
+        period = achieved.get("period_ns") if achieved and achieved["available"] else None
+        limit = synth_inputs.clock_limit(r["config"], rtl)
+        agree = synth_inputs.agreement(r["config"], period, area["area_um2"], rtl)
+        row |= {"clock_achieved_period_ns": period,
+                "clock_first_fail_below_ns": limit.get("first_fail_below_ns"),
+                "clock_bracket_pct": limit.get("bracket_pct"),
+                "clock_limiting_class_at_first_fail": limit.get("limiting_class_at_first_fail"),
+                "clock_limiting_stage_at_first_fail": limit.get("limiting_stage_at_first_fail"),
+                "reg2reg_slack_at_first_fail_ns": limit.get("reg2reg_slack_at_first_fail_ns"),
+                "in2reg_slack_at_first_fail_ns": limit.get("in2reg_slack_at_first_fail_ns"),
+                "clock_period_inputs_untimed_ns": limit.get("achieved_period_inputs_false_ns"),
+                "clock_limit_note": (f"campaign {limit['achieved_campaign']}" if limit["available"]
+                                     else limit["reason"]),
+                "synthesis_tables_agree": agree["passed"]}
         rows.append(row)
     return rows
 
@@ -290,11 +308,20 @@ def pair_rows(core_traces: dict[str, Trace], params: RobotParams) -> list[dict]:
     return rows
 
 
-def _csv_cell(value) -> str:
+# Numbers read from results/synth, written as read (shortest exact form)
+# instead of rounded to six significant digits.
+EXACT_COLUMNS = frozenset({
+    "area_um2", "clock_achieved_period_ns", "clock_first_fail_below_ns", "clock_bracket_pct",
+    "reg2reg_slack_at_first_fail_ns", "in2reg_slack_at_first_fail_ns", "clock_period_inputs_untimed_ns"})
+
+
+def _csv_cell(value, exact: bool = False) -> str:
     if value is None:
         return ""
     if isinstance(value, bool):
         return "yes" if value else "no"
+    if isinstance(value, float) and exact:
+        return repr(value)
     if isinstance(value, float):
         return format(value, ".6g")
     if isinstance(value, dict):
@@ -307,7 +334,7 @@ def write_csv(path: Path, rows: list[dict]) -> None:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]), lineterminator="\n")
         writer.writeheader()
         for row in rows:
-            writer.writerow({k: _csv_cell(v) for k, v in row.items()})
+            writer.writerow({k: _csv_cell(v, k in EXACT_COLUMNS) for k, v in row.items()})
 
 
 def read_csv_rows(path: Path) -> list[dict[str, str]]:
@@ -371,10 +398,13 @@ def build_metrics(out: Path, params: RobotParams, argv: list[str]) -> tuple[dict
     comparisons = {c["config"]: c for c in record["rtl_vs_model"]}
     pairs = pair_rows(core_traces, params)
     cores = core_rows(runs, comparisons, pairs, rtl)
+    agreement = {c["config"]: synth_inputs.agreement(c["config"], c["clock_achieved_period_ns"],
+                                                     c["area_um2"], rtl) for c in cores}
 
     fault_default = next((f for f in faults if f["config"] == params.fault_config), faults[0] if faults else None)
     all_passed = (all(r["checks_passed"] for r in runs) and all(f["passed"] for f in faults)
-                  and record["convergence"]["passed"] and all(c["passed"] for c in record["rtl_vs_model"]))
+                  and record["convergence"]["passed"] and all(c["passed"] for c in record["rtl_vs_model"])
+                  and all(a["passed"] is not False for a in agreement.values()))
     metrics = {
         "provenance": {
             "command": record["command"],
@@ -397,7 +427,15 @@ def build_metrics(out: Path, params: RobotParams, argv: list[str]) -> tuple[dict
             "revision": synth_inputs.revision_status(rtl),
             "rule": ("achieved clocks and areas are read from results/synth when the report runs; a "
                      "row counts only when its campaign synthesised the RTL the traces were simulated "
-                     "from (rtl_sources.csv) and was a run of the default build (hold_coef 1)"),
+                     "from (rtl_sources.csv) and was a run of the default build (hold_coef 1, "
+                     "constrain_inputs 1); the derived tables (achieved_clock*.csv, critical_paths.csv, "
+                     "inputs_ablation.csv, variation.csv, area_common.csv) only when every campaign "
+                     "synthesised that RTL"),
+            "derived_tables_not_used_because": synth_inputs.derived_tables_usable(rtl),
+            "variation_thresholds_pct": synth_inputs.variation_thresholds(rtl),
+            "timing_stage": next((s for c in cores
+                                  if (s := synth_inputs.clock_limit(c["config"], rtl).get("stage"))), None),
+            "agreement_with_synthesis_tables": agreement,
         },
         "cores": cores,
         "core_pairs": pairs,
@@ -479,10 +517,12 @@ def metrics_markdown(metrics: dict, tuning: dict) -> str:
             "forward latency + inverse latency; software controller time, the turnaround between the "
             "two dependent transactions and transfer time are excluded. The achieved post-synthesis "
             "clock of a configuration is the highest frequency among its rows of the synthesis summary "
-            "that met timing, counted only for synthesis campaigns of the simulated RTL.", "",
+            "that met timing, counted only for synthesis campaigns of the simulated RTL; budget cycles "
+            "and times use the period constraint of that row (the frequency column is rounded to "
+            "0.1 MHz).", "",
             "| Run | Cycles per tick | Cycle source | Clock | Clock kind | Clock (MHz) "
-            "| Budget (cycles) | Missed ticks | Slowest clock meeting budget (kHz) |",
-            "|---|---|---|---|---|---|---|---|---|"]
+            "| Budget (cycles) | Missed ticks | Slowest clock meeting budget (kHz) | Period (ns) |",
+            "|---|---|---|---|---|---|---|---|---|---|"]
     for r in runs:
         if "cycles" not in r:
             continue
@@ -493,9 +533,11 @@ def metrics_markdown(metrics: dict, tuning: dict) -> str:
         for clk in r["budget"]["clocks"]:
             freq = (_fmt(clk["frequency_hz"] / 1e6) if clk["available"]
                     else f"not available ({clk['reason']})")
+            period = (f"{clk['period_ns']:.3f}" if clk.get("period_ns") else
+                      _fmt(1e9 / clk["frequency_hz"]) if clk["available"] else "n/a")
             out.append(f"| {r['run']} | {span} | {source} | {clk['clock']} | {clk['kind']} | {freq} "
                        f"| {_fmt(clk['budget_cycles'], 6)} | {_fmt(clk['missed_ticks'])} "
-                       f"| {_fmt(r['budget']['slowest_clock_meeting_budget_hz'] / 1e3)} |")
+                       f"| {_fmt(r['budget']['slowest_clock_meeting_budget_hz'] / 1e3)} | {period} |")
     clip = [(r["run"], r["measured"]["quantisation_clip_ticks"]) for r in runs
             if "quantisation_clip_ticks" in r["measured"]]
     out += ["", "Quantisation clipping (ticks with a saturated input code): "
@@ -504,6 +546,22 @@ def metrics_markdown(metrics: dict, tuning: dict) -> str:
     files = metrics["synthesis_inputs"]["files_sha256"]
     out += ["", "Synthesis files read (SHA-256): "
             + "; ".join(f"`{name}` {sha[:16] if sha else 'absent'}" for name, sha in files.items()) + "."]
+    agreement = metrics["synthesis_inputs"]["agreement_with_synthesis_tables"]
+    out += ["", "### Same numbers as the synthesis track's tables", "",
+            "The achieved period found above and the cell area at the common clock, against the "
+            "achieved period of `results/synth/achieved_clock*.csv` and the area of "
+            "`results/synth/area_common.csv` for the same configuration.", "",
+            "| Config | Achieved period, robot (ns) | Achieved period, synthesis tables (ns) "
+            "| Area, robot (µm²) | Area, synthesis tables (µm²) | Agree |",
+            "|---|---|---|---|---|---|"]
+    for config, a in agreement.items():
+        cmp = a.get("compared", {})
+        per, area = cmp.get("achieved_period_ns", {}), cmp.get("area_common_um2", {})
+        verdict = "n/a (" + a["reason"] + ")" if a["passed"] is None else _fmt(a["passed"])
+        def num(value, decimals: int) -> str:
+            return "n/a" if value is None else f"{value:.{decimals}f}"
+        out.append(f"| {config} | {num(per.get('robot'), 3)} | {num(per.get('synthesis'), 3)} "
+                   f"| {num(area.get('robot'), 2)} | {num(area.get('synthesis'), 2)} | {verdict} |")
 
     out += ["", "## Differences between cores (measured on the recorded traces)", "",
             "Closed loop: the two runs compared tick by tick. Open loop: the integer model of the second "
