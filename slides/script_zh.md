@@ -1,6 +1,6 @@
 # 講稿（草稿，繁體中文）
 
-**這是草稿，請同學改寫成自己的說法。** 本檔由 `make slides` 從 `slides/content.py` 產生；所有數字都由 `report/claims.py` 從量測結果計算而來，與英文講稿使用同一組數字（每個數字的來源見 `slides/numbers.csv`）。以每分鐘約 240 個音節估計，唸完約需 9:23；各頁時間預算合計 9:20，課程上限為 10:00。方括號內是需要團隊自行填寫的地方。
+**這是草稿，請同學改寫成自己的說法。** 本檔由 `make slides` 從 `slides/content.py` 產生；所有數字都由 `report/claims.py` 從量測結果計算而來，與英文講稿使用同一組數字（每個數字的來源見 `slides/numbers.csv`）。以每分鐘約 240 個音節估計，唸完約需 9:24；各頁時間預算合計 9:20，課程上限為 10:00。方括號內是需要團隊自行填寫的地方。
 
 ## 第 1 頁：Table, folded or pipelined CORDIC: what a robot-joint Park transform costs in hardware
 
@@ -48,7 +48,7 @@ Park 轉換把靜止座標的電流向量轉到轉子座標，也就是把向量
 
 *時間預算 35 秒；本段約 34 秒。數字來源：tech.folding。*
 
-N = 14 時比較摺疊和管線化。摺疊式核心只用 0.52 倍的面積，正反器從 1,619 個降到 354 個，延遲相同，但每 15 個週期才收一筆請求。每次轉換的能量是 3.21 倍，因為時脈、暫存器和漏電都要付 15 個週期；這是閘級估計值。在幾乎一直閒置的機器人裡，它的功耗只有 0.29 倍。
+N = 14 時比較摺疊和管線化。摺疊式核心只用 0.52 倍的面積，正反器從 1,619 個降到 354 個，延遲相同，但每 15 個週期才收一筆請求，所以每次轉換的能量是 3.21 倍，這是閘級估計值。在機器人裡它的功耗只有 0.29 倍，但其中 百分之 99.9 是未做時脈閘控的閒置時脈與漏電。
 
 ## 第 9 頁：Rotating the vector itself removes the four multipliers: 52.3 % less area than fold14, but no faster clock
 
@@ -58,15 +58,15 @@ N = 14 時比較摺疊和管線化。摺疊式核心只用 0.52 倍的面積，�
 
 ## 第 10 頁：Unfolding cuts fold14's time per transform by 34.0 %, then reaches a plateau
 
-*時間預算 30 秒；本段約 30 秒。數字來源：cost.unfold_latency, tech.unfold_folded。*
+*時間預算 30 秒；本段約 29 秒。數字來源：cost.unfold_latency, tech.unfold_folded。*
 
-展開是在一個時脈週期裡串接好幾次微旋轉。摺疊式核心每次轉換需要的週期因此變少，但每個週期變長。fold14 每次轉換的時間從 27 奈秒降到 UNROLL 7 時的 17.82 奈秒，之後就持平。若看單次轉換的延遲，每一種架構都是 UNROLL 2 最好；完全展開的摺疊式 CORDIC，反而比不展開還慢。
+展開是在一個時脈週期裡串接微旋轉。旋轉週期變少，但載入週期還在，所以 fold14 的 II 在 UNROLL 2 時從 15 降到 8，到 UNROLL 14 也只降到 2，而每個週期都變長。每次轉換的時間降到 17.82 奈秒後就持平，面積多了 百分之 49.9。延遲則是 UNROLL 2 最短。
 
-## 第 11 頁：The coefficient hold saves 33.5 % of fold14's energy per transform, but not at the robot's rate
+## 第 11 頁：The coefficient hold cuts fold14's energy per transform from 178.70 pJ to 118.90 pJ, but does not pay at the robot's rate
 
-*時間預算 36 秒；本段約 35 秒。數字來源：arch.hold_motivation, cost.hold, lim.estimates, pnr.energy。*
+*時間預算 36 秒；本段約 36 秒。數字來源：arch.hold_motivation, cost.hold, lim.estimates, pnr.energy。*
 
-這裡的功耗都是工具的估計值。摺疊式 CORDIC 旋轉後的暫存器原本每個時脈都載入，乘法器因此看到每個中間角度。改成結果好了才載入，係數輸入的切換從每次轉換 170.9 次降到 17.9 次，省下 百分之 33.5 的能量。但它的多工器會漏電，每秒超過大約 37 萬次轉換才會降低平均功耗，而機器人每秒只有 2 萬次。
+這些都是工具估計值。摺疊式 CORDIC 旋轉後的暫存器原本每個時脈都載入，乘法器因此看到每個中間角度。改成結果好了才載入，係數輸入的切換從每次轉換 170.9 次降到 17.9 次，每次轉換的能量減少 百分之 33.5。但它的多工器會漏電，依直線估計，每秒超過大約 37 萬次轉換才會降低平均功耗，而機器人每秒只有 2 萬次。
 
 ## 第 12 頁：After layout the clocks move, but not the area ranking or the stage that limits them
 

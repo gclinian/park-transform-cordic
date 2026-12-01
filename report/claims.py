@@ -865,12 +865,34 @@ def _answer(ctx):
 # Class techniques
 # ============================================================================
 
+ENERGY_PARTS = "results/gls/energy_parts.csv"
+SYN_SCRIPT = "syn/dc_synth.tcl"
+
+
+def duty_idle_share(ctx: Context, config: str) -> Val:
+    """Share (%) of a core's robot-duty power estimate that is idle clocking and leakage: the flip-flops'
+    internal power (mostly their clock pins), the clock net and the leakage of every part."""
+    rows = [r for r in ctx.csv(ENERGY_PARTS) if r["config"] == config and r["workload"] == "duty"]
+    tot = sum(float(r["est_total_uw"]) for r in rows)
+    idle = sum(float(r["est_leakage_uw"]) for r in rows) + sum(
+        float(r["est_internal_uw"]) for r in rows if r["kind"] == "flip-flops") + sum(
+        float(r["est_switching_uw"]) for r in rows if r["kind"] == "clock net")
+    return Val(100 * idle / tot, {(ENERGY_PARTS, "est_*_uw (workload duty)")}, True)
+
+
+def compile_commands(ctx: Context) -> list[str]:
+    return [l.strip() for l in ctx.text(SYN_SCRIPT).splitlines()
+            if not l.lstrip().startswith("#") and re.search(r"\bcompile_ultra\b", l)]
+
+
 @claim("tech.folding", "tech", MIXED, "syn",
        [DESIGNS + ": syn_common_area_um2, syn_common_ff, cyc_ii_cycles, cyc_latency_cycles, "
-        "gls_energy_per_transform_pj, pnr_energy_per_transform_pj, gls_duty_power_uw",
-        "results/synth/variation.csv"],
+        "gls_energy_per_transform_pj, pnr_energy_per_transform_pj, gls_duty_power_uw, gls_period_ns",
+        ENERGY_PARTS + ": config, workload duty, kind, est_internal_uw, est_switching_uw, est_leakage_uw, "
+        "est_total_uw", SYN_SCRIPT + ": the compile_ultra command", "results/synth/variation.csv"],
        "folding (resource sharing) makes the core smaller beyond the variation at equal latency and raises the "
-       "energy per transform, post-synthesis and post-route; at the robot duty the folded core draws less power")
+       "energy per transform, post-synthesis and post-route; at the robot duty, where idle clocking and leakage "
+       "dominate an ungated core, the folded core draws less power")
 def _folding(ctx):
     parts, holds = [], True
     for f, p in PAIRS_SCHEDULE:
@@ -891,10 +913,18 @@ def _folding(ctx):
             parts.append(f"{f} against {p}: area x{times(ar)}, {ctx.s(f, 'syn_common_ff')} against "
                          f"{ctx.s(p, 'syn_common_ff')} flip-flops, energy x{times(e1)} and x{times(e2)}, duty power "
                          f"x{times(dp)}")
+    shares = [duty_idle_share(ctx, c) for c in DEFAULTS_ORDER]
+    low = min(shares, key=float)
+    gated = any("-gate_clock" in c for c in compile_commands(ctx))
+    holds &= float(low) >= 99 and not gated and bool(compile_commands(ctx))
     text = ("Folding reuses one micro-rotation stage for all N iterations of the iterated datapath. " + "; ".join(parts)
             + ". A folded core pays its clock, registers and leakage for II cycles per transform: it is smaller but "
-            "spends more energy per transform, and at the robot duty, where the core idles, it draws less power.")
-    vals = {}
+            "spends more energy per transform. The robot-duty power is that of an ungated core clocked at "
+            f"{ns(ctx.v('fold14', 'gls_period_ns'))} for two transforms per tick: idle clocking and leakage make up "
+            f"{pct(low, 1)} or more of it in each of the five designs, so a duty-power ratio is close to the "
+            "flip-flop ratio; clock gating, which this flow does not insert (no -gate_clock in syn/dc_synth.tcl), "
+            "would remove most of it.")
+    vals = {"duty_idle_min": low}
     for f, p in PAIRS_SCHEDULE:
         k = f.rstrip("0123456789")
         vals.update({f"{k}_area_ratio": ratio_val(ctx, f, p, "syn_common_area_um2"),
@@ -908,6 +938,7 @@ def _folding(ctx):
                      f"{k}_energy_post": ratio_val(ctx, f, p, "pnr_energy_per_transform_pj"),
                      f"{k}_duty_power": ratio_val(ctx, f, p, "gls_duty_power_uw"),
                      f"{k}_area": ctx.v(f, "syn_common_area_um2"), f"{k}_area_pipe": ctx.v(p, "syn_common_area_um2")})
+    vals["gls_period"] = ctx.v("fold14", "gls_period_ns")
     return holds, text, vals
 
 
@@ -952,11 +983,13 @@ def _unroll_rows(ctx, arch):
 
 
 @claim("tech.unfold_folded", "tech", DERIVED, "derived_syn",
-       [DESIGNS + ": unroll, time_per_transform_ns, syn_ach_period_ns, syn_ach_area_um2"],
+       [DESIGNS + ": unroll, rotation_cycles, cyc_ii_cycles, time_per_transform_ns, syn_ach_period_ns, "
+        "syn_ach_area_um2"],
        "unfolding the folded cores shortens the time per transform beyond the variation, with a plateau of tied "
-       "UNROLL values, at a larger area")
+       "UNROLL values, at a larger area; the II falls only to ceil(N / UNROLL) + 1")
 def _unfold_folded(ctx):
     parts, holds, vals = [], True, {"period_thr": ctx.period_thr}
+    comb = 100 * ((1 + ctx.th.area_pct / 100) * (1 + ctx.th.period_pct / 100) - 1)
     for arch in ("fold", "rfold"):
         rows = _unroll_rows(ctx, arch)
         u1 = rows[0]
@@ -965,18 +998,35 @@ def _unfold_folded(ctx):
         t1 = ctx.v(u1["config"], "time_per_transform_ns")
         tied = [r["unroll"] for r in rows if r is not best
                 and is_tie(float(r["time_per_transform_ns"]), tb, ctx.th.period_pct)]
-        holds &= (best is not u1 and not is_tie(tb, t1, ctx.th.period_pct) and bool(tied)
+        ii_ok = all(int(r["cyc_ii_cycles"]) == -(-int(r["precision"]) // int(r["unroll"])) + 1 for r in rows)
+        at = {r["unroll"]: ctx.v(r["config"], "syn_ach_area_um2") * ctx.v(r["config"], "time_per_transform_ns")
+              for r in rows}
+        at_best = min(at, key=lambda u: float(at[u]))
+        at_tied = [u for u in at if u != at_best and rel_diff_pct(at[u], at[at_best]) <= comb + 1e-9]
+        holds &= (best is not u1 and not is_tie(tb, t1, ctx.th.period_pct) and bool(tied) and ii_ok
                   and float(best["syn_ach_area_um2"]) > float(u1["syn_ach_area_um2"]))
+        a1, ab = ctx.v(u1["config"], "syn_ach_area_um2"), ctx.v(best["config"], "syn_ach_area_um2")
         vals.update({f"{arch}_t1": t1, f"{arch}_best": tb, f"{arch}_best_unroll": Val(float(best["unroll"]),
                      {(DESIGNS, "unroll")}), f"{arch}_change_pct": 100 * (tb / t1 - 1),
-                     f"{arch}_tied": tied})
-        parts.append(f"{u1['config']}: {ns(t1)} per transform at UNROLL 1, shortest "
+                     f"{arch}_tied": tied, f"{arch}_area_change_pct": 100 * (ab / a1 - 1),
+                     f"{arch}_at_best_unroll": Val(float(at_best), {(DESIGNS, "unroll")}),
+                     f"{arch}_at_tied": at_tied,
+                     **({f"{arch}_at_tied_unroll": Val(float(at_tied[0]), {(DESIGNS, "unroll")})}
+                        if len(at_tied) == 1 else {}),
+                     **{f"{arch}_ii_u{r['unroll']}": ctx.v(r["config"], "cyc_ii_cycles") for r in rows}})
+        parts.append(f"{u1['config']}: II {names(ctx.s(r['config'], 'cyc_ii_cycles') for r in rows)} for UNROLL "
+                     f"{names(r['unroll'] for r in rows)}; {ns(t1)} per transform at UNROLL 1, shortest "
                      f"{ns(tb)} at UNROLL {best['unroll']} ({pct(100 * (tb / t1 - 1))}), "
                      f"tied within the {thr_period(ctx)} period variation with UNROLL {names(tied)}; area "
-                     f"{area(ctx.v(u1['config'], 'syn_ach_area_um2'))} -> {area(ctx.v(best['config'], 'syn_ach_area_um2'))}")
-    text = ("Unfolding (UNROLL micro-rotations per clock) divides a folded core's II by about UNROLL while the chained "
-            "micro-rotations lengthen the period. At each row's achieved clock: " + "; ".join(parts)
-            + ". The time per transform reaches a plateau, not a single optimum.")
+                     f"{area(a1)} -> {area(ab)} ({num(100 * (ab / a1 - 1), '+.1f', '%')}); area x time per transform lowest at "
+                     f"UNROLL {at_best}"
+                     + (f", within the combined area and period variation of UNROLL {names(at_tied)}" if at_tied
+                        else ""))
+    text = ("Unfolding chains UNROLL (U) micro-rotations in one clock period, so a folded core needs C = ceil(N / U) "
+            "rotation cycles plus its load cycle: II = C + 1, while the chained micro-rotations lengthen the period. "
+            "At each row's achieved clock: " + "; ".join(parts)
+            + ". The time per transform reaches a plateau, not a single optimum: the load cycle stays and the "
+            "period grows as the rotation cycles shrink.")
     return holds, text, vals
 
 

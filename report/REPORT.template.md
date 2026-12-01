@@ -123,7 +123,7 @@ The related work lists what each cited figure measures and marks where our predi
 
 **Folding and resource sharing ↔ the iterated datapath.** The CORDIC is an iterated datapath, one micro-rotation applied N times. Folding maps all iterations onto one stage, so its area is paid once and does not grow with N, while II grows to N + 1; one shared datapath also serves both directions. {{claim:conn.folding}}
 
-**Unfolding and pipelining ↔ initiation interval.** Pipelining the unfolded recurrence admits a request every cycle for any N; unfolding a folded core by U divides its rotation cycles, and so its II, at the price of a longer period. II sets a stream's rate; latency only bounds how fast a single loop could run, which in this robot is far above its control rate (section 1). {{claim:conn.ii}}
+**Unfolding and pipelining ↔ initiation interval.** Pipelining the unfolded recurrence admits a request every cycle for any N; unfolding a folded core by U cuts its rotation cycles to C = ceil(N / U), so its II to C + 1 (the load cycle stays), at the price of a longer period. II sets a stream's rate; latency only bounds how fast a single loop could run, which in this robot is far above its control rate (section 1). {{claim:conn.ii}}
 
 **Word length and ROM depth ↔ numerical error.** The table's error is its angle grid, set by the ROM depth; the CORDIC's is its residual angle, set by N; the internal words only have to stay out of the way. {{claim:conn.precision}} The robot trace puts this in proportion: the joint-angle differences between cores are far below the tracking error (section 9), so at this load precision matters for meeting the transform target and folding or pipelining matters for cost.
 

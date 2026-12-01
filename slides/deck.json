@@ -1113,10 +1113,10 @@
     "tech.folding"
    ],
    "basis": {
-    "tech.folding": "makes the core smaller beyond the variation at equal latency and raises the energy per transform"
+    "tech.folding": "makes the core smaller beyond the variation at equal latency and raises the energy per transform, post-synthesis and post-route; at the robot duty, where idle clocking and leakage dominate an ungated core, the folded core draws less power"
    },
-   "notes_en": "Folding against pipelining at N = 14: the folded core keeps ⟦0.52 times‖tech.folding:fold_area_ratio|x2⟧ the area and ⟦354‖tech.folding:fold_ff|int⟧ instead of ⟦1,619‖tech.folding:fold_ff_pipe|int⟧ flip-flops at the same latency, but accepts a request only every ⟦15‖tech.folding:fold_ii|int⟧ cycles. Per transform it spends ⟦3.21 times‖tech.folding:fold_energy_pre|x2⟧ the energy: it pays clock, registers and leakage for ⟦15‖tech.folding:fold_ii|int⟧ cycles; a gate-level estimate. In the robot, where the core is almost always idle, it draws ⟦0.29 times‖tech.folding:fold_duty_power|x2⟧ the power.",
-   "notes_zh": "N = 14 時比較摺疊和管線化。摺疊式核心只用 ⟦0.52 倍‖tech.folding:fold_area_ratio|x2⟧的面積，正反器從 ⟦1,619‖tech.folding:fold_ff_pipe|int⟧ 個降到 ⟦354‖tech.folding:fold_ff|int⟧ 個，延遲相同，但每 ⟦15‖tech.folding:fold_ii|int⟧ 個週期才收一筆請求。每次轉換的能量是 ⟦3.21 倍‖tech.folding:fold_energy_pre|x2⟧，因為時脈、暫存器和漏電都要付 ⟦15‖tech.folding:fold_ii|int⟧ 個週期；這是閘級估計值。在幾乎一直閒置的機器人裡，它的功耗只有 ⟦0.29 倍‖tech.folding:fold_duty_power|x2⟧。",
+   "notes_en": "Folding against pipelining at N = 14: the folded core keeps ⟦0.52 times‖tech.folding:fold_area_ratio|x2⟧ the area and ⟦354‖tech.folding:fold_ff|int⟧ instead of ⟦1,619‖tech.folding:fold_ff_pipe|int⟧ flip-flops at the same latency, but accepts a request only every ⟦15‖tech.folding:fold_ii|int⟧ cycles, so per transform it spends ⟦3.21 times‖tech.folding:fold_energy_pre|x2⟧ the energy, a gate-level estimate. In the robot it draws ⟦0.29 times‖tech.folding:fold_duty_power|x2⟧ the power, but ⟦99.9 percent‖tech.folding:duty_idle_min|pct1⟧ of that is idle clocking and leakage of an ungated core.",
+   "notes_zh": "N = 14 時比較摺疊和管線化。摺疊式核心只用 ⟦0.52 倍‖tech.folding:fold_area_ratio|x2⟧的面積，正反器從 ⟦1,619‖tech.folding:fold_ff_pipe|int⟧ 個降到 ⟦354‖tech.folding:fold_ff|int⟧ 個，延遲相同，但每 ⟦15‖tech.folding:fold_ii|int⟧ 個週期才收一筆請求，所以每次轉換的能量是 ⟦3.21 倍‖tech.folding:fold_energy_pre|x2⟧，這是閘級估計值。在機器人裡它的功耗只有 ⟦0.29 倍‖tech.folding:fold_duty_power|x2⟧，但其中 ⟦百分之 99.9‖tech.folding:duty_idle_min|pct1⟧ 是未做時脈閘控的閒置時脈與漏電。",
    "shapes": [
     {
      "kind": "title",
@@ -1189,7 +1189,7 @@
        "space_before": 6,
        "runs": [
         {
-         "text": "Energy per transform ⟦×3.21‖tech.folding:fold_energy_pre|x2⟧ (estimate): it pays clock, registers and leakage for ⟦15‖tech.folding:fold_ii|int⟧ cycles",
+         "text": "Energy per transform ⟦×3.21‖tech.folding:fold_energy_pre|x2⟧ before layout (estimate): clock, registers and leakage for ⟦15‖tech.folding:fold_ii|int⟧ cycles",
          "size": 20,
          "bold": false,
          "color": "191919"
@@ -1201,7 +1201,7 @@
        "space_before": 6,
        "runs": [
         {
-         "text": "At the robot's duty the folded core draws ⟦×0.29‖tech.folding:fold_duty_power|x2⟧ the power (estimate)",
+         "text": "At the robot's duty ⟦×0.29‖tech.folding:fold_duty_power|x2⟧ the power, but that is idle clocking of an ungated core (estimate)",
          "size": 20,
          "bold": false,
          "color": "191919"
@@ -1439,11 +1439,11 @@
     "tech.unfold_folded"
    ],
    "basis": {
-    "tech.unfold_folded": "with a plateau of tied UNROLL values",
+    "tech.unfold_folded": "with a plateau of tied UNROLL values, at a larger area; the II falls only to ceil(N / UNROLL) + 1",
     "cost.unfold_latency": "only up to UNROLL 2"
    },
-   "notes_en": "Unfolding chains several micro-rotations in one clock period. A folded core then needs fewer cycles per transform, but each cycle gets longer. fold14's time per transform falls from ⟦27 nanoseconds‖tech.unfold_folded:fold_t1|ns3⟧ to ⟦17.82 nanoseconds‖tech.unfold_folded:fold_best|ns3⟧ at UNROLL ⟦7‖tech.unfold_folded:fold_best_unroll|int⟧, and stays flat beyond. For the latency of one transform, UNROLL 2 is best for every kind; fully unfolded, the folded CORDIC is slower than not unfolding at all.",
-   "notes_zh": "展開是在一個時脈週期裡串接好幾次微旋轉。摺疊式核心每次轉換需要的週期因此變少，但每個週期變長。fold14 每次轉換的時間從 ⟦27 奈秒‖tech.unfold_folded:fold_t1|ns3⟧降到 UNROLL ⟦7‖tech.unfold_folded:fold_best_unroll|int⟧ 時的 ⟦17.82 奈秒‖tech.unfold_folded:fold_best|ns3⟧，之後就持平。若看單次轉換的延遲，每一種架構都是 UNROLL 2 最好；完全展開的摺疊式 CORDIC，反而比不展開還慢。",
+   "notes_en": "Unfolding chains micro-rotations per clock. A folded core needs fewer rotation cycles but keeps its load cycle: fold14's II falls from ⟦15‖tech.unfold_folded:fold_ii_u1|int⟧ to ⟦8‖tech.unfold_folded:fold_ii_u2|int⟧ at UNROLL 2 but only to ⟦2‖tech.unfold_folded:fold_ii_u14|int⟧ at UNROLL 14, and each cycle gets longer. Time per transform falls to ⟦17.82 nanoseconds‖tech.unfold_folded:fold_best|ns3⟧ and stays flat, for ⟦49.9 percent‖tech.unfold_folded:fold_area_change_pct|pct1⟧ more area. Latency is shortest at UNROLL 2.",
+   "notes_zh": "展開是在一個時脈週期裡串接微旋轉。旋轉週期變少，但載入週期還在，所以 fold14 的 II 在 UNROLL 2 時從 ⟦15‖tech.unfold_folded:fold_ii_u1|int⟧ 降到 ⟦8‖tech.unfold_folded:fold_ii_u2|int⟧，到 UNROLL 14 也只降到 ⟦2‖tech.unfold_folded:fold_ii_u14|int⟧，而每個週期都變長。每次轉換的時間降到 ⟦17.82 奈秒‖tech.unfold_folded:fold_best|ns3⟧後就持平，面積多了 ⟦百分之 49.9‖tech.unfold_folded:fold_area_change_pct|pct1⟧。延遲則是 UNROLL 2 最短。",
    "shapes": [
     {
      "kind": "title",
@@ -1504,7 +1504,7 @@
        "space_before": 6,
        "runs": [
         {
-         "text": "fold14: ⟦27.000 ns‖tech.unfold_folded:fold_t1|ns3⟧ per transform at UNROLL 1, ⟦17.820 ns‖tech.unfold_folded:fold_best|ns3⟧ at UNROLL ⟦7‖tech.unfold_folded:fold_best_unroll|int⟧, tied with UNROLL 14",
+         "text": "II = C + 1, C = ceil(N / UNROLL): fold14's II ⟦15‖tech.unfold_folded:fold_ii_u1|int⟧ → ⟦8‖tech.unfold_folded:fold_ii_u2|int⟧ at UNROLL 2, → ⟦2‖tech.unfold_folded:fold_ii_u14|int⟧ at UNROLL 14",
          "size": 20,
          "bold": false,
          "color": "191919"
@@ -1516,7 +1516,7 @@
        "space_before": 6,
        "runs": [
         {
-         "text": "The latency of one transform is shortest at UNROLL 2 for every kind",
+         "text": "Time ⟦27.000 ns‖tech.unfold_folded:fold_t1|ns3⟧ → ⟦17.820 ns‖tech.unfold_folded:fold_best|ns3⟧, area +⟦49.9 %‖tech.unfold_folded:fold_area_change_pct|pct1⟧; lowest area × time: UNROLL ⟦2‖tech.unfold_folded:fold_at_best_unroll|int⟧ and ⟦4‖tech.unfold_folded:fold_at_tied_unroll|int⟧, a tie",
          "size": 20,
          "bold": false,
          "color": "191919"
@@ -1528,7 +1528,7 @@
        "space_before": 6,
        "runs": [
         {
-         "text": "Beyond, chained micro-rotations stretch the clock: fold14u14 ⟦46.9 ns‖cost.unfold_latency:fold14u14_ns|ns1⟧ against ⟦32.4 ns‖cost.unfold_latency:fold14_ns|ns1⟧",
+         "text": "Latency is shortest at UNROLL 2 for every kind; fold14u14 ⟦46.9 ns‖cost.unfold_latency:fold14u14_ns|ns1⟧ against ⟦32.4 ns‖cost.unfold_latency:fold14_ns|ns1⟧",
          "size": 20,
          "bold": false,
          "color": "191919"
@@ -1608,8 +1608,8 @@
     "arch.hold_motivation": "with the hold they switch as rarely as in the pipelined core",
     "lim.estimates": "power and energy are tool estimates"
    },
-   "notes_en": "All power figures here are tool estimates. The folded CORDIC's register after the rotation first loaded on every clock, so the multipliers saw every intermediate angle. Holding it until the result is ready cuts their coefficient toggles from ⟦170.9‖arch.hold_motivation:every_edge|f1⟧ to ⟦17.9‖arch.hold_motivation:with_hold|f1⟧ per transform and saves ⟦33.5 percent‖cost.hold:saved_pct|pct1⟧ of the energy per transform. But its multiplexers leak: it lowers average power only above about ⟦370,000‖cost.hold:break_even|rate⟧ transforms per second, and the robot makes ⟦20,000‖cost.hold:duty_rate|rate⟧.",
-   "notes_zh": "這裡的功耗都是工具的估計值。摺疊式 CORDIC 旋轉後的暫存器原本每個時脈都載入，乘法器因此看到每個中間角度。改成結果好了才載入，係數輸入的切換從每次轉換 ⟦170.9‖arch.hold_motivation:every_edge|f1⟧ 次降到 ⟦17.9‖arch.hold_motivation:with_hold|f1⟧ 次，省下 ⟦百分之 33.5‖cost.hold:saved_pct|pct1⟧ 的能量。但它的多工器會漏電，每秒超過大約 ⟦37 萬‖cost.hold:break_even|rate⟧次轉換才會降低平均功耗，而機器人每秒只有 ⟦2 萬‖cost.hold:duty_rate|rate⟧次。",
+   "notes_en": "These are tool estimates. The folded CORDIC's register after the rotation first loaded on every clock, so the multipliers saw every intermediate angle. Holding it until the result is ready cuts their coefficient toggles from ⟦170.9‖arch.hold_motivation:every_edge|f1⟧ to ⟦17.9‖arch.hold_motivation:with_hold|f1⟧ per transform and cuts the energy per transform by ⟦33.5 percent‖cost.hold:saved_pct|pct1⟧. But its multiplexers leak: it lowers average power only above about ⟦370,000‖cost.hold:break_even|rate⟧ transforms per second, a straight-line estimate, and the robot makes ⟦20,000‖cost.hold:duty_rate|rate⟧.",
+   "notes_zh": "這些都是工具估計值。摺疊式 CORDIC 旋轉後的暫存器原本每個時脈都載入，乘法器因此看到每個中間角度。改成結果好了才載入，係數輸入的切換從每次轉換 ⟦170.9‖arch.hold_motivation:every_edge|f1⟧ 次降到 ⟦17.9‖arch.hold_motivation:with_hold|f1⟧ 次，每次轉換的能量減少 ⟦百分之 33.5‖cost.hold:saved_pct|pct1⟧。但它的多工器會漏電，依直線估計，每秒超過大約 ⟦37 萬‖cost.hold:break_even|rate⟧次轉換才會降低平均功耗，而機器人每秒只有 ⟦2 萬‖cost.hold:duty_rate|rate⟧次。",
    "shapes": [
     {
      "kind": "title",
@@ -1629,7 +1629,7 @@
        "space_before": 0.0,
        "runs": [
         {
-         "text": "The coefficient hold saves ⟦33.5 %‖cost.hold:saved_pct|pct1⟧ of fold14's energy per transform, but not at the robot's rate",
+         "text": "The coefficient hold cuts fold14's energy per transform from ⟦178.70 pJ‖cost.hold:without|pj2⟧ to ⟦118.90 pJ‖cost.hold:measured|pj2⟧, but does not pay at the robot's rate",
          "size": 28,
          "bold": true,
          "color": "191919"
@@ -1694,7 +1694,7 @@
        "space_before": 6,
        "runs": [
         {
-         "text": "It lowers power only above about ⟦370,000‖cost.hold:break_even|rate⟧ transforms/s; the robot makes ⟦20,000‖cost.hold:duty_rate|rate⟧",
+         "text": "Pays only above about ⟦370,000‖cost.hold:break_even|rate⟧ transforms/s (straight-line estimate); the robot makes ⟦20,000‖cost.hold:duty_rate|rate⟧",
          "size": 20,
          "bold": false,
          "color": "191919"

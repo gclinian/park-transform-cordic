@@ -185,23 +185,26 @@ SLIDES = [
         "{tech.folding:fold_ii_pipe|int} to {tech.folding:fold_ii|int}",
         lines=["Same latency, {tech.folding:fold_latency|int} cycles; {tech.folding:fold_ff|int} flip-flops instead "
                "of {tech.folding:fold_ff_pipe|int}",
-               "Energy per transform {tech.folding:fold_energy_pre|x2} (estimate): it pays clock, registers and "
-               "leakage for {tech.folding:fold_ii|int} cycles",
-               "At the robot's duty the folded core draws {tech.folding:fold_duty_power|x2} the power (estimate)"],
+               "Energy per transform {tech.folding:fold_energy_pre|x2} before layout (estimate): clock, registers "
+               "and leakage for {tech.folding:fold_ii|int} cycles",
+               "At the robot's duty {tech.folding:fold_duty_power|x2} the power, but that is idle clocking of an "
+               "ungated core (estimate)"],
         figure="folding",
         basis={"tech.folding": "makes the core smaller beyond the variation at equal latency and raises the energy "
-                               "per transform"},
+                               "per transform, post-synthesis and post-route; at the robot duty, where idle clocking "
+                               "and leakage dominate an ungated core, the folded core draws less power"},
         notes_en="Folding against pipelining at N = 14: the folded core keeps {tech.folding:fold_area_ratio|x2} "
                  "the area and {tech.folding:fold_ff|int} instead of {tech.folding:fold_ff_pipe|int} flip-flops at "
-                 "the same latency, but accepts a request only every {tech.folding:fold_ii|int} cycles. Per transform "
-                 "it spends {tech.folding:fold_energy_pre|x2} the energy: it pays clock, registers and leakage for "
-                 "{tech.folding:fold_ii|int} cycles; a gate-level estimate. In the robot, where the core is almost "
-                 "always idle, it draws {tech.folding:fold_duty_power|x2} the power.",
+                 "the same latency, but accepts a request only every {tech.folding:fold_ii|int} cycles, so per "
+                 "transform it spends {tech.folding:fold_energy_pre|x2} the energy, a gate-level estimate. In the "
+                 "robot it draws {tech.folding:fold_duty_power|x2} the power, but {tech.folding:duty_idle_min|pct1} "
+                 "of that is idle clocking and leakage of an ungated core.",
         notes_zh="N = 14 時比較摺疊和管線化。摺疊式核心只用 {tech.folding:fold_area_ratio|x2}的面積，正反器從 "
                  "{tech.folding:fold_ff_pipe|int} 個降到 {tech.folding:fold_ff|int} 個，延遲相同，但每 "
-                 "{tech.folding:fold_ii|int} 個週期才收一筆請求。每次轉換的能量是 "
-                 "{tech.folding:fold_energy_pre|x2}，因為時脈、暫存器和漏電都要付 {tech.folding:fold_ii|int} 個週期；"
-                 "這是閘級估計值。在幾乎一直閒置的機器人裡，它的功耗只有 {tech.folding:fold_duty_power|x2}。",
+                 "{tech.folding:fold_ii|int} 個週期才收一筆請求，所以每次轉換的能量是 "
+                 "{tech.folding:fold_energy_pre|x2}，這是閘級估計值。在機器人裡它的功耗只有 "
+                 "{tech.folding:fold_duty_power|x2}，但其中 {tech.folding:duty_idle_min|pct1} 是未做時脈閘控的閒置"
+                 "時脈與漏電。",
     ),
     SlideText(
         "rotator", 35, "wide",
@@ -235,49 +238,54 @@ SLIDES = [
         "unfolding", 30, "wide",
         "Unfolding cuts fold14's time per transform by {tech.unfold_folded:fold_change_pct|apct1}, then reaches "
         "a plateau",
-        lines=["fold14: {tech.unfold_folded:fold_t1|ns3} per transform at UNROLL 1, "
-               "{tech.unfold_folded:fold_best|ns3} at UNROLL {tech.unfold_folded:fold_best_unroll|int}, tied with "
-               "UNROLL {tech.unfold_folded:fold_tied|name}",
-               "The latency of one transform is shortest at UNROLL 2 for every kind",
-               "Beyond, chained micro-rotations stretch the clock: fold14u14 {cost.unfold_latency:fold14u14_ns|ns1} "
+        lines=["II = C + 1, C = ceil(N / UNROLL): fold14's II {tech.unfold_folded:fold_ii_u1|int} → "
+               "{tech.unfold_folded:fold_ii_u2|int} at UNROLL 2, → {tech.unfold_folded:fold_ii_u14|int} at UNROLL 14",
+               "Time {tech.unfold_folded:fold_t1|ns3} → {tech.unfold_folded:fold_best|ns3}, area "
+               "+{tech.unfold_folded:fold_area_change_pct|pct1}; lowest area × time: UNROLL "
+               "{tech.unfold_folded:fold_at_best_unroll|int} and {tech.unfold_folded:fold_at_tied_unroll|int}, a tie",
+               "Latency is shortest at UNROLL 2 for every kind; fold14u14 {cost.unfold_latency:fold14u14_ns|ns1} "
                "against {cost.unfold_latency:fold14_ns|ns1}"],
         figure="unfolding",
-        basis={"tech.unfold_folded": "with a plateau of tied UNROLL values",
+        basis={"tech.unfold_folded": "with a plateau of tied UNROLL values, at a larger area; the II falls only to "
+                                     "ceil(N / UNROLL) + 1",
                "cost.unfold_latency": "only up to UNROLL 2"},
-        notes_en="Unfolding chains several micro-rotations in one clock period. A folded core then needs fewer "
-                 "cycles per transform, but each cycle gets longer. fold14's time per transform falls from "
-                 "{tech.unfold_folded:fold_t1|ns3} to {tech.unfold_folded:fold_best|ns3} at UNROLL "
-                 "{tech.unfold_folded:fold_best_unroll|int}, and stays flat beyond. For the latency of one transform, "
-                 "UNROLL 2 is best for every kind; fully unfolded, the folded CORDIC is slower than not unfolding at "
-                 "all.",
-        notes_zh="展開是在一個時脈週期裡串接好幾次微旋轉。摺疊式核心每次轉換需要的週期因此變少，但每個週期變長。"
-                 "fold14 每次轉換的時間從 {tech.unfold_folded:fold_t1|ns3}降到 UNROLL "
-                 "{tech.unfold_folded:fold_best_unroll|int} 時的 {tech.unfold_folded:fold_best|ns3}，之後就持平。"
-                 "若看單次轉換的延遲，每一種架構都是 UNROLL 2 最好；完全展開的摺疊式 CORDIC，反而比不展開還慢。",
+        claims=["tech.unfold_folded"],
+        notes_en="Unfolding chains micro-rotations per clock. A folded core needs fewer rotation "
+                 "cycles but keeps its load cycle: fold14's II falls from "
+                 "{tech.unfold_folded:fold_ii_u1|int} to {tech.unfold_folded:fold_ii_u2|int} at UNROLL 2 but only to "
+                 "{tech.unfold_folded:fold_ii_u14|int} at UNROLL 14, and each cycle gets longer. Time per "
+                 "transform falls to {tech.unfold_folded:fold_best|ns3} and stays flat, for "
+                 "{tech.unfold_folded:fold_area_change_pct|pct1} more area. Latency is shortest at UNROLL 2.",
+        notes_zh="展開是在一個時脈週期裡串接微旋轉。旋轉週期變少，但載入週期還在，所以 fold14 "
+                 "的 II 在 UNROLL 2 時從 {tech.unfold_folded:fold_ii_u1|int} 降到 "
+                 "{tech.unfold_folded:fold_ii_u2|int}，到 UNROLL 14 也只降到 {tech.unfold_folded:fold_ii_u14|int}，"
+                 "而每個週期都變長。每次轉換的時間降到 {tech.unfold_folded:fold_best|ns3}後就持平，面積多了 "
+                 "{tech.unfold_folded:fold_area_change_pct|pct1}。延遲則是 UNROLL 2 最短。",
     ),
     SlideText(
         "power", 36, "wide",
-        "The coefficient hold saves {cost.hold:saved_pct|pct1} of fold14's energy per transform, but not at the "
-        "robot's rate",
+        "The coefficient hold cuts fold14's energy per transform from {cost.hold:without|pj2} to "
+        "{cost.hold:measured|pj2}, but does not pay at the robot's rate",
         lines=["Without the hold the multipliers' coefficient inputs toggle {arch.hold_motivation:every_edge|f1} "
                "times per transform; with it {arch.hold_motivation:with_hold|f1}",
                "Its multiplexers add {cost.hold:area|area} and {cost.hold:leakage|uw2} of leakage",
-               "It lowers power only above about {cost.hold:break_even|rate} transforms/s; the robot makes "
-               "{cost.hold:duty_rate|rate}"],
+               "Pays only above about {cost.hold:break_even|rate} transforms/s (straight-line estimate); the "
+               "robot makes {cost.hold:duty_rate|rate}"],
         figure="power",
         basis={"cost.hold": "saves energy per transform at full rate but raises power at the robot's rate",
                "arch.hold_motivation": "with the hold they switch as rarely as in the pipelined core",
                "lim.estimates": "power and energy are tool estimates"},
-        notes_en="All power figures here are tool estimates. The folded CORDIC's register after the rotation first "
+        notes_en="These are tool estimates. The folded CORDIC's register after the rotation first "
                  "loaded on every clock, so the multipliers saw every intermediate angle. Holding it until the result "
                  "is ready cuts their coefficient toggles from {arch.hold_motivation:every_edge|f1} to "
-                 "{arch.hold_motivation:with_hold|f1} per transform and saves {cost.hold:saved_pct|pct1} of the "
-                 "energy per transform. But its multiplexers leak: it lowers average power only above about "
-                 "{cost.hold:break_even|rate} transforms per second, and the robot makes {cost.hold:duty_rate|rate}.",
-        notes_zh="這裡的功耗都是工具的估計值。摺疊式 CORDIC 旋轉後的暫存器原本每個時脈都載入，乘法器因此看到每個"
+                 "{arch.hold_motivation:with_hold|f1} per transform and cuts the energy per transform by "
+                 "{cost.hold:saved_pct|pct1}. But its multiplexers leak: it lowers average power only above about "
+                 "{cost.hold:break_even|rate} transforms per second, a straight-line estimate, and the robot makes "
+                 "{cost.hold:duty_rate|rate}.",
+        notes_zh="這些都是工具估計值。摺疊式 CORDIC 旋轉後的暫存器原本每個時脈都載入，乘法器因此看到每個"
                  "中間角度。改成結果好了才載入，係數輸入的切換從每次轉換 {arch.hold_motivation:every_edge|f1} 次"
-                 "降到 {arch.hold_motivation:with_hold|f1} 次，省下 {cost.hold:saved_pct|pct1} 的能量。但它的多工器"
-                 "會漏電，每秒超過大約 {cost.hold:break_even|rate}次轉換才會降低平均功耗，而機器人每秒只有 "
+                 "降到 {arch.hold_motivation:with_hold|f1} 次，每次轉換的能量減少 {cost.hold:saved_pct|pct1}。但它的多工器"
+                 "會漏電，依直線估計，每秒超過大約 {cost.hold:break_even|rate}次轉換才會降低平均功耗，而機器人每秒只有 "
                  "{cost.hold:duty_rate|rate}次。",
     ),
     SlideText(

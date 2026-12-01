@@ -573,6 +573,7 @@ def _cost_hold(ctx):
                        "total_elsewhere_largest_part_pj"))
     tot = _hold(ctx, "fold14", "total_pj")
     saved = -ctx.cv(GLS_HOLD, tot, "hold1_minus_hold0", "total_pj")
+    e0 = ctx.cv(GLS_HOLD, tot, "hold_coef_0", "total_pj")
     area_h = _hold(ctx, "fold14", "area_hold_um2")
     leak = _hold(ctx, "fold14", "duty_leakage_hold_uw")
     rate = _first(ctx.csv(GLS_HOLD_RATE), pair="fold14")
@@ -581,16 +582,17 @@ def _cost_hold(ctx):
     dpow = ctx.cv(GLS_HOLD_RATE, rate, "hold_parts_duty_difference_uw")
     holds = gap <= noise and saved > 0 and be > duty and dpow > 0
     text = (f"The coefficient hold of fold14 (gate-level estimates): a rule from an earlier analysis, applied to the "
-            f"HOLD_COEF = 0 measurement, predicts {num(pred, '.2f', 'pJ')} per transform with the hold; measured: "
+            f"HOLD_COEF = 0 measurement, predicts {num(pred, '.2f', 'pJ')} per transform with the hold; the gate-level analysis gives "
             f"{num(meas, '.2f', 'pJ')}, closer than the {num(noise, '.2f', 'pJ')} by which the two netlists differ "
             f"in a part the hold does not touch. It saves {num(saved, '.2f', 'pJ')} "
             f"({pct(-ctx.cv(GLS_HOLD, tot, 'change_pct', 'total_pj'))}) per transform at full rate, but its multiplexers add "
             f"{num(ctx.cv(GLS_HOLD, area_h, 'hold1_minus_hold0', 'area_hold_um2'), ',.2f', 'um^2')} "
             f"({pct(ctx.cv(GLS_HOLD, area_h, 'change_pct_of_core', 'area_hold_um2'), 2)} of the core) and "
             f"{num(ctx.cv(GLS_HOLD, leak, 'hold1_minus_hold0', 'duty_leakage_hold_uw'), '.2f', 'uW')} of leakage, so it lowers average power "
-            f"only above about {cnt(be)} transforms per second; at the robot's {cnt(duty)} per second the parts it "
+            f"only above about {cnt(be)} transforms per second (a straight line between the duty and the full-rate "
+            f"analysis, no analysis at the rates between); at the robot's {cnt(duty)} per second the parts it "
             f"changes draw {num(dpow, '.2f', 'uW')} more.")
-    return holds, text, {"predicted": pred, "measured": meas, "noise": noise, "saved": saved,
+    return holds, text, {"predicted": pred, "measured": meas, "noise": noise, "saved": saved, "without": e0,
                          "saved_pct": -ctx.cv(GLS_HOLD, tot, "change_pct", "total_pj"),
                          "area": ctx.cv(GLS_HOLD, area_h, "hold1_minus_hold0", "area_hold_um2"),
                          "area_pct": ctx.cv(GLS_HOLD, area_h, "change_pct_of_core", "area_hold_um2"),

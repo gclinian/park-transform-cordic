@@ -49,7 +49,7 @@ ALLOWED = [
     (r"\b16-bit\b|\b16 位元|\b14 fractional bits\b", "contract word widths (SPEC.md 1, docs/DESIGN.md 3)"),
     (r"\b16 x 18\b", "the multiplier operand widths (docs/DESIGN.md 3.2)"),
     (r"\bN = 14\b", "the brief's default iteration count (SPEC.md 2)"),
-    (r"\bII = (?:1|N \+ 1)\b", "the contract's II formulas (docs/DESIGN.md 3.6)"),
+    (r"\bII = (?:1|N \+ 1|C \+ 1)\b", "the contract's II formulas (docs/DESIGN.md 3.6, 9.1)"),
     (r"\bUNROLL (?:1|2|14)\b", "UNROLL values named by the claim statements (params/manifest.json)"),
     (r"\b65,536\b", "the number of 16-bit angle codes (SPEC.md 3)"),
     (r"\b45 (?:degrees?|度)", "the brief's lift angle (SPEC.md 4)"),
