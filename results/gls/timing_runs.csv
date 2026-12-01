@@ -1,28 +1,64 @@
 config,period_ps,stage,pass,transactions,delivered,mismatches,x_outputs,losses,duplicates,stale,latency_errors,testbench_errors,latency_gls,ii_gls,events_equal_rtl,aborted_on_x_control,setup_violations,hold_violations,other_violations,violations_at_reset_edges,first_violation_edge,first_violation,most_violated_registers
-lut256,1900,common,yes,40401,40397,0,0,0,0,0,0,0,4,1,yes,no,0,0,0,1,,,
-lut256,1890,fine,yes,40401,40397,0,0,0,0,0,0,0,4,1,yes,no,0,0,0,0,,,
-lut256,1880,fine,yes,40401,40397,0,0,0,0,0,0,0,4,1,yes,no,0,0,0,0,,,
-lut256,1870,fine,yes,40401,40397,0,0,0,0,0,0,0,4,1,yes,no,0,0,0,1,,,
-lut256,1860,fine,yes,40401,40397,0,0,0,0,0,0,0,4,1,yes,no,0,0,0,1,,,
-lut256,1850,coarse,no,40401,40397,1,1,0,0,0,0,1,4,1,no,no,1,0,0,1,7461,setup u_dp/p_xc_reg_24_,u_dp/p_xc(1)
-lut256,1800,coarse,no,40401,40397,292,292,0,0,0,0,292,4,1,no,no,362,0,0,3,493,setup u_dp/p_yc_reg_24_,u_dp/p_xc(187) u_dp/p_ys(70) u_dp/p_yc(64) u_dp/p_xs(41)
-lut256,1750,coarse,no,40401,40397,3860,3607,0,0,0,0,3607,4,1,no,no,5115,0,0,0,53,setup u_dp/p_yc_reg_29_,u_dp/p_xc(2253) u_dp/p_yc(1075) u_dp/p_ys(1058) u_dp/p_xs(729)
-lut256,1700,coarse,no,40401,40397,13825,10888,0,0,0,0,10888,4,1,no,no,17047,0,0,2,2,setup u_dp/p_yc_reg_32_,u_dp/p_xc(6339) u_dp/p_yc(4154) u_dp/p_ys(3724) u_dp/p_xs(2807)
+lut256,1900,common,yes,40401,40397,0,0,0,0,0,0,0,4,1,yes,no,0,0,0,2,,,
+lut256,1850,coarse,yes,40401,40397,0,0,0,0,0,0,0,4,1,yes,no,0,0,0,2,,,
+lut256,1840,fine,no,40401,40397,2,2,0,0,0,0,2,4,1,no,no,2,0,0,1,29736,setup u_dp/p_yc_reg_25_,u_dp/p_yc(2)
+lut256,1830,fine,no,40401,40397,10,10,0,0,0,0,9,4,1,no,no,11,0,0,1,4448,setup u_dp/p_xc_reg_24_,u_dp/p_yc(6) u_dp/p_xc(4) u_dp/p_xs(1)
+lut256,1820,fine,no,40401,40397,46,46,0,0,0,0,9,4,1,no,no,49,0,0,1,2418,setup u_dp/p_ys_reg_22_,u_dp/p_xc(23) u_dp/p_yc(12) u_dp/p_ys(10) u_dp/p_xs(4)
+lut256,1810,fine,no,40401,40397,101,101,0,0,0,0,9,4,1,no,no,106,0,0,1,1533,setup u_dp/p_ys_reg_22_,u_dp/p_xc(49) u_dp/p_yc(26) u_dp/p_ys(23) u_dp/p_xs(8)
+lut256,1800,coarse,no,40401,40397,210,210,0,0,0,0,9,4,1,no,no,234,0,0,0,889,setup u_dp/p_ys_reg_24_,u_dp/p_xc(90) u_dp/p_yc(69) u_dp/p_ys(56) u_dp/p_xs(19)
+lut256,1750,coarse,no,40401,40397,2727,2539,0,0,0,0,9,4,1,no,no,4270,0,0,0,24,setup u_dp/v_reg_14_,u_dp/p_yc(1094) u_dp/p_xc(1077) u_dp/p_ys(930) u_dp/u(606)
+lut256,1700,coarse,no,40401,40397,12985,10904,0,0,0,0,9,4,1,no,no,24206,0,0,3,2,setup u_dp/p_xc_reg_32_,u_dp/u(9026) u_dp/p_yc(4363) u_dp/p_xc(3998) u_dp/p_ys(3370)
 fold14,1900,common,yes,40401,40399,0,0,0,0,0,0,0,18,15,yes,no,0,0,0,0,,,
-fold14,1850,coarse,yes,40401,40399,0,0,0,0,0,0,0,18,15,yes,no,0,0,0,0,,,
-fold14,1840,fine,no,40401,40399,0,0,0,0,0,0,0,18,15,yes,no,1,0,0,0,538659,setup u_dp/p_ys_reg_25_,u_dp/p_ys(1)
-fold14,1830,fine,no,40401,40399,0,0,0,0,0,0,0,18,15,yes,no,7,0,0,0,16217,setup u_dp/p_xc_reg_30_,u_dp/p_ys(5) u_dp/p_xc(2)
-fold14,1820,fine,no,40401,40399,0,0,0,0,0,0,0,18,15,yes,no,34,0,0,0,9437,setup u_dp/p_xc_reg_24_,u_dp/p_ys(17) u_dp/p_xc(7) u_dp/p_xs(6) u_dp/p_yc(4)
-fold14,1810,fine,no,40401,40399,45,45,0,0,0,0,45,18,15,no,no,4016,0,0,0,37,setup g_fold_u_trig/rot_reg_y__15_,u_dp/p_ys(3537) u_dp/p_xs(319) u_dp/p_yc(94) g_fold_u_trig/rot.y(53)
-fold14,1800,coarse,no,40401,40399,45,45,0,0,0,0,45,18,15,no,no,13100,0,0,0,37,setup g_fold_u_trig/rot_reg_y__15_,u_dp/p_ys(7787) u_dp/p_xs(3799) u_dp/p_xc(1070) u_dp/p_yc(338)
-fold14,1750,coarse,no,40401,40399,337,337,0,0,0,0,337,18,15,no,no,117448,0,0,0,34,setup g_fold_u_trig/rot_reg_y__15_,u_dp/p_xc(51014) u_dp/p_xs(35928) u_dp/p_yc(15400) u_dp/p_ys(14676)
-fold14,1700,coarse,no,40401,40399,3517,3289,0,0,0,0,3289,18,15,no,no,228412,0,0,0,7,setup u_dp/p_yc_reg_28_,u_dp/p_xs(71676) u_dp/p_xc(54465) u_dp/p_yc(49435) u_dp/p_ys(47381)
+fold14,1890,fine,yes,40401,40399,0,0,0,0,0,0,0,18,15,yes,no,0,0,0,0,,,
+fold14,1880,fine,yes,40401,40399,0,0,0,0,0,0,0,18,15,yes,no,0,0,0,0,,,
+fold14,1870,fine,yes,40401,40399,0,0,0,0,0,0,0,18,15,yes,no,0,0,0,0,,,
+fold14,1860,fine,yes,40401,40399,0,0,0,0,0,0,0,18,15,yes,no,0,0,0,0,,,
+fold14,1850,coarse,no,40401,40399,2,2,0,0,0,0,2,18,15,no,no,2,0,0,0,152326,setup u_dp/p_xc_reg_24_,u_dp/p_xc(2)
+fold14,1800,coarse,no,40401,40399,466,463,0,0,0,0,9,18,15,no,no,546,0,0,0,8206,setup u_dp/p_xc_reg_26_,u_dp/p_ys(164) u_dp/p_xs(144) u_dp/p_yc(118) u_dp/p_xc(93)
+fold14,1750,coarse,no,40401,40399,6945,5850,0,0,0,0,9,18,15,no,no,7870,0,0,0,12,setup g_fold_u_trig/rot_reg_x__18_,u_dp/p_yc(1776) u_dp/p_ys(1694) u_dp/p_xs(1687) g_fold_u_trig/rot.x(1151)
+fold14,1700,coarse,no,40401,40399,25293,22152,0,0,0,0,9,18,15,no,no,38370,0,0,1,15,setup g_fold_u_trig/rot_reg_y__18_,u_dp/v(7680) g_fold_u_trig/rot.x(6389) u_dp/p_xs(5739) u_dp/p_yc(5690)
+fold14-hold0,1900,common,yes,40401,40399,0,0,0,0,0,0,0,18,15,yes,no,0,0,0,0,,,
+fold14-hold0,1890,fine,yes,40401,40399,0,0,0,0,0,0,0,18,15,yes,no,0,0,0,0,,,
+fold14-hold0,1880,fine,yes,40401,40399,0,0,0,0,0,0,0,18,15,yes,no,0,0,0,0,,,
+fold14-hold0,1870,fine,yes,40401,40399,0,0,0,0,0,0,0,18,15,yes,no,0,0,0,0,,,
+fold14-hold0,1860,fine,yes,40401,40399,0,0,0,0,0,0,0,18,15,yes,no,0,0,0,0,,,
+fold14-hold0,1850,coarse,no,40401,40399,0,0,0,0,0,0,0,18,15,yes,no,5,0,0,0,54707,setup u_dp/p_xs_reg_24_,u_dp/p_xs(3) u_dp/p_xc(2)
+fold14-hold0,1800,coarse,no,40401,40399,0,0,0,0,0,0,0,18,15,yes,no,2300,0,0,0,4328,setup u_dp/p_xs_reg_32_,u_dp/p_xs(2102) u_dp/p_xc(125) u_dp/p_yc(46) u_dp/p_ys(27)
+fold14-hold0,1750,coarse,no,40401,40399,2552,2535,0,0,0,0,9,18,15,no,no,93646,0,0,0,12,setup g_fold_u_trig/rot_reg_x__18_,u_dp/p_xc(30545) u_dp/p_yc(27966) u_dp/p_xs(16578) u_dp/p_ys(15903)
+fold14-hold0,1700,coarse,no,40401,40399,8312,6358,0,0,0,0,9,18,15,no,no,232205,0,0,0,15,setup g_fold_u_trig/rot_reg_y__18_,u_dp/p_ys(68345) u_dp/p_xc(54283) u_dp/p_yc(53090) u_dp/p_xs(48761)
 pipe14,1900,common,yes,40401,40393,0,0,0,0,0,0,0,18,1,yes,no,0,0,0,0,,,
-pipe14,1890,fine,yes,40401,40393,0,0,0,0,0,0,0,18,1,yes,no,0,0,0,0,,,
-pipe14,1880,fine,yes,40401,40393,0,0,0,0,0,0,0,18,1,yes,no,0,0,0,0,,,
-pipe14,1870,fine,yes,40401,40393,0,0,0,0,0,0,0,18,1,yes,no,0,0,0,0,,,
-pipe14,1860,fine,yes,40401,40393,0,0,0,0,0,0,0,18,1,yes,no,0,0,0,0,,,
-pipe14,1850,coarse,no,40401,40393,2,2,0,0,0,0,2,18,1,no,no,2,0,0,0,46272,setup u_dp/p_ys_reg_24_,u_dp/p_ys(2)
-pipe14,1800,coarse,no,40401,40393,279,277,0,0,0,0,277,18,1,no,no,313,0,0,0,662,setup u_dp/p_xc_reg_16_,u_dp/p_ys(119) u_dp/p_yc(78) u_dp/p_xs(63) u_dp/p_xc(53)
-pipe14,1750,coarse,no,40401,40393,3760,3559,0,0,0,0,3559,18,1,no,no,4451,0,0,0,57,setup u_dp/p_yc_reg_30_,u_dp/p_xs(1532) u_dp/p_ys(1217) u_dp/p_xc(896) u_dp/p_yc(763)
-pipe14,1700,coarse,no,40401,40393,13380,10637,0,0,0,0,10637,18,1,no,no,15759,0,0,0,16,setup u_dp/p_xc_reg_32_,u_dp/p_xs(4548) u_dp/p_ys(4199) u_dp/p_xc(3644) u_dp/p_yc(3250)
+pipe14,1850,coarse,yes,40401,40393,0,0,0,0,0,0,0,18,1,yes,no,0,0,0,0,,,
+pipe14,1840,fine,no,40401,40393,3,3,0,0,0,0,3,18,1,no,no,3,0,0,0,37116,setup u_dp/p_ys_reg_26_,u_dp/p_ys(3)
+pipe14,1830,fine,no,40401,40393,21,21,0,0,0,0,9,18,1,no,no,25,0,0,0,2125,setup u_dp/p_yc_reg_24_,u_dp/p_yc(11) u_dp/p_xc(6) u_dp/p_ys(5) u_dp/p_xs(3)
+pipe14,1820,fine,no,40401,40393,54,54,0,0,0,0,9,18,1,no,no,66,0,0,0,1485,setup u_dp/p_yc_reg_27_,u_dp/p_yc(27) u_dp/p_xc(16) u_dp/p_ys(12) u_dp/p_xs(11)
+pipe14,1810,fine,no,40401,40393,142,142,0,0,0,0,9,18,1,no,no,167,0,0,0,1165,setup u_dp/p_ys_reg_26_,u_dp/p_yc(59) u_dp/p_xc(43) u_dp/p_xs(35) u_dp/p_ys(30)
+pipe14,1800,coarse,no,40401,40393,312,312,0,0,0,0,9,18,1,no,no,370,0,0,0,16,setup u_dp/p_yc_reg_32_,u_dp/p_yc(139) u_dp/p_xs(93) u_dp/p_xc(82) u_dp/p_ys(56)
+pipe14,1750,coarse,no,40401,40393,3174,2852,0,0,0,0,9,18,1,no,no,3742,0,0,0,129,setup u_dp/p_ys_reg_30_,u_dp/p_yc(1178) u_dp/p_xc(875) u_dp/p_xs(808) u_dp/p_ys(781)
+pipe14,1700,coarse,no,40401,40393,12106,9849,0,0,0,0,9,18,1,no,no,14549,0,0,0,11,setup g_pipe_u_trig/rot_y_reg_11__23_,u_dp/p_yc(4008) u_dp/p_xs(3409) u_dp/p_xc(3402) u_dp/p_ys(3380)
+rfold14,1900,common,yes,40401,40399,0,0,0,0,0,0,0,16,15,yes,no,0,0,0,0,,,
+rfold14,1850,coarse,yes,40401,40399,0,0,0,0,0,0,0,16,15,yes,no,0,0,0,0,,,
+rfold14,1840,fine,no,40401,40399,2,2,0,0,0,0,2,16,15,no,no,2,0,0,0,100304,setup g_rfold_u_rot/rot_reg_y__18_,g_rfold_u_rot/rot.y(1) g_rfold_u_rot/rot.x(1)
+rfold14,1830,fine,no,40401,40399,50,50,0,0,0,0,9,16,15,no,no,69,0,0,0,168,setup g_rfold_u_rot/rot_reg_x__21_,g_rfold_u_rot/rot.x(65) g_rfold_u_rot/rot.y(4)
+rfold14,1820,fine,no,40401,40399,145,145,0,0,0,0,9,16,15,no,no,195,0,0,0,134,setup g_rfold_u_rot/rot_reg_y__24_,g_rfold_u_rot/rot.x(163) g_rfold_u_rot/rot.y(32)
+rfold14,1810,fine,no,40401,40399,585,585,0,0,0,0,9,16,15,no,no,707,0,0,0,15,setup g_rfold_u_rot/rot_reg_x__21_,g_rfold_u_rot/rot.x(577) g_rfold_u_rot/rot.y(130)
+rfold14,1800,coarse,no,40401,40399,1385,1385,0,0,0,0,9,16,15,no,no,1584,0,0,0,15,setup g_rfold_u_rot/rot_reg_x__21_,g_rfold_u_rot/rot.x(1114) g_rfold_u_rot/rot.y(470)
+rfold14,1750,coarse,no,40401,40399,13504,12546,0,0,0,0,9,16,15,no,no,15029,0,0,0,12,setup g_rfold_u_rot/rot_reg_x__19_,g_rfold_u_rot/rot.x(9523) g_rfold_u_rot/rot.y(5349) g_rfold_u_rot/rot.z(157)
+rfold14,1700,coarse,no,40401,40399,31490,27245,0,0,0,0,9,16,15,no,no,40086,0,0,1,11,setup g_rfold_u_rot/rot_reg_x__21_,g_rfold_u_rot/rot.x(23180) g_rfold_u_rot/rot.y(16188) g_rfold_u_rot/rot.z(718)
+rfold14-hold0,1900,common,yes,40401,40399,0,0,0,0,0,0,0,16,15,yes,no,0,0,0,0,,,
+rfold14-hold0,1850,coarse,yes,40401,40399,0,0,0,0,0,0,0,16,15,yes,no,0,0,0,0,,,
+rfold14-hold0,1840,fine,no,40401,40399,26,26,0,0,0,0,9,16,15,no,no,27,0,0,0,25049,setup g_rfold_u_rot/rot_reg_y__10_,g_rfold_u_rot/rot.y(19) g_rfold_u_rot/rot.x(8)
+rfold14-hold0,1830,fine,no,40401,40399,113,113,0,0,0,0,9,16,15,no,no,116,0,0,0,725,setup g_rfold_u_rot/rot_reg_y__21_,g_rfold_u_rot/rot.y(95) g_rfold_u_rot/rot.x(21)
+rfold14-hold0,1820,fine,no,40401,40399,304,304,0,0,0,0,9,16,15,no,no,320,0,0,0,87,setup g_rfold_u_rot/rot_reg_x__24_,g_rfold_u_rot/rot.y(199) g_rfold_u_rot/rot.x(121)
+rfold14-hold0,1810,fine,no,40401,40399,782,782,0,0,0,0,9,16,15,no,no,885,0,0,0,87,setup g_rfold_u_rot/rot_reg_x__24_,g_rfold_u_rot/rot.y(565) g_rfold_u_rot/rot.x(320)
+rfold14-hold0,1800,coarse,no,40401,40399,1300,1300,0,0,0,0,9,16,15,no,no,1471,0,0,0,18,setup g_rfold_u_rot/rot_reg_x__21_,g_rfold_u_rot/rot.y(952) g_rfold_u_rot/rot.x(519)
+rfold14-hold0,1750,coarse,no,40401,40399,11583,10847,0,0,0,0,9,16,15,no,no,13060,0,0,0,12,setup g_rfold_u_rot/rot_reg_x__20_,g_rfold_u_rot/rot.y(9297) g_rfold_u_rot/rot.x(3643) g_rfold_u_rot/rot.z(120)
+rfold14-hold0,1700,coarse,no,40401,40399,30648,27372,0,0,0,0,9,16,15,no,no,40698,0,0,1,11,setup g_rfold_u_rot/rot_reg_x__19_,g_rfold_u_rot/rot.y(24400) g_rfold_u_rot/rot.x(13413) g_rfold_u_rot/rot.z(2885)
+rpipe14,1900,common,yes,40401,40393,0,0,0,0,0,0,0,16,1,yes,no,0,0,0,1,,,
+rpipe14,1850,coarse,yes,40401,40393,0,0,0,0,0,0,0,16,1,yes,no,0,0,0,0,,,
+rpipe14,1800,coarse,yes,40401,40393,0,0,0,0,0,0,0,16,1,yes,no,0,0,0,1,,,
+rpipe14,1790,fine,no,40401,40393,4,4,0,0,0,0,4,16,1,no,no,4,0,0,1,46882,setup g_rpipe_u_rot/rot_x_reg_11__24_,g_rpipe_u_rot/rot_x(4)
+rpipe14,1780,fine,no,40401,40393,58,58,0,0,0,0,9,16,1,no,no,58,0,0,1,44,setup g_rpipe_u_rot/rot_x_reg_11__24_,g_rpipe_u_rot/rot_x(58)
+rpipe14,1770,fine,no,40401,40393,89,89,0,0,0,0,9,16,1,no,no,89,0,0,0,44,setup g_rpipe_u_rot/rot_x_reg_11__24_,g_rpipe_u_rot/rot_x(89)
+rpipe14,1760,fine,no,40401,40393,142,142,0,0,0,0,9,16,1,no,no,142,0,0,0,35,setup g_rpipe_u_rot/rot_x_reg_11__24_,g_rpipe_u_rot/rot_x(142)
+rpipe14,1750,coarse,no,40401,40393,162,148,0,0,0,0,9,16,1,no,no,148,0,0,0,35,setup g_rpipe_u_rot/rot_x_reg_11__24_,g_rpipe_u_rot/rot_x(148)
+rpipe14,1700,coarse,no,40401,40393,349,163,0,0,0,0,9,16,1,no,no,173,0,0,0,26,setup g_rpipe_u_rot/rot_x_reg_2__24_,g_rpipe_u_rot/rot_x(157) g_rpipe_u_rot/rot_y(16)

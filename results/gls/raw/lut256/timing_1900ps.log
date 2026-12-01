@@ -4,15 +4,21 @@ Contains Synopsys proprietary information.
 Compiler version Q-2020.03_Full64; Runtime version Q-2020.03_Full64;  <date>
 Doing SDF annotation ...... Done
 
+"$SAED32_ROOT/lib/stdcell_rvt/verilog/saed32nm.v", 6433: Timing violation in tb_park_core.dut.g_lut_u_trig.b_l1_reg_14_
+    $setuphold( posedge CLK &&& D_DEFCHK:950, negedge D:920, limits: (45,-18) );
+
+"$SAED32_ROOT/lib/stdcell_rvt/verilog/saed32nm.v", 6423: Timing violation in tb_park_core.dut.g_lut_u_trig.b_l1_reg_14_
+    $setuphold( posedge CLK:950, negedge D:920, limits: (45,-18) );
+
 "$SAED32_ROOT/lib/stdcell_rvt/verilog/saed32nm.v", 6433: Timing violation in tb_park_core.dut.g_lut_u_trig.b_l1_reg_9_
-    $setuphold( posedge CLK &&& D_DEFCHK:950, negedge D:942, limits: (32,-5) );
+    $setuphold( posedge CLK &&& D_DEFCHK:950, negedge D:919, limits: (32,-5) );
 
 "$SAED32_ROOT/lib/stdcell_rvt/verilog/saed32nm.v", 6423: Timing violation in tb_park_core.dut.g_lut_u_trig.b_l1_reg_9_
-    $setuphold( posedge CLK:950, negedge D:942, limits: (32,-5) );
+    $setuphold( posedge CLK:950, negedge D:919, limits: (32,-5) );
 
-$finish called from file "<repo>/tb/tb_park_core.sv", line 254.
+$finish called from file "<repo>/tb/tb_park_core.sv", line 325.
 $finish at simulation time            171854050
            V C S   S i m u l a t i o n   R e p o r t 
 Time: 171854050 ps
-CPU Time: <cpu> seconds;       Data structure size:   1.6Mb
+CPU Time: <cpu> seconds;       Data structure size:   1.5Mb
 <date>

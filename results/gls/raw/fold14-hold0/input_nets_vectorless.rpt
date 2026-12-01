@@ -1,0 +1,103 @@
+Information: Propagating switching activity (low effort zero delay simulation). (PWR-6)
+Warning: Design has unannotated primary inputs. (PWR-414)
+Warning: Design has unannotated sequential cell outputs. (PWR-415)
+ 
+****************************************
+Report : power
+        -net
+        -analysis_effort low
+        -include_input_nets
+        -sort_mode net_switching_power
+        -only
+Design : park_core
+Version: V-2023.12
+Date   : <date>
+****************************************
+
+
+Library(s) Used:
+
+    saed32rvt_ss0p95v125c (File: $SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db)
+
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+Design        Wire Load Model            Library
+------------------------------------------------
+park_core              ForQA             saed32rvt_ss0p95v125c
+
+
+Global Operating Voltage = 0.95 
+Power-specific unit information :
+    Voltage Units = 1V
+    Capacitance Units = 1.000000ff
+    Time Units = 1ns
+    Dynamic Power Units = 1uW    (derived from V,C,T units)
+    Leakage Power Units = 1pW
+
+
+
+  Attributes
+  ----------
+      a  -  Switching activity information annotated on net
+      d  -  Default switching activity information on net
+
+                             Total      Static   Toggle   Switching
+Net                          Net Load   Prob.    Rate     Power      Attrs
+--------------------------------------------------------------------------------
+clk                          556.135    0.500    1.0526    264.1639  d
+rst                            2.854    0.500    0.0526      0.0678  d
+in_valid                       1.019    0.500    0.0526      0.0242  d
+theta[0]                       0.803    0.500    0.0526      0.0191  d
+theta[1]                       0.803    0.500    0.0526      0.0191  d
+theta[2]                       0.803    0.500    0.0526      0.0191  d
+theta[3]                       0.803    0.500    0.0526      0.0191  d
+theta[4]                       0.803    0.500    0.0526      0.0191  d
+theta[5]                       0.803    0.500    0.0526      0.0191  d
+theta[6]                       0.803    0.500    0.0526      0.0191  d
+theta[7]                       0.803    0.500    0.0526      0.0191  d
+theta[8]                       0.803    0.500    0.0526      0.0191  d
+theta[9]                       0.803    0.500    0.0526      0.0191  d
+theta[10]                      0.803    0.500    0.0526      0.0191  d
+theta[11]                      0.803    0.500    0.0526      0.0191  d
+theta[12]                      0.803    0.500    0.0526      0.0191  d
+theta[13]                      0.803    0.500    0.0526      0.0191  d
+mode                           0.758    0.500    0.0526      0.0180  d
+theta[14]                      0.738    0.500    0.0526      0.0175  d
+theta[15]                      0.738    0.500    0.0526      0.0175  d
+x[0]                           0.738    0.500    0.0526      0.0175  d
+x[1]                           0.738    0.500    0.0526      0.0175  d
+x[2]                           0.738    0.500    0.0526      0.0175  d
+x[3]                           0.738    0.500    0.0526      0.0175  d
+x[4]                           0.738    0.500    0.0526      0.0175  d
+x[5]                           0.738    0.500    0.0526      0.0175  d
+x[6]                           0.738    0.500    0.0526      0.0175  d
+x[7]                           0.738    0.500    0.0526      0.0175  d
+x[8]                           0.738    0.500    0.0526      0.0175  d
+x[9]                           0.738    0.500    0.0526      0.0175  d
+x[10]                          0.738    0.500    0.0526      0.0175  d
+x[11]                          0.738    0.500    0.0526      0.0175  d
+x[12]                          0.738    0.500    0.0526      0.0175  d
+x[13]                          0.738    0.500    0.0526      0.0175  d
+x[14]                          0.738    0.500    0.0526      0.0175  d
+x[15]                          0.738    0.500    0.0526      0.0175  d
+y[0]                           0.738    0.500    0.0526      0.0175  d
+y[1]                           0.738    0.500    0.0526      0.0175  d
+y[2]                           0.738    0.500    0.0526      0.0175  d
+y[3]                           0.738    0.500    0.0526      0.0175  d
+y[4]                           0.738    0.500    0.0526      0.0175  d
+y[5]                           0.738    0.500    0.0526      0.0175  d
+y[6]                           0.738    0.500    0.0526      0.0175  d
+y[7]                           0.738    0.500    0.0526      0.0175  d
+y[8]                           0.738    0.500    0.0526      0.0175  d
+y[9]                           0.738    0.500    0.0526      0.0175  d
+y[10]                          0.738    0.500    0.0526      0.0175  d
+y[11]                          0.738    0.500    0.0526      0.0175  d
+y[12]                          0.738    0.500    0.0526      0.0175  d
+y[13]                          0.738    0.500    0.0526      0.0175  d
+y[14]                          0.738    0.500    0.0526      0.0175  d
+y[15]                          0.738    0.500    0.0526      0.0175  d
+--------------------------------------------------------------------------------
+Total (52 nets)                                            265.1365 uW
+1

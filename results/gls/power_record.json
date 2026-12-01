@@ -7,17 +7,174 @@
     {
      "load_pins": 354,
      "net": "clk",
-     "pins_ff": 216.8297,
+     "pins_ff": 216.8573,
      "port": "clk",
-     "total_ff": 524.948
+     "total_ff": 524.9757
     }
    ],
+   "parts": {
+    "datapath_registers": {
+     "area_um2": 1135.0071,
+     "cells": 171,
+     "kind": "flip-flops"
+    },
+    "datapath_sums": {
+     "area_um2": 2406.2354,
+     "cells": 993,
+     "kind": "logic"
+    },
+    "input_logic": {
+     "area_um2": 132.6632,
+     "cells": 48,
+     "kind": "logic"
+    },
+    "multipliers": {
+     "area_um2": 9894.0801,
+     "cells": 3106,
+     "kind": "logic"
+    },
+    "other_logic": {
+     "area_um2": 205.0942,
+     "cells": 92,
+     "kind": "logic"
+    },
+    "other_registers": {
+     "area_um2": 282.6081,
+     "cells": 42,
+     "kind": "flip-flops"
+    },
+    "result_logic": {
+     "area_um2": 1215.8249,
+     "cells": 498,
+     "kind": "logic"
+    },
+    "result_register": {
+     "area_um2": 456.9509,
+     "cells": 69,
+     "kind": "flip-flops"
+    },
+    "rotation_logic": {
+     "area_um2": 2764.8326,
+     "cells": 1111,
+     "kind": "logic"
+    },
+    "rotation_registers": {
+     "area_um2": 478.8073,
+     "cells": 72,
+     "kind": "flip-flops"
+    }
+   },
    "robot_slice": {
     "first_tick": 4000,
     "first_tick_s": 0.4,
     "forward_feedback_reproduced": "10/10",
     "ticks": 10,
-    "trace": "results/robot/trace_fold14_rtl.csv"
+    "trace": "results/robot/trace_fold14_rtl.csv",
+    "trace_sha256": "31c072f875f74b771c4b9556de004c3859f742c7e48a79d5aabaacba7ef49f37"
+   },
+   "runs": {
+    "duty": {
+     "events_equal_rtl": true,
+     "operational_timing_violations": 0,
+     "scoreboard_ok": true,
+     "transactions": 20,
+     "violations_at_reset_edges": 0
+    },
+    "stream": {
+     "events_equal_rtl": true,
+     "operational_timing_violations": 0,
+     "scoreboard_ok": true,
+     "transactions": 5000,
+     "violations_at_reset_edges": 0
+    }
+   },
+   "windows": {
+    "duty": {
+     "first_edge": 52634,
+     "stop_edge": 473690,
+     "transforms": 16
+    },
+    "stream": {
+     "first_edge": 32,
+     "stop_edge": 74987,
+     "transforms": 4997
+    }
+   },
+   "wire_load": {
+    "model": "ForQA",
+    "slope": 30.2854,
+    "table_max_fanout": 20
+   }
+  },
+  "fold14-hold0": {
+   "clock_nets": [
+    {
+     "load_pins": 354,
+     "net": "clk",
+     "pins_ff": 216.8484,
+     "port": "clk",
+     "total_ff": 524.9668
+    }
+   ],
+   "parts": {
+    "datapath_registers": {
+     "area_um2": 1131.4491,
+     "cells": 171,
+     "kind": "flip-flops"
+    },
+    "datapath_sums": {
+     "area_um2": 2381.3293,
+     "cells": 983,
+     "kind": "logic"
+    },
+    "input_logic": {
+     "area_um2": 132.6632,
+     "cells": 48,
+     "kind": "logic"
+    },
+    "multipliers": {
+     "area_um2": 9912.1243,
+     "cells": 3135,
+     "kind": "logic"
+    },
+    "other_logic": {
+     "area_um2": 208.3981,
+     "cells": 91,
+     "kind": "logic"
+    },
+    "other_registers": {
+     "area_um2": 280.575,
+     "cells": 42,
+     "kind": "flip-flops"
+    },
+    "result_logic": {
+     "area_um2": 776.1558,
+     "cells": 300,
+     "kind": "logic"
+    },
+    "result_register": {
+     "area_um2": 457.4592,
+     "cells": 69,
+     "kind": "flip-flops"
+    },
+    "rotation_logic": {
+     "area_um2": 2756.7,
+     "cells": 1110,
+     "kind": "logic"
+    },
+    "rotation_registers": {
+     "area_um2": 477.7907,
+     "cells": 72,
+     "kind": "flip-flops"
+    }
+   },
+   "robot_slice": {
+    "first_tick": 4000,
+    "first_tick_s": 0.4,
+    "forward_feedback_reproduced": "10/10",
+    "ticks": 10,
+    "trace": "results/robot/trace_fold14_rtl.csv",
+    "trace_sha256": "31c072f875f74b771c4b9556de004c3859f742c7e48a79d5aabaacba7ef49f37"
    },
    "runs": {
     "duty": {
@@ -58,17 +215,70 @@
     {
      "load_pins": 310,
      "net": "clk",
-     "pins_ff": 189.878,
+     "pins_ff": 189.887,
      "port": "clk",
-     "total_ff": 458.8242
+     "total_ff": 458.8333
     }
    ],
+   "parts": {
+    "datapath_registers": {
+     "area_um2": 1131.4491,
+     "cells": 171,
+     "kind": "flip-flops"
+    },
+    "datapath_sums": {
+     "area_um2": 2389.716,
+     "cells": 985,
+     "kind": "logic"
+    },
+    "input_logic": {
+     "area_um2": 2659.617,
+     "cells": 1239,
+     "kind": "logic"
+    },
+    "multipliers": {
+     "area_um2": 9816.5661,
+     "cells": 3101,
+     "kind": "logic"
+    },
+    "other_logic": {
+     "area_um2": 87.4255,
+     "cells": 43,
+     "kind": "logic"
+    },
+    "other_registers": {
+     "area_um2": 463.5587,
+     "cells": 70,
+     "kind": "flip-flops"
+    },
+    "result_logic": {
+     "area_um2": 562.6748,
+     "cells": 239,
+     "kind": "logic"
+    },
+    "result_register": {
+     "area_um2": 457.4592,
+     "cells": 69,
+     "kind": "flip-flops"
+    },
+    "rotation_logic": {
+     "area_um2": 0.0,
+     "cells": 0,
+     "kind": "logic"
+    },
+    "rotation_registers": {
+     "area_um2": 0.0,
+     "cells": 0,
+     "kind": "flip-flops"
+    }
+   },
    "robot_slice": {
     "first_tick": 4000,
     "first_tick_s": 0.4,
     "forward_feedback_reproduced": "10/10",
     "ticks": 10,
-    "trace": "results/robot/trace_lut256_rtl.csv"
+    "trace": "results/robot/trace_lut256_rtl.csv",
+    "trace_sha256": "f1f29010651fe63b04b4371aaa6630c947dccaa847c9a008ce8e8d6bd2df844c"
    },
    "runs": {
     "duty": {
@@ -76,14 +286,14 @@
      "operational_timing_violations": 0,
      "scoreboard_ok": true,
      "transactions": 20,
-     "violations_at_reset_edges": 1
+     "violations_at_reset_edges": 2
     },
     "stream": {
      "events_equal_rtl": true,
      "operational_timing_violations": 0,
      "scoreboard_ok": true,
      "transactions": 5000,
-     "violations_at_reset_edges": 1
+     "violations_at_reset_edges": 2
     }
    },
    "windows": {
@@ -107,19 +317,72 @@
   "pipe14": {
    "clock_nets": [
     {
-     "load_pins": 1611,
+     "load_pins": 1619,
      "net": "clk",
-     "pins_ff": 986.7448,
+     "pins_ff": 991.6809,
      "port": "clk",
-     "total_ff": 2413.9209
+     "total_ff": 2425.9788
     }
    ],
+   "parts": {
+    "datapath_registers": {
+     "area_um2": 1131.4491,
+     "cells": 171,
+     "kind": "flip-flops"
+    },
+    "datapath_sums": {
+     "area_um2": 2415.3846,
+     "cells": 995,
+     "kind": "logic"
+    },
+    "input_logic": {
+     "area_um2": 0.0,
+     "cells": 0,
+     "kind": "logic"
+    },
+    "multipliers": {
+     "area_um2": 9834.8645,
+     "cells": 3080,
+     "kind": "logic"
+    },
+    "other_logic": {
+     "area_um2": 83.1051,
+     "cells": 42,
+     "kind": "logic"
+    },
+    "other_registers": {
+     "area_um2": 3582.9221,
+     "cells": 541,
+     "kind": "flip-flops"
+    },
+    "result_logic": {
+     "area_um2": 867.1393,
+     "cells": 338,
+     "kind": "logic"
+    },
+    "result_register": {
+     "area_um2": 455.9343,
+     "cells": 69,
+     "kind": "flip-flops"
+    },
+    "rotation_logic": {
+     "area_um2": 12545.0561,
+     "cells": 4886,
+     "kind": "logic"
+    },
+    "rotation_registers": {
+     "area_um2": 5538.306,
+     "cells": 838,
+     "kind": "flip-flops"
+    }
+   },
    "robot_slice": {
     "first_tick": 4000,
     "first_tick_s": 0.4,
     "forward_feedback_reproduced": "10/10",
     "ticks": 10,
-    "trace": "results/robot/trace_pipe14_rtl.csv"
+    "trace": "results/robot/trace_pipe14_rtl.csv",
+    "trace_sha256": "079664b1327ddeaecd088166979b8b238afa2262a9daa4916203a387efd4c3b8"
    },
    "runs": {
     "duty": {
@@ -154,6 +417,318 @@
     "slope": 30.2854,
     "table_max_fanout": 20
    }
+  },
+  "rfold14": {
+   "clock_nets": [
+    {
+     "load_pins": 113,
+     "net": "clk",
+     "pins_ff": 69.228,
+     "port": "clk",
+     "total_ff": 162.7901
+    }
+   ],
+   "parts": {
+    "datapath_registers": {
+     "area_um2": 0.0,
+     "cells": 0,
+     "kind": "flip-flops"
+    },
+    "datapath_sums": {
+     "area_um2": 0.0,
+     "cells": 0,
+     "kind": "logic"
+    },
+    "input_logic": {
+     "area_um2": 4811.7084,
+     "cells": 1919,
+     "kind": "logic"
+    },
+    "multipliers": {
+     "area_um2": 0.0,
+     "cells": 0,
+     "kind": "logic"
+    },
+    "other_logic": {
+     "area_um2": 29.2266,
+     "cells": 12,
+     "kind": "logic"
+    },
+    "other_registers": {
+     "area_um2": 50.8288,
+     "cells": 7,
+     "kind": "flip-flops"
+    },
+    "result_logic": {
+     "area_um2": 548.1886,
+     "cells": 226,
+     "kind": "logic"
+    },
+    "result_register": {
+     "area_um2": 211.4478,
+     "cells": 32,
+     "kind": "flip-flops"
+    },
+    "rotation_logic": {
+     "area_um2": 2916.5565,
+     "cells": 1187,
+     "kind": "logic"
+    },
+    "rotation_registers": {
+     "area_um2": 489.4813,
+     "cells": 74,
+     "kind": "flip-flops"
+    }
+   },
+   "robot_slice": {
+    "first_tick": 4000,
+    "first_tick_s": 0.4,
+    "forward_feedback_reproduced": "n/a (float trace)",
+    "ticks": 10,
+    "trace": "results/robot/trace_float.csv",
+    "trace_sha256": "1e7196dcbd637aee3eb56f9d07529112d54cc39eb01fa12f2e04d1e552800327"
+   },
+   "runs": {
+    "duty": {
+     "events_equal_rtl": true,
+     "operational_timing_violations": 0,
+     "scoreboard_ok": true,
+     "transactions": 20,
+     "violations_at_reset_edges": 0
+    },
+    "stream": {
+     "events_equal_rtl": true,
+     "operational_timing_violations": 0,
+     "scoreboard_ok": true,
+     "transactions": 5000,
+     "violations_at_reset_edges": 0
+    }
+   },
+   "windows": {
+    "duty": {
+     "first_edge": 52634,
+     "stop_edge": 473690,
+     "transforms": 16
+    },
+    "stream": {
+     "first_edge": 32,
+     "stop_edge": 74987,
+     "transforms": 4997
+    }
+   },
+   "wire_load": {
+    "model": "ForQA",
+    "slope": 30.2854,
+    "table_max_fanout": 20
+   }
+  },
+  "rfold14-hold0": {
+   "clock_nets": [
+    {
+     "load_pins": 113,
+     "net": "clk",
+     "pins_ff": 69.2238,
+     "port": "clk",
+     "total_ff": 162.7859
+    }
+   ],
+   "parts": {
+    "datapath_registers": {
+     "area_um2": 0.0,
+     "cells": 0,
+     "kind": "flip-flops"
+    },
+    "datapath_sums": {
+     "area_um2": 0.0,
+     "cells": 0,
+     "kind": "logic"
+    },
+    "input_logic": {
+     "area_um2": 4886.935,
+     "cells": 1932,
+     "kind": "logic"
+    },
+    "multipliers": {
+     "area_um2": 0.0,
+     "cells": 0,
+     "kind": "logic"
+    },
+    "other_logic": {
+     "area_um2": 31.2597,
+     "cells": 14,
+     "kind": "logic"
+    },
+    "other_registers": {
+     "area_um2": 49.3039,
+     "cells": 7,
+     "kind": "flip-flops"
+    },
+    "result_logic": {
+     "area_um2": 453.9012,
+     "cells": 186,
+     "kind": "logic"
+    },
+    "result_register": {
+     "area_um2": 211.4478,
+     "cells": 32,
+     "kind": "flip-flops"
+    },
+    "rotation_logic": {
+     "area_um2": 2904.3576,
+     "cells": 1175,
+     "kind": "logic"
+    },
+    "rotation_registers": {
+     "area_um2": 489.4813,
+     "cells": 74,
+     "kind": "flip-flops"
+    }
+   },
+   "robot_slice": {
+    "first_tick": 4000,
+    "first_tick_s": 0.4,
+    "forward_feedback_reproduced": "n/a (float trace)",
+    "ticks": 10,
+    "trace": "results/robot/trace_float.csv",
+    "trace_sha256": "1e7196dcbd637aee3eb56f9d07529112d54cc39eb01fa12f2e04d1e552800327"
+   },
+   "runs": {
+    "duty": {
+     "events_equal_rtl": true,
+     "operational_timing_violations": 0,
+     "scoreboard_ok": true,
+     "transactions": 20,
+     "violations_at_reset_edges": 0
+    },
+    "stream": {
+     "events_equal_rtl": true,
+     "operational_timing_violations": 0,
+     "scoreboard_ok": true,
+     "transactions": 5000,
+     "violations_at_reset_edges": 0
+    }
+   },
+   "windows": {
+    "duty": {
+     "first_edge": 52634,
+     "stop_edge": 473690,
+     "transforms": 16
+    },
+    "stream": {
+     "first_edge": 32,
+     "stop_edge": 74987,
+     "transforms": 4997
+    }
+   },
+   "wire_load": {
+    "model": "ForQA",
+    "slope": 30.2854,
+    "table_max_fanout": 20
+   }
+  },
+  "rpipe14": {
+   "clock_nets": [
+    {
+     "load_pins": 1063,
+     "net": "clk",
+     "pins_ff": 651.1254,
+     "port": "clk",
+     "total_ff": 1590.4387
+    }
+   ],
+   "parts": {
+    "datapath_registers": {
+     "area_um2": 0.0,
+     "cells": 0,
+     "kind": "flip-flops"
+    },
+    "datapath_sums": {
+     "area_um2": 0.0,
+     "cells": 0,
+     "kind": "logic"
+    },
+    "input_logic": {
+     "area_um2": 4632.791,
+     "cells": 1828,
+     "kind": "logic"
+    },
+    "multipliers": {
+     "area_um2": 0.0,
+     "cells": 0,
+     "kind": "logic"
+    },
+    "other_logic": {
+     "area_um2": 2.0332,
+     "cells": 3,
+     "kind": "logic"
+    },
+    "other_registers": {
+     "area_um2": 113.8565,
+     "cells": 16,
+     "kind": "flip-flops"
+    },
+    "result_logic": {
+     "area_um2": 473.7244,
+     "cells": 198,
+     "kind": "logic"
+    },
+    "result_register": {
+     "area_um2": 211.4478,
+     "cells": 32,
+     "kind": "flip-flops"
+    },
+    "rotation_logic": {
+     "area_um2": 15543.1929,
+     "cells": 6046,
+     "kind": "logic"
+    },
+    "rotation_registers": {
+     "area_um2": 6708.385,
+     "cells": 1015,
+     "kind": "flip-flops"
+    }
+   },
+   "robot_slice": {
+    "first_tick": 4000,
+    "first_tick_s": 0.4,
+    "forward_feedback_reproduced": "n/a (float trace)",
+    "ticks": 10,
+    "trace": "results/robot/trace_float.csv",
+    "trace_sha256": "1e7196dcbd637aee3eb56f9d07529112d54cc39eb01fa12f2e04d1e552800327"
+   },
+   "runs": {
+    "duty": {
+     "events_equal_rtl": true,
+     "operational_timing_violations": 0,
+     "scoreboard_ok": true,
+     "transactions": 20,
+     "violations_at_reset_edges": 1
+    },
+    "stream": {
+     "events_equal_rtl": true,
+     "operational_timing_violations": 0,
+     "scoreboard_ok": true,
+     "transactions": 5000,
+     "violations_at_reset_edges": 1
+    }
+   },
+   "windows": {
+    "duty": {
+     "first_edge": 52634,
+     "stop_edge": 473690,
+     "transforms": 16
+    },
+    "stream": {
+     "first_edge": 18,
+     "stop_edge": 5001,
+     "transforms": 4983
+    }
+   },
+   "wire_load": {
+    "model": "ForQA",
+    "slope": 30.2854,
+    "table_max_fanout": 20
+   }
   }
  },
  "dc_command_first_config": "dc_shell -no_home_init -no_local_init -x set NETLIST {<repo>/build/syn/gls-netlists/lut256_1900ps/park_core.v}; set SDC {<repo>/build/syn/gls-netlists/lut256_1900ps/park_core.sdc}; set LIB_NAME {saed32rvt_ss0p95v125c}; set SAIF_INSTANCE {tb_park_core/dut}; set WORKLOADS {{stream <repo>/build/gls/power/lut256/stream.saif} {duty <repo>/build/gls/power/lut256/duty.saif}}; set OUT_DIR {<repo>/build/gls/power/lut256/reports}; source {<repo>/syn/gls/dc_power.tcl}",
@@ -163,20 +738,55 @@
  "parameter_sets": {
   "fold14": {
    "ARCH": 1,
+   "HOLD_COEF": 1,
    "LUT_BITS": 8,
-   "N_ITER": 14
+   "N_ITER": 14,
+   "UNROLL": 1
+  },
+  "fold14-hold0": {
+   "ARCH": 1,
+   "HOLD_COEF": 0,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 1
   },
   "lut256": {
    "ARCH": 0,
+   "HOLD_COEF": 1,
    "LUT_BITS": 8,
-   "N_ITER": 14
+   "N_ITER": 14,
+   "UNROLL": 1
   },
   "pipe14": {
    "ARCH": 2,
+   "HOLD_COEF": 1,
    "LUT_BITS": 8,
-   "N_ITER": 14
+   "N_ITER": 14,
+   "UNROLL": 1
+  },
+  "rfold14": {
+   "ARCH": 3,
+   "HOLD_COEF": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 1
+  },
+  "rfold14-hold0": {
+   "ARCH": 3,
+   "HOLD_COEF": 0,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 1
+  },
+  "rpipe14": {
+   "ARCH": 4,
+   "HOLD_COEF": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 1
   }
  },
+ "parts": "dc_power.tcl: every leaf cell in one part; logic parts by the cones of syn/dc_synth.tcl taken in the order multipliers, datapath_sums, result_logic, input_logic, rotation_logic, other_logic; flip-flops by name",
  "python": "3.12.13",
  "saif": "VCS $toggle_start/$toggle_stop/$toggle_report on tb_park_core.dut, $set_gate_level_monitoring(\"on\"), SDF-annotated build of syn/gls/timing.py",
  "seeds": {

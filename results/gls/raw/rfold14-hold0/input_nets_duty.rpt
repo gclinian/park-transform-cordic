@@ -1,0 +1,100 @@
+ 
+****************************************
+Report : power
+        -net
+        -analysis_effort low
+        -include_input_nets
+        -sort_mode net_switching_power
+        -only
+Design : park_core
+Version: V-2023.12
+Date   : <date>
+****************************************
+
+
+Library(s) Used:
+
+    saed32rvt_ss0p95v125c (File: $SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db)
+
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+Design        Wire Load Model            Library
+------------------------------------------------
+park_core              ForQA             saed32rvt_ss0p95v125c
+
+
+Global Operating Voltage = 0.95 
+Power-specific unit information :
+    Voltage Units = 1V
+    Capacitance Units = 1.000000ff
+    Time Units = 1ns
+    Dynamic Power Units = 1uW    (derived from V,C,T units)
+    Leakage Power Units = 1pW
+
+
+
+  Attributes
+  ----------
+      a  -  Switching activity information annotated on net
+      d  -  Default switching activity information on net
+
+                             Total      Static   Toggle   Switching
+Net                          Net Load   Prob.    Rate     Power      Attrs
+--------------------------------------------------------------------------------
+clk                          172.739    0.500    1.0526     82.0509  a
+x[9]                          10.588    1.000    0.20e-4  9.556e-05  a
+y[4]                          11.542    0.000    0.16e-4  8.463e-05  a
+x[1]                          16.375    0.000    1.00e-5  7.389e-05  a
+x[10]                          7.313    1.000    0.20e-4  6.600e-05  a
+y[6]                           5.617    1.000    0.20e-4  5.069e-05  a
+x[4]                           4.022    1.000    0.20e-4  3.630e-05  a
+x[6]                           4.022    1.000    0.20e-4  3.630e-05  a
+y[8]                           3.849    1.000    0.20e-4  3.473e-05  a
+y[9]                           3.849    1.000    0.20e-4  3.473e-05  a
+x[0]                           6.966    1.000    1.00e-5  3.143e-05  a
+mode                           2.876    1.000    0.20e-4  2.596e-05  a
+y[0]                           7.244    0.375    0.75e-5  2.452e-05  a
+y[5]                           2.549    1.000    0.20e-4  2.300e-05  a
+y[1]                           4.804    0.875    1.00e-5  2.168e-05  a
+in_valid                       1.019    0.000    0.40e-4  1.839e-05  a
+y[3]                           4.022    1.000    1.00e-5  1.815e-05  a
+y[2]                           3.849    0.000    1.00e-5  1.737e-05  a
+theta[2]                       3.931    0.625    0.75e-5  1.330e-05  a
+x[3]                           2.549    0.000    0.11e-4  1.294e-05  a
+theta[0]                       2.754    0.375    0.87e-5  1.087e-05  a
+theta[4]                       2.553    0.500    0.87e-5  1.008e-05  a
+x[2]                           2.549    1.000    0.62e-5  7.189e-06  a
+theta[3]                       2.612    0.375    0.37e-5  4.420e-06  a
+theta[1]                       2.157    0.625    0.37e-5  3.650e-06  a
+theta[5]                       1.750    0.500    0.37e-5  2.962e-06  a
+theta[6]                       2.607    0.625    0.12e-5  1.471e-06  a
+theta[7]                       1.794    0.375    0.12e-5  1.012e-06  a
+rst                            1.941    0.000    0.0000      0.0000  a
+theta[8]                       1.750    1.000    0.0000      0.0000  a
+theta[9]                       1.750    1.000    0.0000      0.0000  a
+theta[10]                      1.750    1.000    0.0000      0.0000  a
+theta[11]                      1.750    1.000    0.0000      0.0000  a
+theta[12]                      1.753    1.000    0.0000      0.0000  a
+theta[13]                      3.107    1.000    0.0000      0.0000  a
+theta[14]                      1.855    0.000    0.0000      0.0000  a
+theta[15]                      1.603    0.000    0.0000      0.0000  a
+x[5]                           2.722    1.000    0.0000      0.0000  a
+x[7]                          13.847    1.000    0.0000      0.0000  a
+x[8]                           4.022    1.000    0.0000      0.0000  a
+x[11]                          6.097    1.000    0.0000      0.0000  a
+x[12]                          4.711    1.000    0.0000      0.0000  a
+x[13]                          6.104    1.000    0.0000      0.0000  a
+x[14]                          3.418    1.000    0.0000      0.0000  a
+x[15]                          3.411    1.000    0.0000      0.0000  a
+y[7]                           4.022    0.000    0.0000      0.0000  a
+y[10]                          8.260    0.000    0.0000      0.0000  a
+y[11]                          2.549    0.000    0.0000      0.0000  a
+y[12]                          7.546    0.000    0.0000      0.0000  a
+y[13]                          7.553    0.000    0.0000      0.0000  a
+y[14]                          3.411    0.000    0.0000      0.0000  a
+y[15]                          7.553    0.000    0.0000      0.0000  a
+--------------------------------------------------------------------------------
+Total (52 nets)                                             82.0516 uW
+1

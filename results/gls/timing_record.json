@@ -4,18 +4,52 @@
  "parameter_sets": {
   "fold14": {
    "ARCH": 1,
+   "HOLD_COEF": 1,
    "LUT_BITS": 8,
-   "N_ITER": 14
+   "N_ITER": 14,
+   "UNROLL": 1
+  },
+  "fold14-hold0": {
+   "ARCH": 1,
+   "HOLD_COEF": 0,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 1
   },
   "lut256": {
    "ARCH": 0,
+   "HOLD_COEF": 1,
    "LUT_BITS": 8,
-   "N_ITER": 14
+   "N_ITER": 14,
+   "UNROLL": 1
   },
   "pipe14": {
    "ARCH": 2,
+   "HOLD_COEF": 1,
    "LUT_BITS": 8,
-   "N_ITER": 14
+   "N_ITER": 14,
+   "UNROLL": 1
+  },
+  "rfold14": {
+   "ARCH": 3,
+   "HOLD_COEF": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 1
+  },
+  "rfold14-hold0": {
+   "ARCH": 3,
+   "HOLD_COEF": 0,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 1
+  },
+  "rpipe14": {
+   "ARCH": 4,
+   "HOLD_COEF": 1,
+   "LUT_BITS": 8,
+   "N_ITER": 14,
+   "UNROLL": 1
   }
  },
  "pass_rule": "scoreboard clean (integer oracle, losses, duplicates, stale, latency), events equal to the RTL run, no timing-check violation at a non-reset edge, not stopped on unknown in_ready/out_valid",
@@ -35,6 +69,7 @@
   "unit_disk": 314159
  },
  "simulator": "VCS Q-2020.03",
+ "static_timing": "reports/timing_reg2reg.rpt and timing_in2reg.rpt of each netlist's Design Compiler run (build/syn/gls-netlists/<config>_<period>ps)",
  "step": "timing-annotated gate-level simulation",
  "stimulus": "glsim.protocol_commands() + glsim.random_commands(cfg): the protocol scenario of tests/test_harness.py, then both random parts of tests/test_random.py with 10000 requests per mode each"
 }

@@ -1,11 +1,21 @@
 {
- "committed_reference": "results/synth/synth_summary.csv (campaign common), results/synth/rtl_sources.csv",
+ "committed_reference": "results/synth/synth_summary.csv (campaign common; campaign hold for the -hold0 variants), results/synth/rtl_sources.csv (same campaign)",
  "configs": {
   "fold14": {
    "arch": "fold",
    "n_iter": 14,
    "name": "fold14",
    "role": "default"
+  },
+  "fold14-hold0": {
+   "arch": "fold",
+   "n_iter": 14,
+   "name": "fold14-hold0",
+   "role": "ablation",
+   "settings": {
+    "HOLD_COEF": 0
+   },
+   "variant_of": "fold14"
   },
   "lut256": {
    "arch": "lut",
@@ -18,12 +28,39 @@
    "n_iter": 14,
    "name": "pipe14",
    "role": "default"
+  },
+  "rfold14": {
+   "arch": "rfold",
+   "n_iter": 14,
+   "name": "rfold14",
+   "role": "arch-extension"
+  },
+  "rfold14-hold0": {
+   "arch": "rfold",
+   "n_iter": 14,
+   "name": "rfold14-hold0",
+   "role": "ablation",
+   "settings": {
+    "HOLD_COEF": 0
+   },
+   "variant_of": "rfold14"
+  },
+  "rpipe14": {
+   "arch": "rpipe",
+   "n_iter": 14,
+   "name": "rpipe14",
+   "role": "arch-extension"
   }
  },
- "dc_command_first_config": "dc_shell -no_home_init -no_local_init -x set CONFIG {lut256}; set ARCH {0}; set LUT_BITS {8}; set N_ITER {14}; set PERIOD_NS {1.900}; set RTL_ROOT {<repo>/build/syn/gls-netlists/rtl_snapshot}; set OUT_DIR {.}; set WRITE_NETLIST {1}; source {<repo>/syn/dc_synth.tcl}",
+ "dc_command_first_config": "dc_shell -no_home_init -no_local_init -x set CONFIG {lut256}; set ARCH {0}; set LUT_BITS {8}; set N_ITER {14}; set UNROLL {1}; set PERIOD_NS {1.900}; set RTL_ROOT {<repo>/build/syn/gls-netlists/rtl_snapshot}; set OUT_DIR {.}; set WRITE_NETLIST {1}; source {<repo>/build/syn/gls-netlists/rtl_snapshot/syn/dc_synth.tcl}",
  "dc_version": "V-2023.12",
  "library": "saed32rvt_ss0p95v125c",
  "period_ps": 1900,
  "run_directory": "build/syn/gls-netlists/<config>_1900ps",
- "step": "netlists"
+ "step": "netlists",
+ "synth_files_sha256": {
+  "results/synth/campaigns.csv": "6130f9a9db86fe8b99b1f15f101e4343cf92e95fd0d25e48565a6d7c81e139da",
+  "results/synth/rtl_sources.csv": "87fe8875d8c54c30fa5884a610b2359a13710cd6c1e7b5101bc5d4e64523b4fc",
+  "results/synth/synth_summary.csv": "61a94c1170a904183096f08e39e71e5ee653363d4339d887957a85acf78c07df"
+ }
 }

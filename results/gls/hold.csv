@@ -1,0 +1,28 @@
+pair,register,key,quantity,unit,kind,hold_coef_0,hold_coef_1,hold1_minus_hold0,change_pct,source
+fold14,"coefficient register (out_cos, out_sin and aligned copies)",coef_toggles,datapath coefficient-input toggles per transform (in_cos + in_sin),toggles,measured,170.90,17.94,-152.96,-89.5,datapath_inputs.csv
+fold14,"coefficient register (out_cos, out_sin and aligned copies)",output_toggles,output toggles per transform (u + v),toggles,measured,144.50,16.08,-128.42,-88.9,port_toggles.csv
+fold14,"coefficient register (out_cos, out_sin and aligned copies)",datapath_pj,datapath energy per transform (u_dp),pJ,estimate,104.03,46.44,-57.59,-55.4,block_energy.csv
+fold14,"coefficient register (out_cos, out_sin and aligned copies)",multipliers_pj,multiplier energy per transform,pJ,estimate,62.95,20.84,-42.10,-66.9,energy_parts.csv
+fold14,"coefficient register (out_cos, out_sin and aligned copies)",result_register_pj,energy per transform: register after the rotation,pJ,estimate,9.389,8.795,-0.594,-6.3,energy_parts.csv
+fold14,"coefficient register (out_cos, out_sin and aligned copies)",result_logic_pj,"energy per transform: logic in front of it (post-rotation, hold multiplexers)",pJ,estimate,3.673,4.341,0.668,18.2,energy_parts.csv
+fold14,"coefficient register (out_cos, out_sin and aligned copies)",total_pj,total energy per transform,pJ,estimate,183.90,126.72,-57.18,-31.1,power.csv
+fold14,"coefficient register (out_cos, out_sin and aligned copies)",dynamic_pj,dynamic energy per transform,pJ,estimate,157.44,99.57,-57.87,-36.8,power.csv
+fold14,"coefficient register (out_cos, out_sin and aligned copies)",leakage_pj,leakage energy per transform,pJ,estimate,26.46,27.15,0.70,2.6,power.csv
+fold14,"coefficient register (out_cos, out_sin and aligned copies)",duty_uw,average power at the robot duty (2 transforms per 100 us),uW,estimate,2306.4,2337.6,31.2,1.4,power.csv
+fold14,"coefficient register (out_cos, out_sin and aligned copies)",duty_leakage_uw,leakage power at the robot duty,uW,estimate,916.6,942.0,25.4,2.8,power.csv
+fold14,"coefficient register (out_cos, out_sin and aligned copies)",duty_dynamic_uw,"dynamic power at the robot duty, clock net included",uW,estimate,1389.9,1395.7,5.8,0.4,power.csv
+fold14,"coefficient register (out_cos, out_sin and aligned copies)",area_um2,cell area at the common clock,um^2,synthesis,18514.64,18972.10,457.46,2.5,netlist_check.csv
+fold14,"coefficient register (out_cos, out_sin and aligned copies)",cells,cells,count,synthesis,6018,6198,180,3.0,netlist_check.csv
+fold14,"coefficient register (out_cos, out_sin and aligned copies)",ff,flip-flops,count,synthesis,354,354,0,0.0,netlist_check.csv
+rfold14,"output register (u, v)",output_toggles,output toggles per transform (u + v),toggles,measured,144.45,16.08,-128.37,-88.9,port_toggles.csv
+rfold14,"output register (u, v)",result_register_pj,energy per transform: register after the rotation,pJ,estimate,4.519,3.957,-0.562,-12.4,energy_parts.csv
+rfold14,"output register (u, v)",result_logic_pj,"energy per transform: logic in front of it (post-rotation, hold multiplexers)",pJ,estimate,1.780,1.741,-0.039,-2.2,energy_parts.csv
+rfold14,"output register (u, v)",total_pj,total energy per transform,pJ,estimate,77.26,75.61,-1.65,-2.1,power.csv
+rfold14,"output register (u, v)",dynamic_pj,dynamic energy per transform,pJ,estimate,64.44,62.92,-1.52,-2.4,power.csv
+rfold14,"output register (u, v)",leakage_pj,leakage energy per transform,pJ,estimate,12.82,12.69,-0.13,-1.0,power.csv
+rfold14,"output register (u, v)",duty_uw,average power at the robot duty (2 transforms per 100 us),uW,estimate,913.6,912.7,-0.9,-0.1,power.csv
+rfold14,"output register (u, v)",duty_leakage_uw,leakage power at the robot duty,uW,estimate,448.7,444.8,-3.9,-0.9,power.csv
+rfold14,"output register (u, v)",duty_dynamic_uw,"dynamic power at the robot duty, clock net included",uW,estimate,464.9,467.9,3.0,0.6,power.csv
+rfold14,"output register (u, v)",area_um2,cell area at the common clock,um^2,synthesis,9026.69,9057.44,30.75,0.3,netlist_check.csv
+rfold14,"output register (u, v)",cells,cells,count,synthesis,3419,3455,36,1.1,netlist_check.csv
+rfold14,"output register (u, v)",ff,flip-flops,count,synthesis,113,113,0,0.0,netlist_check.csv

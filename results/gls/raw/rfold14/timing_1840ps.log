@@ -1,0 +1,25 @@
+Command: <repo>/build/gls/vcs/rfold14-sdf/simv +cmd=<run>/cmd.txt +rsp=<run>/rsp.txt +period_ps=1840 +max_x_edges=100 +timeout=124 +vcs+lic+wait -l <run>/sim.log
+Chronologic VCS simulator copyright 1991-2020
+Contains Synopsys proprietary information.
+Compiler version Q-2020.03_Full64; Runtime version Q-2020.03_Full64;  <date>
+Doing SDF annotation ...... Done
+
+"$SAED32_ROOT/lib/stdcell_rvt/verilog/saed32nm.v", 6432: Timing violation in tb_park_core.dut.g_rfold_u_rot.rot_reg_y__18_
+    $setuphold( posedge CLK &&& D_DEFCHK:184560280, posedge D:184560231, limits: (51,-21) );
+
+"$SAED32_ROOT/lib/stdcell_rvt/verilog/saed32nm.v", 6422: Timing violation in tb_park_core.dut.g_rfold_u_rot.rot_reg_y__18_
+    $setuphold( posedge CLK:184560280, posedge D:184560231, limits: (51,-21) );
+
+
+"$SAED32_ROOT/lib/stdcell_rvt/verilog/saed32nm.v", 6432: Timing violation in tb_park_core.dut.g_rfold_u_rot.rot_reg_x__14_
+    $setuphold( posedge CLK &&& D_DEFCHK:607142040, posedge D:607141996, limits: (49,-19) );
+
+"$SAED32_ROOT/lib/stdcell_rvt/verilog/saed32nm.v", 6422: Timing violation in tb_park_core.dut.g_rfold_u_rot.rot_reg_x__14_
+    $setuphold( posedge CLK:607142040, posedge D:607141996, limits: (49,-19) );
+
+$finish called from file "<repo>/tb/tb_park_core.sv", line 325.
+$finish at simulation time           1142282120
+           V C S   S i m u l a t i o n   R e p o r t 
+Time: 1142282120 ps
+CPU Time: <cpu> seconds;       Data structure size:   0.8Mb
+<date>
