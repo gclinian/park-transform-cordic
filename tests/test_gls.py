@@ -3,8 +3,8 @@
     source env.sh && python -m pytest tests/test_gls.py
 
 ``make netlists`` (``syn/run_synth.py netlists``, a few minutes; ``make synth``
-runs it too) leaves the netlists of the default configurations, of rfold14 and
-rpipe14 and of fold14u4 and rfold14u4 in ``build/syn/gls/<config>/park_core.v``,
+runs it too) leaves the netlists of the default configurations, of rfold14,
+rpipe14 and rfold14u4 in ``build/syn/gls/<config>/park_core.v``,
 each at a period it meets, with ``rtl_sources.json``, the SHA-256 of the RTL it
 was synthesised from.
 For every manifest configuration with a netlist there, the netlist (SAED32

@@ -941,7 +941,8 @@ def netlist_rows(runs: dict[str, list[dict]]) -> list[dict]:
     rec = json.loads(read(path)) if path.exists() else {}
     sources = rec.get("period_sources", {})
     out = []
-    for r in runs["netlists"]:
+    order = config_order(load_manifest())
+    for r in sorted(runs["netlists"], key=lambda r: order[r["config"]]):
         out.append({"config": r["config"], "period_constraint_ns": r["period_constraint_ns"],
                     "period_source": sources.get(r["config"], ""), "met": r["met"],
                     "worst_slack_ns": r["worst_slack_ns"], "area_total_cell_um2": r["area_total_cell_um2"],

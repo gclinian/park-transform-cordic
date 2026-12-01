@@ -737,6 +737,17 @@ def main() -> None:
           "`rfold14-hold0` of `synth_summary.csv`, campaign `hold`); `python syn/run_synth.py netlists "
           "--configs fold14-hold0 rfold14-hold0` builds them by name, and `run_synth.config_row` resolves "
           "such a name for the gate-level track's own runner.")
+    w()
+    w("**fold14u4 is not among the regression's netlists.** It was asked for, and its netlist meets timing at "
+      "its achieved period, but a gate-level run of it from the testbench's start never leaves X: DC maps part "
+      "of the rotation register's load path onto `MUX21X1_RVT` cells whose select comes from that register's "
+      "own stale data (the data registers have no reset, docs/DESIGN.md 4.1), and the library's simulation "
+      "primitive `s_mux21x1` has no table row for an unknown select with equal data inputs, so a multiplexer "
+      "whose two inputs are both 0 still drives X. With its flip-flops started from any defined value the same "
+      "netlist delivers the oracle's results (a check outside these scripts, recorded in the synthesis track's "
+      "report). `python syn/run_synth.py netlists --configs fold14u4` builds and collects it for a harness "
+      "that starts gate-level runs from defined register values; collected as things are, `tests/test_gls.py` "
+      "fails on it.")
 
     # ------------------------------------------------------------------ ROM
     w()

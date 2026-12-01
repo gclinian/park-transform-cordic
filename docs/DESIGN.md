@@ -466,8 +466,8 @@ leaves the committed evidence alone. The files, described in
 
 `tests/test_gls.py` runs the gate-level netlists that `make netlists` (also
 part of `make synth`) leaves in `build/syn/gls/<config>/park_core.v` (the
-default configurations, `rfold14`, `rpipe14`, `fold14u4` and `rfold14u4`,
-each at a period it meets), beside
+default configurations, `rfold14`, `rpipe14` and `rfold14u4`, each at a
+period it meets), beside
 `rtl_sources.json` with the SHA-256 of the RTL they were synthesised from,
 through the same protocol, directed and random stimuli; its runs are
 recorded as `gls_*`, and its check `gate_level` says whether a netlist is of

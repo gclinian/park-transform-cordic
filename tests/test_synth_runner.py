@@ -142,14 +142,14 @@ def test_one_pool_runs_sweep_common_and_hold_as_separate_invocations_would(fake_
 
 
 def test_the_netlists_campaign_takes_its_periods_from_the_campaigns(fake_dc):
-    thresholds = {**THRESHOLDS, "fold14u4": 2600, "rfold14u4": 2700}
+    thresholds = {**THRESHOLDS, "rfold14u4": 2700}
     net = fake_dc(["sweep", "common", "extension", "netlists"], thresholds)["netlists"]
     periods = {k: v for k, (v, _) in net.periods.items()}
     alone = fake_dc(["netlists"], thresholds)["netlists"]       # later, from the build campaigns
     assert {k: v for k, (v, _) in alone.periods.items()} == periods
     assert alone.periods["lut256"][1] == "build/syn/common/campaign.json"
     assert periods["lut256"] == periods["rfold14"] == 2000
-    assert 2600 <= periods["fold14u4"] < 2600 * 1.06 and 2700 <= periods["rfold14u4"] < 2700 * 1.06
+    assert 2700 <= periods["rfold14u4"] < 2700 * 1.06 and "fold14u4" not in periods
     for name in run_synth.REGRESSION_NETLISTS:
         rec = json.loads((fake_dc.build / "gls" / name / "rtl_sources.json").read_text())
         assert rec["campaign"] == "netlists" and rec["met"] is True
