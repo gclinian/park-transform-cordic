@@ -8,8 +8,9 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
-from fig_measured import (AREA_PAIRS, CURRENT, OVERVIEW_CONFIGS, PNR_ACHIEVED, SYNTH_RTL,
-                          SYNTH_SUMMARY, TESTS_VERSIONS)
+from fig_measured import (AREA_CHANGES, AREA_PAIRS, CURRENT, OVERVIEW_CONFIGS, PNR_ACHIEVED,
+                          SYNTH_RTL, SYNTH_SUMMARY, TESTS_VERSIONS, Measured, Value)
+from fig_overview import failing_parts
 from fig_rotators import GAIN_SHIFT, GAIN_SUM_BITS
 from fig_stages import DATAPATH_BITS, REGISTER_FIELDS, register_bits
 from layout_check import ARROW_CLEARANCE_IN, MIN_PRINTED_PT, PAGE_WIDTH_IN
@@ -49,10 +50,16 @@ def figure_rows(names: list[str]) -> list[dict]:
             "multipliers of park_datapath; or a CORDIC that rotates (x, y) itself with no "
             "multiplier). Columns: one micro-rotation stage reused (II = C+1) or a new transform "
             f"every cycle (II = 1). Module names and designed cycles ({_cycles(overview)} for "
-            f"{', '.join(overview)}); measured cell area with the multipliers' part, achieved "
-            "clocks, the stage that fails first below them, the derived throughput and area "
-            "comparisons only where results/synth and results/pnr describe this RTL (see "
-            "below)."),
+            f"{', '.join(overview)}); the measured area at the common constraint, the achieved "
+            "clock, the slack of every stage that fails one ladder step below it, the clock with "
+            "the data-input paths untimed, and the derived throughput, only where results/synth "
+            "and results/pnr describe this RTL (see below)."),
+        "architectures_area": (
+            "Cell area of the same five: by part at the common clock constraint (u_dp split into "
+            "the four multipliers and the rest), and in a table at every constraint at which all "
+            "five close timing, with the area trade-offs (rotator against CORDIC + multipliers, "
+            "pipelined against folded), the closest pair and the spread of u_dp, identical RTL, "
+            "at each constraint (measured after synthesis; comparisons derived)."),
         "park_datapath": (
             "Common vector datapath of ARCH 0..2: four 16 x 18 -> 34-bit products in D1, "
             "mode-selected 35-bit add/subtract, one round-half-away and saturation to Q2.14 in "
@@ -103,7 +110,8 @@ def figure_rows(names: list[str]) -> list[dict]:
             f"with a request offered on every cycle: {_cycles(timing)}. in_ready is drawn where it "
             "is not constant; levels unknown until the reset edge are grey."),
     }
-    drawn_for = {"architectures_overview": " ".join(overview), "park_datapath": "",
+    drawn_for = {"architectures_overview": " ".join(overview),
+                 "architectures_area": " ".join(overview), "park_datapath": "",
                  "lut_core": lut.name, "cordic_folded_core": fold.name,
                  "cordic_pipe_core": pipe.name, "rot_folded_core": rfold.name,
                  "rot_pipe_core": rpipe.name,
@@ -159,9 +167,202 @@ def _register_findings(bits: dict[str, dict]) -> list[str]:
     ]
 
 
-def _overview_findings(values: list[dict]) -> list[str]:
-    """What the overview's numbers say about the architectures, every number
-    read from overview_values.csv; empty when the overview drew none."""
+def _as_measured(values: list[dict]) -> Measured:
+    """overview_values.csv read back, to reuse the figure's wording of failing stages."""
+    return Measured(values=[Value(**{k: r[k] for k in Value.__dataclass_fields__})
+                            for r in values])
+
+
+def _signed(v: float) -> str:
+    return f"{v:+.1f}"
+
+
+def _runs(periods: list[str], selected: list[str]) -> str:
+    """'1.900 to 4.000 ns' for consecutive entries of periods, ', '-joined."""
+    groups, run = [], []
+    for p in periods:
+        if p in selected:
+            run.append(p)
+        elif run:
+            groups.append(run)
+            run = []
+    if run:
+        groups.append(run)
+    return ", ".join(g[0] if len(g) == 1 else f"{g[0]} to {g[-1]}" for g in groups) + " ns"
+
+
+def _area_findings(values: list[dict], constraints: list[dict]) -> list[str]:
+    """The area trade-offs at every constraint and where the closest pair is
+    resolved, from area_constraints.csv."""
+    at = {(r["period_constraint_ns"], r["config"], r["quantity"]): r["value"] for r in constraints}
+    periods = list(dict.fromkeys(r["period_constraint_ns"] for r in constraints))
+    if not periods:
+        return []
+    common = next((r["value"] for r in values if r["quantity"] == "period_constraint_ns"), None)
+    ref = common if common in periods else periods[0]
+    fold_ii, pipe_ii = Config.from_name("fold14").ii, Config.from_name("pipe14").ii
+
+    def change(p, a, b):
+        return float(at[(p, f"{a} / {b}", "area_change_pct")])
+
+    def at_ref(kind):
+        return " and ".join(f"{_signed(change(ref, a, b))} % {same} ({a} against {b})"
+                            for a, b, k, same in AREA_PAIRS if k == kind)
+    ranges, signs = [], []
+    for a, b, _, _ in AREA_PAIRS:
+        vals = sorted(change(p, a, b) for p in periods)
+        ranges.append(f"{a} against {b} {_signed(vals[0])} to {_signed(vals[-1])} %")
+        signs.append(vals[0] * vals[-1] > 0)
+    keep = ("each keeps its sign at every one of them" if all(signs) else
+            "not every one keeps its sign")
+    out = [f"- **Area trade-offs, and how they move with the constraint.** At {ref} ns, "
+           f"{AREA_CHANGES['rotator']} changes the area by {at_ref('rotator')}; "
+           f"{AREA_CHANGES['pipelined']} (II {fold_ii} -> {pipe_ii}) changes it by "
+           f"{at_ref('pipelined')}. Over the {len(periods)} constraints at which all five close "
+           f"timing ({_runs(periods, periods)}) the four changes range over {'; '.join(ranges)}: "
+           f"{keep}, but their size depends on the constraint (`area_constraints.csv`, table "
+           "below)."]
+    closest = {p: next((r for r in constraints if r["period_constraint_ns"] == p
+                        and r["quantity"] == "closest_area_difference_pct"), None)
+               for p in periods}
+    pairs = {r["config"] for r in closest.values() if r is not None}
+    judged = [p for p in periods if closest[p] is not None
+              and (p, closest[p]["config"], "closest_pair_resolved") in at]
+    spreads = [float(at[(p, "u_dp", "identical_rtl_area_spread_pct")]) for p in judged]
+    if len(pairs) == 1 and judged:
+        hi, lo = pairs.pop().split(" / ")
+        yes = [p for p in judged if at[(p, f"{hi} / {lo}", "closest_pair_resolved")] == "yes"]
+        no = [p for p in judged if p not in yes]
+
+        def example(p):
+            return (f"{closest[p]['value']} % against {at[(p, 'u_dp', 'identical_rtl_area_spread_pct')]}"
+                    f" % at {p} ns")
+        if not no:
+            where = f"at every constraint ({example(yes[0])})"
+        elif not yes:
+            where = f"at no constraint ({example(no[-1])})"
+        else:
+            where = (f"at {_runs(periods, yes)} ({example(yes[0])}), but not at "
+                     f"{_runs(periods, no)} ({example(no[-1])}), where the two are within what "
+                     "synthesis alone does to identical RTL")
+        out.append(
+            "- **Which area differences are resolved.** The threshold is the spread of u_dp "
+            "(park_datapath, the same RTL in every core with a datapath) over every met run at "
+            f"the same constraint: {min(spreads):.2f} to {max(spreads):.2f} % over these "
+            "constraints. Sets of whole cores that differ in hardware, such as rfold N (pre "
+            "multiplies by X0[N], a different constant for every N), are not used for it. The "
+            f"closest pair of the five is {hi} against {lo} at every constraint; {lo} is smaller "
+            f"than {hi} by more than that spread {where}. Every other pair differs by more than "
+            "the closest one, so it is resolved at least wherever the closest pair is "
+            "(`area_constraints.csv`).")
+    elif judged:
+        each = "; ".join(
+            f"{p} ns {closest[p]['config'].replace(' / ', ' against ')} {closest[p]['value']} % "
+            f"against {at[(p, 'u_dp', 'identical_rtl_area_spread_pct')]} %, "
+            + ("resolved" if at[(p, closest[p]["config"], "closest_pair_resolved")] == "yes"
+               else "not resolved") for p in judged)
+        out.append(
+            "- **Which area differences are resolved.** The threshold is the spread of u_dp "
+            "(park_datapath, the same RTL in every core with a datapath) over every met run at "
+            "the same constraint; sets of whole cores that differ in hardware are not used for "
+            f"it. The closest pair at each constraint: {each} (`area_constraints.csv`).")
+    return out
+
+
+def _clock_findings(values: list[dict]) -> list[str]:
+    """Clocks, what fails below them, and the rotators' input path, from
+    overview_values.csv."""
+    val = {(r["config"], r["quantity"]): r for r in values}
+
+    def v(config, quantity):
+        r = val.get((config, quantity))
+        return None if r is None else r["value"]
+    names = [c.name for c in OVERVIEW_CONFIGS]
+    five = " ".join(names)
+    if not all(v(n, "achieved_period_ns") for n in names):
+        return []
+    clocks = ", ".join(f"{n} {v(n, 'achieved_period_ns')}" for n in names)
+    line = f"- **Clock.** Achieved post-synthesis periods: {clocks} ns"
+    spread = v(five, "achieved_period_spread_pct")
+    steps = val.get((five, "achieved_period_ladder_steps"))
+    if spread:
+        line += f", a spread of {spread} %"
+        if steps:
+            line += f", {steps['value']} ladder {steps['unit']}"
+    line += "."
+    verdict = v(five, "achieved_period_spread_against_variation")
+    lo = next((r for r in values if r["quantity"] == "variation_period_min_ns"), None)
+    hi = next((r for r in values if r["quantity"] == "variation_period_max_ns"), None)
+    if verdict and lo and hi:
+        runs = v("-", "variation_period_members")
+        what = f"{runs} runs" if runs else "runs"
+        set_name = lo["conditions"].split("of the set ", 1)[-1]
+        tputs = ", ".join(f"{n} {v(n, 'throughput_mtps')}" for n in names)
+        if verdict == "within":
+            line += (f" The widest set of {what} that `results/synth/variation.csv` says should "
+                     f"be equal ({set_name}: {lo['config']} {lo['value']} to {hi['config']} "
+                     f"{hi['value']} ns) spans as much (compared unrounded), so at this ladder's "
+                     "resolution the clock does not separate the five, and their throughput "
+                     f"differs by the II (derived: {tputs} M transforms/s). The rotators are "
+                     "limited by other paths than that set (next items), so this compares "
+                     "magnitudes, not causes.")
+        else:
+            line += (f" That is more than the widest set of {what} that "
+                     f"`results/synth/variation.csv` says should be equal ({lo['config']} "
+                     f"{lo['value']} to {hi['config']} {hi['value']} ns).")
+    out = [line]
+    m = _as_measured(values)
+    lim, named = [], []
+    for n in names:
+        parts = failing_parts(m, n)
+        if parts:
+            lim.append(f"{n} at {v(n, 'first_fail_below_ns')} ns: "
+                       + ", ".join(f"{w} {s}" for w, s in parts) + " ns")
+        if v(n, "limiting_stage_at_first_fail"):
+            named.append(f"{n} {v(n, 'limiting_stage_at_first_fail')} "
+                         f"({v(n, 'limiting_class_at_first_fail')})")
+    if lim:
+        out.append("- **What fails one ladder step below the achieved clock** (slack of every "
+                   "failing stage, worst first; `results/synth/critical_paths.csv`): "
+                   f"{'; '.join(lim)}. The synthesis track names as limiting: {', '.join(named)} "
+                   "(stage and path class; `=` joins ties within its 5 ps). A slack of -0.000 is "
+                   "a violation below 0.5 ps. *multipliers*: the product registers of u_dp; "
+                   "*θ → ROM read*: the LUT core's first stage; *inputs → pre* and *rotation "
+                   "chain*: the paths into the rotation registers from the data inputs through "
+                   "pre (in the rotators: the two multiplications by X0[N] and the quadrant map) "
+                   "and from a rotation register; they are told apart by path class when the "
+                   "rotation registers are the only failing stage.")
+    rot = [n for n in names if v(n, "achieved_period_inputs_untimed_ns")]
+    io = v("-", "io_delay_fraction")
+    if rot and io:
+        untimed = " and ".join(f"{n} closes at {v(n, 'achieved_period_inputs_untimed_ns')} ns "
+                               f"({v(n, 'limiting_class_inputs_untimed')} paths failing first "
+                               "one step below)" for n in rot)
+        timed = " and ".join(v(n, "achieved_period_ns") for n in rot)
+        below = all(float(v(n, "achieved_period_inputs_untimed_ns"))
+                    < float(v(n, "first_fail_below_ns") or 0) for n in rot)
+        line = (f"- **The rotators' clock is set by their input path.** Every synthesis run puts "
+                f"{io} x period of input delay in front of the core "
+                f"(`results/synth/flow_record.txt`), so a path from a data input has "
+                f"{1 - float(io):.2f} of the period, and in the rotators that path runs through "
+                "pre before the first register. With every path from a data input declared false "
+                f"(`CONSTRAIN_INPUTS = 0`, otherwise the same flow and RTL), {untimed}, instead "
+                f"of {timed} ns (`results/synth/achieved_clock_ablation.csv`).")
+        if below:
+            line += (" Those periods lie below the first failing period of the constrained runs, "
+                     "so the rotation chain's failure there (previous item) is not a limit of "
+                     "the chain itself.")
+        line += (" Registering the raw inputs (the `C + 3` variant of `docs/DESIGN.md` 9.2) would "
+                 "take the input path out of the cycle for one more cycle of latency; it is not "
+                 "built, so its clock is not measured.")
+        out.append(line)
+    return out
+
+
+def _overview_findings(values: list[dict], constraints: list[dict]) -> list[str]:
+    """What the overview figures' numbers say about the architectures, every
+    number read from overview_values.csv and area_constraints.csv; empty when
+    they hold none."""
     val = {(r["config"], r["quantity"]): r for r in values}
 
     def v(config, quantity):
@@ -173,17 +374,8 @@ def _overview_findings(values: list[dict]) -> list[str]:
     if all(v(n, "area_total_cell_um2") for n in names):
         period = v(names[0], "period_constraint_ns")
         areas = ", ".join(f"{n} {float(v(n, 'area_total_cell_um2')):,.2f}" for n in names)
-        change = {r["config"]: r["value"] for r in values if r["quantity"] == "area_change_pct"}
-
-        def changes(kind):
-            return " and ".join(f"{change[f'{a} / {b}']} % {same} ({a} against {b})"
-                                for a, b, k, same in AREA_PAIRS
-                                if k == kind and f"{a} / {b}" in change)
-        line = (f"- **Area at the same constraint.** Post-synthesis cell area at {period} ns, "
-                f"all met: {areas} um^2. Replacing the coefficient engine and the four "
-                f"multipliers by the rotator changes the area by {changes('rotator')}; "
-                f"pipelining instead of folding (II {Config.from_name('fold14').ii} -> "
-                f"{Config.from_name('pipe14').ii}) changes it by {changes('pipelined')}.")
+        line = (f"- **Area at the common constraint.** Post-synthesis cell area at {period} ns, "
+                f"all met: {areas} um^2.")
         shares = [f"{n} {v(n, 'multiplier_share_pct')} %" for n in names
                   if v(n, "multiplier_share_pct")]
         if shares:
@@ -194,72 +386,42 @@ def _overview_findings(values: list[dict]) -> list[str]:
                          f"({float(v('pipe14', 'area_trig_engine_um2')):,.2f} um^2)")
             line += "."
         out.append(line + " (`overview_values.csv`, from `results/synth/synth_summary.csv`.)")
-        closest = next((r for r in values if r["quantity"] == "closest_area_difference_pct"),
-                       None)
-        var = v("-", "variation_area_pct")
-        if closest and var:
-            word = "above" if float(closest["value"]) > float(var) else "not above"
-            out.append(f"- **These area differences are resolved.** The closest pair, "
-                       f"{closest['config'].replace(' / ', ' against ')}, differs by "
-                       f"{closest['value']} %, {word} the {var} % by which synthesis alone moves "
-                       "runs that should be equal (`results/synth/variation.csv`)."
-                       if word == "above" else
-                       f"- **Not every area difference is resolved.** The closest pair, "
-                       f"{closest['config'].replace(' / ', ' against ')}, differs by "
-                       f"{closest['value']} %, not above the {var} % by which synthesis alone "
-                       "moves runs that should be equal (`results/synth/variation.csv`).")
-    if all(v(n, "achieved_period_ns") for n in names):
-        clocks = ", ".join(f"{n} {v(n, 'achieved_period_ns')}" for n in names)
-        spread = next((r for r in values if r["quantity"] == "achieved_period_spread_pct"), None)
-        var = v("-", "variation_period_pct")
-        line = f"- **Clock.** Achieved post-synthesis periods: {clocks} ns."
-        if spread and var:
-            var_row = val[("-", "variation_period_pct")]
-            if float(spread["value"]) <= float(var):
-                line += (f" Their spread, {spread['value']} %, is not larger than the {var} % "
-                         "spread among runs that should be equal (set: "
-                         f"{var_row['conditions'].split(': ', 1)[1]}; "
-                         "`results/synth/variation.csv`), so the clock does not separate these "
-                         "five architectures, and their throughput differs by the II (derived: "
-                         + ", ".join(f"{n} {v(n, 'throughput_mtps')}" for n in names)
-                         + " M transforms/s). The rotators are limited by another stage than "
-                         "the datapath cores (next item), so this says that the differences are "
-                         "no larger than what synthesis alone produces, not that the limiting "
-                         "paths are equal.")
-            else:
-                line += (f" Their spread, {spread['value']} %, is larger than the {var} % "
-                         "spread among runs that should be equal (`results/synth/variation.csv`).")
-        out.append(line)
-        lim = [f"{n} at {v(n, 'first_fail_below_ns')} ns: {v(n, 'limiting_stage_at_first_fail')}"
-               f" ({v(n, 'limiting_class_at_first_fail')})"
-               for n in names if v(n, "limiting_stage_at_first_fail")]
-        if lim:
-            out.append("- **What fails first one ladder step below the achieved clock** (stage "
-                       "and path class as `results/synth/critical_paths.csv` names them; `=` "
-                       f"joins ties): {'; '.join(lim)}. `mult` is the multiplier stage of "
-                       "u_dp, `lut_rom` the ROM read into L1, `dp_sum` the datapath sum stage, "
-                       "and `rot_rotation` the rotator's rotation registers, which an `in2reg` "
-                       "path reaches from the inputs through pre (the two multiplications by "
-                       "X0[N] and the quadrant map).")
+    out += _area_findings(values, constraints)
+    out += _clock_findings(values)
     if out:
-        out += ["- **Limits.** Areas and clocks are post-synthesis (wire-load model, no "
-                "layout); no post-route number is drawn unless `results/pnr/` describes this "
-                "RTL. Areas are at one common constraint, not at each core's achieved clock. "
-                "Accuracy, power and latency in time are not part of the overview.", ""]
-        out = ["## What the overview's numbers show", "",
-               "Generated from `overview_values.csv`; the conditions of each number are in its "
-               "row.", ""] + out
+        out += ["- **Limits.** Areas and clocks are post-synthesis at the slow corner with a "
+                "wire-load model and an ideal clock, not after layout; no post-route number is "
+                "drawn unless `results/pnr/` describes this RTL. The area comparisons hold at the "
+                "constraints of the table. The u_dp spread estimates from one block what "
+                "synthesis does to identical RTL; whole cores may vary more. Clocks are points of "
+                "a ladder: the achieved period and the first failing one below it differ by one "
+                "step. Accuracy, power and latency in time are not part of these figures.", ""]
+        out = ["## What the overview figures' numbers show", "",
+               "Generated from `overview_values.csv` and `area_constraints.csv`; the conditions of "
+               "each number are in its row.", ""] + out
     return out
 
 
+def _constraint_table(constraints: list[dict]) -> list[str]:
+    """area_constraints.csv as one row per (configuration, quantity) and one
+    column per constraint."""
+    periods = list(dict.fromkeys(r["period_constraint_ns"] for r in constraints))
+    keys = list(dict.fromkeys((r["config"], r["quantity"], r["unit"]) for r in constraints))
+    at = {(r["period_constraint_ns"], r["config"], r["quantity"]): r["value"]
+          for r in constraints}
+    return _table(["Configuration", "Quantity", "Unit"] + [f"{p} ns" for p in periods],
+                  [[c, q, u] + [at.get((p, c, q), "-") for p in periods] for c, q, u in keys])
+
+
 def write_readme(outdir: Path, notes: list[str]) -> Path:
-    """README.md from figures.csv, register_bits.csv, overview_inputs.csv and
-    overview_values.csv in outdir; notes are fig_measured's reasons for every
-    number the overview leaves out."""
+    """README.md from figures.csv, register_bits.csv, overview_inputs.csv,
+    overview_values.csv and area_constraints.csv in outdir; notes are
+    fig_measured's reasons for every number the overview figures leave out."""
     figures = _read(outdir / "figures.csv")
     bits = {r["config"]: r for r in _read(outdir / "register_bits.csv")}
     inputs = _read(outdir / "overview_inputs.csv")
     values = _read(outdir / "overview_values.csv")
+    constraints = _read(outdir / "area_constraints.csv")
     lines = [
         "# Architecture and timing diagrams",
         "",
@@ -271,17 +433,19 @@ def write_readme(outdir: Path, notes: list[str]) -> Path:
         "has, the word formats between them, and at which edge each register loads. They are "
         "drawn from the RTL's structure as the design contract and `parkfx` encode it, not "
         "measured; measured latency and II come from RTL simulation (`results/cycle/`, "
-        "`results/tests/`). The one exception is `architectures_overview`, which adds measured "
-        "cell area and achieved clocks read from `results/synth/` and `results/pnr/` when, and "
-        "only when, those results describe the RTL of this revision (section *Numbers the "
-        "overview reads from other tracks*).",
+        "`results/tests/`). The exceptions are `architectures_overview`, which adds measured "
+        "cell area and achieved clocks, and `architectures_area`, which draws the measured "
+        "areas at every clock constraint; both read `results/synth/` and `results/pnr/` when "
+        "the figures are drawn and use a number only when it describes the RTL of this "
+        "revision (section *Numbers the overview figures read from other tracks*).",
         "",
         "Terms used throughout: *E* is the edge at which a transaction is accepted (input "
         "transfer); *N* = `N_ITER`, the number of CORDIC micro-rotations; *U* = `UNROLL`, "
         "micro-rotations evaluated in one clock period; *C* = ceil(N / U), the rotation cycles "
         "(C = N at U = 1); *latency* = output transfer edge minus input transfer edge; *II* "
         "(initiation interval) = edges between two accepted requests when one is offered on "
-        "every cycle. *Alignment registers* carry operands (q, mode, x, y) beside the angle "
+        "every cycle; *ladder*: the clock periods at which the synthesis track runs each core, "
+        "from relaxed to tight, whose smallest closing period is the achieved clock. *Alignment registers* carry operands (q, mode, x, y) beside the angle "
         "path so that they reach the datapath together with the coefficients they belong to; "
         "valid flags travel with them but are counted apart, in every figure as in "
         "`register_bits.csv`.",
@@ -317,7 +481,7 @@ def write_readme(outdir: Path, notes: list[str]) -> Path:
               "Area, clock and power follow from synthesis, not from these counts; the overview "
               "shows the measured areas when they exist.", ""]
 
-    lines += ["## Numbers the overview reads from other tracks", "",
+    lines += ["## Numbers the overview figures read from other tracks", "",
               "`fig_measured.py` reads these files when the figures are drawn and records each "
               "with its SHA-256 (`overview_inputs.csv`; the first row is the digest of this "
               "revision's RTL: SHA-256 over the sorted `path sha256` lines of `rtl/files.f` and "
@@ -326,28 +490,37 @@ def write_readme(outdir: Path, notes: list[str]) -> Path:
               "`results/pnr/raw/<campaign>/rtl_hashes.json` for place and route, "
               f"`{TESTS_VERSIONS}` for the RTL regression); numbers of "
               "another revision, of an unrecorded one or of an absent file are left out, and the "
-              "figure and this section say why.", ""]
+              "figures and this section say why.", ""]
     lines += _table(["File", "SHA-256 (first 16 hex digits)", "Numbers of", "Used for"],
                     [[f"`{r['file']}`" if " " not in r["file"] else r["file"],
                       r["sha256"][:16] or "-", r["describes"] or "-",
                       r["used_for"]] for r in inputs])
     lines.append("")
     if values:
-        lines += ["Every number the overview draws (`overview_values.csv`). *measured*: read from "
-                  "a tool report by the track named; *derived*: computed here from measured and "
-                  "designed values; *constraint*: a target given to the tool.", ""]
+        lines += ["Every number `architectures_overview` and the bars of `architectures_area` draw "
+                  "(`overview_values.csv`). *measured*: read from a tool report by the track "
+                  "named; *derived*: computed here from measured and designed values; "
+                  "*constraint*: a target given to the tool; *condition*: a setting under which "
+                  "the numbers were measured.", ""]
         lines += _table(["Configuration", "Quantity", "Value", "Unit", "Kind", "Conditions",
                          "File, row"],
                         [[r["config"], r["quantity"], r["value"], r["unit"], r["kind"],
                           r["conditions"], f"`{r['source']}`, {r['row']}"] for r in values])
         lines.append("")
+    if constraints:
+        lines += ["The areas of the five, their comparisons, the closest pair and the spread of "
+                  "u_dp at every clock constraint at which all five close timing "
+                  "(`area_constraints.csv`, one row per configuration and quantity; the "
+                  "conditions of each value are in the CSV file):", ""]
+        lines += _constraint_table(constraints)
+        lines.append("")
     if any(r["quantity"] in ("area_total_cell_um2", "achieved_period_ns", "postroute_period_ns")
            for r in values):
-        comparable = (f"All areas are post-synthesis cell areas at one clock constraint, from "
-                      f"`{SYNTH_SUMMARY}`; the clocks are the smallest period of each core's "
-                      "ladder that closes, after synthesis and, where present, after place and "
-                      f"route (`{PNR_ACHIEVED}`). Post-synthesis and post-route clocks are "
-                      "different stages and are not compared with each other here.")
+        comparable = (f"All areas are post-synthesis cell areas from `{SYNTH_SUMMARY}`, compared "
+                      "only at equal clock constraints; the clocks are the smallest period of "
+                      "each core's ladder that closes, after synthesis and, where present, after "
+                      f"place and route (`{PNR_ACHIEVED}`). Post-synthesis and post-route clocks "
+                      "are different stages and are not compared with each other here.")
         lines += [comparable, ""]
     if not values:
         lines += ["The overview draws no measured number for this revision.", ""]
@@ -357,7 +530,7 @@ def write_readme(outdir: Path, notes: list[str]) -> Path:
         lines += ["Some of these results describe another revision of the RTL. Once their "
                   "tracks have rerun on this one, `make figures` draws their numbers, and "
                   "`make figures-check` fails until it has.", ""]
-    lines += _overview_findings(values)
+    lines += _overview_findings(values, constraints)
 
     printed_pt = FS_SMALL * PAGE_WIDTH_IN / (SHEET_W * UNIT_IN)
     lines += [
@@ -420,7 +593,7 @@ def write_readme(outdir: Path, notes: list[str]) -> Path:
         "- `HOLD_COEF = 0` is described in notes, not drawn; it changes no value and no cycle.",
         "- Logic depth, cell area, timing and power. Those are measured by the synthesis, "
         "gate-level and place-and-route tracks (`results/synth/`, `results/gls/`, "
-        "`results/pnr/`); only the overview quotes area and clock from them.",
+        "`results/pnr/`); only the two overview figures quote area and clock from them.",
         f"- Word widths at the bit level inside blocks: the figures give widths on the wires "
         f"(for example {W}-bit data, {CW}-bit coefficients, {XW}-bit CORDIC and {RW}-bit rotator "
         "words), not the internal widths of each adder.",

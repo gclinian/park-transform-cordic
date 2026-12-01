@@ -7,6 +7,8 @@
 Figures (designed structure from docs/DESIGN.md sections 3, 4 and 9 and the RTL):
     architectures_overview  the five architectures at block level, with measured area
                             and clock where results/synth and results/pnr describe this RTL
+    architectures_area      their cell area by part, and the area trade-offs at every clock
+                            constraint at which all five close timing (results/synth)
     park_datapath           common vector datapath, stages D1 and D2
     lut_core                quarter-wave LUT engine (L1, L2) + datapath
     cordic_folded_core      word-serial CORDIC: one shared micro-rotation, coefficient hold
@@ -21,6 +23,7 @@ Besides the figures the script writes, all generated from the same run:
     register_bits.csv       declared register bits per configuration (fig_stages.register_bits)
     overview_inputs.csv     every file the overview read, its SHA-256 and the RTL it describes
     overview_values.csv     every measured or derived number the overview draws
+    area_constraints.csv    the areas and area comparisons at every constraint (architectures_area)
     README.md               generated from the CSV files above
 
 Word widths come from parkfx.fixed and latencies / initiation intervals from
@@ -29,7 +32,7 @@ The stage names and load edges printed on the figures come from
 fig_stages.stage_plan(), which is checked against Config.latency and
 Config.ii on every run.  Every figure must also pass layout_check before it
 is saved.  The drawings are in fig_cores.py, fig_rotators.py, fig_unroll.py,
-fig_timing.py and fig_overview.py, the drawing primitives in schematic.py,
+fig_timing.py, fig_overview.py and fig_area.py, the drawing primitives in schematic.py,
 the reading of other tracks' results in fig_measured.py and the README text
 in fig_readme.py.
 
@@ -57,6 +60,8 @@ sys.path.insert(0, str(HERE))
 import schematic  # noqa: E402,F401  (selects the Agg backend and the SVG settings first)
 import matplotlib.pyplot as plt  # noqa: E402
 
+from fig_area import draw_area  # noqa: E402
+
 from fig_cores import draw_datapath, draw_folded_core, draw_lut_core, draw_pipe_core  # noqa: E402
 from fig_measured import read_measured, write_records  # noqa: E402
 from fig_overview import draw_overview  # noqa: E402
@@ -82,6 +87,7 @@ class Figure:
 
 FIGURES = (
     Figure("architectures_overview", draw_overview, measured=True),
+    Figure("architectures_area", draw_area, measured=True),
     Figure("park_datapath", draw_datapath),
     Figure("lut_core", draw_lut_core),
     Figure("cordic_folded_core", draw_folded_core),
@@ -135,8 +141,8 @@ def write_all(outdir: Path, png: bool = True, root: Path = ROOT) -> list[Path]:
 def generated_names() -> set[str]:
     """Every file name write_all produces (PNG included)."""
     names = {f"{f.name}.{ext}" for f in FIGURES for ext in ("svg", "png")}
-    return names | {"overview_inputs.csv", "overview_values.csv", "figures.csv",
-                    "register_bits.csv", "README.md"}
+    return names | {"overview_inputs.csv", "overview_values.csv", "area_constraints.csv",
+                    "figures.csv", "register_bits.csv", "README.md"}
 
 
 def check(committed_dir: Path = HERE, root: Path = ROOT) -> int:
