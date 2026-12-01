@@ -91,7 +91,8 @@ def _fold_price(ctx):
     holds = t["fold14"] > 10 * t["lut256"] and t["fold14"] > 10 * t["pipe14"]
     text = (f"The folded CORDIC buys its small area with throughput: at each core's own achieved post-synthesis clock "
             f"fold14 delivers one transform every {ns(t['fold14'])} (II {ctx.s('fold14', 'cyc_ii_cycles')}), "
-            f"against {ns(t['pipe14'])} for pipe14 and {ns(t['lut256'])} for lut256 (II 1).")
+            f"against {ns(t['pipe14'])} for pipe14 and {ns(t['lut256'])} for lut256 (II "
+            f"{ctx.s('lut256', 'cyc_ii_cycles')}).")
     return holds, text, {**t, "ii_fold14": ctx.v("fold14", "cyc_ii_cycles")}
 
 
