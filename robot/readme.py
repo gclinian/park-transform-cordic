@@ -596,7 +596,9 @@ def readme(out: Path, metrics: dict) -> str:
             f"{a['video_size_px'][0]} x {a['video_size_px'][1]} px, {a['frames']} frames at {a['fps']} fps |")
     add("")
     add("`make demo` runs the simulation and then the report; `make demo-report` rebuilds the report "
-        "alone from the recorded traces and the current `results/synth`, without a simulator.")
+        "alone from the recorded traces and the current `results/synth`, without a simulator. "
+        "`make demo-model` runs the same loop with the integer model in place of the RTL and writes "
+        "`build/robot-model`: this directory takes only runs with the RTL in the loop.")
     add("")
     add(f"All checks passed: **{'yes' if metrics['all_checks_passed'] else 'NO'}**")
     add("")
