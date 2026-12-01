@@ -319,6 +319,9 @@ def main() -> None:
     glslib.write_csv(outputs[2], annotation)
     glslib.write_json(outputs[3], record(configs, common_ps, args.coarse_ps, args.fine_ps))
     for cfg in configs:
+        # Logs of an earlier search may name other periods; keep only this one's.
+        for stale in (glslib.RESULTS / "raw" / cfg.name).glob("timing_*ps.log"):
+            stale.unlink()
         failing = min_passing(outcomes(runs[cfg]))[1]
         outputs += [save_log(cfg, runs[cfg][p]) for p in (common_ps, failing) if p is not None]
     glslib.assert_clean(outputs)
