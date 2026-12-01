@@ -164,8 +164,8 @@ Achieved clock (`achieved_clock.csv`):
 | ladder | lut256 | 0.050 | 1.900 | 526.3 | 0.040 / 0.163 / 0.044 | reg2reg | 1.800 | 1.800 to 1.900 | closing clock | 1.750 / 1.700 | 2.9 to 11.8 % | 2.000 |
 | ladder | fold14 | 0.050 | 1.900 | 526.3 | 0.035 / 0.197 / 0.033 | reg2reg | 1.800 | 1.800 to 1.900 | closing clock | 1.800 / 1.750 | 0.0 to 8.6 % | 2.000 |
 | ladder | pipe14 | 0.050 | 1.900 | 526.3 | 0.025 / 0.123 / 0.021 | reg2reg | 1.800 | 1.800 to 1.900 | closing clock | 1.800 / 1.750 | 0.0 to 8.6 % | 2.000 |
-| ladder | rfold14 | 0.050 | 2.000 | 500.0 | 0.017 / 0.211 / 0.061 | in2reg | 1.900 | 2.000 to 2.000 | closing clock | 1.850 / 1.800 | 2.7 to 11.1 % | 2.000 |
-| ladder | rpipe14 | 0.050 | 1.900 | 526.3 | 0.019 / 0.130 / 0.035 | reg2reg | 1.800 | 1.900 to 1.900 | closing clock | 1.850 / 1.800 | -2.7 to 5.6 % | 2.000 |
+| ladder | rfold14 | 0.050 | 2.000 | 500.0 | 0.017 / 0.211 / 0.061 | in2reg | 1.900 | 2.000 | closing clock | 1.850 / 1.800 | 2.7 to 11.1 % | 2.000 |
+| ladder | rpipe14 | 0.050 | 1.900 | 526.3 | 0.019 / 0.130 / 0.035 | reg2reg | 1.800 | 1.900 | closing clock | 1.850 / 1.800 | -2.7 to 5.6 % | 2.000 |
 | ladder_nomargin | lut256 | 0.000 | 2.400 | 416.7 | 0.021 / 0.160 / 0.045 | in2reg | 2.200 | 2.200 to 2.400 | flow-limited: the same netlist closes at 1.900 (ladder); 2.000 (ladder, perturb_m049, perturb_m051, repeat) | 1.750 / 1.700 | none: flow-limited |  |
 | ladder_nomargin | fold14 | 0.000 | 2.400 | 416.7 | 0.008 / 0.203 / 0.058 | reg2reg | 2.200 | 2.200 to 2.600 | flow-limited: the same netlist closes at 1.900 (ladder); 2.000 (ladder, perturb_m049, perturb_m051, repeat) | 1.800 / 1.750 | none: flow-limited |  |
 | ladder_nomargin | pipe14 | mixed | 2.400 | 416.7 | 0.025 / 0.130 / 0.023 | reg2reg | 2.200 | 2.200 to 2.400 | flow-limited: the same netlist closes at 1.900 (ladder); 2.000 (ladder, perturb_m049, perturb_m051, repeat) | 1.800 / 1.750 | none: flow-limited |  |

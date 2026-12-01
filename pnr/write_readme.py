@@ -1047,7 +1047,7 @@ def main() -> None:
                 [[a["campaign"], a["config"], a["impl_margin_ns"], a["achieved_period_ns"], a["achieved_freq_mhz"],
                   f"{a['setup_wns_there_ns']} / {a['hold_wns_there_ns']} / {a['hold_fast_wns_there_ns']}",
                   a.get("crit_group_there", ""), a["first_failing_below_ns"],
-                  a.get("achieved_range_ns", "").replace("..", " to "),
+                  range_text(a).replace(" ns", ""),
                   a.get("clock_status", ""),
                   f"{a['post_synth_achieved_period_ns']} / {a['post_synth_first_fail_below_ns']}"
                   if a["post_synth_achieved_period_ns"] else "not used (see below)",
