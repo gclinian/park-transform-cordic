@@ -451,10 +451,7 @@ class Build:
         ax.grid(True, which="major", color=GRID, linewidth=1.2)
         ax.set_axisbelow(True)
         style = SF.Style(16, 9, 20.0, 15.0, 2.0)
-        for r in rows:
-            if r["not_excluded"] == "yes":
-                SF._box(ax, float(r["time_per_transform_ns"]), float(r["syn_ach_area_um2"]), th.period_pct,
-                        th.area_pct)
+        # no tie boxes here: at this size a box of the variation hides behind its ring; the footer states the tie
         for r in rows:
             SF._marker(ax, float(r["time_per_transform_ns"]), float(r["syn_ach_area_um2"]), r["arch"],
                        r["acc_meets_target"] == "pass", style, ring=r["not_excluded"] == "yes",
@@ -512,10 +509,6 @@ class Build:
         c.ax.plot([kx], [ky - 10], marker="o", markersize=30, mfc="none", mec=INK, mew=2, linestyle="none")
         c.text(kx + 34, ky, "ringed: not beaten", 30, va="baseline")
         c.text(kx + 34, ky + 36, "beyond a tie", 30, va="baseline")
-        ky += 88
-        c.rect(kx - 14, ky - 26, 28, 28, facecolor=BOX, edgecolor=AXIS, lw=1.2)
-        c.text(kx + 34, ky, "grey box: a tie", 30, va="baseline")
-        c.text(kx + 34, ky + 36, "with the ringed point", 30, va="baseline")
         ky += 88
         c.ax.plot([kx], [ky - 10], marker="o", markersize=11, mfc=MULT_GREY, mec=INK, mew=2, linestyle="none")
         c.text(kx + 34, ky, "small: UNROLL > 1", 30, va="baseline")
@@ -769,8 +762,8 @@ SHOWS = {
           "checked and mismatches, the arm's tracking error) and their conditions, the repository name.",
     DESIGN: "Every configuration that has an achieved clock: cell area after synthesis against time per transform "
             "(II x its own achieved period), log axes. Marker per architecture; hollow: misses the accuracy target; "
-            "smaller: UNROLL > 1. Ringed: " + RING_RULE + "; its grey box is that variation. The reading aid "
-            "under the title says how to read it.",
+            "smaller: UNROLL > 1. Ringed: " + RING_RULE + "; the footer gives the variation (the summary figure "
+            "draws it as a box around each ringed point). The reading aid under the title says how to read it.",
     ROTATOR: "fold14 against rfold14 and pipe14 against rpipe14: cell area, flip-flops, energy per transform "
              "(post-route estimate), latency, peak error and the clock after synthesis and after layout, each pair as "
              "two bars with their values; the change where a claim states it; the stage of every row in the footer. "
