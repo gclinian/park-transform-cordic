@@ -41,6 +41,11 @@ Campaigns (SPEC.md section 3, "Resource cost"; docs/DESIGN.md section 9):
              walked like the extension: the clock of the rotators' own stages.
              An ablation; its numbers are never compared at equal constraints.
 
+  xinit      The netlists of XINIT_NETLISTS (fold14u4) at their achieved period,
+             written but not collected for the regression: the input of
+             syn/check_xinit.py, which simulates them from undefined and from
+             defined register values (see REGRESSION_NETLISTS).
+
   netlists   The gate-level netlists the regression simulates (REGRESSION_NETLISTS,
              or the configurations named with --configs), each at a period it
              meets: UNROLL = 1 rows and variants at the common period, the
@@ -122,8 +127,11 @@ INPUTS_VARIANTS = ("rfold14-inputs0", "rpipe14-inputs0")
 # cells whose select comes from that register's own stale data, and the
 # library's simulation primitive (s_mux21x1) has no row for an unknown
 # select with equal data inputs.  `--configs fold14u4` still builds and
-# collects it, for a harness that starts gate-level runs from defined values.
+# collects it, for a harness that starts gate-level runs from defined values;
+# the xinit campaign builds it without collecting it, and syn/check_xinit.py
+# records both behaviours (results/synth/xinit_check.csv).
 REGRESSION_NETLISTS = ("lut256", "fold14", "pipe14", "rfold14", "rpipe14", "rfold14u4")
+XINIT_NETLISTS = ("fold14u4",)
 GLS_DIR = BUILD_DIR / "gls"
 
 # Phrases with which Synopsys tools report a failed license checkout.  Seen on
@@ -830,10 +838,14 @@ def netlist_period(row: dict, manifest: dict, common_ps: int | None = None) -> t
 
 class NetlistCampaign(Campaign):
     name = "netlists"
+    collect = True                    # copy the netlists to build/syn/gls/ (tests/test_gls.py)
+
+    def default_configs(self) -> list[str]:
+        return list(REGRESSION_NETLISTS)
 
     def __init__(self, args, manifest: dict, after: list[Campaign] = ()):
         super().__init__(args, manifest)
-        names = args.configs or list(REGRESSION_NETLISTS)
+        names = (args.configs if self.collect else None) or self.default_configs()
         self.rows = [config_row(n, manifest) for n in names]
         self.periods: dict[str, tuple[int, str]] = {}
         self.started = False
@@ -863,16 +875,27 @@ class NetlistCampaign(Campaign):
     def finish(self, pool: list[str]) -> None:
         super().finish(pool)
         for job in self.jobs:
-            if run_done(job.run_dir):
+            if run_done(job.run_dir) and self.collect:
                 collect_netlist(self.camp_dir, job.config["name"], job.period_ps)
         unmet = [j.name for j in self.jobs if run_done(j.run_dir) and not run_met(j.run_dir)]
         if unmet:
-            print(f"[netlists] warning: timing not met by {', '.join(unmet)}", flush=True)
+            print(f"[{self.name}] warning: timing not met by {', '.join(unmet)}", flush=True)
 
     def record(self) -> dict:
-        return {"campaign": "netlists", "configs": [r["name"] for r in self.rows],
+        return {"campaign": self.name, "configs": [r["name"] for r in self.rows],
                 "periods_ps": {k: v[0] for k, v in self.periods.items()},
                 "period_sources": {k: v[1] for k, v in self.periods.items()}}
+
+
+class XinitCampaign(NetlistCampaign):
+    """Netlists for syn/check_xinit.py: XINIT_NETLISTS at their achieved
+    period, written but not copied to build/syn/gls/ (the regression would
+    fail on them, see REGRESSION_NETLISTS)."""
+    name = "xinit"
+    collect = False
+
+    def default_configs(self) -> list[str]:
+        return list(XINIT_NETLISTS)
 
 
 def collect_netlist(camp_dir: Path, name: str, period_ps: int) -> Path:
@@ -900,7 +923,7 @@ def collect_netlists(camp_dir: Path, manifest: dict, period_ps: int, names: list
         collect_netlist(camp_dir, name, period_ps)
 
 
-CAMPAIGN_ORDER = ("sweep", "common", "hold", "inputs", "extension", "netlists")
+CAMPAIGN_ORDER = ("sweep", "common", "hold", "inputs", "extension", "xinit", "netlists")
 
 
 def build_campaigns(names: list[str], args, manifest: dict) -> list[Campaign]:
@@ -921,6 +944,8 @@ def build_campaigns(names: list[str], args, manifest: dict) -> list[Campaign]:
             camp = CommonCampaign(args, manifest)
         elif name == "hold":
             camp = HoldCampaign(args, manifest, None)
+        elif name == "xinit":
+            camp = XinitCampaign(args, manifest)
         else:
             camp = NetlistCampaign(args, manifest)
         by_name[name] = camp
@@ -929,8 +954,9 @@ def build_campaigns(names: list[str], args, manifest: dict) -> list[Campaign]:
         by_name["common"].after = ladders
     if "hold" in by_name:
         by_name["hold"].common = by_name.get("common")
-    if "netlists" in by_name:
-        by_name["netlists"].after = [by_name[n] for n in ("common", "extension") if n in by_name]
+    for name in ("xinit", "netlists"):
+        if name in by_name:
+            by_name[name].after = [by_name[n] for n in ("common", "extension") if n in by_name]
     return list(by_name.values())
 
 
@@ -944,7 +970,8 @@ def main() -> None:
     ap.add_argument("--period-ns", default="auto",
                     help="common and netlists campaigns: clock period in ns, or 'auto'")
     ap.add_argument("--configs", nargs="+", default=None,
-                    help="netlists campaign: configuration names (default: the regression's)")
+                    help="netlists campaign: configuration names (default: the regression's); "
+                         "the xinit campaign always builds XINIT_NETLISTS")
     ap.add_argument("--bracket", type=float, default=0.05,
                     help="ladder campaigns: refine until (pass - fail) / pass <= this")
     ap.add_argument("--fresh", action="store_true", help="discard earlier runs of these campaigns")

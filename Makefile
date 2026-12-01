@@ -96,8 +96,10 @@ cycle-report: ## rebuild results/cycle from the committed logs (no simulator)
 	$(ENV) python -m experiments.workload
 	$(ENV) python -m experiments.cycle_readme
 
-synth: ## every Design Compiler campaign and the regression netlists (hours), then synth-report
-	$(ENV) python syn/run_synth.py sweep common hold inputs extension netlists --jobs $(JOBS)
+synth: ## every Design Compiler campaign, the regression netlists and the X-start check (hours), then synth-report
+	$(ENV) python syn/run_synth.py sweep common hold inputs extension xinit --jobs $(JOBS)
+	$(ENV) python syn/run_synth.py netlists --jobs $(JOBS)
+	$(ENV) python syn/check_xinit.py
 	$(MAKE) synth-report
 
 synth-report: ## rebuild results/synth (tables, checks, figures, README) from the reports in build/syn
