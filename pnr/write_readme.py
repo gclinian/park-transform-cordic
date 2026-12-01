@@ -480,21 +480,33 @@ def main() -> None:
                                 + (" ns" if a["achieved_period_ns"] else "") for a in nm_rows)
                     + ". These are not clock limits of the designs. ")
             if limited:
-                text += ("At " + "; ".join(f"{a['config']} {a['clock_status'].split('closes at ', 1)[1]}"
-                                           for a in limited)
-                         + " ns the campaign fails a netlist (the same SHA-256) that the named campaign closes at the "
-                           "same period with the same sign-off (`clock_status`), so there the layout tool, not the "
-                           "design, decided the outcome. ")
+                def closed_at(a):
+                    parts = a["clock_status"].split("closes at ", 1)[1].split("; ")
+                    return joined([part.split(" (")[0] for part in parts])
+                others = sorted({c.strip() for a in limited for part in a["clock_status"].split("closes at ", 1)[1]
+                                 .split("; ") for c in part.split(" (")[1].rstrip(")").split(",")})
+                text += ("The campaign fails netlists (the same SHA-256) that " + joined([f"`{c}`" for c in others])
+                         + " close at the same period with the same sign-off: "
+                         + "; ".join(f"{a['config']} at {closed_at(a)} ns" for a in limited)
+                         + " (`clock_status`); there the layout tool, not the design, decided the outcome. ")
             if icc_fail:
+                short = sum(1 for v in icc_fail if v < 0)
                 text += (f"IC Compiler's own final setup slack, which includes its setup uncertainty, is "
-                         f"{min(icc_fail):.3f} to {max(icc_fail):.3f} ns at every failing step of the campaign "
-                         "(`icc_setup_wns_failing_ns`, 10 ps resolution): it stopped short of its own target. ")
+                         f"{min(icc_fail):.3f} to {max(icc_fail):.3f} ns at the {len(icc_fail)} failing steps "
+                         f"(`icc_setup_wns_failing_ns`, 10 ps resolution), negative at {short} of them: it ended "
+                         "short of or at its own target, never with room to spare. ")
             if rev_runs and float(worst_rev.get("setup_wns_reversal_max_ns") or 0) > 0:
-                text += (f"PrimeTime's setup slack does not even fall as the period shortens: {worst_rev['config']} "
+                text += (f"PrimeTime's setup slack does not grow with the period either: {worst_rev['config']} "
                          + ", ".join(f"{float(r['setup_wns_exact_ns']):.4f}" for r in rev_runs) + " ns at "
                          + ", ".join(r["period_constraint_ns"] for r in rev_runs) + " ns (largest rise towards "
                          f"shorter periods {1000 * float(worst_rev['setup_wns_reversal_max_ns']):.1f} ps, "
                          "`setup_wns_reversal_max_ns`). ")
+            no_common = [a for a in nm_rows if not a.get("common_period_ns")]
+            if no_common:
+                top_fail = sorted({r["config"] for r in nm_runs if r["met"] == "no" and float(r["period_constraint_ns"])
+                                   == max(float(x["period_constraint_ns"]) for x in nm_runs)})
+                text += ("It finds no period up to " + f"{max(float(x['period_constraint_ns']) for x in nm_runs):.3f}"
+                         + " ns at which all five close: " + joined(top_fail) + " still fail there. ")
             text += ("Without a margin every run ends within a few tens of ps of zero slack and the sign decides the "
                      "outcome, so this campaign measures how sensitive a margin-free flow is, not the designs; no "
                      "post-synthesis-to-post-route degradation is derived from its flow-limited rows (their "
@@ -1084,20 +1096,25 @@ def main() -> None:
             w("Not monotonic: " + "; ".join(
                 f"{r['config']} in `{r['campaign']}` closes at "
                 f"{next(a['achieved_period_ns'] for a in achieved if a['campaign'] == r['campaign'] and a['config'] == r['config'])}"
-                f" ns but fails at {r['period_constraint_ns']} ns by {-1000 * float(r['setup_wns_exact_ns']):.1f} ps"
+                f" ns but fails at {r['period_constraint_ns']} ns "
+                + (f"by {-1000 * float(r['setup_wns_exact_ns']):.1f} ps" if r.get("setup_wns_exact_ns")
+                   else f"({r['outcome']})")
                 for r in above) + " (`setup_wns_exact_ns`). Near zero slack a 100 ps longer period, with its own "
               "netlist and placement, can end on either side of zero; the common period is therefore searched "
               "upwards from the slowest achieved period until all configurations close at the same period "
-              "(`raw/<campaign>/campaign.json`, `common_attempts`).")
-        w("")
+              "(`raw/<campaign>/campaign.json`, `common_attempts`)"
+              + "".join(f"; campaign `{camp}` found none up to the end of the ladder"
+                        for camp in dict.fromkeys(a["campaign"] for a in achieved if not a["common_period_ns"]))
+              + ".")
         unfinished = [r for r in current if r["outcome"].startswith("failed (icc)")]
         if unfinished:
             w("")
             w("IC Compiler did not finish " + "; ".join(
                 f"{r['config']} at {r['period_constraint_ns']} ns (campaign `{r['campaign']}`): {r['outcome_reason']}"
                 + (f", in step `{r['icc_last_step']}` after {r['icc_dr_iterations']} detail-routing iterations of the "
-                   f"signal nets with {int(r['icc_route_violations_last']):,} routing violations left (never fewer than "
-                   f"{int(r['icc_route_violations_min']):,} after any of them"
+                   f"signal nets, with {int(r['icc_route_violations_first']):,} routing violations after the first "
+                   f"complete iteration and {int(r['icc_route_violations_last']):,} after the last (fewest "
+                   f"{int(r['icc_route_violations_min']):,}"
                    if r.get("icc_last_step") and r.get("icc_route_violations_last") != "" else "")
                 + ")" * bool(r.get("icc_last_step") and r.get("icc_route_violations_last") != "")
                 for r in unfinished)
@@ -1362,7 +1379,8 @@ def main() -> None:
                         and x["period_constraint_ns"] == r["period_constraint_ns"]), None)
             if ref is None:
                 continue
-            cols_cmp = [k for k in r if k not in ("campaign",) and not k.endswith("_wall_s")]
+            cols_cmp = [k for k in r if k not in ("campaign",) and not k.endswith("_wall_s")
+                        and (r[k] != "" or ref.get(k, "") != "")]     # as sensitivity.csv counts them
             diff = [k for k in cols_cmp if r[k] != ref.get(k)]
             (differ if diff else same).append((r["config"], r["period_constraint_ns"], diff, len(cols_cmp)))
         w("Campaign `repeat` reruns the common-period runs of campaign `ladder` from scratch (new RTL snapshot, "
@@ -1495,11 +1513,19 @@ def main() -> None:
         for camp in campaigns:
             rec = RESULTS_DIR / "raw" / camp / "campaign.json"
             if rec.exists():
-                for inv in json.loads(rec.read_text()).get("invocations", []):
-                    walls.append(f"`{camp}` {float(inv['wall_s']) / 60:.0f} min ({inv['jobs_limit']} tool processes "
-                                 f"at most, {inv['license_retries']} license retries)")
+                invs = json.loads(rec.read_text()).get("invocations", [])
+                runs = [t_ for t_ in times if t_["campaign"] == camp]
+                tool_min = sum(float(t_["run_wall_s"]) for t_ in runs if t_.get("run_wall_s")) / 60
+                syn_min = sum({(t_["config"], t_["period_constraint_ns"]): float(t_["syn_wall_s"])
+                               for t_ in runs if t_.get("syn_wall_s")}.values()) / 60
+                walls.append(f"`{camp}` " + " + ".join(f"{float(inv['wall_s']) / 60:.0f} min ({inv['jobs_limit']} tool "
+                                                       f"processes at most, {inv['license_retries']} license retries)"
+                                                       for inv in invs)
+                             + f", its {len(runs)} runs {syn_min + tool_min:.0f} min of tool time")
         if walls:
-            w("Campaign wall-clock times (`raw/<campaign>/campaign.json`): " + "; ".join(walls) + ".")
+            w("Campaign wall-clock times (`raw/<campaign>/campaign.json`, one entry per invocation of the runner; an "
+              "invocation stopped before its end leaves none, so the tool time of the runs, from `run_times.csv`, "
+              "synthesis included, is given as well): " + "; ".join(walls) + ".")
             w("")
         extra = []
         if gls:

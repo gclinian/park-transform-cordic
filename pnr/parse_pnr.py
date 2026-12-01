@@ -866,6 +866,7 @@ def icc_progress(run_dir: Path) -> dict | None:
     totals = [int(ln.split("=")[1]) for ln in lines[start:] if ln.startswith("TOTAL VIOLATIONS")]
     return {"last_step": begun[-1] if begun else "", "text": text,
             "dr_iterations": sum(1 for ln in lines[start:] if ln.startswith("Start DR iteration")),
+            "violations_first": totals[0] if totals else "",
             "violations_last": totals[-1] if totals else "", "violations_min": min(totals) if totals else ""}
 
 
@@ -995,7 +996,8 @@ def summarize(run_dir: Path, campaign: str, manifest: dict) -> dict:
         if prog:
             row.update({"icc_last_step": prog["last_step"], "icc_dr_iterations": prog["dr_iterations"],
                         "icc_route_violations_last": prog["violations_last"],
-                        "icc_route_violations_min": prog["violations_min"]})
+                        "icc_route_violations_min": prog["violations_min"],
+                        "icc_route_violations_first": prog["violations_first"]})
         row["_run_dir"] = run_dir
         return row
 
@@ -1399,8 +1401,10 @@ def sensitivity_rows(rows: list[dict]) -> list[dict]:
         a = ref.get((r["config"], r["period_constraint_ns"]))
         if a is None or _f(r, "setup_wns_exact_ns") is None or _f(a, "setup_wns_exact_ns") is None:
             continue
-        cmp_cols = [k for k in r if not k.startswith("_") and k != "campaign" and not k.endswith("_wall_s")]
-        same_cols = sum(1 for k in cmp_cols if str(r[k]) == str(a.get(k, "")))
+        # every column either row fills (the CSV gives both every column, empty where a run has none)
+        cmp_cols = [k for k in dict.fromkeys([*r, *a]) if not k.startswith("_") and k != "campaign"
+                    and not k.endswith("_wall_s") and (str(r.get(k, "")) != "" or str(a.get(k, "")) != "")]
+        same_cols = sum(1 for k in cmp_cols if str(r.get(k, "")) == str(a.get(k, "")))
 
         def delta_ps(key):
             x, y = _f(r, key), _f(a, key)
