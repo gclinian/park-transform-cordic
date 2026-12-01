@@ -954,68 +954,81 @@ def _order(m: Measured) -> tuple:
     return (m.cfg.arch_code, tuple(m.cfg.defines.values()))
 
 
+def figure_clocks(measured: list[Measured], assumed: Clock,
+                  achieved: dict[str, Clock] | None) -> tuple[dict[str, Fraction], str]:
+    """The clock that converts each configuration's cycles in the time panels,
+    and its label: the achieved clock of every configuration that has one of the
+    current RTL; the assumed clock for all of them when none has one, so that a
+    time panel never mixes the two."""
+    hz = {m.cfg.name: c.hz for m in measured
+          if (c := (achieved or {}).get(m.cfg.name)) is not None and c.hz is not None}
+    if hz:
+        return hz, ("each configuration's achieved post-synthesis clock (results/synth, "
+                    "pre-layout STA)")
+    return {m.cfg.name: assumed.hz for m in measured}, f"the {assumed.label} clock"
+
+
 def figure(measured: list[Measured], assumed: Clock,
            achieved: dict[str, Clock] | None = None) -> Figure:
-    """Left: single joint update in cycles; right: stream throughput per cycle.
-    The notes convert the cycles with each configuration's achieved clock in
-    ``achieved`` and with the assumed clock where it has none."""
+    """Four panels on one configuration axis: the isolated joint update in cycles
+    and in ns, and the stream rate in transforms per cycle and in million per
+    second.  Times use ``figure_clocks``; a configuration without that clock
+    gets no bar in the time panels."""
     items = sorted(measured, key=_order, reverse=True)       # first configuration on top
-    y = range(len(items))
+    y = list(range(len(items)))
     names = [m.cfg.name + ("  (default)" if m.role == "default" else "") for m in items]
     colors = [st.family_color(m.cfg.arch) for m in items]
-    fig = Figure(figsize=(12, 0.32 * len(items) + 1.9), facecolor=st.SURFACE)
+    hz, clocks = figure_clocks(measured, assumed, achieved)
+    fig = Figure(figsize=(18, 0.32 * len(items) + 2.3), facecolor=st.SURFACE)
     FigureCanvasAgg(fig)
-    left, right = fig.subplots(1, 2, sharey=True)
-    achieved = achieved or {}
+    axes = fig.subplots(1, 4, sharey=True)
 
-    def clock_of(m: Measured) -> tuple[float, str]:
-        clock = achieved.get(m.cfg.name)
-        if clock is not None and clock.hz is not None:
-            return float(clock.hz) / 10**6, ""
-        return float(assumed.hz) / 10**6, " assumed"
+    def ns(m: Measured) -> float | None:
+        f = hz.get(m.cfg.name)
+        return None if f is None else float(Fraction(m.joint_cycles * 10**9) / f)
 
-    def loop_note(m: Measured) -> str:
-        mhz, mark = clock_of(m)
-        return f"{m.joint_cycles}  ({m.joint_cycles * 1000 / mhz:.1f} ns at {mhz:.1f} MHz{mark})"
+    def mtps(m: Measured) -> float | None:
+        f = hz.get(m.cfg.name)
+        return None if f is None else float(f / m.ii / 10**6)
 
-    def stream_note(m: Measured) -> str:
-        mhz, mark = clock_of(m)
-        return f"1/{m.ii}  ({mhz / m.ii:.1f} M/s at {mhz:.1f} MHz{mark})"
+    def mhz(m: Measured) -> str:
+        return f"{float(hz[m.cfg.name]) / 10**6:.1f} MHz"
 
-    fallback = any(clock_of(m)[1] for m in items)
     panels = [
-        (left, [m.joint_cycles for m in items],
-         "Single feedback loop: forward + inverse latency",
-         "cycles per isolated joint update (measured; lower is better)", loop_note),
-        (right, [1 / m.ii for m in items],
-         "Stream of independent transforms: 1 / II",
-         "transforms per cycle after start-up (measured; higher is better)\n"
-         "M/s = million independent transforms per second", stream_note),
+        ("(a) Single loop: forward + inverse latency",
+         "cycles per isolated joint update (measured; lower is better)",
+         [m.joint_cycles for m in items], lambda m, v: f"{v:g}"),
+        ("(b) Single loop: the same in time",
+         "ns per isolated joint update at the clock in each label (lower is better)",
+         [ns(m) for m in items], lambda m, v: f"{v:.1f} ns at {mhz(m)}"),
+        ("(c) Stream of independent transforms: 1 / II",
+         "transforms per cycle after start-up (measured; higher is better)",
+         [1 / m.ii for m in items], lambda m, v: f"1/{m.ii}"),
+        ("(d) Stream: the same in time",
+         "million transforms per second at the clock in (b) (higher is better)",
+         [mtps(m) for m in items], lambda m, v: f"{v:.1f} M/s"),
     ]
-    tick_limits = [max(m.joint_cycles for m in items), 1.0]
-    for (ax, values, title, xlabel, note), limit in zip(panels, tick_limits):
+    for ax, (title, xlabel, values, note) in zip(axes, panels):
         st.style_axes(ax, grid_axis="x")
-        ax.barh(list(y), values, color=colors, height=0.62)
-        top = max(values)
+        drawn = [v for v in values if v is not None]
+        top = max(drawn) if drawn else 1.0
+        ax.barh([yi for yi, v in zip(y, values) if v is not None], drawn,
+                color=[c for c, v in zip(colors, values) if v is not None], height=0.62)
         for yi, value, m in zip(y, values, items):
-            ax.text(value + top * 0.015, yi, note(m), va="center", fontsize=8,
+            text = "no clock" if value is None else note(m, value)
+            ax.text((value or 0) + top * 0.015, yi, text, va="center", fontsize=7.5,
                     color=st.INK_SECONDARY)
-        ax.set_xlim(0, top * 1.55)
-        ax.set_xticks([t for t in ax.get_xticks() if 0 <= t <= limit + 1e-9])
-        ax.set_title(title, loc="left", fontsize=11, color=st.INK)
-        ax.set_xlabel(xlabel, fontsize=9, color=st.INK_SECONDARY)
-    left.set_yticks(list(y))
-    left.set_yticklabels(names, fontsize=9)
-    if achieved and any(c.hz is not None for c in achieved.values()):
-        times = ("times at each configuration's achieved post-synthesis clock (results/synth, "
-                 "pre-layout STA)"
-                 + (f", at the {assumed.label} clock where marked 'assumed'" if fallback else ""))
-    else:
-        times = f"times at the {assumed.label} clock"
-    fig.suptitle("Single feedback loop against a stream of independent transforms: measured "
-                 f"cycles (RTL simulation)\n{times}", x=0.01, ha="left", fontsize=12,
-                 color=st.INK)
-    fig.tight_layout()
+        ax.set_xlim(0, top * 1.6)
+        ax.set_ylim(-0.7, len(items) - 0.3)
+        ax.set_xticks([t for t in ax.get_xticks() if 0 <= t <= top * 1.0001])
+        ax.set_title(title, loc="left", fontsize=10, color=st.INK)
+        ax.set_xlabel(xlabel, fontsize=8.5, color=st.INK_SECONDARY)
+    axes[0].set_yticks(y)
+    axes[0].set_yticklabels(names, fontsize=9)
+    fig.suptitle("Single feedback loop against a stream of independent transforms\n"
+                 "(a), (c): measured cycles (RTL simulation); (b), (d): the same cycles at "
+                 f"{clocks}", x=0.01, ha="left", fontsize=12, color=st.INK)
+    fig.tight_layout(rect=(0, 0, 1, 0.985))
     return fig
 
 

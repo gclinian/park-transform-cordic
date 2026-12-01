@@ -328,3 +328,63 @@ def test_readme_findings_name_both_folded_and_pipelined_pairs():
     assert "rpipe14 and rfold14 have the same latency" in text
     assert "idle almost all the time" in cycle_readme.idle_finding(s)
     assert "Unfolding shortens the schedule" in cycle_readme.unroll_finding(s)
+
+
+# --------------------------------------------------------------------------
+# Workload figure: cycles and time
+# --------------------------------------------------------------------------
+
+def _bars(ax) -> list[float]:
+    """Bar lengths of one panel in the order of the figure's configurations
+    (y = 0 at the bottom)."""
+    bars = sorted(ax.patches, key=lambda b: b.get_y())
+    return [round(b.get_width(), 6) for b in bars]
+
+
+def test_workload_figure_draws_times_at_the_achieved_clock():
+    """Panels (b) and (d) encode ns and M transforms/s at each configuration's
+    achieved clock, not cycles: fold14u14 is the shortest bar of its kind in
+    cycles and the longest in time."""
+    measured, _ = workload.load_measured(None)
+    _, assumed = workload.load_tick_and_assumed()
+    clocks = {m.cfg.name: workload.achieved_clock(m.cfg.name, workload.load_achieved(),
+                                                  workload.load_revisions(workload.current_rtl()))
+              for m in measured}
+    fig = workload.figure(measured, assumed[0], clocks)
+    fig.canvas.draw()
+    assert len(fig.axes) == 4
+    items = sorted(measured, key=workload._order, reverse=True)
+    timed = [m for m in items if clocks[m.cfg.name].hz is not None]
+    if not timed:
+        pytest.skip("no achieved clock of the current RTL")
+    hz = {m.cfg.name: clocks[m.cfg.name].hz for m in timed}
+    assert _bars(fig.axes[0]) == [m.joint_cycles for m in items]
+    assert _bars(fig.axes[1]) == [round(float(Fraction(m.joint_cycles * 10**9) / hz[m.cfg.name]), 6)
+                                  for m in timed]
+    assert _bars(fig.axes[3]) == [round(float(hz[m.cfg.name] / m.ii / 10**6), 6) for m in timed]
+    assert "achieved post-synthesis clock" in fig._suptitle.get_text()
+
+
+def test_workload_figure_never_mixes_clocks_in_a_time_panel():
+    measured, _ = workload.load_measured(["fold14", "pipe14"])
+    _, assumed = workload.load_tick_and_assumed()
+    half = {"fold14": workload.Clock("a", "achieved", Fraction(10**9, 2), "s")}
+    fig = workload.figure(measured, assumed[0], half)
+    assert len(fig.axes[1].patches) == 1                     # pipe14: no clock, no bar
+    assert "no clock" in [t.get_text() for t in fig.axes[1].texts]
+    fig = workload.figure(measured, assumed[0], {})
+    assert _bars(fig.axes[1]) == [360.0, 360.0]             # all at the assumed 100 MHz
+    assert "assumed 100 MHz" in fig._suptitle.get_text()
+
+
+def test_readme_caption_names_rows_that_cycles_and_time_rank_differently():
+    s = cycle_readme.Sources()
+    caption = cycle_readme.workload_caption(s)
+    load = {r["config"]: r for r in s.load_rows("achieved") if r["clock_mhz"]}
+    if "fold14u14" not in load:
+        pytest.skip("no achieved clock")
+    a, b = load["fold14"], load["fold14u14"]
+    if float(b["joint_update_ns"]) > float(a["joint_update_ns"]):
+        assert (f"fold14u14 ({b['joint_update_cycles']} against {a['joint_update_cycles']} "
+                f"cycles, {b['joint_update_ns']} against {a['joint_update_ns']} ns)") in caption
+    assert caption in cycle_readme.README_PATH.read_text()

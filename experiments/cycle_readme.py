@@ -943,6 +943,47 @@ def focus_table(s: Sources) -> str:
     return table(headers, body, [False, True, True, False, True, False, False, *[True] * 5])
 
 
+def workload_caption(s: Sources) -> str:
+    """Caption of workload.png, naming the UNROLL rows whose ranking in cycles and
+    in time disagree with UNROLL 1 of their kind."""
+    load = {r["config"]: r for r in s.load_rows("achieved") if r["clock_mhz"]}
+    timed = bool(load)
+    clock = ("each configuration's achieved post-synthesis clock" if timed
+             else "the assumed clock")
+    text = ("*`workload.png`: (a) cycles per isolated joint update and (b) the same in ns at "
+            f"{clock}; (c) transforms per cycle for independent requests (1 / II) and (d) the "
+            "same in million transforms per second at that clock.")
+    base = {r["arch"]: load.get(r["config"]) for r in s.unroll if r["unroll"] == "1"}
+    pct = _variation(s)
+    slower, same_rate = [], []
+    for r in s.unroll:
+        a, b = base.get(r["arch"]), load.get(r["config"])
+        if r["unroll"] == "1" or a is None or b is None:
+            continue
+        if (int(b["joint_update_cycles"]) < int(a["joint_update_cycles"])
+                and float(b["joint_update_ns"]) > float(a["joint_update_ns"])):
+            ta, tb = float(a["joint_update_ns"]), float(b["joint_update_ns"])
+            tie = pct is not None and tb <= ta * (1 + pct / 100)
+            slower.append(f"{r['config']} ({b['joint_update_cycles']} against "
+                          f"{a['joint_update_cycles']} cycles, {b['joint_update_ns']} against "
+                          f"{a['joint_update_ns']} ns"
+                          + (", within the synthesis period variation" if tie else "") + ")")
+        if (b["measured_ii"] == a["measured_ii"]
+                and float(b["stream_throughput_mtps"]) < float(a["stream_throughput_mtps"])):
+            fa, fb = float(a["stream_throughput_mtps"]), float(b["stream_throughput_mtps"])
+            tie = pct is not None and fa <= fb * (1 + pct / 100)
+            same_rate.append(f"{r['config']} ({b['stream_throughput_mtps']} against "
+                             f"{a['stream_throughput_mtps']} M/s"
+                             + (", within the synthesis period variation" if tie else "") + ")")
+    if slower:
+        text += (" Cycles and time rank the unrolled rows differently: "
+                 f"{_join(slower)} need fewer cycles per joint update than UNROLL 1 of their kind "
+                 "but more time")
+        text += (f", and {_join(same_rate)} have the II of UNROLL 1 of their kind but a lower "
+                 "rate" if same_rate else "") + "."
+    return text + "*"
+
+
 def gap_rows(s: Sources) -> list[dict[str, str]]:
     return s.default_rows(s.gaps)
 
@@ -1182,9 +1223,7 @@ def readme(s: Sources) -> str:
         workload.clock_notes(load_defaults, s.load_record.get("common_period_rule", "")),
         "\n", workload.tables(load_defaults),
         "\nAll configurations: [`workload.md`](workload.md).\n\n",
-        "![Single loop against stream](workload.png)\n\n",
-        "*`workload.png`: left, cycles per isolated joint update; right, transforms per cycle "
-        "for independent requests.*\n\n",
+        "![Single loop against stream](workload.png)\n\n", workload_caption(s), "\n\n",
         "## Reproduce\n\n", REPRODUCE,
         "\n## Files\n\n", files(),
         "\n## Limitations\n\n", limitations(s),

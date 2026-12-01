@@ -219,7 +219,7 @@ All configurations: [`workload.md`](workload.md).
 
 ![Single loop against stream](workload.png)
 
-*`workload.png`: left, cycles per isolated joint update; right, transforms per cycle for independent requests.*
+*`workload.png`: (a) cycles per isolated joint update and (b) the same in ns at each configuration's achieved post-synthesis clock; (c) transforms per cycle for independent requests (1 / II) and (d) the same in million transforms per second at that clock. Cycles and time rank the unrolled rows differently: fold14u7 (12 against 36 cycles, 71.3 against 64.8 ns), fold14u14 (10 against 36 cycles, 93.8 against 64.8 ns) and pipe14u14 (10 against 36 cycles, 89.1 against 64.8 ns) need fewer cycles per joint update than UNROLL 1 of their kind but more time, and pipe14u4 (320.51 against 555.56 M/s), pipe14u7 (200.00 against 555.56 M/s), pipe14u14 (112.23 against 555.56 M/s), rpipe14u2 (526.32 against 540.54 M/s, within the synthesis period variation), rpipe14u4 (307.69 against 540.54 M/s), rpipe14u7 (193.80 against 540.54 M/s) and rpipe14u14 (106.61 against 540.54 M/s) have the II of UNROLL 1 of their kind but a lower rate.*
 
 ## Reproduce
 
