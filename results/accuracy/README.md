@@ -748,6 +748,6 @@ every run.
 | `error_decomposition.csv` | phase, word and output terms: peak and RMS over the axis sweep, and their split at its worst-case input |
 | `word_length_sweep.csv` | the word-length model study (not RTL): peaks per word length, floor, knee, contract point |
 | `cost_accuracy.csv`, `lowest_cost_qualifying.csv` | the join with the synthesis results |
-| `synth_inputs.json` | the synthesis files read (SHA-256) and the RTL check of each campaign |
+| `synth_inputs.json` | the synthesis files read (SHA-256), the RTL check of each campaign, repeated runs, and the area rows and tie threshold taken from `variation.csv` |
 | `run_record.json` | tools, commands, parameters, seeds, source hashes, scoreboard |
 | `*.png` | figures, drawn from the files above |
