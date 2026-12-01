@@ -3,7 +3,9 @@
     source env.sh && python -m pytest tests/test_pnr_parse.py -q
 
 The report fixtures under tests/fixtures/pnr/ are scrubbed copies of real
-PrimeTime and PrimePower reports of this flow (rpipe14 and fold14 at 1.9 ns).
+PrimeTime and PrimePower reports of this flow (rpipe14 and fold14 at 1.9 ns),
+and of the constraint reports of PrimeTime (fold14 routed at 1.7 ns) and of
+Design Compiler (lut256 synthesised at 1.7 and 1.9 ns).
 """
 from __future__ import annotations
 
@@ -20,10 +22,12 @@ ROOT = Path(__file__).resolve().parents[1]
 FIX = ROOT / "tests" / "fixtures" / "pnr"
 sys.path.insert(0, str(ROOT / "pnr"))
 
+import check_pnr  # noqa: E402
 import gls_pnr  # noqa: E402
 import layout  # noqa: E402
 import parse_pnr  # noqa: E402
 import render_layout  # noqa: E402
+import write_readme  # noqa: E402
 
 
 # ---------------------------------------------------------------- blocks
@@ -196,6 +200,94 @@ def test_achieved_rows_leave_out_post_synthesis_numbers_of_other_rtl(tmp_path, m
     (row,) = parse_pnr.achieved_rows(rows, {}, "ladder", rtl=RTL)
     assert row["post_synth_achieved_period_ns"] == "1.800"
     assert row["post_synth_source"].startswith("results/synth/achieved_clock.csv (sha256 ")
+
+
+# ---------------------------------------------------------------- what fails first, netlist identity
+def test_failing_stages_of_a_primetime_and_a_design_compiler_report(tmp_path):
+    """Both tools' report_constraint -all_violators, grouped by the synthesis
+    track's stages; stages within 5 ps of the worst are named together."""
+    assert parse_pnr.failing_stage_columns(FIX / "constraints_pt_fold14_1700.rpt") == (
+        "mult:-0.143 rotation:-0.058 dp_sum:-0.015", "mult")
+    assert parse_pnr.failing_stage_columns(FIX / "constraints_dc_lut256_1700.rpt") == (
+        "mult:-0.019 lut_rom:-0.015 dp_sum:-0.008", "mult=lut_rom")
+    # met: only the leakage-power section, which is not a setup violation
+    assert parse_pnr.failing_stage_columns(FIX / "constraints_dc_lut256_1900_met.rpt") == ("", "")
+    assert parse_pnr.failing_stage_columns(tmp_path / "missing.rpt") == ("", "")
+
+
+def test_the_limiting_path_class_uses_the_five_ps_tie_rule():
+    row = {"reg2reg_wns_ns": "-0.019", "in2reg_wns_ns": "-0.014", "reg2out_wns_ns": "1.000"}
+    assert parse_pnr.limiting_class(row) == "reg2reg"          # 5 ps apart: not a tie
+    assert parse_pnr.limiting_class({**row, "in2reg_wns_ns": "-0.015"}) == "reg2reg=in2reg"
+    # a violation below the print resolution still fails, and ties with a 4 ps one
+    assert parse_pnr.limiting_class({"reg2reg_wns_ns": "-0.000", "in2reg_wns_ns": "-0.004"}) == "reg2reg=in2reg"
+    assert parse_pnr.limiting_class({"reg2reg_wns_ns": "0.033", "in2reg_wns_ns": "-0.039"}) == "in2reg"
+    assert parse_pnr.limiting_class({"reg2reg_wns_ns": "0.010"}) == ""
+
+
+def test_the_netlist_hash_leaves_out_the_date_and_survives_without_the_netlist(tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    for d, date in ((a, "Tue Dec  1 06:56:03 2026"), (b, "Wed Dec  2 01:00:00 2026")):
+        d.mkdir()
+        (d / "park_core.v").write_text(f"// Created by: dc\n// Date      : {date}\nmodule park_core ();\nendmodule\n")
+    assert parse_pnr.syn_netlist_sha256(a) == parse_pnr.syn_netlist_sha256(b) \
+        == parse_pnr.synparse.netlist_sha256(a / "park_core.v")
+    recorded = tmp_path / "raw"
+    recorded.mkdir()
+    (recorded / parse_pnr.NETLIST_HASH_FILE).write_text(parse_pnr.syn_netlist_sha256(a) + "\n")
+    assert parse_pnr.syn_netlist_sha256(recorded) == parse_pnr.syn_netlist_sha256(a)
+    assert parse_pnr.syn_netlist_sha256(tmp_path) == ""
+
+
+def test_check_3c_compares_netlist_hashes_only_where_results_synth_has_one():
+    mine = {"syn_netlist_sha256": "a" * 64}
+    assert check_pnr.netlist_hash_problem(mine, [{"netlist_sha256": ""}]) == ""
+    assert check_pnr.netlist_hash_problem(mine, [{"netlist_sha256": ""}, {"netlist_sha256": "a" * 64}]) == ""
+    assert "differs" in check_pnr.netlist_hash_problem(mine, [{"netlist_sha256": "b" * 64}])
+    assert "this run none" in check_pnr.netlist_hash_problem({"syn_netlist_sha256": ""},
+                                                             [{"netlist_sha256": "b" * 64}])
+
+
+def _clock_rows(post: dict, syn: dict) -> list[dict]:
+    return [{"config": c, "achieved_period_ns": post[c], "first_failing_below_ns": f"{float(post[c]) - 0.1:.3f}",
+             "post_synth_achieved_period_ns": syn[c],
+             "post_synth_first_fail_below_ns": f"{float(syn[c]) - 0.05:.3f}"} for c in post]
+
+
+def test_the_clock_order_is_compared_pair_by_pair():
+    post = {"lut256": "1.800", "fold14": "1.800", "pipe14": "1.900", "rfold14": "2.000", "rpipe14": "1.900"}
+    syn = {"lut256": "1.750", "fold14": "1.800", "pipe14": "1.800", "rfold14": "1.850", "rpipe14": "1.850"}
+    swapped, split, tied = write_readme.order_changes(_clock_rows(post, syn), "post_synth_achieved_period_ns",
+                                                      "achieved_period_ns")
+    name = lambda pairs: {(a["config"], b["config"]) for a, b in pairs}  # noqa: E731
+    assert swapped == []
+    assert name(split) == {("fold14", "pipe14"), ("rfold14", "rpipe14")}
+    assert name(tied) == {("lut256", "fold14"), ("pipe14", "rpipe14")}
+    text = write_readme.clock_order_text(_clock_rows(post, syn), None)
+    assert text.startswith("No pair of designs swaps places") and "within 50 ps" in text and "within 100 ps" in text
+    variation = {"threshold_pct": "5.7", "spread_pct": "5.7", "set": "a set", "_file": "results/synth/variation.csv"}
+    assert "not resolved beyond that variation" in write_readme.clock_order_text(_clock_rows(post, syn), variation)
+    reversed_ = write_readme.clock_order_text(_clock_rows({"lut256": "1.900", "fold14": "1.800"},
+                                                          {"lut256": "1.750", "fold14": "1.800"}), None)
+    assert reversed_.startswith("Layout changes the order: layout reverses lut256 and fold14")
+
+
+def test_a_class_change_at_the_tie_threshold_is_flagged_as_not_firm():
+    assert "not a firm change" in write_readme.class_gap_note(
+        {"reg2reg_wns_failing_below_ns": "-0.019", "in2reg_wns_failing_below_ns": "-0.014"})
+    assert write_readme.class_gap_note(
+        {"reg2reg_wns_failing_below_ns": "-0.030", "in2reg_wns_failing_below_ns": "-0.010"}) == ""
+
+
+def test_layout_stage_shift_names_the_stage_that_loses_most():
+    rows = [{"config": "lut256", "first_failing_below_ns": "1.700", "syn_met_failing_below": "no",
+             "syn_failing_stages_failing_below": "mult:-0.019 lut_rom:-0.015 dp_sum:-0.008",
+             "failing_stages_failing_below": "mult:-0.064 dp_sum:-0.006"},
+            {"config": "pipe14", "first_failing_below_ns": "1.800", "syn_met_failing_below": "yes",
+             "syn_failing_stages_failing_below": "", "failing_stages_failing_below": "mult:-0.024"}]
+    text, mult_worst = write_readme.layout_stage_shift(rows)
+    assert text == "lut256 at 1.700 ns mult -0.019 -> -0.064, lut_rom -0.015 -> met, dp_sum -0.008 -> -0.006"
+    assert mult_worst == ["lut256"]
 
 
 # ---------------------------------------------------------------- post-route simulation harness

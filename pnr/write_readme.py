@@ -71,6 +71,32 @@ def by_stage(pairs: list[tuple[str, str]]) -> str:
     return "; ".join(f"the {stage} in {joined(cfgs)}" for stage, cfgs in groups.items())
 
 
+def synth_netlist_agreement(current: list[dict], synth_ref: dict) -> dict | None:
+    """How many runs synthesised exactly what results/synth describes: same
+    cell area and worst slack at the same configuration and period, and the
+    same netlist SHA-256 where results/synth recorded one (None when
+    results/synth describes other RTL)."""
+    if not synth_ref["same_rtl"]:
+        return None
+    track: dict[tuple, list[dict]] = {}
+    for r in read_csv(REPO_ROOT / "results" / "synth" / "synth_summary.csv"):
+        track.setdefault((r["config"], r["period_constraint_ns"]), []).append(r)
+    out = {"comparable": 0, "area_slack": 0, "hash_comparable": 0, "hash_equal": 0, "hash_periods": set()}
+    for r in current:
+        refs = track.get((r["config"], r.get("syn_period_ns", "")))
+        if not refs:
+            continue
+        out["comparable"] += 1
+        out["area_slack"] += any(s["area_total_cell_um2"] == r["syn_area_total_cell_um2"]
+                                 and s["worst_slack_ns"] == r["syn_worst_slack_ns"] for s in refs)
+        hashes = {s["netlist_sha256"] for s in refs if s.get("netlist_sha256")}
+        if hashes:
+            out["hash_comparable"] += 1
+            out["hash_periods"].add(r["syn_period_ns"])
+            out["hash_equal"] += r.get("syn_netlist_sha256", "") in hashes
+    return out
+
+
 def earlier_synthesis_scripts(current: list[dict]) -> list[str]:
     """Commits of the earlier syn/dc_synth.tcl versions that runs of the
     current campaigns synthesised with (empty when every run used the script
@@ -111,6 +137,127 @@ def tied_ranking(rows: list[dict], key: str, unit: str) -> str:
         groups.setdefault(float(r[key]), []).append(r["config"])
     text = {float(r[key]): r[key] for r in rows}
     return " < ".join(f"{' = '.join(names)} ({text[v]} {unit})" for v, names in groups.items())
+
+
+def order_changes(rows: list[dict], before: str, after: str) -> tuple[list, list, list]:
+    """How the order of designs by two period columns differs, pair by pair:
+    (swapped, split, joined).  swapped: strictly ordered both times, in
+    opposite directions; split: equal before, different after; joined:
+    different before, equal after.  Each entry is a pair of rows."""
+    def sign(x: float) -> int:
+        return (x > 1e-9) - (x < -1e-9)
+    swapped, split, joined_ = [], [], []
+    for i, a in enumerate(rows):
+        for b in rows[i + 1:]:
+            s0 = sign(float(a[before]) - float(b[before]))
+            s1 = sign(float(a[after]) - float(b[after]))
+            if s0 and s1 and s0 != s1:
+                swapped.append((a, b))
+            elif s1 and not s0:
+                split.append((a, b))
+            elif s0 and not s1:
+                joined_.append((a, b))
+    return swapped, split, joined_
+
+
+def clock_order_text(rows: list[dict], variation: dict | None) -> str:
+    """Sentences on whether the order by post-synthesis achieved clock
+    (post_synth_achieved_period_ns) survives layout (achieved_period_ns)."""
+    before, after = "post_synth_achieved_period_ns", "achieved_period_ns"
+    swapped, split, joined_ = order_changes(rows, before, after)
+    if not (swapped or split or joined_):
+        text = "The order survives layout."
+    else:
+        parts = []
+        if swapped:
+            parts.append("reverses " + joined([f"{a['config']} and {b['config']} ({a[before]} / {b[before]} ns "
+                                               f"after synthesis, {a[after]} / {b[after]} ns after layout)"
+                                               for a, b in swapped]))
+        if split:
+            parts.append("separates " + joined([f"{a['config']} and {b['config']} (both {a[before]} ns after "
+                                                f"synthesis, {a[after]} / {b[after]} ns after layout)"
+                                                for a, b in split]))
+        if joined_:
+            parts.append("ties " + joined([f"{a['config']} and {b['config']} ({a[before]} / {b[before]} ns "
+                                                 f"after synthesis, both {a[after]} ns after layout)"
+                                                 for a, b in joined_]))
+        text = (("No pair of designs swaps places" if not swapped else "Layout changes the order")
+                + ": layout " + "; ".join(parts) + ".")
+    syn_steps = sorted({round(1000 * (float(r[before]) - float(r["post_synth_first_fail_below_ns"])))
+                        for r in rows if r.get("post_synth_first_fail_below_ns")})
+    post_steps = sorted({round(1000 * (float(r[after]) - float(r["first_failing_below_ns"])))
+                         for r in rows if r.get("first_failing_below_ns")})
+    text += (f" Each post-synthesis period is known to within {'/'.join(map(str, syn_steps))} ps (its bracket in "
+             f"results/synth), each post-route period to within {'/'.join(map(str, post_steps))} ps.")
+    if variation:
+        periods = [float(r[before]) for r in rows]
+        spread = round(100 * (max(periods) - min(periods)) / min(periods), 1)
+        text += (f" The post-synthesis clocks span {spread:.1f} % ({min(periods):.3f} to {max(periods):.3f} ns), "
+                 + ("no more than" if spread <= float(variation["threshold_pct"]) else "more than")
+                 + f" the {variation['threshold_pct']} % that the synthesis track measures between achieved periods "
+                   f"of runs that should be equal and uses as its tie threshold ({variation['_file']}: "
+                   f"{variation['set']})"
+                 + (", so the post-synthesis order is not resolved beyond that variation either."
+                    if spread <= float(variation["threshold_pct"]) else "."))
+    return text
+
+
+def class_gap_note(a: dict) -> str:
+    """', 5 ps apart, at the tie threshold' when the post-route reg2reg and
+    in2reg slacks one step below differ by no more than the 5 ps tie rule
+    plus the 1 ps print resolution: such a class change is not firm."""
+    try:
+        gap = abs(float(a["reg2reg_wns_failing_below_ns"]) - float(a["in2reg_wns_failing_below_ns"]))
+    except (KeyError, ValueError):
+        return ""
+    tie = parse_pnr.synparse.TIE_NS
+    return (f"; {1000 * gap:.0f} ps apart, within 1 ps of the {1000 * tie:.0f} ps tie threshold, so not a firm "
+            "change" if gap <= tie + 0.001 + 1e-9 else "")
+
+
+def readable_stages(text: str) -> str:
+    """'mult:-0.064 dp_sum:-0.006' -> 'mult -0.064, dp_sum -0.006'."""
+    return ", ".join(part.replace(":", " ") for part in (text or "").split())
+
+
+def stage_slack_map(text: str) -> dict[str, str]:
+    return {part.split(":")[0]: part.split(":")[1] for part in (text or "").split()}
+
+
+def layout_stage_shift(rows: list[dict]) -> tuple[str, list[str]]:
+    """Per design that fails both after synthesis and after layout at the same
+    period (one step below its achieved period): worst slack per stage
+    synthesis -> layout, and the designs whose largest loss is in the
+    multiplier stage."""
+    parts, mult_worst = [], []
+    for a in rows:
+        if a.get("syn_met_failing_below") != "no" or not a.get("failing_stages_failing_below"):
+            continue
+        syn = stage_slack_map(a["syn_failing_stages_failing_below"])
+        post = stage_slack_map(a["failing_stages_failing_below"])
+        keys = list(dict.fromkeys([*syn, *post]))
+        parts.append(f"{a['config']} at {a['first_failing_below_ns']} ns "
+                     + ", ".join(f"{k} {syn.get(k, 'met')} -> {post.get(k, 'met')}" for k in keys))
+        loss = {k: float(post.get(k, 0.0)) - float(syn.get(k, 0.0)) for k in keys}
+        if min(loss, key=loss.get) == "mult":
+            mult_worst.append(a["config"])
+    return "; ".join(parts), mult_worst
+
+
+def stage_legend(keys: set[str]) -> str:
+    """'`mult` multiplier stage (...); ...' for the stage keys used, in the synthesis track's order."""
+    labels = parse_pnr.synparse.STAGE_LABEL
+    return "; ".join(f"`{k}` {labels[k]}" for k in labels if k in keys)
+
+
+def stage_keys(*texts: str) -> set[str]:
+    """Stage keys named in 'mult:-0.019 lut_rom:-0.015' or 'mult=lut_rom' texts."""
+    out = set()
+    for t in texts:
+        for part in re.split(r"[ =]", t or ""):
+            if part:
+                out.add(part.split(":")[0])
+    return out
 
 
 def rtl_note(campaigns: list[str]) -> tuple[dict, dict, bool]:
@@ -204,8 +351,17 @@ def main() -> None:
     w("")
     earlier = earlier_synthesis_scripts(current)
     if earlier:
+        agree = synth_netlist_agreement(current, synth_ref)
         w(f"**Flow version.** The runs below synthesised with `syn/dc_synth.tcl` as committed in "
-          f"{joined([f'`{c}`' for c in earlier])}; the script has changed since (`pnr/check_pnr.py`, check 2).")
+          f"{joined([f'`{c}`' for c in earlier])}; the script has changed since (`pnr/check_pnr.py`, check 2)"
+          + (". The netlists are nevertheless the ones `results/synth/` describes: "
+             f"{agree['area_slack']} of the {agree['comparable']} runs at a configuration and period the synthesis "
+             "track also synthesised have its cell area and worst slack to the last digit, and "
+             f"{agree['hash_equal']} of the {agree['hash_comparable']} runs at a period where it recorded the "
+             "netlist's SHA-256 (" + joined(sorted({f"{p} ns" for p in agree['hash_periods']}))
+             + ") placed a netlist with that SHA-256 (date line left out; column `syn_netlist_sha256`, "
+             "`pnr/check_pnr.py` check 3c)." if agree else
+             "; whether the netlists are those of `results/synth/` cannot be said here: " + synth_ref["note"] + "."))
         w("")
 
     # ---------------------------------------------------------------- findings
@@ -265,7 +421,7 @@ def main() -> None:
                      + " (`post_synth_achieved_period_ns`, from "
                      + joined(sorted({a["post_synth_stage"].split(" ")[0] for a in syn_known})) + "). "
                      + ("The order survives layout." if post_groups == syn_groups else
-                        "Layout changes the order."))
+                        clock_order_text(syn_known, parse_pnr.synth_period_variation(synth_ref))))
         else:
             text += (" The post-synthesis achieved clocks are not given here: "
                      + (synth_ref["note"] if not synth_ref["same_rtl"] else
@@ -321,7 +477,70 @@ def main() -> None:
           + "; ".join(f"{c['config']} {c['reg2reg_wns_ns']} / {c['in2reg_wns_ns']} ns" for c in cols)
           + " (`reg2reg_wns_ns`, `in2reg_wns_ns`), post-synthesis "
           + "; ".join(f"{c['config']} {c['syn_reg2reg_worst_slack_ns']} / {c['syn_in2reg_worst_slack_ns']} ns"
-                      for c in cols) + " (`syn_reg2reg_worst_slack_ns`, `syn_in2reg_worst_slack_ns`).")
+                      for c in cols) + " (`syn_reg2reg_worst_slack_ns`, `syn_in2reg_worst_slack_ns`). At a period "
+            "it meets, Design Compiler leaves many paths at zero slack, so its worst path there is one of them "
+            "and does not say what limits the clock; the next bullet reads that one ladder step below the "
+            "achieved period.")
+        fails = [a for a in main_ach if a["first_failing_below_ns"] and a["failing_stages_failing_below"]]
+        if fails:
+            same = [a for a in fails if a.get("post_synth_limiting_stage_at_first_fail")
+                    and set(a["limiting_stage_failing_below"].split("="))
+                    & set(a["post_synth_limiting_stage_at_first_fail"].split("="))]
+            known = [a for a in fails if a.get("post_synth_limiting_stage_at_first_fail")]
+            syn_fail = [a for a in fails if a["syn_met_failing_below"] == "no"]
+            syn_met = [a for a in fails if a["syn_met_failing_below"] == "yes"]
+            keys = stage_keys(*[a["failing_stages_failing_below"] for a in fails],
+                              *[a["syn_failing_stages_failing_below"] for a in fails],
+                              *[a.get("post_synth_failing_stages_at_first_fail", "") for a in known])
+            text = ("- **What gives way first.** One ladder step below each achieved period, the endpoints that "
+                    "fail setup after layout lie in these pipeline stages (worst slack per stage in ns, worst "
+                    "first; `failing_stages_failing_below`): "
+                    + "; ".join(f"{a['config']} at {a['first_failing_below_ns']} ns: "
+                                f"{readable_stages(a['failing_stages_failing_below'])}" for a in fails)
+                    + ". The path class that fails first there is "
+                    + "; ".join(f"{a['config']} {a['limiting_class_failing_below']}" for a in fails)
+                    + " (`limiting_class_failing_below`; classes and stages within 5 ps of the worst are named "
+                      "together with `=`, the synthesis track's tie rule).")
+            if syn_fail or syn_met:
+                shift, mult_worst = layout_stage_shift(fails)
+                text += (" Design Compiler, timing the same netlists at those periods, "
+                         + (("finds " + "; ".join(f"{a['config']}: {readable_stages(a['syn_failing_stages_failing_below'])}"
+                                                  for a in syn_fail)) if syn_fail else "")
+                         + (("; " if syn_fail else "") + "meets the period for "
+                            + joined([a["config"] for a in syn_met]) if syn_met else "")
+                         + " (`syn_failing_stages_failing_below`). Same netlist and period, worst slack per stage "
+                           "after synthesis -> after layout (ns): " + shift + "."
+                         + (" The multiplier stage loses the most slack in layout in " + joined(mult_worst) + "."
+                            if mult_worst else ""))
+            if known:
+                text += (" The synthesis track's own limiter, read the same way at its first failing period: "
+                         + "; ".join(f"{a['config']} {a['post_synth_limiting_stage_at_first_fail']} "
+                                     f"({a['post_synth_limiting_class_at_first_fail']}) at "
+                                     f"{a['post_synth_first_fail_below_ns']} ns" for a in known)
+                         + " (`post_synth_limiting_stage_at_first_fail`, from results/synth). "
+                         + (f"The stage that gives way first after layout is one that gives way first after "
+                            f"synthesis in {'all ' if len(same) == len(known) else ''}{len(same)} of {len(known)} "
+                            "designs" + (": layout does not change which stage limits any of them (the two are "
+                                         "read at the first failing period of each view, which can differ)."
+                                         if len(same) == len(known) else
+                                         "; it differs for " + joined([a['config'] for a in known if a not in same])
+                                         + ".")))
+                other_class = [a for a in known if a.get("post_synth_limiting_class_at_first_fail")
+                               and not set(a["limiting_class_failing_below"].split("="))
+                               & set(a["post_synth_limiting_class_at_first_fail"].split("="))]
+                text += (" The path class into that stage " + (
+                    "is the same as well." if not other_class else
+                    "differs for " + joined([
+                        f"{a['config']}: {a['post_synth_limiting_class_at_first_fail']} after synthesis "
+                        f"(results/synth at {a['post_synth_first_fail_below_ns']} ns: reg2reg / in2reg "
+                        f"{a['post_synth_reg2reg_slack_at_first_fail_ns']} / "
+                        f"{a['post_synth_in2reg_slack_at_first_fail_ns']} ns), "
+                        f"{a['limiting_class_failing_below']} after layout (at {a['first_failing_below_ns']} ns: "
+                        f"{a['reg2reg_wns_failing_below_ns']} / {a['in2reg_wns_failing_below_ns']} ns"
+                        + class_gap_note(a) + ")"
+                        for a in other_class]) + "."))
+            text += " Stages: " + stage_legend(keys) + " (syn/parse_reports.py, `STAGES`)."
+            w(text)
         w("- **What layout adds.** On the worst path the RC propagation delay of the wires is only "
           + ", ".join(f"{c['crit_net_rc_delay_ns']} ns ({c['crit_net_rc_delay_share_pct']} %, {c['config']})"
                       for c in cols)
@@ -630,6 +849,24 @@ def main() -> None:
                   if a["clock_degradation_max_pct"] else "",
                   a["common_period_ns"]] for a in achieved]))
         w("")
+        if any(a.get("failing_stages_failing_below") for a in achieved):
+            w("What fails one ladder step below the achieved period (`achieved_clock.csv`; stages as the synthesis "
+              "track classifies endpoints, worst slack per stage in ns; post-route from PrimeTime's "
+              "`report_constraint -all_violators` on the slow corner, *DC same netlist* from Design Compiler's on "
+              "the netlist that run placed, *results/synth* the synthesis track's limiter at its own first "
+              "failing period):")
+            w("")
+            w(table(["Campaign", "Config", "Failing below (ns)", "Post-route failing stages", "Post-route class",
+                     "DC same netlist", "results/synth first failing (ns)", "results/synth stage (class)"],
+                    [[a["campaign"], a["config"], a["first_failing_below_ns"],
+                      readable_stages(a["failing_stages_failing_below"]), a["limiting_class_failing_below"],
+                      readable_stages(a["syn_failing_stages_failing_below"])
+                      or ("met" if a["syn_met_failing_below"] == "yes" else ""),
+                      a["post_synth_first_fail_below_ns"],
+                      f"{a['post_synth_limiting_stage_at_first_fail']} ({a['post_synth_limiting_class_at_first_fail']})"
+                      if a.get("post_synth_limiting_stage_at_first_fail") else "not used"]
+                     for a in achieved if a["first_failing_below_ns"]]))
+            w("")
         sources = sorted({a["post_synth_source"] for a in achieved if a.get("post_synth_source")})
         w("Post-synthesis achieved periods (column `post_synth_source` says where each comes from): "
           + " ".join(f"{s}." for s in sources) + " A true post-route limit lies between the failing and the "
@@ -794,7 +1031,9 @@ def main() -> None:
         w("Design Compiler optimises a netlist until its own worst slack reaches zero at the period it is "
           f"given and then stops: every netlist that met timing in synthesis did so with {min(met_syn):.3f} to "
           f"{max(met_syn):.3f} ns of slack (`syn_worst_slack_ns`, {len(met_syn)} runs), so post-synthesis slack "
-          "says nothing about which design is faster; the clock ranking comes from the ladders. The post-route "
+          "says nothing about which design is faster, and its worst path at a period it meets is one of many "
+          "paths at that slack, not the one that limits the clock (see What gives way first and the table "
+          "under Clock ladder); the clock ranking comes from the ladders. The post-route "
           "timing differs from the synthesis view in three measured ways: extracted wires instead of a "
           "wire-load model, a propagated clock with skew (`clock_skew_ns`), and the cells IC Compiler sizes up "
           "or adds (area growth). The comparison does not split the achieved-clock difference among them.")
@@ -1032,7 +1271,8 @@ def main() -> None:
       "margins, floorplan targets or power plan, if their `syn/dc_synth.tcl` is no committed version, if a "
       "run's netlist was not synthesised at the period its campaign declares, if a campaign implemented other "
       "RTL than this checkout, if, where `results/synth/` describes the same RTL, a netlist synthesised at a "
-      "period the synthesis track also ran differs from that run in cell area or worst slack, if a row marked "
+      "period the synthesis track also ran differs from that run in cell area or worst slack, or in the "
+      "netlist's SHA-256 where the synthesis track recorded one, if a row marked "
       "met has negative slack on either corner, PrimeTime design-rule violations, routing DRCs, opens, floating "
       "power shapes or LVS errors, if re-rendering the committed placement data does not reproduce the PNGs "
       "byte for byte, if a post-route simulation or power stream failed or is missing, if a net lacks switching "
@@ -1072,9 +1312,12 @@ def main() -> None:
     w("## Files")
     w("")
     w(table(["File", "Contents"], [
-        ["`pnr_summary.csv`", "one row per run (every campaign, failed runs included)"],
+        ["`pnr_summary.csv`", "one row per run (every campaign, failed runs included); `syn_netlist_sha256` "
+         "is the placed netlist's SHA-256 without its date line, `failing_stages` / `syn_failing_stages` the "
+         "stages whose endpoints fail setup after layout / after synthesis"],
         ["`achieved_clock.csv`", "per configuration and ladder campaign: achieved and common period, comparison "
-         "with post-synthesis and where that comes from (`post_synth_source`)"],
+         "with post-synthesis and where that comes from (`post_synth_source`), what fails one step below the "
+         "achieved period after layout, in the same netlist after synthesis, and in results/synth"],
         ["`power.csv`", "post-route power and energy per transform of the common-period runs (PrimePower)"],
         ["`run_times.csv`", "wall-clock seconds per stage and per IC Compiler step of every run"],
         ["`probes.csv`, `probes_log.txt`", "tool-choice, power-plan, timing-closure and margin probes"],
@@ -1082,6 +1325,8 @@ def main() -> None:
         ["`flow_record.txt`", "tool versions, settings, exact commands, campaign wall times"],
         ["`raw/<campaign>/<run>/`", "scrubbed raw reports (DC, IC Compiler, PrimeTime, PrimePower), IC Compiler's "
          "cell table, runner record, power window record; long IC Compiler reports cut to their summary"],
+        ["`raw/<campaign>/syn/<run>/`", "the synthesis record of the placed netlist: DC reports and "
+         "`netlist_sha256.txt`"],
         ["`raw/<campaign>/campaign.json`, `rtl_hashes.json`", "campaign record (ladder walk) and the SHA-256 of "
          "the RTL it implemented"],
         ["`placement/*.json.gz`", "drawing data of the layout figures"],

@@ -7,11 +7,15 @@ writes, under results/pnr/:
 
   pnr_summary.csv        one row per run, every campaign, failed runs included
   achieved_clock.csv     per configuration: fastest closing ladder period, the
-                         common period, and the post-synthesis numbers of the
-                         same configuration for comparison
+                         common period, the post-synthesis numbers of the
+                         same configuration for comparison, and what fails one
+                         ladder step below (stages, path class)
   run_times.csv          wall-clock seconds per stage and per IC Compiler step
   flow_record.txt        tool versions, settings and the exact commands
   raw/<campaign>/<run>/  scrubbed tool reports every CSV number is read from
+  raw/<campaign>/syn/<run>/  the synthesis record of the placed netlist, with
+                         its SHA-256 (netlist_sha256.txt; the netlist itself
+                         stays in build/)
   placement/<run>.json.gz  placement extract (cells, pins, routing density)
                          of the runs the layout figures show (common period)
 
@@ -60,7 +64,7 @@ TIMING_STAGE = ("post-route STA (PrimeTime), parasitics extracted by IC Compiler
 # Raw reports committed per run, by stage directory.
 RAW_REPORTS = {
     "syn": ["area.rpt", "area_hier.rpt", "qor.rpt", "timing.rpt", "timing_reg2reg.rpt", "timing_in2reg.rpt",
-            "run_info.txt"],
+            "constraints.rpt", "run_info.txt"],
     "icc": ["qor.rpt", "area.rpt", "area_hier.rpt", "design_physical.rpt", "route_drc.rpt",
             "pg_check.rpt", "lvs.rpt", "clock_tree.rpt", "power.rpt", "cell_table.txt",
             "run_info.txt"],
@@ -77,6 +81,10 @@ RAW_REPORTS = {
 SYN_BLOCK_NAMES = {"u_dp": "datapath", "u_trig": "trig", "u_rom_a": "rom_a", "u_rom_b": "rom_b", "u_rot": "rotator",
                    "top": "top"}
 RAW_TAIL_LINES = {"route_drc.rpt": 60, "pg_check.rpt": 12, "lvs.rpt": 25}
+# The netlist itself is not committed; its SHA-256 (without Design Compiler's
+# date line, as the synthesis track hashes netlists) is, in this file of the
+# synthesis record, so that check 3c can compare it with results/synth.
+NETLIST_HASH_FILE = "netlist_sha256.txt"
 
 
 def read(path: Path) -> str:
@@ -745,6 +753,30 @@ def run_outcome(run_dir: Path) -> dict:
     return {"met": False, "outcome": kind, "reason": "; ".join(problems)}
 
 
+def failing_stage_columns(path: Path) -> tuple[str, str]:
+    """Setup-violating endpoints of a report_constraint -all_violators report
+    (Design Compiler's or PrimeTime's), grouped by pipeline stage with the
+    synthesis track's classification (syn/parse_reports.py STAGES):
+    ('mult:-0.064 dp_sum:-0.006', 'mult'), i.e. every failing stage with its
+    worst slack, worst first, and the stages within the synthesis track's
+    tie threshold (TIE_NS, 5 ps) of the worst, joined by '='.  Both are empty
+    when no setup path fails or the report is missing."""
+    if not path.exists():
+        return "", ""
+    slacks = synparse.stage_slacks(synparse.parse_setup_violators(path))
+    return synparse.stages_text(slacks), "=".join(synparse.tied_worst(slacks))
+
+
+def syn_netlist_sha256(syn_dir: Path) -> str:
+    """SHA-256 of the placed netlist without its date line: from the netlist
+    under build/, or from the hash committed beside the synthesis record."""
+    netlist = syn_dir / "park_core.v"
+    if netlist.exists():
+        return synparse.netlist_sha256(netlist)
+    recorded = syn_dir / NETLIST_HASH_FILE
+    return read(recorded).strip() if recorded.exists() else ""
+
+
 def fmt(value, digits=3) -> str:
     if value is None or value == "":
         return ""
@@ -796,6 +828,10 @@ def summarize(run_dir: Path, campaign: str, manifest: dict) -> dict:
                 "sdc_io_delay_ns": f"{sdc['io_delay_ns']:g}" if sdc else ""})
     # columns added after the first version of this file, appended at the end of a row
     added: dict = {}
+    # added with the comparison against results/synth on the final RTL: the
+    # placed netlist's hash and the stages that fail setup, after synthesis
+    # (Design Compiler) and after layout (PrimeTime, slow corner)
+    late: dict = {}
     if stage_done(syn_dir):
         syn_info = synparse.parse_kv(syn_dir / "run_info.txt")
         row["syn_period_ns"] = f"{float(syn_info['period_ns']):.3f}"
@@ -824,6 +860,9 @@ def summarize(run_dir: Path, campaign: str, manifest: dict) -> dict:
         roms = {k.rsplit("/", 1)[1]: v for k, v in shier.items() if trig_inst and k.startswith(trig_inst + "/u_rom_")}
         rot_inst = next((k for k in shier if "/" not in k and k.endswith("u_rot")), None)
         added["syn_area_rotator_um2"] = f"{shier[rot_inst]:.2f}" if rot_inst else ""
+        syn_stages, syn_limit = failing_stage_columns(syn_dir / "reports" / "constraints.rpt")
+        late.update({"syn_netlist_sha256": syn_netlist_sha256(syn_dir),
+                     "syn_failing_stages": syn_stages, "syn_limiting_stage": syn_limit})
         row.update({
             "syn_area_datapath_um2": f"{shier.get('u_dp', 0.0):.2f}",
             "syn_area_trig_engine_um2": f"{shier[trig_inst] - sum(roms.values()):.2f}" if trig_inst else "",
@@ -834,6 +873,7 @@ def summarize(run_dir: Path, campaign: str, manifest: dict) -> dict:
         row.update({"syn_wall_s": stage_wall.get("syn", ""), "icc_wall_s": stage_wall.get("icc", ""),
                     "pt_wall_s": stage_wall.get("pt", ""), "run_wall_s": runner.get("wall_s", "")})
         row.update(added)
+        row.update(late)
         row["_run_dir"] = run_dir
         return row
 
@@ -1042,6 +1082,9 @@ def summarize(run_dir: Path, campaign: str, manifest: dict) -> dict:
                             and (groups[k]["start"], groups[k]["end"]) == (wmax["start"], wmax["end"])),
                            "") if groups else "",
     })
+    row.update(late)
+    stages, limit = failing_stage_columns(report(run_dir, "pt", "constraints.rpt"))
+    row.update({"failing_stages": stages, "limiting_stage": limit})
     return row
 
 
@@ -1110,6 +1153,8 @@ SYNTH_RESULTS = REPO_ROOT / "results" / "synth"
 # The post-synthesis achieved clocks: the baseline sweep, and the extension
 # rows (rotators) where the synthesis track writes them.
 SYNTH_ACHIEVED = ("achieved_clock.csv", "achieved_clock_extension.csv")
+# The synthesis track's measured run-to-run variation (its tie thresholds).
+SYNTH_VARIATION = "variation.csv"
 
 
 def file_sha256(path: Path) -> str:
@@ -1136,7 +1181,7 @@ def synth_reference(rtl: dict[str, str]) -> dict:
     if not src.exists():
         return {"same_rtl": False, "files": files, "note": "results/synth/rtl_sources.csv is missing"}
     files[f"results/synth/{src.name}"] = file_sha256(src)
-    for name in ("synth_summary.csv", *SYNTH_ACHIEVED):
+    for name in ("synth_summary.csv", *SYNTH_ACHIEVED, SYNTH_VARIATION):
         path = SYNTH_RESULTS / name
         if path.exists():
             files[f"results/synth/{name}"] = file_sha256(path)
@@ -1163,6 +1208,17 @@ def synth_achieved(reference: dict) -> dict[str, dict]:
             for r in read_csv(path):
                 out.setdefault(r["config"], {**r, "_file": f"results/synth/{name}"})
     return out
+
+
+def synth_period_variation(reference: dict) -> dict | None:
+    """The synthesis track's achieved-period variation row (variation.csv,
+    quantity period_ns: spread_pct, threshold_pct, the set it was measured
+    on), or None when results/synth describes other RTL or has none."""
+    path = SYNTH_RESULTS / SYNTH_VARIATION
+    if not reference["same_rtl"] or not path.exists():
+        return None
+    rows = [r for r in read_csv(path) if r.get("quantity") == "period_ns"]
+    return {**rows[0], "_file": f"results/synth/{SYNTH_VARIATION}"} if rows else None
 
 
 def retired(campaign: str) -> dict:
@@ -1256,8 +1312,37 @@ def achieved_rows(rows: list[dict], manifest: dict, campaign: str = "ladder",
             "in2reg_wns_failing_below_ns": fail.get("in2reg_wns_ns", "") if fail else "",
             "crit_start_failing_below": fail.get("crit_start", "") if fail else "",
             "crit_end_failing_below": fail.get("crit_end", "") if fail else "",
+            # What gives way first, one ladder step below the achieved period:
+            # the stages and path classes that fail there after layout, the
+            # stages Design Compiler found failing in the same netlist at that
+            # period (empty when it met timing), and, from results/synth, the
+            # synthesis track's limiter at its own first failing period.
+            "limiting_stage_failing_below": fail.get("limiting_stage", "") if fail else "",
+            "limiting_class_failing_below": limiting_class(fail) if fail else "",
+            "failing_stages_failing_below": fail.get("failing_stages", "") if fail else "",
+            "syn_met_failing_below": fail.get("syn_met", "") if fail else "",
+            "syn_failing_stages_failing_below": fail.get("syn_failing_stages", "") if fail else "",
+            "post_synth_limiting_stage_at_first_fail": s.get("limiting_stage_at_first_fail", ""),
+            "post_synth_limiting_class_at_first_fail": s.get("limiting_class_at_first_fail", ""),
+            "post_synth_failing_stages_at_first_fail": s.get("failing_stages_at_first_fail", ""),
+            "post_synth_reg2reg_slack_at_first_fail_ns": s.get("reg2reg_slack_at_first_fail_ns", ""),
+            "post_synth_in2reg_slack_at_first_fail_ns": s.get("in2reg_slack_at_first_fail_ns", ""),
         })
     return out
+
+
+PATH_CLASSES = ("reg2reg", "in2reg", "reg2out")
+
+
+def limiting_class(row: dict) -> str:
+    """Path classes of a failing run whose post-route worst slack (PrimeTime
+    path groups, ``<class>_wns_ns``) is negative and within the synthesis
+    track's tie threshold (5 ps) of the worst, joined by '='."""
+    slacks = {k: float(row[f"{k}_wns_ns"]) for k in PATH_CLASSES if row.get(f"{k}_wns_ns")}
+    slacks = {k: (v if v < 0 or not row[f"{k}_wns_ns"].startswith("-") else synparse.SUB_PS_VIOLATION)
+              for k, v in slacks.items()}
+    tied = set(synparse.tied_worst(slacks))
+    return "=".join(k for k in PATH_CLASSES if k in tied)
 
 
 def run_time_rows(rows: list[dict]) -> list[dict]:
@@ -1332,6 +1417,11 @@ def copy_raw(rows: list[dict], scrub) -> list[Path]:
                     text = scrub(read(src), syn_dir)
                     dst.write_text(first_path_only(text) if name == "timing.rpt" else text)
                     written.append(dst)
+            if r.get("syn_netlist_sha256"):
+                dst = dst_syn / NETLIST_HASH_FILE
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_text(r["syn_netlist_sha256"] + "\n")
+                written.append(dst)
         sdc = run_dir / "constraints.sdc"
         if sdc.exists():
             dst = dst_run / "constraints.sdc"

@@ -28,10 +28,14 @@ Works from the committed files alone (no build/ directory needed):
   3c. synthesis when results/synth describes the same RTL (rtl_sources.csv,
                campaign common): every run of a current campaign whose
                synthesis period the synthesis track also ran has that run's
-               cell area and worst slack (synth_summary.csv), so the
-               netlists placed are the ones the synthesis results describe
-               (at least one run must be comparable; a campaign whose periods
-               results/synth did not synthesise is listed with 0).  When
+               cell area and worst slack (synth_summary.csv), and where
+               the synthesis track recorded a netlist hash for that period
+               (netlist_sha256), the same netlist hash (the placed netlist
+               without its date line, raw/<campaign>/syn/<run>/
+               netlist_sha256.txt), so the netlists placed are the ones the
+               synthesis results describe (at least one run must be
+               comparable; a campaign whose periods results/synth did not
+               synthesise is listed with 0).  When
                results/synth describes other RTL, the comparison is not made
                and this says so; achieved_clock.csv then holds no
                post-synthesis number (check 1 recomputes it by the same rule)
@@ -229,8 +233,8 @@ def check_settings(rows: list[dict]) -> None:
           f"current flow, {len(rows) - n_current} of retired campaigns")
     for commit, n in sorted(earlier_synthesis.items()):
         print(f"settings: {n} runs of current campaigns synthesised with {parse_pnr.SYNTH_SCRIPT} as committed "
-              f"in {commit}, not the current version; they describe what results/synth describes (3c) until "
-              "both tracks are rerun")
+              f"in {commit}, not the current version; check 3c says whether their netlists are the ones "
+              "results/synth describes")
 
 
 def check_synthesis(rows: list[dict]) -> None:
@@ -249,6 +253,7 @@ def check_synthesis(rows: list[dict]) -> None:
     for s in parse_pnr.read_csv(synth):
         track.setdefault((s["config"], s["period_constraint_ns"]), []).append(s)
     compared: dict[str, int] = {}
+    hashed: list[str] = []
     for r in rows:
         if campaign_record(r["campaign"]).get("retired"):
             continue
@@ -257,16 +262,38 @@ def check_synthesis(rows: list[dict]) -> None:
         if not refs:
             continue
         compared[r["campaign"]] += 1
+        name = f"{r['campaign']}/{r['config']} {r['period_constraint_ns']} ns"
         if not any(s["area_total_cell_um2"] == r["syn_area_total_cell_um2"]
                    and s["worst_slack_ns"] == r["syn_worst_slack_ns"] for s in refs):
-            fail(f"{r['campaign']}/{r['config']} {r['period_constraint_ns']} ns: synthesised at "
+            fail(f"{name}: synthesised at "
                  f"{r['syn_period_ns']} ns to {r['syn_area_total_cell_um2']} um2, slack "
                  f"{r['syn_worst_slack_ns']} ns, which no run of results/synth at that period gave")
+        problem = netlist_hash_problem(r, refs)
+        if problem:
+            fail(f"{name}: {problem}")
+        elif any(s.get("netlist_sha256") for s in refs):
+            hashed.append(name)
     if not sum(compared.values()):
         fail("no run at a period results/synth also synthesised, nothing to compare")
     print(f"synthesis: {sum(compared.values())} runs of {len(compared)} current campaigns synthesised to the "
           "area and slack of results/synth at the same period ("
-          + ", ".join(f"{camp} {n}" for camp, n in compared.items()) + ")")
+          + ", ".join(f"{camp} {n}" for camp, n in compared.items()) + "); "
+          + f"{len(hashed)} of them to the netlist hash results/synth records at that period")
+
+
+def netlist_hash_problem(row: dict, refs: list[dict]) -> str:
+    """Why a placed netlist is not the one results/synth hashed at the same
+    configuration and period ('' when it is, or when results/synth recorded
+    no hash there)."""
+    hashes = {s["netlist_sha256"] for s in refs if s.get("netlist_sha256")}
+    if not hashes:
+        return ""
+    if not row.get("syn_netlist_sha256"):
+        return "results/synth records a netlist hash at this period, this run none"
+    if row["syn_netlist_sha256"] not in hashes:
+        return (f"netlist SHA-256 {row['syn_netlist_sha256'][:12]} differs from results/synth's "
+                f"{', '.join(sorted(h[:12] for h in hashes))} at the same period")
+    return ""
 
 
 def check_met(rows: list[dict]) -> None:
