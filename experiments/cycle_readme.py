@@ -336,14 +336,7 @@ def unroll_finding(s: Sources) -> str:
             "in proportion to UNROLL. For the folded cores the II falls with it (C + 1); for "
             "the pipelined cores it is 1 at every UNROLL, and unrolling only removes pipeline "
             "registers and latency.")
-    timed = [time_change(arch, [r for r in rows if r["arch"] == arch]) for arch in kinds]
-    timed = [t for t in timed if t]
-    if timed:
-        text += (" In time, at each configuration's achieved post-synthesis clock of the "
-                 "current RTL (from UNROLL 1 to the largest UNROLL): " + "; ".join(timed)
-                 + " (`latency_ns`, `ii_ns`, `achieved_period_ns`; the clock side is measured "
-                 "by the synthesis track, pre-layout).")
-    else:
+    if not any(r["latency_ns"] for r in rows):
         text += (" Whether the shorter schedule is faster in time depends on how much the "
                  "longer combinational chain stretches the clock period, which this "
                  "experiment does not measure; no achieved clock of the current RTL was "
@@ -351,20 +344,145 @@ def unroll_finding(s: Sources) -> str:
     return text
 
 
-def time_change(arch: str, mine: list[dict[str, str]]) -> str:
-    """Latency and result interval in ns of the first and last UNROLL of one kind."""
-    first, last = mine[0], mine[-1]
-    if not (first["latency_ns"] and last["latency_ns"]):
+def unroll_time_finding(s: Sources) -> str:
+    """Latency and result interval in ns against UNROLL, with what limits the
+    clock and which differences are within the synthesis period variation."""
+    rows = s.unroll
+    kinds = list(dict.fromkeys(r["arch"] for r in rows))
+    mine = {arch: [r for r in rows if r["arch"] == arch] for arch in kinds}
+    if not rows or not all(r["latency_ns"] for r in rows):
         return ""
+    unrolls = ", ".join(dict.fromkeys(r["unroll"] for r in rows))
+    series = "; ".join(time_change(arch, mine[arch]) for arch in kinds)
+    text = (f"**Unfolding in time.** {limiter_text(rows)} At each configuration's achieved "
+            "post-synthesis clock of the current RTL (pre-layout static timing, measured by "
+            f"the synthesis track), over UNROLL {unrolls}: {series}.")
+    if any(r["latency_ns_shortest"] for r in rows):
+        text += (f" {tie_text(s)} Shortest latency, and so the shortest single loop (a joint "
+                 "update is two latencies): "
+                 + _join([f"{arch} {_best_unrolls(mine[arch], 'latency_ns')}" for arch in kinds])
+                 + ". Shortest result interval, which sets the throughput of a stream: "
+                 + _join([f"{arch} {_best_unrolls(mine[arch], 'ii_ns')}" for arch in kinds])
+                 + ".")
+    ablation = ablation_text(s, "unroll")
+    if ablation:
+        text += " " + ablation + rpipe_tie_note(s)
+    return text + (" (`unroll.csv`: `latency_ns`, `ii_ns`, `achieved_period_ns`, "
+                   "`clock_limiter`, `latency_ns_shortest`, `ii_ns_shortest`)")
 
-    def direction(a: str, b: str) -> str:
-        return "shorter" if float(b) < float(a) else "longer" if float(b) > float(a) else "equal"
 
-    return (f"{first['config']} to {last['config']} period {first['achieved_period_ns']} to "
-            f"{last['achieved_period_ns']} ns, latency {first['latency_ns']} to "
-            f"{last['latency_ns']} ns ({direction(first['latency_ns'], last['latency_ns'])}), "
-            f"result interval {first['ii_ns']} to {last['ii_ns']} ns "
-            f"({direction(first['ii_ns'], last['ii_ns'])})")
+def _marked(row: dict[str, str], key: str) -> str:
+    mark = row.get(f"{key}_shortest", "")
+    return row[key] + (f" ({mark})" if mark else "")
+
+
+def time_change(arch: str, mine: list[dict[str, str]]) -> str:
+    """Periods, latencies and result intervals in ns of one kind over UNROLL,
+    the shortest and its ties marked."""
+    return (f"{arch} period {', '.join(r['achieved_period_ns'] for r in mine)} ns, latency "
+            f"{', '.join(_marked(r, 'latency_ns') for r in mine)} ns, result interval "
+            f"{', '.join(_marked(r, 'ii_ns') for r in mine)} ns")
+
+
+def rpipe_tie_note(s: Sources) -> str:
+    """Whether, at an ablation period, a UNROLL = 1 rotator's latency would no longer
+    be resolved from (or would beat) the shortest latency of its kind."""
+    pct = _variation(s)
+    notes = []
+    for a in ablation_rows(s):
+        mine = [r for r in s.unroll if r["arch"] == Config.from_name(a["config"]).arch]
+        one = next((r for r in mine if r["config"] == a["config"]), None)
+        best = [r for r in mine if r["latency_ns_shortest"] == unroll.SHORTEST]
+        if one is None or not best or pct is None or one in best:
+            continue
+        free = int(one["measured_latency"]) * float(a["inputs_false_period_ns"])
+        shortest = float(best[0]["latency_ns"])
+        lo, hi = sorted((free, shortest))
+        if hi <= lo * (1 + pct / 100):
+            notes.append(f"{a['config']}'s latency would be tied with {best[0]['config']}'s")
+        elif free < shortest:
+            notes.append(f"{a['config']}'s latency would be shorter than {best[0]['config']}'s")
+    return (" Under that constraint set " + _join(notes) + ", so which UNROLL gives the "
+            "shortest latency of that kind depends on how the core's inputs are timed in the "
+            "system." if notes else "")
+
+
+def _best_unrolls(mine: list[dict[str, str]], key: str) -> str:
+    """"UNROLL 7 (tied with 14)" for one kind and one time column."""
+    best = [r["unroll"] for r in mine if r[f"{key}_shortest"] == unroll.SHORTEST]
+    ties = [r["unroll"] for r in mine if r[f"{key}_shortest"] == unroll.TIE]
+    return (f"UNROLL {' and '.join(best)}"
+            + (f" (tied with {_join(ties)})" if ties else ""))
+
+
+def limiter_text(rows: list[dict[str, str]]) -> str:
+    """What limits the achieved clock at UNROLL 1 and above it (``clock_limiter``)."""
+    above = [r for r in rows if r["unroll"] != "1" and r["clock_limiter"]]
+    chain = [r for r in above if any(stage.endswith("rotation")
+                                     for stage in r["clock_limiter"].split()[-1].split("="))]
+    ones = [r for r in rows if r["unroll"] == "1" and r["clock_limiter"]]
+    if not above or not ones:
+        return ""
+    return (f"Above UNROLL 1 the achieved clock is limited "
+            f"first by the rotation chain (a `rotation` or `rot_rotation` stage) in {len(chain)} "
+            f"of {len(above)} rows; at UNROLL 1 by "
+            + _join([f"{r['config']} {r['clock_limiter']}" for r in ones])
+            + " (`clock_limiter`), so the step from UNROLL 1 to 2 changes the path that sets "
+            "the clock.")
+
+
+def _variation(s: Sources) -> float | None:
+    v = s.load_record.get("period_variation")
+    return float(v["pct"]) if v else None
+
+
+def ablation_rows(s: Sources) -> list[dict[str, str]]:
+    """The input-path ablation the workload step recorded (current RTL only)."""
+    return (s.load_record.get("inputs_false_ablation") or {}).get("rows", [])
+
+
+def ablation_text(s: Sources, what: str, intro: bool = True) -> str:
+    """What the rotators' times would be with every input path declared false:
+    ``what`` = "unroll" (latency and result interval) or "workload" (joint update)."""
+    rows = ablation_rows(s)
+    cycles = {r["config"]: r for r in s.unroll}
+    load = _by_config(s.load_rows("achieved"))
+    parts = []
+    for a in rows:
+        base, free = float(a["achieved_period_ns"]), float(a["inputs_false_period_ns"])
+        if what == "unroll" and a["config"] in cycles:
+            c = cycles[a["config"]]
+            parts.append(f"{a['config']} {free:.3f} ns instead of {base:.3f} ns, latency "
+                         f"{int(c['measured_latency']) * free:.2f} instead of {c['latency_ns']} ns, "
+                         f"result interval {int(c['measured_ii']) * free:.2f} instead of "
+                         f"{c['ii_ns']} ns")
+        elif what == "workload" and a["config"] in load:
+            r = load[a["config"]]
+            parts.append(f"{a['config']} {free:.3f} ns instead of {base:.3f} ns, a joint update of "
+                         f"{int(r['joint_update_cycles']) * free:.1f} instead of "
+                         f"{r['joint_update_ns']} ns")
+    if not parts:
+        return ""
+    limited = _join([f"{a['config']} ({a['clock_limiter']})" for a in rows])
+    plural = len(rows) > 1
+    first = (f"The achieved clock{'s' if plural else ''} of {limited} "
+             f"{'are' if plural else 'is'} set first by {'their' if plural else 'its'} input "
+             "path (in2reg: from the x, y and theta pins, after the input delay the synthesis "
+             "flow assumes, through the rotator's input scaling into its first rotation "
+             "register; `results/synth/README.md`). " if intro else "")
+    return (first + "With every input path declared false, a different constraint set that this "
+            "experiment quotes but never uses in its tables, the synthesis track measured "
+            f"{_join(parts)} (cycles measured here x the ablation period; "
+            "`workload_record.json`: `inputs_false_ablation`).")
+
+
+def tie_text(s: Sources) -> str:
+    v = s.load_record.get("period_variation")
+    if not v:
+        return ""
+    return (f"Times within {float(v['pct']):.1f} % of the shortest of their kind are ties: "
+            "synthesis alone moved the achieved period of configurations that should be "
+            f"equal by that much (`{v['source']}`, quoted in `workload_record.json`).")
 
 
 # --------------------------------------------------------------------------
@@ -410,10 +528,16 @@ def idle_finding(s: Sources) -> str:
     timed = [r for r in s.load if r["clock_mhz"]]
     least, least_names = _extreme(timed, "tick_idle_pct", min)
     rate = float(s.load_rows("assumed")[0]["tick_budget_cycles"])
+    achieved = [r for r in s.load_rows("achieved") if r["clock_mhz"]]
+    at_achieved = ""
+    if achieved and least["clock_kind"] != "achieved":
+        most, most_names = _extreme(achieved, "tick_share_pct")
+        at_achieved = (f"; at the achieved post-synthesis clocks at most "
+                       f"{float(most['tick_share_pct']):g} % ({most_names})")
     return (f"**At the 10 kHz control tick every design is idle almost all the time.** With "
             f"one forward and one inverse transform per joint per tick, the core has work in "
             f"flight for at most {float(least['tick_share_pct']):g} % of the tick "
-            f"({least_names} at the {least['clock']} clock); "
+            f"({least_names} at the {least['clock']} clock{at_achieved}); "
             f"it is idle for at least {float(least['tick_idle_pct']):g} % of it in every one of "
             f"the {len(timed)} rows with a clock (`tick_idle_pct`). The tick budget is "
             f"{_num(str(rate))} cycles at that clock. Neither the latency nor the II of any "
@@ -500,6 +624,30 @@ def schedule_pairs(s: Sources, rows: list[dict[str, str]]) -> list[tuple[dict, d
     return best
 
 
+def pair_at_achieved(s: Sources, fast: str, slow: str) -> str:
+    """The same comparison at the two designs' achieved clocks, with whether
+    their periods differ by more than the synthesis period variation."""
+    by = _by_config(s.load_rows("achieved"))
+    a, b = by.get(fast), by.get(slow)
+    if a is None or b is None or not (a["clock_mhz"] and b["clock_mhz"]):
+        return ""
+    pa, pb = (1000 / float(r["clock_mhz"]) for r in (a, b))
+    if a["clock_mhz"] == b["clock_mhz"]:
+        same = f"the same {a['clock_mhz']} MHz"
+    else:
+        pct = _variation(s)
+        lo, hi = sorted((pa, pb))
+        tied = pct is not None and hi <= lo * (1 + pct / 100)
+        same = (f"{a['clock_mhz']} and {b['clock_mhz']} MHz"
+                + (", within the synthesis period variation" if tied else ""))
+    return (f" At their achieved clocks ({same}): {_num(a['joints_per_tick_streamed'])} against "
+            f"{_num(b['joints_per_tick_streamed'])} streamed, "
+            f"{_num(a['joints_per_tick_sequential'])} against "
+            f"{_num(b['joints_per_tick_sequential'])} one after another, "
+            f"{a['stream_throughput_mtps']} against {b['stream_throughput_mtps']} million "
+            "transforms per second.")
+
+
 def throughput_finding(s: Sources) -> str:
     assumed = s.load_rows("assumed")
     rows = s.default_rows(assumed)
@@ -520,9 +668,20 @@ def throughput_finding(s: Sources) -> str:
             "each inverse follows as soon as possible, but "
             f"{_num(fast['joints_per_tick_sequential'])} against "
             f"{_num(slow['joints_per_tick_sequential'])} when each joint is finished before the "
-            "next starts.")
+            "next starts." + pair_at_achieved(s, fast["config"], slow["config"]))
     return text + (" (`joints_per_tick_streamed`, an upper bound for any schedule, and "
                    "`joints_per_tick_sequential`; transforms only)")
+
+
+def achieved_span(s: Sources, name: str) -> str:
+    """", 14.0 ns at its achieved clock, against 59.2 to 64.8 ns for the others" or ""."""
+    rows = [r for r in s.default_rows(s.load_rows("achieved")) if r["clock_mhz"]]
+    mine = next((r for r in rows if r["config"] == name), None)
+    others = [float(r["joint_update_ns"]) for r in rows if r["config"] != name]
+    if mine is None or not others:
+        return ""
+    return (f"; {mine['joint_update_ns']} ns at its achieved clock, against "
+            f"{min(others):.1f} to {max(others):.1f} ns for the other designs at theirs")
 
 
 def answer(s: Sources) -> str:
@@ -552,7 +711,8 @@ def answer(s: Sources) -> str:
             "their transforms are streamed; it does not enter a single feedback loop, where "
             "the forward and inverse transforms are serialised by the controller between them, "
             f"so the loop pays two latencies. {evidence} For one loop the lowest latency wins: "
-            f"among the five designs {lowest_names} ({lowest['joint_update_cycles']} cycles). "
+            f"among the five designs {lowest_names} ({lowest['joint_update_cycles']} cycles"
+            f"{achieved_span(s, lowest['config'])}). "
             f"At the robot's control tick the slowest of the five for one loop, {worst_names}, "
             f"use {share} (`tick_share_pct`), so for a single joint the choice between the "
             "architectures rests on their area and accuracy, not on their cycle behaviour.")
@@ -574,7 +734,7 @@ def focus_table(s: Sources) -> str:
     the achieved clock where there is one of the current RTL, else at the assumed one."""
     by_kind = {k: _by_config(s.load_rows(k)) for k in ("assumed", "achieved")}
     headers = ["Config", "Latency fwd + inv (cycles)", "II (cycles)", "Clock", "f (MHz)",
-               "Joint update (ns)", "Joints per tick, one after another",
+               "Clock limited by", "Joint update (ns)", "Joints per tick, one after another",
                "Joints per tick, streamed (upper bound)", "Stream (M transforms/s)",
                "Tick idle (%)"]
     body = []
@@ -585,10 +745,10 @@ def focus_table(s: Sources) -> str:
         if r is None:
             continue
         body.append([name, r["joint_update_cycles"], r["measured_ii"], r["clock"],
-                     r["clock_mhz"], _num(r["joint_update_ns"], 1),
+                     r["clock_mhz"], r["clock_limiter"] or "n/a", _num(r["joint_update_ns"], 1),
                      _num(r["joints_per_tick_sequential"]), _num(r["joints_per_tick_streamed"]),
                      r["stream_throughput_mtps"], f"{float(r['tick_idle_pct']):.2f}"])
-    return table(headers, body, [False, True, True, False, *[True] * 6])
+    return table(headers, body, [False, True, True, False, True, False, *[True] * 5])
 
 
 def gap_rows(s: Sources) -> list[dict[str, str]]:
@@ -714,6 +874,24 @@ def revision_note(s: Sources) -> str:
             "`results/synth` of the current RTL.")
 
 
+def rotator_limit(s: Sources) -> str:
+    """Which rotator clocks the input path sets (``clock_limiter`` of workload.csv),
+    and the ablation periods the workload step recorded."""
+    rows = [r for r in s.load_rows("achieved") if r["clock_mhz"]
+            and Config.from_name(r["config"]).family == "rotator"]
+    if not rows:
+        return ("A rotator's clock under the synthesis I/O constraint can be set by its "
+                "input path rather than a rotation stage (docs/DESIGN.md 9.2).")
+    by_input = [r["config"] for r in rows if "in2reg" in r["clock_limiter"].split()[0]]
+    text = (f"In {len(by_input)} of {len(rows)} rotator configurations the achieved clock is "
+            "set first by the input path, alone or tied with a register-to-register path "
+            f"({_join(by_input) if by_input else 'none'}; `clock_limiter`): their times depend "
+            "on the input delay the synthesis flow assumes, i.e. on how the core's inputs are "
+            "registered in the system.")
+    ablation = ablation_text(s, "workload", intro=False)
+    return text + (" " + ablation if ablation else "")
+
+
 def limitations(s: Sources) -> str:
     items = [
         "Cycle numbers come from zero-delay RTL simulation; this experiment runs no gate-level "
@@ -727,10 +905,7 @@ def limitations(s: Sources) -> str:
         "turnaround; the streamed bound (an upper bound for any schedule on one core) also "
         "assumes that the controllers of all joints cost nothing.",
         "The post-synthesis clocks (achieved and common) are pre-layout static timing (stage "
-        "quoted in `workload.md`), not post-layout frequencies. A rotator's clock under the "
-        "synthesis I/O constraint can be set by its input-to-R0 path rather than a rotation "
-        "stage (docs/DESIGN.md 9.2); `results/synth` reports that split, this experiment does "
-        "not.",
+        "quoted in `workload.md`), not post-layout frequencies. " + rotator_limit(s),
         "The gap stream is one seeded draw of uniform gaps with three mid-run resets per "
         "configuration; other load patterns (bursty arrivals, back-pressure at the output) "
         "were not run, and the sink is always ready because `park_core` has no output "
@@ -760,7 +935,8 @@ def readme(s: Sources) -> str:
         "in it is read from the file named next to it.\n\n",
         "## Method\n\n", method(s),
         "\n## Findings: cycle behaviour\n\n", "".join(f"- {f}\n" for f in findings if f),
-        "\n## Findings: unfolding in cycles\n\n", f"- {unroll_finding(s)}\n",
+        "\n## Findings: unfolding\n\n",
+        "".join(f"- {f}\n" for f in (unroll_finding(s), unroll_time_finding(s)) if f),
         "\n## Findings: workload\n\n", "".join(f"- {f}\n" for f in workload_findings if f),
         "\n## Cycle behaviour of the five designs\n\n",
         cycle.cycle_table(s.default_rows(s.cycle)),
@@ -771,15 +947,20 @@ def readme(s: Sources) -> str:
         "![Latency and II against UNROLL](unroll.png)\n\n",
         "*`unroll.png`: measured latency and II (markers) against UNROLL, with the design "
         "values of table 9.3 (dashed) at every UNROLL from 1 to N.*\n\n",
-        unroll.unroll_table(s.unroll), "\n", unroll.clock_note(s.unroll),
+        unroll.unroll_table(s.unroll), "\n",
+        unroll.clock_note(s.unroll, (s.load_record.get("period_variation") or {}).get("pct", "")),
         "\n## Waveforms\n\n", figures(s), waveform.summary_table(s.waves),
         "\n## Workload of the five designs and the UNROLL rows\n\n",
         "Cycles measured (`workload.csv`); times at the achieved post-synthesis clock of the "
         "current RTL where there is one, at the assumed clock otherwise (column *Clock*). "
+        "*Clock limited by* = path class and pipeline stage that fail first one ladder step "
+        "below the achieved period (`results/synth`, `=` joins a tie; in2reg = from an input "
+        "pin to a register, reg2reg = between registers). "
         "*Tick idle* = share of the 10 kHz tick in which the core has no transform of a single "
         "joint in flight.\n\n",
         focus_table(s),
-        "\n## Workload of the five designs at every clock\n\n", workload.clock_notes(load_defaults),
+        "\n## Workload of the five designs at every clock\n\n",
+        workload.clock_notes(load_defaults, s.load_record.get("common_period_rule", "")),
         "\n", workload.tables(load_defaults),
         "\nAll configurations: [`workload.md`](workload.md).\n\n",
         "![Single loop against stream](workload.png)\n\n",

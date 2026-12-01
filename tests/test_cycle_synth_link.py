@@ -1,7 +1,7 @@
 """Tests of what the cycle track reads from results/synth beyond the clocks:
 the clock limiter, the synthesis period variation (tie rule), the input-path
-ablation and the common period's rule (experiments/workload.py,
-cycle_unroll.py).
+ablation, the common period's rule, and the README sentences built on them
+(experiments/workload.py, cycle_unroll.py, cycle_readme.py).
 
     source env.sh && python -m pytest tests/test_cycle_synth_link.py -q
 
@@ -14,7 +14,7 @@ from fractions import Fraction
 
 import pytest
 
-from experiments import workload
+from experiments import cycle_readme, workload
 from experiments import cycle_metrics as cm
 from experiments import cycle_record as rec
 from experiments import cycle_unroll as unroll
@@ -209,3 +209,36 @@ def test_committed_unroll_ties_follow_the_recorded_variation():
                     assert over <= pct + 0.05, r["config"]
                 elif r[f"{key}_shortest"] == "":
                     assert over >= pct - 0.05 and float(r[key]) > best, r["config"]
+
+
+# --------------------------------------------------------------------------
+# README sentences
+# --------------------------------------------------------------------------
+
+def test_readme_states_time_ties_limiters_and_the_input_ablation():
+    s = cycle_readme.Sources()
+    text = cycle_readme.unroll_time_finding(s)
+    if not text:
+        pytest.skip("no achieved clock of the current RTL")
+    assert "Unfolding in time" in text and "(tie)" in text and "clock_limiter" in text
+    assert "are ties" in text
+    limits = cycle_readme.rotator_limit(s)
+    assert "rotator configurations the achieved clock is set first by the input path" in limits
+    if cycle_readme.ablation_rows(s):
+        assert "With every input path declared false" in limits
+        assert "never uses in its tables" in text
+    assert "At their achieved clocks" in cycle_readme.throughput_finding(s)
+
+
+def test_readme_without_synthesis_facts_falls_back(monkeypatch):
+    s = cycle_readme.Sources()
+    s.load_record = {**s.load_record, "period_variation": None,
+                     "inputs_false_ablation": {"rows": []}}
+    assert cycle_readme.tie_text(s) == ""
+    assert cycle_readme.ablation_text(s, "unroll") == ""
+    s.load = [{**r, "clock_mhz": ""} if r["clock_kind"] == "achieved" else r for r in s.load]
+    assert "can be set by its input path" in cycle_readme.rotator_limit(s)
+    assert cycle_readme.achieved_span(s, "lut256") == ""
+    s.unroll = [{**r, "latency_ns": ""} for r in s.unroll]
+    assert cycle_readme.unroll_time_finding(s) == ""
+    assert "does not measure" in cycle_readme.unroll_finding(s)
