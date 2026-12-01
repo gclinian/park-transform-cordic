@@ -887,3 +887,19 @@ def test_generated_text_names_no_site_path_host_or_user(tmp_path):
 def test_manifest_holds_the_drawn_configurations():
     names = {e.config.name for e in load_manifest()}
     assert set(OVERVIEW) | {"fold14u2", "pipe14u2"} <= names
+
+
+def test_a_post_route_clock_is_drawn_with_its_tool_noise_range(tmp_path):
+    """results/pnr quotes each achieved period with the periods its measured
+    tool noise does not separate (achieved_range_ns); the overview draws both."""
+    tree = make_tree(tmp_path)
+    rows = list(csv.DictReader(open(tree / fm.PNR_ACHIEVED)))
+    rows[0]["achieved_range_ns"], rows[0]["achieved_range_why"] = "2.400..2.500", "fails 2.400 ns by 9.0 ps"
+    rows[1]["achieved_range_ns"], rows[1]["achieved_range_why"] = "2.500..2.500", ""
+    _write_csv(tree / fm.PNR_ACHIEVED, rows)
+    m = fm.read_measured(tree)
+    assert m.get(rows[0]["config"], "postroute_period_range_ns").value == "2.400..2.500"
+    first = Config.from_name(rows[0]["config"])
+    second = Config.from_name(rows[1]["config"])
+    assert "clock 2.500 ns post-route (2.4–2.5 within tool noise)" in fig_overview.measured_lines(first, m)
+    assert "clock 2.500 ns post-route" in fig_overview.measured_lines(second, m)

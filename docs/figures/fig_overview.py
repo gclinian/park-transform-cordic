@@ -236,7 +236,11 @@ def measured_lines(cfg: Config, m: Measured) -> list[str]:
     if untimed is not None:
         out.append(f"   data-input paths untimed: clock {float(untimed.value):.3f} ns")
     if route is not None:
-        out.append(f"clock {float(route.value):.3f} ns post-route")
+        span = m.get(cfg.name, "postroute_period_range_ns")
+        lo, _, hi = span.value.partition("..") if span is not None else ("", "", "")
+        noise = (f" ({float(lo):.1f}–{float(hi):.1f} within tool noise)"
+                 if span is not None and float(lo) != float(hi) else "")
+        out.append(f"clock {float(route.value):.3f} ns post-route{noise}")
     tput = m.get(cfg.name, "throughput_mtps")
     if tput is not None:
         out.append(f"{tput.value} M transforms/s = 1 / ({float(syn.value):.3f} ns × II {cfg.ii})")

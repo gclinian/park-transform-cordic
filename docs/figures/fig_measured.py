@@ -401,6 +401,15 @@ def read_measured(root: Path = ROOT) -> Measured:
                                   "measured", row.get("stage", "post-route"), PNR_ACHIEVED,
                                   f"campaign {PNR_CAMPAIGN}, config {cfg.name}"))
             used[PNR_ACHIEVED].append(f"{cfg.name} post-route period")
+            # The periods the measured tool noise does not separate (place-and-route
+            # track: quote post-route clocks with it, not as a ranking).
+            span = row.get("achieved_range_ns", "")
+            if re.fullmatch(r"\d+\.\d+\.\.\d+\.\d+", span):
+                m.values.append(Value(cfg.name, "postroute_period_range_ns", span, "ns", "measured",
+                                      "achieved periods within the measured tool noise of place and "
+                                      f"route ({row.get('achieved_range_why') or 'no other period'})",
+                                      PNR_ACHIEVED, f"campaign {PNR_CAMPAIGN}, config {cfg.name}, "
+                                      "achieved_range_ns"))
     else:
         m.notes.append(f"No post-route clock: {PNR_ACHIEVED} is absent.")
 
