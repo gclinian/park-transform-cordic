@@ -295,6 +295,24 @@ def resolved_pairs(rows: list[dict]) -> tuple[list[tuple[dict, dict]], list[tupl
     return res, unres
 
 
+def deciding_margin(pairs: list[tuple[dict, dict]], noise_ns: float) -> tuple[float, str] | None:
+    """The smallest excess over the setup noise (ps) among the runs that
+    decide resolved pairs: the slower design's failing run one step below its
+    achieved period, and the faster design's closing run, with a phrase
+    naming that run.  None without pairs."""
+    cands = []
+    for fast, slow in pairs:
+        if slow.get("setup_wns_failing_below_exact_ns"):
+            miss = -1000 * float(slow["setup_wns_failing_below_exact_ns"])
+            cands.append((miss - 1000 * noise_ns, f"{slow['config']} missing {slow['first_failing_below_ns']} ns "
+                                                  f"by {miss:.1f} ps"))
+        if fast.get("setup_wns_there_ns"):
+            meet = 1000 * float(fast["setup_wns_there_ns"])
+            cands.append((meet - 1000 * noise_ns, f"{fast['config']} meeting {fast['achieved_period_ns']} ns "
+                                                  f"with {meet:.0f} ps"))
+    return min(cands) if cands else None
+
+
 def rtl_note(campaigns: list[str]) -> tuple[dict, dict, bool]:
     """(rtl of the first campaign, synth reference, every campaign the checkout's RTL)."""
     rtl = {}
@@ -499,8 +517,11 @@ def main() -> None:
                 text += ("With the tool noise allowed for (`achieved_range_ns`): "
                          + "; ".join(f"{a['config']} {range_text(a)}, {b['config']} {range_text(b)}"
                                      for a, b in pairs_rm) + "; "
-                         + (("resolved: " + joined([f"{x['config']} faster than {y['config']}" for x, y in res])
-                             + "; the other pair is not") if res else
+                         + (("resolved against the measured noise: "
+                             + joined([f"{x['config']} faster than {y['config']}" for x, y in res])
+                             + "; the other pair is not; the closest deciding run is "
+                             + deciding_margin(res, noise[0])[1] + f" against {1000 * noise[0]:.1f} ps of noise, "
+                             "itself a lower bound") if res else
                             "no clock difference between a rotator and its multiplier counterpart is resolved at the "
                             "ladder's 100 ps resolution")
                          + ". ")
@@ -548,15 +569,19 @@ def main() -> None:
         nm_runs = [r for r in current if r["campaign"] == "ladder_nomargin"]
         near = [r for r in nm_runs if r["met"] == "no" and r.get("setup_wns_exact_ns")
                 and -0.001 < float(r["setup_wns_exact_ns"]) < 0]
+        steps = round(spread_ps / 100)
         text = (f"- **How firm the clock ranking is.** With the margin the five designs close within {spread_ps:.0f} ps "
-                "of each other, one or two 100 ps ladder steps. ")
+                f"of each other ({steps} ladder step{'s' if steps != 1 else ''}). ")
         if noise:
             res, unres = resolved_pairs(closes)
+            margin = deciding_margin(res, noise[0]) if res else None
             text += ("With the tool noise allowed for (`achieved_range_ns`), "
                      + (("the pairs whose ranges do not overlap are "
                          + joined([f"{x['config']} faster than {y['config']}" for x, y in res])
                          + f"; the other {len(unres)} of {len(res) + len(unres)} pairs are not resolved by these "
-                           "ladders. ") if res else
+                           f"ladders. Those {len(res)} rest on runs as little as {margin[0]:.1f} ps beyond the "
+                           f"{1000 * noise[0]:.1f} ps measured noise ({margin[1]}), and that noise is a lower bound "
+                           "from ten runs, so they are weak. ") if res else
                         f"none of the {len(unres)} pairs of designs has ranges that do not overlap: no clock "
                         "difference between the five designs is resolved by these ladders. "))
         if near:
