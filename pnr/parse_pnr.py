@@ -80,7 +80,10 @@ RAW_REPORTS = {
 # Block names of the synthesis parser -> the names used here (layout.block_of).
 SYN_BLOCK_NAMES = {"u_dp": "datapath", "u_trig": "trig", "u_rom_a": "rom_a", "u_rom_b": "rom_b", "u_rot": "rotator",
                    "top": "top"}
-RAW_TAIL_LINES = {"route_drc.rpt": 60, "pg_check.rpt": 12, "lvs.rpt": 25}
+RAW_TAIL_LINES = {"route_drc.rpt": 60, "pg_check.rpt": 12}
+# verify_lvs: every summary line is committed (the per-layer area totals
+# included), its one-line-per-shape error list only up to this many lines.
+RAW_LVS_ERROR_LINES = 20
 # The netlist itself is not committed; its SHA-256 (without Design Compiler's
 # date line, as the synthesis track hashes netlists) is, in this file of the
 # synthesis record, so that check 3c can compare it with results/synth.
@@ -227,12 +230,23 @@ def parse_pg_check(path: Path) -> dict:
     return out
 
 
+_LVS_AREA = re.compile(r"^Total area error in layer (\d+) is (\d+)\.", re.M)
+
+
 def parse_lvs(path: Path) -> dict:
+    """verify_lvs: open and short nets, electrical-equivalence errors, and the
+    minimum-area errors it reports per layer ('Total area error in layer N is
+    M'; one 'ERROR : area' line per shape below the layer's minArea).  A report
+    without the per-layer lines (an earlier, cut raw copy) gives area_errors
+    None."""
     t = read(path)
+    layers = {int(k): int(v) for k, v in _LVS_AREA.findall(t)}
     return {
         "open_nets": _num(t, r"Total OPEN Nets are (\d+)", int),
         "short_nets": _num(t, r"Total SHORT Nets are (\d+)", int) if "SHORT Nets" in t else 0,
         "eeq_errors": _num(t, r"Total Electrical Equivalent Error are (\d+)", int),
+        "area_errors": sum(layers.values()) if layers else None,
+        "area_error_layers": {k: v for k, v in sorted(layers.items()) if v},
     }
 
 
@@ -699,7 +713,8 @@ def run_outcome(run_dir: Path) -> dict:
     on the fast corner (full precision, run_info.txt), PrimeTime reports no
     design-rule violation (max capacitance, max transition, library limits),
     the router reports no DRC violation and no open net, the power nets have
-    no floating shape or pin and verify_lvs finds no open or short."""
+    no floating shape or pin and verify_lvs finds no open, no short and no
+    shape below a layer's minimum area."""
     if not stage_done(syn_dir_for(run_dir)):
         return {"met": False, "outcome": "failed (syn)", "reason": f"synthesis {syn_dir_for(run_dir).name} did not finish"}
     for stage in ("icc", "pt"):
@@ -741,6 +756,11 @@ def run_outcome(run_dir: Path) -> dict:
         problems.append(f"{floating} floating power shapes/pins")
     if lvs["open_nets"] or lvs["short_nets"]:
         problems.append(f"verify_lvs: {lvs['open_nets']} open, {lvs['short_nets']} short nets")
+    if lvs["area_errors"] is None:
+        problems.append("verify_lvs: no per-layer area check in the report")
+    elif lvs["area_errors"]:
+        problems.append(f"verify_lvs: {lvs['area_errors']} minimum-area errors (layers "
+                        + ", ".join(f"{k}: {v}" for k, v in lvs["area_error_layers"].items()) + ")")
     if not problems:
         return {"met": True, "outcome": "met", "reason": "setup, hold on both corners, design rules, routing DRC, opens and power nets clean"}
     kind = ("setup violated" if setup < 0
@@ -748,7 +768,8 @@ def run_outcome(run_dir: Path) -> dict:
             else "design rules (PrimeTime)" if drv["max_cap_violations"] or drv["max_tran_violations"]
             or drv["other_violations"]
             else "routing DRC" if drc["drc"] or drc["open_nets"]
-            else "power/LVS" if floating or lvs["open_nets"] or lvs["short_nets"]
+            else "power/LVS" if floating or lvs["open_nets"] or lvs["short_nets"] or lvs["area_errors"] is None
+            or lvs["area_errors"]
             else "fast-corner hold not analysed")
     return {"met": False, "outcome": kind, "reason": "; ".join(problems)}
 
@@ -1085,6 +1106,12 @@ def summarize(run_dir: Path, campaign: str, manifest: dict) -> dict:
     row.update(late)
     stages, limit = failing_stage_columns(report(run_dir, "pt", "constraints.rpt"))
     row.update({"failing_stages": stages, "limiting_stage": limit})
+    # added with the verification of the five-design round: verify_lvs's
+    # minimum-area errors and the I/O pin shape
+    row.update({
+        "lvs_area_errors": lvs["area_errors"] if lvs["area_errors"] is not None else "",
+        "pin_width_um": icc_info.get("pin_width_um", ""), "pin_depth_um": icc_info.get("pin_depth_um", ""),
+    })
     return row
 
 
@@ -1398,6 +1425,22 @@ def gzip_bytes(path: Path, data: bytes) -> None:
         gz.write(data)
 
 
+def lvs_raw_text(text: str, keep: int = RAW_LVS_ERROR_LINES) -> str:
+    """verify_lvs report for raw/: every line but the per-shape 'ERROR :'
+    lines beyond the first ``keep`` (their count stays in the per-layer
+    totals, which parse_lvs reads)."""
+    out, errors = [], 0
+    for line in text.splitlines():
+        if line.startswith("ERROR :"):
+            errors += 1
+            if errors > keep:
+                continue
+        out.append(line)
+    if errors > keep:
+        out.append(f"[{errors - keep} more 'ERROR :' lines of the tool report left out]")
+    return "\n".join(out) + "\n"
+
+
 def copy_raw(rows: list[dict], scrub) -> list[Path]:
     root = RESULTS_DIR / "raw"
     if root.exists():
@@ -1438,6 +1481,8 @@ def copy_raw(rows: list[dict], scrub) -> list[Path]:
                 dst = dst_run / src.relative_to(run_dir)
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 text = scrub(read(src), run_dir)
+                if name == "lvs.rpt":
+                    text = lvs_raw_text(text)
                 if name in RAW_TAIL_LINES:
                     lines = text.splitlines()
                     keep = RAW_TAIL_LINES[name]

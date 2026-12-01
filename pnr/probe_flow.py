@@ -11,7 +11,8 @@
    synthesised netlist with other power plans or technology files, through
    routing; recorded per variant: dropped power vias (PGRT-030 warnings),
    floating power shapes and pins (verify_pg_nets), routing DRCs and open
-   nets (verify_zrt_route), opens and shorts (verify_lvs), wall time.
+   nets (verify_zrt_route), opens, shorts and minimum-area errors
+   (verify_lvs), wall time.
 
 3. Timing closure without the implementation margin.  The flow at a fixed
    period (--closure-period-ns, default 2.0 ns) with MARGIN_NS = 0, as is and
@@ -126,9 +127,11 @@ def pg_variant(name: str, syn_dir: Path, period: str) -> dict:
         row["route_open_nets"] = drc["open_nets"]
         lvs = parse_pnr.parse_lvs(rpt / "lvs.rpt")
         row["lvs_open_nets"], row["lvs_short_nets"] = lvs["open_nets"], lvs["short_nets"]
+        row["lvs_area_errors"] = lvs["area_errors"] if lvs["area_errors"] is not None else ""
         row["outcome"] = ("usable" if not (row["pg_floating_shapes"] or row["pg_floating_pins"]
                                            or drc["drc"] or drc["open_nets"] or lvs["open_nets"]
-                                           or lvs["short_nets"]) else "rejected")
+                                           or lvs["short_nets"] or lvs["area_errors"] is None
+                                           or lvs["area_errors"]) else "rejected")
     except (OSError, ValueError, IndexError) as exc:
         row["outcome"] = f"did not finish ({type(exc).__name__})"
     keep = [ln for ln in log.splitlines() if "PGRT-030" in ln][:3]
@@ -195,13 +198,16 @@ def closure_variant(name: str, syn_dir: Path, period_ps: int, extra: dict | None
     qor = parse_pnr.parse_icc_qor(work / "reports" / "qor.rpt")
     drc = parse_pnr.parse_route_drc(work / "reports" / "route_drc.rpt")
     drv = parse_pnr.pt_drv_counts(pt_dir / "reports" / "constraints.rpt")
+    lvs = parse_pnr.parse_lvs(work / "reports" / "lvs.rpt")
     setup, hold, hold_fast = (float(info[k]) for k in ("setup_wns_ns", "hold_wns_ns", "hold_fast_wns_ns"))
     clean = (setup >= 0 and hold >= 0 and hold_fast >= 0 and not drc["drc"] and not drv["max_cap_violations"]
-             and not drv["max_tran_violations"] and not drv["other_violations"])
+             and not drv["max_tran_violations"] and not drv["other_violations"] and not lvs["open_nets"]
+             and not lvs["short_nets"] and lvs["area_errors"] == 0)
     row.update({"setup_wns_ns": f"{setup:.4f}", "hold_wns_ns": f"{hold:.4f}", "hold_fast_wns_ns": f"{hold_fast:.4f}",
                 "pt_max_cap_violations": drv["max_cap_violations"], "pt_max_tran_violations": drv["max_tran_violations"],
                 "cell_area_um2": f"{qor['cell_area']:.2f}", "route_drc_violations": drc["drc"],
-                "outcome": "met" if clean else "not met"})
+                "outcome": "met" if clean else "not met",
+                "lvs_area_errors": lvs["area_errors"] if lvs["area_errors"] is not None else ""})
     return {**row, "_log": []}
 
 

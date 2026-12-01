@@ -193,6 +193,33 @@ if {[regexp {set_clock_uncertainty -hold ([0-9.]+)} $sdc_text -> SDC_HOLD_UNCERT
 }
 set_clock_uncertainty -hold $HOLD_MARGIN_NS [all_clocks]
 
+# I/O pin shapes: minimum width of the pin layer and the depth (into the core)
+# that gives them the layer's minimum area, both from the technology file.
+# The default pin is a minimum-width square (0.056 x 0.056 um on M3,
+# 0.0031 um^2), below M3's minimum area (0.016 um^2): verify_lvs reported it
+# as an area error on every pin no wire covers (lut256 leaves theta[5:0]
+# unconnected; results/pnr/README.md, "Sign-off checks").
+proc layer_rule {tf_path layer rule} {
+    set fh [open $tf_path r]
+    set text [read $fh]
+    close $fh
+    if {![regexp "Layer\\s+\"$layer\"\\s*\\{(\[^\}\]*)\\}" $text -> body]
+        || ![regexp "\\m$rule\\s*=\\s*(\[0-9.\]+)" $body -> value]} {
+        puts "PARK-ERROR: no $rule for layer $layer in $tf_path"
+        exit 4
+    }
+    return $value
+}
+set pin_layer [lindex $PIN_LAYERS 0]
+set PIN_WIDTH_UM [layer_rule $tf_path $pin_layer minWidth]
+set pin_min_area [layer_rule $tf_path $pin_layer minArea]
+# rounded up to the 0.001 um grid of the technology file (gridResolution 1, lengthPrecision 1000)
+set PIN_DEPTH_UM [expr {ceil($pin_min_area / $PIN_WIDTH_UM * 1000.0) / 1000.0}]
+if {$PIN_WIDTH_UM * $PIN_DEPTH_UM < $pin_min_area} {
+    puts "PARK-ERROR: pin $PIN_WIDTH_UM x $PIN_DEPTH_UM um is below the minimum area $pin_min_area um^2"
+    exit 4
+}
+
 # ---------------------------------------------------------------------------
 # Floorplan: one utilisation and aspect ratio for every configuration.
 # Inputs on the left edge, outputs on the right edge, in port order.
@@ -207,13 +234,13 @@ step floorplan {
     set order 1
     foreach_in_collection p [get_ports -filter "direction==in"] {
         set_pin_physical_constraints -pin_name [get_object_name $p] -side 1 \
-            -layers $PIN_LAYERS -order $order
+            -layers $PIN_LAYERS -width $PIN_WIDTH_UM -depth $PIN_DEPTH_UM -order $order
         incr order
     }
     set order 1
     foreach_in_collection p [get_ports -filter "direction==out"] {
         set_pin_physical_constraints -pin_name [get_object_name $p] -side 3 \
-            -layers $PIN_LAYERS -order $order
+            -layers $PIN_LAYERS -width $PIN_WIDTH_UM -depth $PIN_DEPTH_UM -order $order
         incr order
     }
     must place_fp_pins -block_level [get_ports *]
@@ -389,6 +416,10 @@ puts $fh "drv_scaled_pins=$drv_cap_pins max_capacitance, $drv_tran_pins max_tran
 puts $fh "power_plan=rails M1, ring $RING_V_LAYER/$RING_H_LAYER width $RING_WIDTH_UM"
 puts $fh "util_target=$UTIL"
 puts $fh "aspect_target=$ASPECT"
+puts $fh "pin_layer=$pin_layer"
+puts $fh "pin_width_um=$PIN_WIDTH_UM"
+puts $fh "pin_depth_um=$PIN_DEPTH_UM"
+puts $fh "pin_min_area_um2=$pin_min_area"
 puts $fh "sdc_setup_uncertainty_ns=$SDC_SETUP_UNCERTAINTY"
 puts $fh "impl_margin_ns=$MARGIN_NS"
 puts $fh "impl_setup_uncertainty_ns=$IMPL_SETUP_UNCERTAINTY"

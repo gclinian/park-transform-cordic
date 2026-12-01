@@ -21,7 +21,8 @@ Works from the committed files alone (no build/ directory needed):
   3. met rows  a row marked met has non-negative setup and hold slack (hold
                on both corners), no PrimeTime design-rule violation, zero
                routing DRCs and open nets, no floating power shape or pin and
-               a clean verify_lvs; a row marked not met says why
+               no open, short or minimum-area error in verify_lvs; a row marked
+               not met says why
   3b. rtl      every campaign records the SHA-256 of the RTL it implemented,
                all equal, and equal to the RTL of this checkout (rtl/files.f
                and the files it lists): the results describe the current RTL
@@ -306,7 +307,7 @@ def check_met(rows: list[dict]) -> None:
                     problems.append(f"{col} {r.get(col)!r}")
             for col in ("pt_max_cap_violations", "pt_max_tran_violations", "pt_other_violations",
                         "route_drc_violations", "route_open_nets", "pg_floating_shapes", "pg_floating_pins",
-                        "lvs_open_nets", "lvs_short_nets"):
+                        "lvs_open_nets", "lvs_short_nets", "lvs_area_errors"):
                 if r.get(col) != "0":
                     problems.append(f"{col} {r.get(col)!r}")
             if r["outcome"] != "met":
@@ -320,7 +321,8 @@ def check_met(rows: list[dict]) -> None:
                     and all(r.get(c) == "0" for c in ("pt_max_cap_violations", "pt_max_tran_violations",
                                                       "pt_other_violations", "route_drc_violations",
                                                       "route_open_nets", "pg_floating_shapes", "pg_floating_pins",
-                                                      "lvs_open_nets", "lvs_short_nets")):
+                                                      "lvs_open_nets", "lvs_short_nets",
+                                                      "lvs_area_errors")):
                 fail(f"{name} is marked not met although every criterion in the CSV passes")
     print(f"met rows: {sum(r['met'] == 'yes' for r in rows)} met, {sum(r['met'] != 'yes' for r in rows)} not met")
 
