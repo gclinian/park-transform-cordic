@@ -564,6 +564,95 @@ def test_closed_loop_reads_the_transfer_edges_of_a_robot_trace(tmp_path):
                                                    cm.Spread(10, 10))
 
 
+def test_robot_trace_revision_is_current_other_or_not_recorded():
+    filelist = workload.FILELIST_NAME
+    assert filelist == "rtl/files.f"
+    current = {filelist: "f", "rtl/a.sv": "1", "rtl/b.sv": "2"}
+    assert workload.rtl_revision(None, current) == (workload.NOT_RECORDED, ())
+    # A record of the sources alone (as results/accuracy keeps it) can be current.
+    assert workload.rtl_revision({"rtl/a.sv": "1", "rtl/b.sv": "2"}, current) == (
+        workload.CURRENT_RTL, ())
+    assert workload.rtl_revision({"rtl/a.sv": "1", "rtl/b.sv": "3"}, current) == (
+        workload.OTHER_RTL, ("rtl/b.sv",))
+    assert workload.rtl_revision({"rtl/a.sv": "1"}, current) == (workload.OTHER_RTL, ("rtl/b.sv",))
+    assert workload.rtl_revision({filelist: "g", "rtl/a.sv": "1", "rtl/b.sv": "2"}, current) == (
+        workload.OTHER_RTL, (filelist,))
+    # The run's own record wins over the provenance; files outside rtl/ do not count.
+    run, provenance = {"rtl_sha256": {"rtl/a.sv": "1", "tb/t.sv": "9"}}, {"sources_sha256": {}}
+    assert workload.recorded_rtl(run, provenance) == {"rtl/a.sv": "1"}
+    assert workload.recorded_rtl({}, provenance) == {}
+    assert workload.recorded_rtl({}, {"params_sha256": "x"}) is None
+
+
+def write_robot_run(tmp_path, provenance: dict) -> None:
+    (tmp_path / "trace.csv").write_text(
+        "fwd_accept_cycle,fwd_output_cycle,inv_accept_cycle,inv_output_cycle\n"
+        "2,20,21,39\n40,58,59,77\n")
+    (tmp_path / "metrics.json").write_text(json.dumps({"provenance": provenance, "runs": [
+        {"config": "float", "backend": "float", "trace_csv": "none.csv"},
+        {"config": "fold14", "backend": "rtl", "trace_csv": "trace.csv"}]}))
+
+
+def test_closed_loops_carry_the_rtl_revision_of_their_trace(tmp_path, monkeypatch):
+    monkeypatch.setattr(rec, "ROOT", tmp_path)
+    monkeypatch.setattr(workload, "ROBOT_METRICS_PATH", tmp_path / "metrics.json")
+    current = {"rtl/a.sv": "1"}
+    write_robot_run(tmp_path, {"params_sha256": "p"})
+    loop = workload.load_closed_loops(current)["fold14"]
+    assert (loop.rtl, loop.rtl_differing, loop.span) == (workload.NOT_RECORDED, (),
+                                                         cm.Spread(37, 37))
+    cells = workload.robot_cells(measured(FOLD14), {"fold14": loop})
+    assert cells["robot_rtl"] == workload.NOT_RECORDED and cells["check_robot_latencies"] == cm.PASS
+    assert "does not record" in workload.robot_revision_text({"fold14": loop})
+    write_robot_run(tmp_path, {"rtl_sha256": current})
+    assert workload.load_closed_loops(current)["fold14"].rtl == workload.CURRENT_RTL
+    write_robot_run(tmp_path, {"rtl_sha256": {"rtl/a.sv": "0"}})
+    loops = workload.load_closed_loops(current)
+    assert (loops["fold14"].rtl, loops["fold14"].rtl_differing) == (workload.OTHER_RTL,
+                                                                    ("rtl/a.sv",))
+    record = workload.make_record([], current, {}, loops=loops)
+    assert record["robot_traces"]["runs"] == {
+        "fold14": {"rtl": workload.OTHER_RTL, "differing_files": ["rtl/a.sv"]}}
+    rows = [workload.workload_row(measured(FOLD14), workload.Clock(
+        "assumed 100 MHz", "assumed", Fraction(10**8), "t"), TICK, loops)]
+    assert "are not known to come from the RTL measured here" in workload.tables(rows)
+    assert "| other revision |" in workload.tables(rows)
+    current_rows = [{**rows[0], "robot_rtl": workload.CURRENT_RTL}]
+    assert "not known" not in workload.tables(current_rows)
+
+
+def test_committed_robot_comparison_states_the_revision_of_its_traces():
+    loops = workload.load_closed_loops()
+    record = json.loads(workload.RECORD_PATH.read_text())
+    assert record["robot_traces"]["runs"] == {
+        n: {"rtl": loop.rtl, "differing_files": list(loop.rtl_differing)}
+        for n, loop in loops.items()}, "stale: run python -m experiments.workload"
+    for r in rec.read_csv(workload.CSV_PATH):
+        assert r["robot_rtl"] == (loops[r["config"]].rtl if r["config"] in loops else "")
+    s = cycle_readme.Sources()
+    finding, limitation = cycle_readme.robot_finding(s), cycle_readme.handoff_limitation(s)
+    if not loops:
+        pytest.skip("no robot run")
+    if all(loop.rtl == workload.CURRENT_RTL for loop in loops.values()):
+        assert "run on the current RTL" in finding and "remains an estimate" not in limitation
+    else:
+        # Never present traces of an unknown or other revision as the current RTL's loop.
+        assert "Closed-loop latencies equal the stream latencies" not in finding
+        assert "does not measure the closed loop of the current RTL" in finding
+        assert "remains an estimate" in limitation and "confirms" not in limitation
+    assert finding in cycle_readme.README_PATH.read_text()
+
+
+def test_readme_robot_sentences_for_traces_of_the_current_rtl():
+    s = cycle_readme.Sources()
+    if not any(r["robot_span_edges"] for r in s.load):
+        pytest.skip("no robot run")
+    s.load = [{**r, "robot_rtl": workload.CURRENT_RTL} if r["robot_span_edges"] else r
+              for r in s.load]
+    assert "Closed-loop latencies equal the stream latencies" in cycle_readme.robot_finding(s)
+    assert "run on the current RTL, measures it" in cycle_readme.handoff_limitation(s)
+
+
 # --------------------------------------------------------------------------
 # README findings
 # --------------------------------------------------------------------------

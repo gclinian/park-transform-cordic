@@ -563,10 +563,23 @@ def robot_finding(s: Sources) -> str:
                     for r in timed)
     handoffs = sorted({r["robot_handoff_edges"] for r in rows})
     names = _join([r["config"] for r in rows])
+    stale = [r for r in rows if r["robot_rtl"] != workload.CURRENT_RTL]
+    if not stale:
+        lead = (f"**Closed-loop latencies equal the stream latencies.** With the RTL in the "
+                f"robot demo's closed loop, run on the current RTL (`robot_rtl`), every forward "
+                f"and inverse transaction of {names} took the latency measured here ({same} of "
+                f"{len(rows)}; `check_robot_latencies`). ")
+    else:
+        lead = (f"**Robot closed loop, traces of {robot_revisions(stale)}.** "
+                f"`results/robot/metrics.json` does not show that the RTL-in-the-loop traces of "
+                f"{_join([r['config'] for r in stale])} were simulated on the RTL measured here "
+                "(`robot_rtl`; `workload_record.json`: `robot_traces`), so what follows compares "
+                "this RTL's stream measurements with those traces and does not measure the "
+                "closed loop of the current RTL. In those traces every forward and inverse "
+                f"transaction of {names} took the latency measured here ({same} of {len(rows)}; "
+                "`check_robot_latencies`). ")
     return (
-        f"**Closed-loop latencies equal the stream latencies.** With the RTL in the robot "
-        f"demo's closed loop, every forward and inverse transaction of {names} took the "
-        f"latency measured here ({same} of {len(rows)}; `check_robot_latencies`). "
+        lead +
         "**The excluded turnaround is not zero:** in that loop each request that depends on a "
         f"result transfers {' or '.join(handoffs)} edge after it, so one joint update spans "
         f"{_join([r['config'] + ' ' + r['robot_span_edges'] for r in rows])} edges from forward "
@@ -579,6 +592,35 @@ def robot_finding(s: Sources) -> str:
         f"another fall {_seq_change(s.default_rows(s.load_rows('assumed')))}, while the "
         f"streamed bound is unchanged in {unchanged} of {len(timed)} rows with a clock "
         "(`joints_per_tick_sequential_handoff`, `joints_per_tick_streamed_handoff`).")
+
+
+def robot_revisions(rows: list[dict[str, str]]) -> str:
+    """"an RTL revision that results/robot does not record" (or several states)."""
+    words = {workload.NOT_RECORDED: "an RTL revision that `results/robot` does not record",
+             workload.OTHER_RTL: "another RTL revision",
+             workload.CURRENT_RTL: "the current RTL"}
+    return _join(list(dict.fromkeys(words[r["robot_rtl"]] for r in rows)))
+
+
+def handoff_limitation(s: Sources) -> str:
+    """How far the robot loop backs the one-edge hand-off model."""
+    rows = [r for r in s.load_rows("assumed") if r["robot_span_edges"]]
+    text = ("The joint-update time is the hardware contribution only: software controller time "
+            "and processor-core transfers are excluded. The *with hand-offs* columns add only "
+            "the minimum one-edge turnaround of the registered interface")
+    if not rows:
+        return text + ", an estimate that no robot run checks."
+    names = _join([r["config"] for r in rows])
+    held = [r for r in rows if r["check_robot_handoff"] == cm.PASS]
+    stale = [r for r in rows if r["robot_rtl"] != workload.CURRENT_RTL]
+    if not stale:
+        return (text + f"; the robot loop, run on the current RTL, measures it for {names} "
+                f"({len(held)} of {len(rows)} agree, `check_robot_handoff`).")
+    return (text + f". The robot traces of {names} agree with it ({len(held)} of {len(rows)}, "
+            f"`check_robot_handoff`), but they are traces of {robot_revisions(stale)} "
+            "(`robot_rtl`), so for the current RTL the hand-off remains an estimate; it becomes "
+            "a measurement of this RTL when `results/robot/metrics.json` records the RTL "
+            "SHA-256 of its runs and they equal the current files.")
 
 
 def latency_groups(rows: list[dict[str, str]]) -> list[list[dict[str, str]]]:
@@ -831,8 +873,9 @@ def files() -> str:
         ("`workload.csv`, `workload.md`, `workload.png`", "workload interpretation, every "
                                                           "configuration and clock, hand-off "
                                                           "model against the robot loop"),
-        ("`workload_record.json`", "SHA-256 of every file the workload step read, and whether "
-                                   "each synthesis campaign read the current RTL"),
+        ("`workload_record.json`", "SHA-256 of every file the workload step read, whether "
+                                   "each synthesis campaign read the current RTL, and the RTL "
+                                   "revision of each robot trace"),
     ]
     return "| File | Contents |\n| --- | --- |\n" + "".join(f"| {a} | {b} |\n" for a, b in rows)
 
@@ -900,10 +943,7 @@ def limitations(s: Sources) -> str:
         "Cycle numbers come from zero-delay RTL simulation; this experiment runs no gate-level "
         "simulation.",
         revision_note(s),
-        "The joint-update time is the hardware contribution only: software controller time and "
-        "processor-core transfers are excluded. The *with hand-offs* columns add only the "
-        "minimum one-edge turnaround of the registered interface, which the robot loop "
-        "confirms for the configurations it ran.",
+        handoff_limitation(s),
         "The transforms-only joints-per-tick figures count no controller time and no "
         "turnaround; the streamed bound (an upper bound for any schedule on one core) also "
         "assumes that the controllers of all joints cost nothing.",

@@ -69,7 +69,11 @@ post-synthesis clock is used only when the synthesis campaign it comes from
 Otherwise the clock's columns stay empty and ``clock_source`` says which RTL
 files differ, so that no time mixes the cycles of one RTL revision with the
 clock of another.  ``workload_record.json`` keeps the SHA-256 of every file
-read and the outcome of this check per campaign.
+read and the outcome of this check per campaign.  The robot traces get the
+same check against the RTL SHA-256 that ``results/robot/metrics.json``
+records for its RTL runs (``ROBOT_RTL_KEYS``); ``robot_rtl`` says whether they
+come from the current RTL, another revision, or one that is not recorded, and
+the comparison with them is labelled accordingly wherever it is quoted.
 
 Writes ``results/cycle/workload.csv``, ``workload.md``, ``workload.png`` and
 ``workload_record.json``.
@@ -77,6 +81,7 @@ Writes ``results/cycle/workload.csv``, ``workload.md``, ``workload.png`` and
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import hashlib
 import json
 import sys
@@ -119,6 +124,11 @@ ACHIEVED_LABEL = "achieved post-synthesis"
 COMMON_CAMPAIGN = "common"   # synthesis campaign that ran every configuration at one period
 HANDOFF_EDGES = 1            # edges from a result to the dependent request's transfer, at least
 CURRENT_RTL, OTHER_RTL = "current", "other revision"
+NOT_RECORDED = "not recorded"   # a robot run whose record names no RTL hash
+# Keys under which a robot run (or the provenance of metrics.json) may record
+# the SHA-256 of the RTL it simulated, as {"rtl/<file>": sha256}.
+ROBOT_RTL_KEYS = ("rtl_sha256", "sources_sha256")
+FILELIST_NAME = rec.relative(rtlsim.FILELIST)   # "rtl/files.f"
 
 
 @dataclass(frozen=True)
@@ -173,6 +183,8 @@ class ClosedLoop:
     handoff: cm.Spread   # inverse input transfer - forward output transfer
     span: cm.Spread      # inverse output transfer - forward input transfer
     period: cm.Spread    # between the forward input transfers of consecutive ticks
+    rtl: str = ""        # RTL revision of the trace: current, other revision or not recorded
+    rtl_differing: tuple[str, ...] = ()   # RTL files whose hash differs (other revision)
 
 
 @dataclass(frozen=True)
@@ -261,13 +273,67 @@ def closed_loop(trace: Path) -> ClosedLoop:
                       cm.Spread.of(b - a for a, b in zip(fa, fa[1:])))
 
 
-def load_closed_loops() -> dict[str, ClosedLoop]:
-    """The robot demo's RTL-in-the-loop runs by configuration (none without a demo run)."""
+def recorded_rtl(*records: dict) -> dict[str, str] | None:
+    """The ``rtl/`` files and SHA-256 that the first of ``records`` naming any
+    (under one of ``ROBOT_RTL_KEYS``) says it simulated; None when none does."""
+    for record in records:
+        for key in ROBOT_RTL_KEYS:
+            files = record.get(key)
+            if isinstance(files, dict):
+                return {f: h for f, h in files.items() if f.startswith("rtl/")}
+    return None
+
+
+def rtl_revision(recorded: dict[str, str] | None,
+                 current: dict[str, str]) -> tuple[str, tuple[str, ...]]:
+    """``(CURRENT_RTL, ())`` when ``recorded`` names every current RTL source
+    with its current hash and nothing else; ``(OTHER_RTL, differing files)``
+    otherwise; ``(NOT_RECORDED, ())`` without a record.  The file list
+    ``rtl/files.f`` is compared only when the record names it."""
+    if recorded is None:
+        return NOT_RECORDED, ()
+    wanted = {f: h for f, h in current.items() if f != FILELIST_NAME or f in recorded}
+    differ = tuple(sorted(f for f in set(recorded) | set(wanted)
+                          if recorded.get(f) != wanted.get(f)))
+    return (OTHER_RTL, differ) if differ else (CURRENT_RTL, ())
+
+
+def load_closed_loops(current: dict[str, str] | None = None) -> dict[str, ClosedLoop]:
+    """The robot demo's RTL-in-the-loop runs by configuration (none without a
+    demo run), each with the RTL revision its record states against ``current``
+    (default: the RTL as it is now)."""
     if not ROBOT_METRICS_PATH.is_file():
         return {}
-    runs = json.loads(ROBOT_METRICS_PATH.read_text())["runs"]
-    return {r["config"]: closed_loop(rec.ROOT / r["trace_csv"])
-            for r in runs if r.get("backend") == "rtl"}
+    metrics = json.loads(ROBOT_METRICS_PATH.read_text())
+    current = current_rtl() if current is None else current
+    out = {}
+    for r in metrics["runs"]:
+        if r.get("backend") != "rtl":
+            continue
+        rtl, differ = rtl_revision(recorded_rtl(r, metrics.get("provenance", {})), current)
+        out[r["config"]] = dataclasses.replace(closed_loop(rec.ROOT / r["trace_csv"]),
+                                               rtl=rtl, rtl_differing=differ)
+    return out
+
+
+def robot_revision_text(loops: dict[str, ClosedLoop]) -> str:
+    """One clause per RTL revision state of the robot traces, naming the
+    configurations: "lut256, fold14 and pipe14: not recorded ..."."""
+    states: dict[tuple[str, tuple[str, ...]], list[str]] = {}
+    for name, loop in loops.items():
+        states.setdefault((loop.rtl, loop.rtl_differing), []).append(name)
+    source = rec.relative(ROBOT_METRICS_PATH)
+    parts = []
+    for (rtl, differ), names in states.items():
+        what = {CURRENT_RTL: "the current RTL (the RTL SHA-256 recorded in "
+                             f"{source} equal the current files)",
+                OTHER_RTL: f"another RTL revision ({len(differ)} files differ from the "
+                           f"current RTL: {', '.join(differ)})",
+                NOT_RECORDED: f"an RTL revision that {source} does not record (no RTL SHA-256 "
+                              "in the run or its provenance), so possibly not the current "
+                              "one"}[rtl]
+        parts.append(f"{', '.join(names)}: {what}")
+    return "; ".join(parts)
 
 
 def achieved_files() -> list[Path]:
@@ -502,10 +568,11 @@ COLUMNS: dict[str, str] = {
                         "loop, min..max (measured)",
     "robot_period_edges": "edges between the forward input transfers of consecutive ticks in "
                           "the robot loop, which runs the ticks back to back (measured)",
-    "check_robot_latencies": "closed-loop forward and inverse latencies equal the stream "
-                             "latencies measured here (n/a without a robot run)",
-    "check_robot_handoff": "robot hand-off, span and period equal the hand-off model "
-                           "(n/a without a robot run)",
+    "check_robot_latencies": "closed-loop forward and inverse latencies of the robot trace "
+                             "(of the RTL revision in robot_rtl) equal the stream latencies "
+                             "measured here (n/a without a robot run)",
+    "check_robot_handoff": "robot hand-off, span and period (trace of the revision in "
+                           "robot_rtl) equal the hand-off model (n/a without a robot run)",
     "clock_rtl": "post-synthesis clock: whether its synthesis campaign read the current RTL "
                  "(current) or another revision (other revision: the clock is left out); "
                  "empty for the assumed clock",
@@ -516,6 +583,10 @@ COLUMNS: dict[str, str] = {
                      "(results/synth achieved-clock files, limiting_class_at_first_fail and "
                      "limiting_stage_at_first_fail; '=' joins paths results/synth counts as "
                      "tied); empty for the other clocks",
+    "robot_rtl": "RTL revision of the robot trace the robot_* columns and checks compare with: "
+                 "current (the RTL SHA-256 recorded in results/robot/metrics.json equal the "
+                 "current RTL file by file), other revision, or not recorded (metrics.json names "
+                 "no RTL SHA-256 for the run); empty without a robot run",
 }
 
 
@@ -536,7 +607,8 @@ def robot_cells(m: Measured, loops: dict[str, ClosedLoop]) -> dict[str, str]:
                  and loop.latency_inverse.equals(m.latency_inverse))
     handoff = (loop.handoff.equals(HANDOFF_EDGES) and loop.span.equals(m.span(HANDOFF_EDGES))
                and loop.period.equals(m.period(HANDOFF_EDGES)))
-    return {"robot_latency_forward": _spread(loop.latency_forward),
+    return {"robot_rtl": loop.rtl or NOT_RECORDED,
+            "robot_latency_forward": _spread(loop.latency_forward),
             "robot_latency_inverse": _spread(loop.latency_inverse),
             "robot_handoff_edges": _spread(loop.handoff), "robot_span_edges": _spread(loop.span),
             "robot_period_edges": _spread(loop.period),
@@ -623,10 +695,12 @@ def current_ablation(achieved: dict[str, dict[str, str]], revisions: dict[str, R
 def make_record(paths: list[Path], current: dict[str, str],
                 revisions: dict[str, Revision], common: CommonPeriod | None = None,
                 variation: PeriodVariation | None = None,
-                ablation: tuple[list[dict[str, str]], str] = ([], "")) -> dict:
-    """Provenance of the step, and the synthesis facts the README quotes that are
-    not columns of workload.csv: the common period's rule, the period variation,
-    and the input-path ablation (``current_ablation``)."""
+                ablation: tuple[list[dict[str, str]], str] = ([], ""),
+                loops: dict[str, ClosedLoop] | None = None) -> dict:
+    """Provenance of the step, and the facts the README quotes that are not
+    columns of workload.csv: the common period's rule, the period variation, the
+    input-path ablation (``current_ablation``) and the RTL revision of the robot
+    traces."""
     return {
         "step": "python -m experiments.workload",
         "inputs_sha256": {rec.relative(p): hashlib.sha256(p.read_bytes()).hexdigest()
@@ -649,6 +723,14 @@ def make_record(paths: list[Path], current: dict[str, str],
             "left_out": ablation[1],
             "note": "every input path declared false in synthesis; a different constraint set, "
                     "quoted beside the tables, never used in them"},
+        "robot_traces": {
+            "source": rec.relative(ROBOT_METRICS_PATH),
+            "runs": {name: {"rtl": loop.rtl, "differing_files": list(loop.rtl_differing)}
+                     for name, loop in (loops or {}).items()},
+            "rule": "a robot trace describes the current RTL only when the RTL SHA-256 that "
+                    f"metrics.json records for its run (keys {', '.join(ROBOT_RTL_KEYS)}, in the "
+                    "run or its provenance) equal the current RTL file by file; the comparison "
+                    "with any other trace is quoted with its revision state"},
     }
 
 
@@ -695,20 +777,34 @@ def stream_table(rows: list[dict[str, str]]) -> str:
 def robot_table(rows: list[dict[str, str]]) -> str:
     """One line per configuration with a robot run (the columns do not depend on the clock)."""
     one = {r["config"]: r for r in rows if r["robot_span_edges"]}
-    headers = ["Config", "Forward / inverse latency, stream (measured)",
+    headers = ["Config", "RTL of the robot trace", "Forward / inverse latency, stream (measured)",
                "Forward / inverse latency, robot loop (measured)",
                "Hand-off (edges): model / robot loop (measured)",
                "Forward input to inverse output (edges): estimate / robot loop",
                "Update period (edges): estimate / robot loop", "Latencies equal",
                "Hand-off model holds"]
-    body = [[n, f"{r['measured_latency_forward']} / {r['measured_latency_inverse']}",
+    body = [[n, r["robot_rtl"], f"{r['measured_latency_forward']} / {r['measured_latency_inverse']}",
              f"{r['robot_latency_forward']} / {r['robot_latency_inverse']}",
              f"{r['handoff_edges_model']} / {r['robot_handoff_edges']}",
              f"{r['joint_update_handoff_cycles']} / {r['robot_span_edges']}",
              f"{r['joint_period_handoff_cycles']} / {r['robot_period_edges']}",
              r["check_robot_latencies"], r["check_robot_handoff"]]
             for n, r in one.items()]
-    return table(headers, body, [False, True, True, True, True, True, False, False])
+    return table(headers, body, [False, False, True, True, True, True, True, False, False])
+
+
+def robot_note(rows: list[dict[str, str]]) -> str:
+    """What the robot traces are, when any of them is not of the current RTL."""
+    stale = list(dict.fromkeys(r["config"] for r in rows
+                               if r["robot_span_edges"] and r["robot_rtl"] != CURRENT_RTL))
+    if not stale:
+        return ""
+    names = stale[0] if len(stale) == 1 else ", ".join(stale[:-1]) + " and " + stale[-1]
+    return (f"The robot traces of {names} are not known to come from the RTL "
+            "measured here (column *RTL of the robot trace*, `robot_rtl`; "
+            "`workload_record.json`: `robot_traces`): the table compares the stream "
+            "measurements of the current RTL with those traces; it does not measure the "
+            "closed loop of the current RTL.\n\n")
 
 
 def missing_clocks(rows: list[dict[str, str]]) -> list[str]:
@@ -760,8 +856,8 @@ def tables(rows: list[dict[str, str]]) -> str:
     return "".join([
         "### (a) Single feedback loop: isolated joint update\n\n", single_loop_table(rows),
         "\n### (b) Stream of independent transforms\n\n", stream_table(rows),
-        *(["\n### Turnaround between the two transactions: model and robot loop\n\n", robot]
-          if robot else []),
+        *(["\n### Turnaround between the two transactions: model and robot loop\n\n",
+           robot_note(rows), robot] if robot else []),
     ])
 
 
@@ -779,7 +875,8 @@ def markdown(rows: list[dict[str, str]], tick: Tick, unmeasured: list[str],
         "processor and core, and the turnaround between the two transactions. The *with "
         f"hand-offs* columns are estimates that add {HANDOFF_EDGES} edge per dependent hand-off "
         "(forward result to inverse request, inverse result to the next forward request), the "
-        "minimum of the registered interface; the robot demo's closed loop measures it. "
+        "minimum of the registered interface; the robot demo's closed loop measures it, on "
+        "the RTL revision its traces record (`robot_rtl`). "
         f"Control tick: {float(tick.rate_hz) / 1000:g} kHz, transform budget "
         f"{float(tick.budget_s) * 1e6:g} us per tick (`params/robot.json`).\n\n",
         "Clocks:\n\n", clock_notes(rows, common_rule), "\n", tables(rows), missing,
@@ -873,19 +970,21 @@ def main(argv: list[str] | None = None) -> int:
     tick, assumed = load_tick_and_assumed()
     current = current_rtl()
     revisions = load_revisions(current)
-    loops = load_closed_loops()
+    loops = load_closed_loops(current)
     achieved, common = load_achieved(), load_common()
     rows = build_rows(measured, tick, assumed, achieved, common, loops, revisions)
     ablation = current_ablation(achieved, revisions,
                                 load_revisions(current, (ABLATION_CAMPAIGN,))[ABLATION_CAMPAIGN])
     rec.write_csv(CSV_PATH, list(COLUMNS), rows)
     rec.write_json(RECORD_PATH, make_record(inputs_read(bool(loops)), current, revisions, common,
-                                            load_period_variation(), ablation))
+                                            load_period_variation(), ablation, loops))
     rec.write_text(MD_PATH, markdown(rows, tick, unmeasured, common.rule))
     st.save(figure(measured, assumed[0], {m.cfg.name: achieved_clock(m.cfg.name, achieved, revisions)
                                           for m in measured}), FIGURE_PATH)
     print(f"{len(rows)} rows written to {rec.relative(CSV_PATH)}"
           + (f"; no measurement for {', '.join(unmeasured)}" if unmeasured else ""))
+    if loops:
+        print(f"robot traces: {robot_revision_text(loops)}")
     disagree = sorted({r["config"] for r in rows if cm.FAIL in (r["check_robot_latencies"],
                                                                  r["check_robot_handoff"])})
     if disagree:

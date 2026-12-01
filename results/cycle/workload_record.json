@@ -80,5 +80,23 @@
   ],
   "left_out": "",
   "note": "every input path declared false in synthesis; a different constraint set, quoted beside the tables, never used in them"
+ },
+ "robot_traces": {
+  "source": "results/robot/metrics.json",
+  "runs": {
+   "lut256": {
+    "rtl": "not recorded",
+    "differing_files": []
+   },
+   "fold14": {
+    "rtl": "not recorded",
+    "differing_files": []
+   },
+   "pipe14": {
+    "rtl": "not recorded",
+    "differing_files": []
+   }
+  },
+  "rule": "a robot trace describes the current RTL only when the RTL SHA-256 that metrics.json records for its run (keys rtl_sha256, sources_sha256, in the run or its provenance) equal the current RTL file by file; the comparison with any other trace is quoted with its revision state"
  }
 }
