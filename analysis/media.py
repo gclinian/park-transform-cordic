@@ -765,15 +765,16 @@ SHOWS = {
     HERO: "The project in one image: the five default designs placed and routed (IC Compiler, every placed cell "
           "coloured by block, one scale, a scale bar), the arm at the middle of its hold with the RTL of the "
           "smallest core in the loop (drawn from that run's trace), four numbers (area saved by the folded rotator, "
-          "stream rate of the pipelined against the folded CORDIC, RTL transactions checked and mismatches, the "
-          "arm's tracking error) and their conditions, the repository name.",
+          "stream rate of the pipelined against the folded CORDIC with the loop's identical traces, RTL transactions "
+          "checked and mismatches, the arm's tracking error) and their conditions, the repository name.",
     DESIGN: "Every configuration that has an achieved clock: cell area after synthesis against time per transform "
             "(II x its own achieved period), log axes. Marker per architecture; hollow: misses the accuracy target; "
             "smaller: UNROLL > 1. Ringed: " + RING_RULE + "; its grey box is that variation. The reading aid "
             "under the title says how to read it.",
     ROTATOR: "fold14 against rfold14 and pipe14 against rpipe14: cell area, flip-flops, energy per transform "
-             "(post-route estimate), latency, peak error and clock period, each pair as two bars with their values; "
-             "the change where a claim states it; the stage of every row in the footer.",
+             "(post-route estimate), latency, peak error and the clock after synthesis and after layout, each pair as "
+             "two bars with their values; the change where a claim states it; the stage of every row in the footer. "
+             "The rotators keep a constant gain correction of their inputs.",
     GIF: "The robot track's animation of the arm with the smallest of the five cores in the loop, unchanged, under "
          "a caption band that says what is shown. Loops.",
     MP4: "The same frames as arm.gif, H.264 (yuv420p), for platforms that take video.",
@@ -817,7 +818,7 @@ def readme(b: Build) -> str:
         "Every number drawn in `hero.png`, `design_space.png`, `rotator.png` and the caption band of the "
         "animation is a named value of a claim of `report/claims.py`, evaluated on the files under `results/` "
         "when the images are built; `numbers.csv` lists each one with its claim, kind (measured, estimated, "
-        "derived from measured values, design value), stage and source file and column. The only other digits "
+        "derived from measured values, design value, target), stage and source file and column. The only other digits "
         "are configuration names (`lut256`), the library name (SAED 32 nm), `N = 14`, the length of the scale "
         "bar (a drawing constant) and the axis tick labels of `design_space.png` (the scale of the plotted "
         "values). The points of `design_space.png` are the rows of `results/summary/pareto_time.csv` (the "
