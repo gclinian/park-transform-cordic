@@ -33,7 +33,7 @@ TEST_STAGE   := build/test_record
 
 .PHONY: help setup gen gen-check test figures figures-check sweep accuracy accuracy-report \
         cycle cycle-report synth synth-report netlists gls pnr pnr-report demo demo-report demo-model \
-        summary summary-check report report-check clean
+        summary summary-check report report-check slides slides-check clean
 
 help: ## list the targets and variables
 	@echo "targets:"
@@ -178,6 +178,18 @@ report: summary ## make summary, then report/REPORT.md and the generated blocks 
 
 report-check: summary-check ## fail if a claim no longer holds, or the report, README or related work is stale or has a broken link
 	$(ENV) python -m report --check
+
+# `slides` builds the narrated deck slides/park_transform.pptx from the claims
+# of report/claims.py: the slides, their speaker notes (the narration with
+# its time budget), a preview image of every slide (slides/preview), the
+# narration in English and Traditional Chinese (slides/script*.md) and the
+# records of every number and figure. It stops when a claim no longer holds or
+# a claim a slide relied on now states something else. No EDA tool is needed.
+slides: report ## make report, then the narrated deck slides/park_transform.pptx, its previews and narration scripts
+	$(ENV) python -m slides.build_slides
+
+slides-check: report-check ## fail if the deck, previews or scripts are stale, or a slide breaks a rule (fit, fonts, timing, numbers)
+	$(ENV) python -m slides.build_slides --check
 
 clean: ## remove build/ (simulator and synthesis scratch) and Python caches
 	rm -rf build .pytest_cache

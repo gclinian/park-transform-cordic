@@ -60,8 +60,9 @@ The argument, the verification, the limits and the comparison with published arc
 | `make figures` | architecture and timing diagrams; `docs/figures` | none | not recorded |
 | `make summary` | joins every track into `results/summary`: design table, Pareto analysis, claims | none | not recorded |
 | `make report` | `make summary`, then this README's generated blocks, `report/REPORT.md` and the measured blocks of `docs/related_work.md` | none | not recorded |
+| `make slides` | `make report`, then the narrated deck `slides/park_transform.pptx`, a preview image of every slide and the narration scripts | none | not recorded |
 
-Each measurement target has a report-only form that rebuilds its directory from the committed logs without a tool (`make accuracy-report`, `make cycle-report`, `make synth-report`, `make pnr-report`, `make demo-report`), and the deliverables have check forms that rebuild into a scratch directory and fail on any difference (`make figures-check`, `make summary-check`, `make report-check`). `make` lists every target. The targets that need no EDA tool finish within a minute on the machine used (not recorded).
+Each measurement target has a report-only form that rebuilds its directory from the committed logs without a tool (`make accuracy-report`, `make cycle-report`, `make synth-report`, `make pnr-report`, `make demo-report`), and the deliverables have check forms that rebuild into a scratch directory and fail on any difference (`make figures-check`, `make summary-check`, `make report-check`, `make slides-check`). `make` lists every target. The targets that need no EDA tool finish within a minute on the machine used (not recorded).
 
 <!-- BEGIN generated: run-times (make report; do not edit) -->
 Recorded run times on the shared machine used: the VCS regression [189 s](results/tests/pytest_vcs.log), the Xcelium subset [42 s](results/tests/pytest_xrun.log); synthesis [561](results/synth/campaigns.csv) Design Compiler runs, [38.1 h](results/synth/campaigns.csv) of tool time in a pool of [8](results/synth/campaigns.csv) jobs, the longest campaign (extension) spanning [3.7 h](results/synth/campaigns.csv); the regression netlists alone [258 s](results/synth/campaigns.csv); the place-and-route ladder campaign [27 min](results/pnr/raw/ladder/campaign.json) of wall time (the other campaigns are in results/pnr/README.md); the robot loop's 11 runs, fault runs included, [61 s](results/robot/simulation_record.json) of simulation. <sup>[repro.times](report/REPORT.md#claim-repro.times)</sup>
@@ -88,6 +89,7 @@ Tool versions as the runs recorded them: [VCS Q-2020.03](results/tests/versions_
 | `robot/` | motor, arm and controllers, the RTL-in-the-loop run, the animations |
 | `analysis/` | the cross-track join, Pareto analysis and figures behind `results/summary` |
 | `report/` | the registry of claims (`claims.py`, `claims_report.py`), the report template and its builder |
+| `slides/` | the deck builder (`build_slides.py`), what the slides and the narration say (`content.py`), their figures and checks |
 | [`docs/figures/`](docs/figures/README.md) | architecture and timing diagrams |
 | [`docs/related_work.md`](docs/related_work.md), [`docs/references.md`](docs/references.md) | comparison with published architectures, and the checked references |
 | `params/` | configuration manifest, generated constants, robot parameters |
@@ -97,6 +99,7 @@ Tool versions as the runs recorded them: [VCS Q-2020.03](results/tests/versions_
 | Directory | What it holds |
 |---|---|
 | [`report/REPORT.md`](report/REPORT.md) | the final report: question, answer, every finding with its source |
+| [`slides/`](slides/script.md) | the narrated deck `park_transform.pptx` (a draft for the team), a preview image of every slide in `slides/preview/`, the narration in English (`script.md`) and Traditional Chinese (`script_zh.md`), and `numbers.csv`, which traces every number of the deck to its claim, file and column |
 | [`results/summary/`](results/summary/README.md) | one row per configuration joining every track; Pareto fronts; the claims |
 | [`results/tests/`](results/tests/README.md) | the regression: every SPEC check, both simulators, the gate-level check |
 | [`results/accuracy/`](results/accuracy/README.md) | peak error and RMS error of every configuration, predicted against measured |

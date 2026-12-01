@@ -1,0 +1,3046 @@
+{
+ "generated_by": "slides/build_slides.py (make slides); do not edit",
+ "slide_in": [
+  13.333,
+  7.5
+ ],
+ "deck_font": "Calibri",
+ "preview_font": "Carlito",
+ "markers": "a number is written ⟦printed‖claim:key|style⟧; the deck prints the text without the markers",
+ "slides": [
+  {
+   "n": 1,
+   "id": "title",
+   "budget_s": 15,
+   "claims": [],
+   "basis": {},
+   "notes_en": "We are [TEAM NAME]. We built a fixed-point Park transform core for the motor controller of a robot joint, in five architectures, and measured what each one costs and what it buys.",
+   "notes_zh": "我們是 [TEAM NAME]。我們為機器人關節的馬達控制器做了一個定點數 Park 轉換核心，實作五種架構，並量測每一種的代價，以及它換來了什麼。",
+   "shapes": [
+    {
+     "kind": "title",
+     "name": "title",
+     "box": [
+      0.5,
+      1.45,
+      12.333,
+      2.0
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Table, folded or pipelined CORDIC: what a robot-joint Park transform costs in hardware",
+         "size": 36,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "subtitle",
+     "box": [
+      0.5,
+      3.65,
+      12.333,
+      0.6
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "DSP in VLSI Design · term project, Implementation track",
+         "size": 24,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "team",
+     "box": [
+      0.5,
+      4.35,
+      12.333,
+      0.95
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "[TEAM NAME]",
+         "size": 20,
+         "bold": false,
+         "color": "C0392B"
+        },
+        {
+         "text": " · ",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        },
+        {
+         "text": "[MEMBER 1 NAME, STUDENT NUMBER]",
+         "size": 20,
+         "bold": false,
+         "color": "C0392B"
+        },
+        {
+         "text": " · ",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        },
+        {
+         "text": "[MEMBER 2 NAME, STUDENT NUMBER]",
+         "size": 20,
+         "bold": false,
+         "color": "C0392B"
+        },
+        {
+         "text": " · ",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        },
+        {
+         "text": "[MEMBER 3 NAME, STUDENT NUMBER]",
+         "size": 20,
+         "bold": false,
+         "color": "C0392B"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "note",
+     "box": [
+      0.5,
+      5.55,
+      12.333,
+      1.0
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Draft for the team. Every number in this deck and its narration is computed from the measurements by report/claims.py; slides/numbers.csv traces each one to its file and column.",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 2,
+   "id": "question",
+   "budget_s": 30,
+   "claims": [
+    "ans.conditions",
+    "rq1.target"
+   ],
+   "basis": {},
+   "notes_en": "The brief asks two questions. First: what do a quarter-wave lookup table, a folded CORDIC and a pipelined CORDIC cost when all three meet the same accuracy target, a peak error of ⟦0.01 per unit‖rq1.target:target|pu⟧? Second: does higher sustained throughput help a single feedback loop, such as one joint's current controller with a tick every ⟦100 microseconds‖ans.conditions:tick_us|us⟧, or a stream of independent vectors, or both?",
+   "notes_zh": "題目有兩個問題。第一：四分之一波查表、摺疊式 CORDIC 和管線化 CORDIC，在達到相同的精度目標，也就是峰值誤差 ⟦0.01 標么值‖rq1.target:target|pu⟧的時候，各要花多少硬體？第二：更高的持續吞吐量，幫助的是單一回授迴路，例如每 ⟦100 微秒‖ans.conditions:tick_us|us⟧執行一次的關節電流控制器，還是一串彼此獨立的向量，或是兩者都有？",
+   "shapes": [
+    {
+     "kind": "title",
+     "name": "title",
+     "box": [
+      0.5,
+      0.25,
+      12.333,
+      1.2
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Two questions: what each engine costs at equal accuracy, and who gains from higher throughput",
+         "size": 28,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "picture",
+     "name": "figure",
+     "box": [
+      0.5,
+      1.5,
+      12.333,
+      3.6
+     ],
+     "image": "slides/figures/question.png",
+     "alt": "Two diagrams: one joint's control loop, forward Park, PI controllers, inverse Park and the motor, each step waiting for the one before; and a stream of independent requests overlapping in the core.",
+     "anchor": "top",
+     "paras": []
+    },
+    {
+     "kind": "text",
+     "name": "lines",
+     "box": [
+      0.5,
+      5.1499999999999995,
+      12.333,
+      1.6000000000000005
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Cost: quarter-wave table, folded CORDIC, pipelined CORDIC, each meeting ⟦0.01 p.u.‖rq1.target:target|pu⟧ peak error",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Throughput: does a lower initiation interval help one feedback loop, a stream, or both?",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "footer",
+     "box": [
+      0.5,
+      6.8,
+      11.2,
+      0.65
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Numbers from report/claims.py: ans.conditions, rq1.target",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "page",
+     "box": [
+      11.8,
+      7.0,
+      1.033,
+      0.45
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "right",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "2 / 18",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 3,
+   "id": "transform",
+   "budget_s": 30,
+   "claims": [],
+   "basis": {},
+   "notes_en": "The Park transform takes the stationary current vector into the rotor frame: it rotates the vector by the electrical angle, and the inverse rotates the voltage command back. Our data are 16-bit fixed-point words and the angle is a 16-bit code. Given cosine and sine, one transform is four multiplications and two additions, rounded once and saturated. The architectures differ in how they produce the rotation.",
+   "notes_zh": "Park 轉換把靜止座標的電流向量轉到轉子座標，也就是把向量旋轉一個電氣角；反轉換再把電壓命令轉回來。資料是 16 位元的定點數，角度是 16 位元的編碼。有了 cos 和 sin，一次轉換就是四個乘法、兩個加法，最後捨入一次再做飽和。各架構的差別，在於怎麼產生這個旋轉。",
+   "shapes": [
+    {
+     "kind": "title",
+     "name": "title",
+     "box": [
+      0.5,
+      0.25,
+      12.333,
+      1.2
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "The Park transform rotates the current vector by the electrical angle",
+         "size": 28,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "picture",
+     "name": "figure",
+     "box": [
+      0.5,
+      1.5,
+      12.333,
+      3.6
+     ],
+     "image": "slides/figures/transform.png",
+     "alt": "Vector diagram of the Park rotation by the electrical angle theta, with the forward and inverse equations.",
+     "anchor": "top",
+     "paras": []
+    },
+    {
+     "kind": "text",
+     "name": "lines",
+     "box": [
+      0.5,
+      5.1499999999999995,
+      12.333,
+      1.6000000000000005
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "One mode bit selects forward or inverse, request by request, on the same hardware",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Data: 16-bit words with 14 fractional bits; angle: a 16-bit full-turn code",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Given cos θ and sin θ: four multiplications, two additions, one rounding",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "page",
+     "box": [
+      11.8,
+      7.0,
+      1.033,
+      0.45
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "right",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "3 / 18",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 4,
+   "id": "architectures",
+   "budget_s": 40,
+   "claims": [
+    "cyc.contract"
+   ],
+   "basis": {
+    "cyc.contract": "equal the designed values in every configuration"
+   },
+   "notes_en": "All three engines feed cosine and sine to one datapath of four 16 x 18 multipliers. The table reads two copies of a quarter-wave sine ROM at once. A CORDIC turns a unit vector by micro-rotations, each adding or subtracting a shifted copy of the other coordinate. Folding reuses one stage for all N steps, so a new request enters only every N plus one cycles: the initiation interval, II. Pipelining registers every stage, so the II is one. At N = 14 both take ⟦18‖cyc.contract:lat_fold14|int⟧ cycles; the table ⟦4‖cyc.contract:lat_lut256|int⟧.",
+   "notes_zh": "三種引擎都把 cos 和 sin 送進同一條資料路徑，裡面有四個 16 x 18 的乘法器。查表核心同時讀兩份四分之一波正弦 ROM。CORDIC 用微旋轉轉動單位向量，每一步加減另一個座標的移位值。摺疊讓 N 個步驟共用同一級硬體，所以每 N 加一個週期才能進一筆新請求，這個間隔叫做啟動間隔 II。管線化在每一級都放暫存器，所以 II 是一。N = 14 時兩者的延遲都是 ⟦18‖cyc.contract:lat_fold14|int⟧ 個週期，查表是 ⟦4‖cyc.contract:lat_lut256|int⟧ 個。",
+   "shapes": [
+    {
+     "kind": "title",
+     "name": "title",
+     "box": [
+      0.5,
+      0.25,
+      12.333,
+      1.2
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "The brief's three engines feed one shared datapath of four multipliers",
+         "size": 28,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "picture",
+     "name": "figure",
+     "box": [
+      0.5,
+      1.5,
+      12.333,
+      3.6
+     ],
+     "image": "slides/figures/architectures.png",
+     "alt": "Block diagram: the table, folded CORDIC and pipelined CORDIC engines, each feeding cos and sin to one shared datapath of four multipliers, two adders, rounding and saturation.",
+     "anchor": "top",
+     "paras": []
+    },
+    {
+     "kind": "text",
+     "name": "lines",
+     "box": [
+      0.5,
+      5.1499999999999995,
+      12.333,
+      1.6000000000000005
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Table: two copies of a quarter-wave sine ROM, read in the same cycle",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Folded CORDIC: one micro-rotation stage reused N times (folding [12]), so II = N + 1",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Pipelined CORDIC: N registered stages (pipelining [12]), so II = 1",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "footer",
+     "box": [
+      0.5,
+      6.8,
+      11.2,
+      0.65
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Numbers from report/claims.py: cyc.contract",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "page",
+     "box": [
+      11.8,
+      7.0,
+      1.033,
+      0.45
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "right",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "4 / 18",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 5,
+   "id": "verification",
+   "budget_s": 30,
+   "claims": [
+    "ver.experiments",
+    "ver.gate",
+    "ver.regression",
+    "ver.robot"
+   ],
+   "basis": {
+    "ver.regression": "no mismatch, loss, duplicate or stale result on either simulator",
+    "ver.experiments": "matched the integer model",
+    "ver.gate": "computes the integer model's results",
+    "ver.robot": "computes what the integer model computes"
+   },
+   "notes_en": "We used two oracles: a float64 rotation for accuracy, and an integer model of each architecture that the RTL must match bit for bit. The regression ran ⟦5.8 million‖ver.regression:vcs_tx|big⟧ transactions on VCS and ⟦920 thousand‖ver.regression:xrun_tx|big⟧ on Xcelium, the accuracy sweep another ⟦32.3 million‖ver.experiments:acc_tx|big⟧. None gave a mismatch or a lost, duplicated or stale result, and neither did gate-level, post-layout or robot-loop simulation.",
+   "notes_zh": "我們用兩個參考模型：精度和 float64 的旋轉比，位元正確性則和每個架構的整數模型逐位元比對。回歸測試在 VCS 上跑了 ⟦580 萬‖ver.regression:vcs_tx|big⟧筆交易，在 Xcelium 上跑了 ⟦92 萬‖ver.regression:xrun_tx|big⟧筆，精度掃描又跑了 ⟦3,225 萬‖ver.experiments:acc_tx|big⟧筆。沒有一筆不符，也沒有遺失、重複或過時的結果；閘級、佈局後和機器人迴路的模擬也一樣。",
+   "shapes": [
+    {
+     "kind": "title",
+     "name": "title",
+     "box": [
+      0.5,
+      0.25,
+      12.333,
+      1.2
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Every simulated output matched the bit-exact integer model",
+         "size": 28,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "picture",
+     "name": "figure",
+     "box": [
+      0.5,
+      1.5,
+      12.333,
+      3.6
+     ],
+     "image": "slides/figures/verification.png",
+     "alt": "Bar chart, log scale: transactions compared with the integer model in the regression on two simulators, the accuracy sweep, the cycle experiments, the gate-level netlists and the robot loop; no mismatch in any.",
+     "anchor": "top",
+     "paras": []
+    },
+    {
+     "kind": "text",
+     "name": "lines",
+     "box": [
+      0.5,
+      5.1499999999999995,
+      12.333,
+      1.6000000000000005
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Two oracles: a float64 rotation for accuracy, an integer model per architecture for every bit",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Regression: ⟦5,798,704‖ver.regression:vcs_tx|big⟧ transactions on VCS, ⟦920,040‖ver.regression:xrun_tx|big⟧ on Xcelium, ⟦0‖ver.regression:mismatches|int⟧ mismatches",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Also clean: gate-level netlists, routed layouts with SDF delays, the robot loop",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "footer",
+     "box": [
+      0.5,
+      6.8,
+      11.2,
+      0.65
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Numbers from report/claims.py: ver.experiments, ver.gate, ver.regression, ver.robot",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "page",
+     "box": [
+      11.8,
+      7.0,
+      1.033,
+      0.45
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "right",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "5 / 18",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 6,
+   "id": "accuracy",
+   "budget_s": 35,
+   "claims": [
+    "conn.precision",
+    "rq1.target",
+    "tech.depth",
+    "tech.iterations"
+   ],
+   "basis": {
+    "tech.depth": "roughly halves the LUT's peak error",
+    "tech.iterations": "by a factor that shrinks as the error approaches the output rounding",
+    "conn.precision": "not the internal word lengths, set the error",
+    "rq1.target": "only LUT and CORDIC configurations below the default precision miss the target"
+   },
+   "notes_en": "Accuracy is the RTL output against the float64 rotation, over all 65,536 angle codes and seeded vectors. The table's error is its angle grid: each doubling of the table halves it. The CORDIC's error is the angle left after N micro-rotations: two more steps divide it by ⟦3.99‖tech.iterations:fold_first|f2⟧ at first, but by ⟦2.34‖tech.iterations:fold_last|f2⟧ at the end, near the output rounding. The internal word lengths, an integer-model study predicts, do not limit it.",
+   "notes_zh": "精度是拿 RTL 的輸出和 float64 旋轉比較，涵蓋全部 65,536 個角度編碼和固定種子的向量。查表的誤差來自角度格點：表格每加倍，誤差就減半。CORDIC 的誤差是 N 次微旋轉之後剩下的角度：多做兩步，一開始誤差除以 ⟦3.99‖tech.iterations:fold_first|f2⟧，到最後只除以 ⟦2.34‖tech.iterations:fold_last|f2⟧，已經接近輸出捨入。整數模型的研究預測，內部字長不會限制誤差。",
+   "shapes": [
+    {
+     "kind": "title",
+     "name": "title",
+     "box": [
+      0.5,
+      0.25,
+      12.333,
+      1.2
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Table depth and iteration count set the error, not the internal word lengths",
+         "size": 28,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "picture",
+     "name": "figure",
+     "box": [
+      0.5,
+      1.5,
+      12.333,
+      3.6
+     ],
+     "image": "slides/figures/accuracy.png",
+     "alt": "Two log-scale line charts of peak error: against table depth for the table core, and against the number of micro-rotations for the CORDIC and the rotator, with the target and the output rounding.",
+     "anchor": "top",
+     "paras": []
+    },
+    {
+     "kind": "text",
+     "name": "lines",
+     "box": [
+      0.5,
+      5.1499999999999995,
+      12.333,
+      1.6000000000000005
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Each doubling of the table divides the peak error by ⟦2.00‖tech.depth:factor_min|f2⟧ to ⟦2.04‖tech.depth:factor_max|f2⟧",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Two more micro-rotations divide it by ⟦3.99‖tech.iterations:fold_first|f2⟧, falling to ⟦2.34‖tech.iterations:fold_last|f2⟧ near the output rounding",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "⟦4‖rq1.target:n_fail|int⟧ of ⟦43‖rq1.target:n_all|int⟧ configurations miss the target: lut64, lut128, fold6, pipe6",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "footer",
+     "box": [
+      0.5,
+      6.8,
+      11.2,
+      0.65
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Numbers from report/claims.py: rq1.target, tech.depth, tech.iterations",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "page",
+     "box": [
+      11.8,
+      7.0,
+      1.033,
+      0.45
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "right",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "6 / 18",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 7,
+   "id": "area",
+   "budget_s": 35,
+   "claims": [
+    "ans.conditions",
+    "arch.motivation",
+    "rq1.brief_order",
+    "rq1.cheapest.fold",
+    "rq1.target"
+   ],
+   "basis": {
+    "rq1.brief_order": "order lut < fold < pipe in area, each step beyond the area variation",
+    "rq1.cheapest.fold": "every qualifying fold configuration costs the same within the area variation",
+    "arch.motivation": "the four multipliers are most of the area of lut256 and fold14"
+   },
+   "notes_en": "Now cost at equal accuracy, every configuration synthesised at one clock of ⟦1.9 nanoseconds‖ans.conditions:period|ns3⟧. The cheapest table, lut256, needs ⟦17.6 thousand square micrometres‖rq1.brief_order:lut|area⟧; every folded CORDIC ⟦18.9 thousand‖rq1.brief_order:fold_min|areak⟧ to ⟦19.1 thousand square micrometres‖rq1.brief_order:fold_max|area⟧, whatever N; the cheapest pipelined CORDIC, pipe8, ⟦25.6 thousand square micrometres‖rq1.brief_order:pipe|area⟧. Each step exceeds the ⟦5.4 percent‖rq1.brief_order:area_thr|pct1⟧ by which synthesis varies. Over half of the table and folded cores is the four multipliers.",
+   "notes_zh": "接著看相同精度下的代價，所有組態都在同一個 ⟦1.9 奈秒‖ans.conditions:period|ns3⟧的時脈下合成。最便宜的查表 lut256 要 ⟦1.76 萬平方微米‖rq1.brief_order:lut|area⟧；摺疊式 CORDIC 不論 N 多少，都在 ⟦1.89 萬‖rq1.brief_order:fold_min|areak⟧到 ⟦1.91 萬平方微米‖rq1.brief_order:fold_max|area⟧；最便宜的管線化 CORDIC pipe8 要 ⟦2.56 萬平方微米‖rq1.brief_order:pipe|area⟧。每一級差距都超過合成本身 ⟦百分之 5.4‖rq1.brief_order:area_thr|pct1⟧ 的變異。查表和摺疊式核心一半以上的面積是那四個乘法器。",
+   "shapes": [
+    {
+     "kind": "title",
+     "name": "title",
+     "box": [
+      0.5,
+      0.25,
+      12.333,
+      1.2
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "At equal accuracy the table core is the smallest and the pipelined CORDIC the largest",
+         "size": 28,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "picture",
+     "name": "figure",
+     "box": [
+      0.5,
+      1.5,
+      12.333,
+      3.6
+     ],
+     "image": "slides/figures/area_accuracy.png",
+     "alt": "Line chart: cell area against peak error for the table, folded CORDIC and pipelined CORDIC configurations, the target as a vertical line, the cheapest configurations meeting it ringed.",
+     "anchor": "top",
+     "paras": []
+    },
+    {
+     "kind": "text",
+     "name": "lines",
+     "box": [
+      0.5,
+      5.1499999999999995,
+      12.333,
+      1.6000000000000005
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "lut256 ⟦17,568 µm²‖rq1.brief_order:lut|area⟧ < folded CORDIC ⟦18,937‖rq1.brief_order:fold_min|areak⟧ to ⟦19,150 µm²‖rq1.brief_order:fold_max|area⟧ < pipe8 ⟦25,573 µm²‖rq1.brief_order:pipe|area⟧",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Each step exceeds the ⟦5.4 %‖rq1.brief_order:area_thr|pct1⟧ area variation between equal synthesis runs",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "The four multipliers are ⟦55.9 %‖arch.motivation:share_lut256|pct1⟧ of lut256 and ⟦52.2 %‖arch.motivation:share_fold14|pct1⟧ of fold14",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "footer",
+     "box": [
+      0.5,
+      6.8,
+      11.2,
+      0.65
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Numbers from report/claims.py: arch.motivation, rq1.brief_order, rq1.target",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "page",
+     "box": [
+      11.8,
+      7.0,
+      1.033,
+      0.45
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "right",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "7 / 18",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 8,
+   "id": "folding",
+   "budget_s": 35,
+   "claims": [
+    "tech.folding"
+   ],
+   "basis": {
+    "tech.folding": "makes the core smaller beyond the variation at equal latency and raises the energy per transform"
+   },
+   "notes_en": "Folding against pipelining at N = 14: the folded core keeps ⟦0.52 times‖tech.folding:fold_area_ratio|x2⟧ the area and ⟦354‖tech.folding:fold_ff|int⟧ instead of ⟦1,619‖tech.folding:fold_ff_pipe|int⟧ flip-flops at the same latency, but accepts a request only every ⟦15‖tech.folding:fold_ii|int⟧ cycles. Per transform it spends ⟦3.21 times‖tech.folding:fold_energy_pre|x2⟧ the energy, because its registers and clock run for all ⟦15‖tech.folding:fold_ii|int⟧ cycles; a gate-level estimate. In the robot, where the core is almost always idle, it draws ⟦0.29 times‖tech.folding:fold_duty_power|x2⟧ the power.",
+   "notes_zh": "N = 14 時比較摺疊和管線化。摺疊式核心只用 ⟦0.52 倍‖tech.folding:fold_area_ratio|x2⟧的面積，正反器從 ⟦1,619‖tech.folding:fold_ff_pipe|int⟧ 個降到 ⟦354‖tech.folding:fold_ff|int⟧ 個，延遲相同，但每 ⟦15‖tech.folding:fold_ii|int⟧ 個週期才收一筆請求。每次轉換的能量是 ⟦3.21 倍‖tech.folding:fold_energy_pre|x2⟧，因為暫存器和時脈在這 ⟦15‖tech.folding:fold_ii|int⟧ 個週期都在動；這是閘級估計值。在幾乎一直閒置的機器人裡，它的功耗只有 ⟦0.29 倍‖tech.folding:fold_duty_power|x2⟧。",
+   "shapes": [
+    {
+     "kind": "title",
+     "name": "title",
+     "box": [
+      0.5,
+      0.25,
+      12.333,
+      1.2
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Folding keeps ⟦×0.52‖tech.folding:fold_area_ratio|x2⟧ of the pipelined CORDIC's area and raises the II from ⟦1‖tech.folding:fold_ii_pipe|int⟧ to ⟦15‖tech.folding:fold_ii|int⟧",
+         "size": 28,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "picture",
+     "name": "figure",
+     "box": [
+      0.5,
+      1.5,
+      12.333,
+      3.6
+     ],
+     "image": "slides/figures/folding.png",
+     "alt": "Bar chart, log scale: fold14 relative to pipe14 in area, flip-flops, latency, initiation interval, energy per transform and power at the robot's duty.",
+     "anchor": "top",
+     "paras": []
+    },
+    {
+     "kind": "text",
+     "name": "lines",
+     "box": [
+      0.5,
+      5.1499999999999995,
+      12.333,
+      1.6000000000000005
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Same latency, ⟦18‖tech.folding:fold_latency|int⟧ cycles; ⟦354‖tech.folding:fold_ff|int⟧ flip-flops instead of ⟦1,619‖tech.folding:fold_ff_pipe|int⟧",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Energy per transform ⟦×3.21‖tech.folding:fold_energy_pre|x2⟧ (estimate): its registers are clocked for all ⟦15‖tech.folding:fold_ii|int⟧ cycles",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "At the robot's duty the folded core draws ⟦×0.29‖tech.folding:fold_duty_power|x2⟧ the power (estimate)",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "footer",
+     "box": [
+      0.5,
+      6.8,
+      11.2,
+      0.65
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Numbers from report/claims.py: tech.folding",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "page",
+     "box": [
+      11.8,
+      7.0,
+      1.033,
+      0.45
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "right",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "8 / 18",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 9,
+   "id": "rotator",
+   "budget_s": 35,
+   "claims": [
+    "acc.rotator",
+    "arch.motivation",
+    "table.area_blocks",
+    "tech.rotator"
+   ],
+   "basis": {
+    "arch.motivation": "fails first in every datapath core with one micro-rotation per clock",
+    "tech.rotator": "makes both schedules smaller beyond the variation, two cycles shorter",
+    "acc.rotator": "more accurate than the multiplier CORDIC at N = 12, 14 and 16"
+   },
+   "notes_en": "The measurements pointed at the multipliers: their stage limits the clock of every datapath core with one micro-rotation per clock, and they are over half of the table and folded cores. So, beyond the brief, we built a CORDIC that rotates the input vector itself, with no multiplier. The folded rotator needs ⟦52.3 percent‖tech.rotator:rfold14_area_pct|apct1⟧ less area than fold14 and the pipelined one ⟦24.1 percent‖tech.rotator:rpipe14_area_pct|apct1⟧ less than pipe14, both ⟦2‖tech.rotator:rfold14_latency_less|int⟧ cycles shorter and no less accurate.",
+   "notes_zh": "量測結果指向乘法器：每週期做一次微旋轉、有資料路徑的核心，都是乘法器這一級限制時脈，它們也占了查表和摺疊式核心一半以上的面積。所以我們在題目之外，做了直接旋轉輸入向量、不用乘法器的 CORDIC。摺疊式旋轉器比 fold14 少了 ⟦百分之 52.3‖tech.rotator:rfold14_area_pct|apct1⟧ 的面積，管線化的比 pipe14 少了 ⟦百分之 24.1‖tech.rotator:rpipe14_area_pct|apct1⟧，兩者都短了 ⟦2‖tech.rotator:rfold14_latency_less|int⟧ 個週期，精度也沒有變差。",
+   "shapes": [
+    {
+     "kind": "title",
+     "name": "title",
+     "box": [
+      0.5,
+      0.25,
+      12.333,
+      1.2
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Without the four multipliers, the folded rotator needs ⟦52.3 %‖tech.rotator:rfold14_area_pct|apct1⟧ less area than fold14",
+         "size": 28,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "picture",
+     "name": "figure",
+     "box": [
+      0.5,
+      1.5,
+      12.333,
+      3.6
+     ],
+     "image": "slides/figures/blocks.png",
+     "alt": "Stacked bar chart: cell area of the five designs split into the four multipliers, the rest of the datapath, the sine ROMs, the angle engine and the rotator.",
+     "anchor": "top",
+     "paras": []
+    },
+    {
+     "kind": "text",
+     "name": "lines",
+     "box": [
+      0.5,
+      5.1499999999999995,
+      12.333,
+      1.6000000000000005
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "The multiplier stage limits the clock in ⟦17‖arch.motivation:n_mult|int⟧ of ⟦17‖arch.motivation:n_dp|int⟧ datapath cores with one micro-rotation per clock",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Rotator (beyond the brief): a CORDIC that turns the input vector itself, no multiplier",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "rpipe14 is ⟦24.1 %‖tech.rotator:rpipe14_area_pct|apct1⟧ smaller than pipe14; both rotators are ⟦2‖tech.rotator:rfold14_latency_less|int⟧ cycles shorter",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "footer",
+     "box": [
+      0.5,
+      6.8,
+      11.2,
+      0.65
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Numbers from report/claims.py: arch.motivation, table.area_blocks, tech.rotator",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "page",
+     "box": [
+      11.8,
+      7.0,
+      1.033,
+      0.45
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "right",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "9 / 18",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 10,
+   "id": "unfolding",
+   "budget_s": 30,
+   "claims": [
+    "cost.unfold_latency",
+    "tech.unfold_folded"
+   ],
+   "basis": {
+    "tech.unfold_folded": "with a plateau of tied UNROLL values",
+    "cost.unfold_latency": "only up to UNROLL 2"
+   },
+   "notes_en": "Unfolding chains several micro-rotations in one clock period. A folded core then needs fewer cycles per transform, but each cycle gets longer. fold14's time per transform falls from ⟦27 nanoseconds‖tech.unfold_folded:fold_t1|ns3⟧ to ⟦17.82 nanoseconds‖tech.unfold_folded:fold_best|ns3⟧ at UNROLL ⟦7‖tech.unfold_folded:fold_best_unroll|int⟧, and stays flat beyond. For the latency of one transform, UNROLL 2 is best for every kind; fully unfolded, the folded CORDIC is slower than not unfolding at all.",
+   "notes_zh": "展開是在一個時脈週期裡串接好幾次微旋轉。摺疊式核心每次轉換需要的週期因此變少，但每個週期變長。fold14 每次轉換的時間從 ⟦27 奈秒‖tech.unfold_folded:fold_t1|ns3⟧降到 UNROLL ⟦7‖tech.unfold_folded:fold_best_unroll|int⟧ 時的 ⟦17.82 奈秒‖tech.unfold_folded:fold_best|ns3⟧，之後就持平。若看單次轉換的延遲，每一種架構都是 UNROLL 2 最好；完全展開的摺疊式 CORDIC，反而比不展開還慢。",
+   "shapes": [
+    {
+     "kind": "title",
+     "name": "title",
+     "box": [
+      0.5,
+      0.25,
+      12.333,
+      1.2
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Unfolding cuts fold14's time per transform by ⟦34.0 %‖tech.unfold_folded:fold_change_pct|apct1⟧, then reaches a plateau",
+         "size": 28,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "picture",
+     "name": "figure",
+     "box": [
+      0.5,
+      1.5,
+      12.333,
+      3.6
+     ],
+     "image": "slides/figures/unfolding.png",
+     "alt": "Two line charts against UNROLL: time per transform of fold14 and rfold14, and latency of one transform for the four CORDIC kinds.",
+     "anchor": "top",
+     "paras": []
+    },
+    {
+     "kind": "text",
+     "name": "lines",
+     "box": [
+      0.5,
+      5.1499999999999995,
+      12.333,
+      1.6000000000000005
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "fold14: ⟦27.000 ns‖tech.unfold_folded:fold_t1|ns3⟧ per transform at UNROLL 1, ⟦17.820 ns‖tech.unfold_folded:fold_best|ns3⟧ at UNROLL ⟦7‖tech.unfold_folded:fold_best_unroll|int⟧, tied with UNROLL 14",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "The latency of one transform is shortest at UNROLL 2 for every kind",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Beyond, chained micro-rotations stretch the clock: fold14u14 ⟦46.9 ns‖cost.unfold_latency:fold14u14_ns|ns1⟧ against ⟦32.4 ns‖cost.unfold_latency:fold14_ns|ns1⟧",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "footer",
+     "box": [
+      0.5,
+      6.8,
+      11.2,
+      0.65
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Numbers from report/claims.py: cost.unfold_latency, tech.unfold_folded",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "page",
+     "box": [
+      11.8,
+      7.0,
+      1.033,
+      0.45
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "right",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "10 / 18",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 11,
+   "id": "power",
+   "budget_s": 36,
+   "claims": [
+    "arch.hold_motivation",
+    "cost.hold",
+    "lim.estimates",
+    "pnr.energy"
+   ],
+   "basis": {
+    "cost.hold": "saves energy per transform at full rate but raises power at the robot's rate",
+    "arch.hold_motivation": "with the hold they switch as rarely as in the pipelined core",
+    "lim.estimates": "power and energy are tool estimates"
+   },
+   "notes_en": "All power figures here are tool estimates. The folded CORDIC's register after the rotation first loaded on every clock, so the multipliers saw every intermediate angle. Holding it until the result is ready cuts their coefficient toggles from ⟦170.9‖arch.hold_motivation:every_edge|f1⟧ to ⟦17.9‖arch.hold_motivation:with_hold|f1⟧ per transform and saves ⟦33.5 percent‖cost.hold:saved_pct|pct1⟧ of the energy per transform. But its multiplexers leak: it lowers average power only above about ⟦370,000‖cost.hold:break_even|rate⟧ transforms per second, and the robot makes ⟦20,000‖cost.hold:duty_rate|rate⟧.",
+   "notes_zh": "這裡的功耗都是工具的估計值。摺疊式 CORDIC 旋轉後的暫存器原本每個時脈都載入，乘法器因此看到每個中間角度。改成結果好了才載入，係數輸入的切換從每次轉換 ⟦170.9‖arch.hold_motivation:every_edge|f1⟧ 次降到 ⟦17.9‖arch.hold_motivation:with_hold|f1⟧ 次，省下 ⟦百分之 33.5‖cost.hold:saved_pct|pct1⟧ 的能量。但它的多工器會漏電，每秒超過大約 ⟦37 萬‖cost.hold:break_even|rate⟧次轉換才會降低平均功耗，而機器人每秒只有 ⟦2 萬‖cost.hold:duty_rate|rate⟧次。",
+   "shapes": [
+    {
+     "kind": "title",
+     "name": "title",
+     "box": [
+      0.5,
+      0.25,
+      12.333,
+      1.2
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "The coefficient hold saves ⟦33.5 %‖cost.hold:saved_pct|pct1⟧ of fold14's energy per transform, but not at the robot's rate",
+         "size": 28,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "picture",
+     "name": "figure",
+     "box": [
+      0.5,
+      1.5,
+      12.333,
+      3.6
+     ],
+     "image": "slides/figures/power.png",
+     "alt": "Bar chart of energy per transform of the five designs before and after layout, and a line chart of the change in fold14's power from the coefficient hold against the transform rate.",
+     "anchor": "top",
+     "paras": []
+    },
+    {
+     "kind": "text",
+     "name": "lines",
+     "box": [
+      0.5,
+      5.1499999999999995,
+      12.333,
+      1.6000000000000005
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Without the hold the multipliers' coefficient inputs toggle ⟦170.9‖arch.hold_motivation:every_edge|f1⟧ times per transform; with it ⟦17.9‖arch.hold_motivation:with_hold|f1⟧",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Its multiplexers add ⟦440 µm²‖cost.hold:area|area⟧ and ⟦22.53 µW‖cost.hold:leakage|uw2⟧ of leakage",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "It lowers power only above about ⟦370,000‖cost.hold:break_even|rate⟧ transforms/s; the robot makes ⟦20,000‖cost.hold:duty_rate|rate⟧",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "footer",
+     "box": [
+      0.5,
+      6.8,
+      11.2,
+      0.65
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Numbers from report/claims.py: arch.hold_motivation, cost.hold, lim.estimates, pnr.energy",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "page",
+     "box": [
+      11.8,
+      7.0,
+      1.033,
+      0.45
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "right",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "11 / 18",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 12,
+   "id": "layout",
+   "budget_s": 31,
+   "claims": [
+    "lim.ladder",
+    "pnr.closure",
+    "pnr.effects"
+   ],
+   "basis": {
+    "pnr.effects": "layout changes neither the ranking by cell area nor the stage that limits the clock",
+    "lim.ladder": "only some pairs of the five designs are ordered",
+    "pnr.closure": "every default design closes after layout"
+   },
+   "notes_en": "We placed and routed the five designs and signed them off on two corners. They close at ⟦1.9 nanoseconds‖pnr.closure:pnr_min|ns1⟧ to ⟦2.0 nanoseconds‖pnr.closure:pnr_max|ns1⟧. Moving the tool's margin by one picosecond moves the slack by up to ⟦15.4 picoseconds‖pnr.closure:noise|ps1⟧, so only ⟦4‖lim.ladder:n_ordered|int⟧ of the ⟦10‖lim.ladder:n_pairs|int⟧ pairs of clocks are ordered beyond that noise. Layout changes neither the area ranking nor the stage that limits each clock.",
+   "notes_zh": "我們把五個設計做了佈局繞線，在兩個製程角落做時序簽核。它們收斂在 ⟦1.9 奈秒‖pnr.closure:pnr_min|ns1⟧到 ⟦2.0 奈秒‖pnr.closure:pnr_max|ns1⟧。工具的餘裕只移動一皮秒，時序餘量就變動多達 ⟦15.4 皮秒‖pnr.closure:noise|ps1⟧，所以 ⟦10‖lim.ladder:n_pairs|int⟧ 組時脈配對中，只有 ⟦4‖lim.ladder:n_ordered|int⟧ 組能在雜訊之外分出快慢。佈局不改變面積排名，也不改變限制時脈的那一級。",
+   "shapes": [
+    {
+     "kind": "title",
+     "name": "title",
+     "box": [
+      0.5,
+      0.25,
+      12.333,
+      1.2
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "After layout the clocks move, but not the area ranking or the stage that limits them",
+         "size": 28,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "picture",
+     "name": "figure",
+     "box": [
+      0.5,
+      1.5,
+      12.333,
+      3.85
+     ],
+     "image": "slides/figures/layout.png",
+     "alt": "The five placed and routed cores drawn at one scale, cells coloured by block, each with its closing clock and cell area.",
+     "anchor": "top",
+     "paras": []
+    },
+    {
+     "kind": "text",
+     "name": "lines",
+     "box": [
+      0.5,
+      5.3999999999999995,
+      12.333,
+      1.3500000000000005
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Closing clocks: ⟦1.900 ns‖pnr.closure:pnr_min|ns3⟧ to ⟦2.000 ns‖pnr.closure:pnr_max|ns3⟧, against ⟦1.750 ns‖pnr.closure:syn_lut256|ns3⟧ to ⟦1.850 ns‖pnr.closure:syn_rfold14|ns3⟧ after synthesis",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Tool noise of up to ⟦15.4 ps‖pnr.closure:noise|ps1⟧: only ⟦4‖lim.ladder:n_ordered|int⟧ of ⟦10‖lim.ladder:n_pairs|int⟧ clock pairs are ordered",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Layout adds ⟦3.3 %‖pnr.effects:growth_min|pct1⟧ to ⟦12.1 %‖pnr.effects:growth_max|pct1⟧ of cell area",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "footer",
+     "box": [
+      0.5,
+      6.8,
+      11.2,
+      0.65
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Numbers from report/claims.py: lim.ladder, pnr.closure, pnr.effects",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "page",
+     "box": [
+      11.8,
+      7.0,
+      1.033,
+      0.45
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "right",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "12 / 18",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 13,
+   "id": "robot",
+   "budget_s": 36,
+   "claims": [
+    "ans.conditions",
+    "ans.throughput",
+    "robot.tracking",
+    "rq2.loop",
+    "ver.robot"
+   ],
+   "basis": {
+    "rq2.loop": "give identical traces, although their II differs",
+    "robot.tracking": "the choice of core does not change the tracking",
+    "ver.robot": "computes what the integer model computes"
+   },
+   "notes_en": "The RTL is in the loop: a simulated motor and arm, every forward and inverse transform computed by a simulation of the core. The arm lifts to 45 degrees and back. Every core tracks like the floating-point run, ⟦0.164 degrees‖robot.tracking:rms|deg4⟧ RMS; no core deviates from it by more than ⟦39 microdegrees‖robot.tracking:dev_udeg|udeg⟧. The folded and pipelined cores leave identical traces: each tick needs the forward result before the inverse can start, so requests never overlap and the II never shows.",
+   "notes_zh": "RTL 在迴路裡：馬達和手臂是模擬的，每一次正向和反向轉換都由核心的模擬算出來。手臂抬到 45 度再放回來。每個核心的追蹤都和浮點數版本一樣，均方根誤差 ⟦0.164 度‖robot.tracking:rms|deg4⟧；任何核心和它的偏差都不超過 ⟦39 微度‖robot.tracking:dev_udeg|udeg⟧。而且摺疊式和管線化核心的軌跡完全相同：每個控制週期都要等正轉換的結果，反轉換才能開始，所以請求從不重疊，II 根本顯現不出來。",
+   "shapes": [
+    {
+     "kind": "title",
+     "name": "title",
+     "box": [
+      0.5,
+      0.25,
+      12.333,
+      1.2
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "In the robot loop the folded and the pipelined core leave identical traces",
+         "size": 28,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "picture",
+     "name": "animation",
+     "box": [
+      0.5,
+      1.5,
+      7.8,
+      3.1654999999999998
+     ],
+     "image": "slides/figures/robot_arm.gif",
+     "alt": "Animation of the one-link arm lifting to 45 degrees and back with the lut256 RTL in the loop, and its q-axis current over time.",
+     "anchor": "top",
+     "paras": []
+    },
+    {
+     "kind": "picture",
+     "name": "still",
+     "box": [
+      8.65,
+      1.5,
+      3.6,
+      2.592
+     ],
+     "image": "slides/figures/robot_still.png",
+     "alt": "Still frame of the animation: the arm held at the top of the lift.",
+     "anchor": "top",
+     "paras": []
+    },
+    {
+     "kind": "text",
+     "name": "animation_caption",
+     "box": [
+      0.5,
+      4.7055,
+      7.8,
+      0.45
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Animated in the slide show: the arm and its q-axis current",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "still_caption",
+     "box": [
+      8.65,
+      4.132000000000001,
+      3.9,
+      0.66
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Still frame for print: the arm at the top of the lift",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "lines",
+     "box": [
+      0.5,
+      5.42,
+      12.333,
+      1.36
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Every Park transform computed by the RTL in VCS: two per ⟦100 µs‖ans.conditions:tick_us|us⟧ control tick",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Tracking error ⟦0.1639°‖robot.tracking:rms|deg4⟧ RMS with every core; largest deviation from float64 ⟦39.0 microdegrees‖robot.tracking:dev_udeg|udeg⟧",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "fold14 (II ⟦15‖ans.throughput:ii_fold14|int⟧) and pipe14 (II ⟦1‖ans.throughput:ii_pipe14|int⟧): identical, value for value and cycle for cycle",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "footer",
+     "box": [
+      0.5,
+      6.8,
+      11.2,
+      0.65
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Numbers from report/claims.py: ans.conditions, ans.throughput, robot.tracking",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "page",
+     "box": [
+      11.8,
+      7.0,
+      1.033,
+      0.45
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "right",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "13 / 18",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 14,
+   "id": "answer",
+   "budget_s": 37,
+   "claims": [
+    "ans.conditions",
+    "ans.fold_price",
+    "ans.throughput",
+    "rq1.brief_order",
+    "rq2.answer"
+   ],
+   "basis": {
+    "rq2.answer": "faster sustained throughput benefits a stream of independent vectors, not a single feedback loop; the loop gains from lower latency, which lut256 has",
+    "rq1.brief_order": "order lut < fold < pipe in area",
+    "ans.throughput": "the pipelined core sustains more than ten times the folded core's rate",
+    "ans.conditions": "leaves the core idle almost all the time"
+   },
+   "notes_en": "Our answer. At equal accuracy the table is the cheapest of the brief's three engines, the folded CORDIC close behind, the pipelined CORDIC the largest. A lower initiation interval helps a stream of independent vectors: the pipelined core sustains ⟦15.0 times‖ans.throughput:ratio|t1⟧ the folded core's rate. It does not help one feedback loop, which waits for two latencies per tick; there the table's ⟦4‖rq2.answer:best_cycles|int⟧ cycles count. At a ⟦10 kilohertz‖ans.conditions:rate_khz|khz⟧ tick every core idles ⟦99.6 percent‖ans.conditions:idle|pct1⟧ of the time or more.",
+   "notes_zh": "所以我們的答案：相同精度下，題目的三種引擎裡查表最便宜，摺疊式 CORDIC 緊跟在後，管線化 CORDIC 最大。較低的啟動間隔幫助一串獨立的向量：管線化核心的速率是摺疊式的 ⟦15.0 倍‖ans.throughput:ratio|t1⟧。它幫不了單一回授迴路，因為每個控制週期要等兩次延遲；那裡重要的是查表只有 ⟦4‖rq2.answer:best_cycles|int⟧ 個週期。而且在 ⟦10 千赫‖ans.conditions:rate_khz|khz⟧的控制頻率下，每個核心至少有 ⟦百分之 99.6‖ans.conditions:idle|pct1⟧ 的時間都閒著。",
+   "shapes": [
+    {
+     "kind": "title",
+     "name": "title",
+     "box": [
+      0.5,
+      0.25,
+      12.333,
+      1.2
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Our answer: a lower II helps a stream of independent vectors; the feedback loop needs low latency",
+         "size": 28,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "picture",
+     "name": "figure",
+     "box": [
+      0.5,
+      1.5,
+      12.333,
+      3.6
+     ],
+     "image": "slides/figures/answer.png",
+     "alt": "Two bar charts for the five designs: latency of one transform, and time per transform in a stream.",
+     "anchor": "top",
+     "paras": []
+    },
+    {
+     "kind": "text",
+     "name": "lines",
+     "box": [
+      0.5,
+      5.1499999999999995,
+      12.333,
+      1.6000000000000005
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Cost at the target: lut256 ⟦17,568 µm²‖rq1.brief_order:lut|area⟧, folded CORDIC from ⟦18,937 µm²‖rq1.brief_order:fold_min|area⟧, pipe8 ⟦25,573 µm²‖rq1.brief_order:pipe|area⟧",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Stream: pipe14 sustains ⟦15.0 times‖ans.throughput:ratio|t1⟧ the rate of fold14; in the loop their traces are identical",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Loop latency per transform: lut256 ⟦7.0 ns‖rq2.answer:best_ns|ns1⟧, the others ⟦29.6 ns‖rq2.answer:others_min|ns1⟧ to ⟦32.4 ns‖rq2.answer:others_max|ns1⟧",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "footer",
+     "box": [
+      0.5,
+      6.8,
+      11.2,
+      0.65
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Numbers from report/claims.py: ans.fold_price, ans.throughput, rq1.brief_order, rq2.answer",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "page",
+     "box": [
+      11.8,
+      7.0,
+      1.033,
+      0.45
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "right",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "14 / 18",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 15,
+   "id": "comparison",
+   "budget_s": 33,
+   "claims": [
+    "rw.folding",
+    "rw.rom"
+   ],
+   "basis": {
+    "rw.folding": "folding trades area for throughput",
+    "rw.rom": "under a tight clock but not under the most relaxed one"
+   },
+   "notes_en": "Our table maps to the sine and cosine memory in Microsemi's diagram, our CORDICs to the word-serial and parallel forms of Xilinx and Andraka. Their figures are FPGA resources, so we compare directions: folding trades area for throughput in both. On an FPGA the table sits in block RAM; in standard cells it is logic, and its ⟦7.99 percent‖rw.rom:d_lo|pct2⟧ lead over the folded CORDIC at ⟦1.9 nanoseconds‖rw.rom:p_lo|ns3⟧ is gone at ⟦5 nanoseconds‖rw.rom:p_hi|ns3⟧.",
+   "notes_zh": "我們的查表對應到 Microsemi 方塊圖裡的正弦餘弦記憶體，CORDIC 對應到 Xilinx 和 Andraka 的逐字串列與平行架構。他們的數字是 FPGA 資源，所以只比趨勢、不比數字：兩邊都是摺疊用吞吐量換面積。FPGA 把表放在區塊 RAM；在標準元件裡表是邏輯，它在 ⟦1.9 奈秒‖rw.rom:p_lo|ns3⟧時 ⟦百分之 7.99‖rw.rom:d_lo|pct2⟧ 的面積領先，到 ⟦5 奈秒‖rw.rom:p_hi|ns3⟧就消失了。",
+   "shapes": [
+    {
+     "kind": "title",
+     "name": "title",
+     "box": [
+      0.5,
+      0.25,
+      12.333,
+      1.2
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Folding trades area for throughput here as in the published architectures",
+         "size": 28,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "picture",
+     "name": "figure",
+     "box": [
+      0.5,
+      1.5,
+      12.333,
+      3.6
+     ],
+     "image": "slides/figures/rom_lead.png",
+     "alt": "Bar chart: lut256's area lead over fold14 at each synthesis clock constraint, beside the spread of identical RTL.",
+     "anchor": "top",
+     "paras": []
+    },
+    {
+     "kind": "text",
+     "name": "lines",
+     "box": [
+      0.5,
+      5.1499999999999995,
+      12.333,
+      1.6000000000000005
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Table: the sine and cosine memory of [1]; CORDIC: word-serial and parallel forms of [2], [3]",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Ours are measurements of our RTL in standard cells: directions compare, numbers do not",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Without a RAM macro the table is logic, ⟦14.8 %‖rw.rom:rom_pct|pct1⟧ of lut256; its lead needs a tight clock",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "footer",
+     "box": [
+      0.5,
+      6.8,
+      11.2,
+      0.65
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Numbers from report/claims.py: rw.rom",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "page",
+     "box": [
+      11.8,
+      7.0,
+      1.033,
+      0.45
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "right",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "15 / 18",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 16,
+   "id": "limits",
+   "budget_s": 31,
+   "claims": [
+    "lim.estimates",
+    "lim.ladder",
+    "lim.scope",
+    "lim.ties",
+    "pnr.closure",
+    "rq1.cheapest.fold"
+   ],
+   "basis": {
+    "lim.ties": "some rankings of this summary are ties",
+    "lim.ladder": "only some pairs of the five designs are ordered",
+    "lim.estimates": "power and energy are tool estimates",
+    "lim.scope": "a small part of the input word",
+    "rq1.cheapest.fold": "every qualifying fold configuration costs the same"
+   },
+   "notes_en": "Our limits. Synthesis varies by up to ⟦5.39 percent‖lim.ties:area_thr|pct2⟧ in area between runs that should be equal, so smaller differences are ties, such as the cheapest folded CORDIC. After layout only ⟦4‖lim.ladder:n_ordered|int⟧ of ⟦10‖lim.ladder:n_pairs|int⟧ clock pairs are ordered. We used one slow corner of an educational library; power is a tool estimate we never repeated; and the robot used at most ⟦9.5 percent‖lim.scope:fwd_pct|pct1⟧ of the input word.",
+   "notes_zh": "我們的限制。理應相同的合成之間，面積會差到 ⟦百分之 5.39‖lim.ties:area_thr|pct2⟧，更小的差距都算平手，例如哪個摺疊式 CORDIC 最便宜就分不出來。佈局後 ⟦10‖lim.ladder:n_pairs|int⟧ 組時脈配對只有 ⟦4‖lim.ladder:n_ordered|int⟧ 組分得出快慢。我們只用了教學元件庫的一個慢速角落，功耗是沒有重複過的工具估計值，機器人也最多只用到輸入字長的 ⟦百分之 9.5‖lim.scope:fwd_pct|pct1⟧。",
+   "shapes": [
+    {
+     "kind": "title",
+     "name": "title",
+     "box": [
+      0.5,
+      0.25,
+      12.333,
+      1.2
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "What these measurements cannot decide",
+         "size": 28,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "picture",
+     "name": "figure",
+     "box": [
+      0.5,
+      1.5,
+      12.333,
+      3.6
+     ],
+     "image": "slides/figures/clocks.png",
+     "alt": "Dot and range chart of the five designs' clock periods after synthesis and after layout, with the uncertainty of each.",
+     "anchor": "top",
+     "paras": []
+    },
+    {
+     "kind": "text",
+     "name": "lines",
+     "box": [
+      0.5,
+      5.1499999999999995,
+      12.333,
+      1.6000000000000005
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "Ties: differences within ⟦5.39 %‖lim.ties:area_thr|pct2⟧ in area or ⟦5.71 %‖lim.ties:period_thr|pct2⟧ in period are not findings",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "One slow corner of an educational library; power and energy are estimates, never repeated",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 6,
+       "runs": [
+        {
+         "text": "One trajectory, inputs up to ⟦9.5 %‖lim.scope:fwd_pct|pct1⟧ of the word: the tracking result holds for this load only",
+         "size": 20,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "footer",
+     "box": [
+      0.5,
+      6.8,
+      11.2,
+      0.65
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Numbers from report/claims.py: lim.ladder, lim.scope, lim.ties, pnr.closure",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "page",
+     "box": [
+      11.8,
+      7.0,
+      1.033,
+      0.45
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "right",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "16 / 18",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 17,
+   "id": "ai",
+   "budget_s": 26,
+   "claims": [],
+   "basis": {},
+   "notes_en": "As the course allows, we used AI tools; this page says how. Claude Code wrote the design contract, the RTL, the scripts, the analysis and the drafts of these slides and this narration; independent AI reviewers checked each part. The measurements come from the EDA tools. [TEAM: say which papers each of us read and which results we re-derived.]",
+   "notes_zh": "課程允許使用 AI 工具，這一頁說明我們怎麼使用。Claude Code 撰寫了設計規格、RTL、各種腳本、分析，以及這份投影片和講稿的草稿，並由獨立的 AI 審查者逐一檢查。量測結果來自 EDA 工具。[TEAM：說明每位成員讀了哪些論文、自己重新推導了哪些結果。]",
+   "shapes": [
+    {
+     "kind": "title",
+     "name": "title",
+     "box": [
+      0.5,
+      0.25,
+      12.333,
+      1.2
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Use of AI tools",
+         "size": 28,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "ai_left",
+     "box": [
+      0.5,
+      1.5,
+      6.05,
+      5.25
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0,
+       "runs": [
+        {
+         "text": "Tool and models",
+         "size": 18,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 4,
+       "runs": [
+        {
+         "text": "Claude Code, Anthropic's command-line coding agent. Claude Fable 5.2 directed and integrated the work; Claude Opus 5.5 instances wrote and reviewed the individual parts. The Co-Authored-By line of each commit records the model that wrote it.",
+         "size": 16,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 12,
+       "runs": [
+        {
+         "text": "Made by AI",
+         "size": 18,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 4,
+       "runs": [
+        {
+         "text": "The design contract (docs/DESIGN.md), the RTL, the integer and float models, the testbench and harness, the tests, the experiment, synthesis, layout and power scripts, the robot simulation, the diagrams, the analysis, the report, and the drafts of these slides and of the narration. Each part was built by one AI agent and checked by independent AI reviewers instructed to refute it; findings and fixes are in the git history.",
+         "size": 16,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "ai_right",
+     "box": [
+      6.78,
+      1.5,
+      6.05,
+      5.25
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0,
+       "runs": [
+        {
+         "text": "Not made by AI",
+         "size": 18,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 4,
+       "runs": [
+        {
+         "text": "The measurements: the EDA tools (Synopsys VCS, Design Compiler, IC Compiler, PrimeTime and PrimePower; Cadence Xcelium) running the committed scripts. The brief (SPEC.md) and the proposal were supplied by the team, who chose the tools and directed the work. The narration is recorded by the students.",
+         "size": 16,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 12,
+       "runs": [
+        {
+         "text": "Checked by the team (to be filled in by the team)",
+         "size": 18,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 4,
+       "runs": [
+        {
+         "text": "[MEMBER 1: which reference papers you read and analysed, and what you checked or re-derived yourself]",
+         "size": 16,
+         "bold": false,
+         "color": "C0392B"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 4,
+       "runs": [
+        {
+         "text": "[MEMBER 2: the same]",
+         "size": 16,
+         "bold": false,
+         "color": "C0392B"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 4,
+       "runs": [
+        {
+         "text": "[MEMBER 3: the same]",
+         "size": 16,
+         "bold": false,
+         "color": "C0392B"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 4,
+       "runs": [
+        {
+         "text": "[TEAM: which numbers or derivations of this deck you re-derived by hand, and how]",
+         "size": 16,
+         "bold": false,
+         "color": "C0392B"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "page",
+     "box": [
+      11.8,
+      7.0,
+      1.033,
+      0.45
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "right",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "17 / 18",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "n": 18,
+   "id": "references",
+   "budget_s": 10,
+   "claims": [],
+   "basis": {},
+   "notes_en": "These are the sources we cite; the full list, with what we read of each, is in the repository.",
+   "notes_zh": "這些是我們引用的文獻；完整清單，以及我們讀了每一篇的哪些部分，都在專案的 repository 裡。",
+   "shapes": [
+    {
+     "kind": "title",
+     "name": "title",
+     "box": [
+      0.5,
+      0.25,
+      12.333,
+      1.2
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "References",
+         "size": 28,
+         "bold": true,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "references",
+     "box": [
+      0.5,
+      1.5,
+      12.333,
+      5.2
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "top",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 10,
+       "runs": [
+        {
+         "text": "[1] Microsemi Corporation, \"Microsemi Motor Control Solutions,\" White Paper, doc. no. 55900182-1/06.14, Aliso Viejo, CA, USA, Jun. 2014.",
+         "size": 16,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 10,
+       "runs": [
+        {
+         "text": "[2] Xilinx, Inc., CORDIC v6.0 LogiCORE IP Product Guide, PG105 (Vivado Design Suite), Aug. 6, 2021.",
+         "size": 16,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 10,
+       "runs": [
+        {
+         "text": "[3] R. Andraka, \"A survey of CORDIC algorithms for FPGA based computers,\" in Proc. 1998 ACM/SIGDA 6th Int. Symp. Field Programmable Gate Arrays (FPGA '98), Monterey, CA, USA, Feb. 1998, pp. 191–200, doi: 10.1145/275107.275139.",
+         "size": 16,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 10,
+       "runs": [
+        {
+         "text": "[12] K. K. Parhi, VLSI Digital Signal Processing Systems: Design and Implementation. New York, NY, USA: Wiley, 1999, ISBN 978-0-471-24186-7.",
+         "size": 16,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "footer",
+     "box": [
+      0.5,
+      6.8,
+      11.2,
+      0.65
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "left",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "Numbering as in docs/references.md, which gives the full entries, links and what was read of each.",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "text",
+     "name": "page",
+     "box": [
+      11.8,
+      7.0,
+      1.033,
+      0.45
+     ],
+     "image": "",
+     "alt": "",
+     "anchor": "bottom",
+     "paras": [
+      {
+       "align": "right",
+       "space_before": 0.0,
+       "runs": [
+        {
+         "text": "18 / 18",
+         "size": 16,
+         "bold": false,
+         "color": "555555"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
