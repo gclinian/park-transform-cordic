@@ -32,20 +32,20 @@ Criteria (targets): peak tracking error <= 2 deg; lift completed = within 1 deg 
 
 ## RTL cycles and the one-tick transform budget
 
-Budget per tick: 0.0001 s. Cycles per tick = forward latency + inverse latency; software controller time, the turnaround between the two dependent transactions and transfer time are excluded. The achieved post-synthesis clock of a configuration is the highest frequency among its rows of the synthesis summary that met timing, counted only for synthesis campaigns of the simulated RTL; budget cycles and times use the period constraint of that row (the frequency column is rounded to 0.1 MHz).
+Budget per tick: 0.0001 s. Cycles per tick = forward latency + inverse latency; software controller time, the turnaround between the two dependent transactions and transfer time are excluded. Missed ticks and the slowest clock meeting the budget use the tick span instead (forward input transfer to inverse output transfer, which includes the turnaround); at that slowest clock the longest span fills the tick exactly. The achieved post-synthesis clock of a configuration is the highest frequency among its rows of the synthesis summary that met timing, counted only for synthesis campaigns of the simulated RTL; budget cycles and times use the period constraint of that row (the frequency column is rounded to 0.1 MHz).
 
-| Run | Cycles per tick | Cycle source | Clock | Clock kind | Clock (MHz) | Budget (cycles) | Missed ticks | Slowest clock meeting budget (kHz) | Period (ns) |
-|---|---|---|---|---|---|---|---|---|---|
-| lut256_rtl | 8 | RTL simulation | assumed_100MHz | assumed | 100 | 10000 | 0 | 80 | 10 |
-| lut256_rtl | 8 | RTL simulation | achieved_post_synthesis | achieved | 571.4 | 57142.9 | 0 | 80 | 1.750 |
-| fold14_rtl | 36 | RTL simulation | assumed_100MHz | assumed | 100 | 10000 | 0 | 360 | 10 |
-| fold14_rtl | 36 | RTL simulation | achieved_post_synthesis | achieved | 555.6 | 55555.6 | 0 | 360 | 1.800 |
-| pipe14_rtl | 36 | RTL simulation | assumed_100MHz | assumed | 100 | 10000 | 0 | 360 | 10 |
-| pipe14_rtl | 36 | RTL simulation | achieved_post_synthesis | achieved | 555.6 | 55555.6 | 0 | 360 | 1.800 |
-| rfold14_rtl | 32 | RTL simulation | assumed_100MHz | assumed | 100 | 10000 | 0 | 320 | 10 |
-| rfold14_rtl | 32 | RTL simulation | achieved_post_synthesis | achieved | 540.5 | 54054.1 | 0 | 320 | 1.850 |
-| rpipe14_rtl | 32 | RTL simulation | assumed_100MHz | assumed | 100 | 10000 | 0 | 320 | 10 |
-| rpipe14_rtl | 32 | RTL simulation | achieved_post_synthesis | achieved | 540.5 | 54054.1 | 0 | 320 | 1.850 |
+| Run | Cycles per tick | Cycle source | Clock | Clock kind | Clock (MHz) | Budget (cycles) | Missed ticks | Slowest clock meeting budget (kHz) | Period (ns) | Tick span (cycles) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| lut256_rtl | 8 | RTL simulation | assumed_100MHz | assumed | 100 | 10000 | 0 | 90 | 10 | 9 |
+| lut256_rtl | 8 | RTL simulation | achieved_post_synthesis | achieved | 571.4 | 57142.9 | 0 | 90 | 1.750 | 9 |
+| fold14_rtl | 36 | RTL simulation | assumed_100MHz | assumed | 100 | 10000 | 0 | 370 | 10 | 37 |
+| fold14_rtl | 36 | RTL simulation | achieved_post_synthesis | achieved | 555.6 | 55555.6 | 0 | 370 | 1.800 | 37 |
+| pipe14_rtl | 36 | RTL simulation | assumed_100MHz | assumed | 100 | 10000 | 0 | 370 | 10 | 37 |
+| pipe14_rtl | 36 | RTL simulation | achieved_post_synthesis | achieved | 555.6 | 55555.6 | 0 | 370 | 1.800 | 37 |
+| rfold14_rtl | 32 | RTL simulation | assumed_100MHz | assumed | 100 | 10000 | 0 | 330 | 10 | 33 |
+| rfold14_rtl | 32 | RTL simulation | achieved_post_synthesis | achieved | 540.5 | 54054.1 | 0 | 330 | 1.850 | 33 |
+| rpipe14_rtl | 32 | RTL simulation | assumed_100MHz | assumed | 100 | 10000 | 0 | 330 | 10 | 33 |
+| rpipe14_rtl | 32 | RTL simulation | achieved_post_synthesis | achieved | 540.5 | 54054.1 | 0 | 330 | 1.850 | 33 |
 
 Quantisation clipping (ticks with a saturated input code): lut256_rtl forward 0, inverse 0; fold14_rtl forward 0, inverse 0; pipe14_rtl forward 0, inverse 0; rfold14_rtl forward 0, inverse 0; rpipe14_rtl forward 0, inverse 0.
 
@@ -65,30 +65,43 @@ The achieved period found above and the cell area at the common clock, against t
 
 ## Differences between cores (measured on the recorded traces)
 
-Closed loop: the two runs compared tick by tick. Open loop: the integer model of the second core evaluated on the inputs the first core's run recorded, against that run's outputs (LSB of the Q2.14 output word).
+Closed loop: the two runs compared tick by tick. Open loop: the integer model of the second core evaluated on the inputs the first core's run recorded, against that run's outputs (LSB of the Q2.14 output word); differing shares per transaction of the run and, in the second table, per distinct input (phase code and input pair).
 
-| Core A | Core B | Values identical | First tick words differ | Angle diff. RMS (deg) | Angle diff. peak (deg) | i_q diff. peak (A) | Open loop fwd differing (%) | fwd max (LSB) | inv differing (%) | inv max (LSB) |
-|---|---|---|---|---|---|---|---|---|---|---|
-| lut256 | fold14 | no | 2065 | 8.356e-06 | 2.128e-05 | 0.0004314 | 66.61 | 19 | 58.02 | 6 |
-| lut256 | pipe14 | no | 2065 | 8.356e-06 | 2.128e-05 | 0.0004314 | 66.61 | 19 | 58.02 | 6 |
-| lut256 | rfold14 | no | 2063 | 8.129e-06 | 2.16e-05 | 0.0004257 | 66.66 | 19 | 57.99 | 6 |
-| lut256 | rpipe14 | no | 2063 | 8.129e-06 | 2.16e-05 | 0.0004257 | 66.66 | 19 | 57.99 | 6 |
-| fold14 | pipe14 | yes | n/a | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| fold14 | rfold14 | no | 2063 | 1.715e-06 | 9.224e-06 | 0.0002921 | 0.895 | 1 | 0.435 | 1 |
-| fold14 | rpipe14 | no | 2063 | 1.715e-06 | 9.224e-06 | 0.0002921 | 0.895 | 1 | 0.435 | 1 |
-| pipe14 | rfold14 | no | 2063 | 1.715e-06 | 9.224e-06 | 0.0002921 | 0.895 | 1 | 0.435 | 1 |
-| pipe14 | rpipe14 | no | 2063 | 1.715e-06 | 9.224e-06 | 0.0002921 | 0.895 | 1 | 0.435 | 1 |
-| rfold14 | rpipe14 | yes | n/a | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Core A | Core B | Values identical | Cycle stamps identical | First tick words differ | Angle diff. RMS (deg) | Angle diff. peak (deg) | i_q diff. peak (A) | Open loop fwd differing (%) | fwd max (LSB) | inv differing (%) | inv max (LSB) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| lut256 | fold14 | no | no | 2065 | 8.356e-06 | 2.128e-05 | 0.0004314 | 66.61 | 19 | 58.02 | 6 |
+| lut256 | pipe14 | no | no | 2065 | 8.356e-06 | 2.128e-05 | 0.0004314 | 66.61 | 19 | 58.02 | 6 |
+| lut256 | rfold14 | no | no | 2063 | 8.129e-06 | 2.16e-05 | 0.0004257 | 66.66 | 19 | 57.99 | 6 |
+| lut256 | rpipe14 | no | no | 2063 | 8.129e-06 | 2.16e-05 | 0.0004257 | 66.66 | 19 | 57.99 | 6 |
+| fold14 | pipe14 | yes | yes | n/a | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| fold14 | rfold14 | no | no | 2063 | 1.715e-06 | 9.224e-06 | 0.0002921 | 0.895 | 1 | 0.435 | 1 |
+| fold14 | rpipe14 | no | no | 2063 | 1.715e-06 | 9.224e-06 | 0.0002921 | 0.895 | 1 | 0.435 | 1 |
+| pipe14 | rfold14 | no | no | 2063 | 1.715e-06 | 9.224e-06 | 0.0002921 | 0.895 | 1 | 0.435 | 1 |
+| pipe14 | rpipe14 | no | no | 2063 | 1.715e-06 | 9.224e-06 | 0.0002921 | 0.895 | 1 | 0.435 | 1 |
+| rfold14 | rpipe14 | yes | yes | n/a | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+| Core A | Core B | fwd transactions with zero input (%) | fwd distinct inputs | fwd distinct inputs differing (%) | inv transactions with zero input (%) | inv distinct inputs | inv distinct inputs differing (%) |
+|---|---|---|---|---|---|---|---|
+| lut256 | fold14 | 21.08 | 9406 | 84.84 | 22.59 | 9049 | 69.42 |
+| lut256 | pipe14 | 21.08 | 9406 | 84.84 | 22.59 | 9049 | 69.42 |
+| lut256 | rfold14 | 21.08 | 9406 | 84.94 | 22.59 | 9049 | 69.37 |
+| lut256 | rpipe14 | 21.08 | 9406 | 84.94 | 22.59 | 9049 | 69.37 |
+| fold14 | pipe14 | 21.14 | 9432 | 0 | 22.57 | 9067 | 0 |
+| fold14 | rfold14 | 21.14 | 9432 | 1.569 | 22.57 | 9067 | 0.9595 |
+| fold14 | rpipe14 | 21.14 | 9432 | 1.569 | 22.57 | 9067 | 0.9595 |
+| pipe14 | rfold14 | 21.14 | 9432 | 1.569 | 22.57 | 9067 | 0.9595 |
+| pipe14 | rpipe14 | 21.14 | 9432 | 1.569 | 22.57 | 9067 | 0.9595 |
+| rfold14 | rpipe14 | 21.14 | 9428 | 0 | 22.52 | 9043 | 0 |
 
 ## Fault injection (returned stationary voltages forced to zero)
 
-| Run | Duration (s) | Max angle (deg) | Lift window max err. (deg) | Lift completed | Two transactions per tick | Transactions replay on the model | Expected outcome met |
-|---|---|---|---|---|---|---|---|
-| fault_lut256_rtl | 1.2 | 0 | 45 | no | pass | pass | pass |
-| fault_fold14_rtl | 1.2 | 0 | 45 | no | pass | pass | pass |
-| fault_pipe14_rtl | 1.2 | 0 | 45 | no | pass | pass | pass |
-| fault_rfold14_rtl | 1.2 | 0 | 45 | no | pass | pass | pass |
-| fault_rpipe14_rtl | 1.2 | 0 | 45 | no | pass | pass | pass |
+| Run | Duration (s) | Max angle (deg) | Lift window max err. (deg) | Lift completed | Two transactions per tick | Transactions replay on the model | Expected outcome met | Phase codes used | Ticks with nonzero forward input | Ticks with nonzero inverse input |
+|---|---|---|---|---|---|---|---|---|---|---|
+| fault_lut256_rtl | 1.2 | 0 | 45 | no | pass | pass | pass | 1 (0) | 0 of 12000 | 9999 of 12000 |
+| fault_fold14_rtl | 1.2 | 0 | 45 | no | pass | pass | pass | 1 (0) | 0 of 12000 | 9999 of 12000 |
+| fault_pipe14_rtl | 1.2 | 0 | 45 | no | pass | pass | pass | 1 (0) | 0 of 12000 | 9999 of 12000 |
+| fault_rfold14_rtl | 1.2 | 0 | 45 | no | pass | pass | pass | 1 (0) | 0 of 12000 | 9999 of 12000 |
+| fault_rpipe14_rtl | 1.2 | 0 | 45 | no | pass | pass | pass | 1 (0) | 0 of 12000 | 9999 of 12000 |
 
 ## RK4 step-halving (float loop, measured)
 

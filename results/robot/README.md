@@ -29,13 +29,13 @@ Terms used below:
 | `rfold14` | rotator | 0.1639 | 0.3653 | 24.0 | 0.276 | - |
 | `rpipe14` | rotator | 0.1639 | 0.3653 | 24.0 | 0.276 | rfold14 |
 
-The peak tracking error is 0.3653 deg in the float64 run and also 0.3653 deg with every core; across all 6 runs it varies by 3.2 microdegree. The largest deviation of a core's joint angle from the float64 run is 39.0 microdegree (`lut256`), 9,375 times smaller than the peak tracking error and 257 times inside the 0.01 deg limit set before the runs (`params/robot.json`). At this word length (16-bit data and outputs) the choice of core does not change how well the joint follows the command: the tracking error is set by the controller and the plant, not by the transform arithmetic.
+The peak tracking error is 0.3653 deg in the float64 run and also 0.3653 deg with every core; across all 6 runs it varies by 3.2 microdegree. The largest deviation of a core's joint angle from the float64 run is 39.0 microdegree (`lut256`), 9,375 times smaller than the peak tracking error and 257 times inside the 0.01 deg limit set before the runs (`params/robot.json`). At this word length (16-bit data and outputs) and at this load (inputs up to 9.5 % of the word for the currents and 2.8 % for the voltages, under *What this does not show*) the choice of core does not change how well the joint follows the command: the tracking error is set by the controller and the plant, not by the transform arithmetic.
 
 ### How far last-bit differences travel through the loop (`core_pairs.csv`)
 
 *Open loop*: the integer model of core B evaluated on the transform inputs that core A's run recorded, compared with A's outputs. *Closed loop*: the runs of A and B compared tick by tick; until the first differing transaction word both cores saw identical inputs.
 
-| Core A | Core B | Open loop: forward outputs differing (%) | max (LSB) | inverse differing (%) | max (LSB) | Closed loop: first differing tick | peak angle difference (microdegree) | peak i_q difference (mA) |
+| Core A | Core B | Open loop: forward outputs differing (% of transactions) | max (LSB) | inverse differing (% of transactions) | max (LSB) | Closed loop: first differing tick | peak angle difference (microdegree) | peak i_q difference (mA) |
 |---|---|---|---|---|---|---|---|---|
 | `lut256` | `fold14` | 66.6 | 19 | 58 | 6 | 2065 | 21.3 | 0.431 |
 | `lut256` | `pipe14` | 66.6 | 19 | 58 | 6 | 2065 | 21.3 | 0.431 |
@@ -48,11 +48,13 @@ The peak tracking error is 0.3653 deg in the float64 run and also 0.3653 deg wit
 | `pipe14` | `rpipe14` | 0.895 | 1 | 0.435 | 1 | 2063 | 9.2 | 0.292 |
 | `rfold14` | `rpipe14` | 0 | 0 | 0 | 0 | none (identical) | 0.0 | 0 |
 
-The pairs (`fold14`, `pipe14`) and (`rfold14`, `rpipe14`) give traces whose values are bit-identical; only their cycle stamps differ. Each pair is one recurrence on one word length scheduled two ways (folded or pipelined, docs/DESIGN.md 9.1, 9.2), so the schedule is invisible to the loop.
+The open-loop shares are per transaction of this trajectory, so an input counts as often as the trajectory repeats it. Mostly before the lift and after the return, while the link rests, the inputs are zero: 21.1 % of the forward and 22.5 to 22.6 % of the inverse transactions have a zero input. `core_pairs.csv` also gives the share over distinct inputs (phase code and input pair, each counted once; columns `open_loop_*_distinct_differing_pct`), quoted below where it matters.
 
-The rotator `rfold14` rotates the input vector itself, while `fold14` rotates a unit vector and multiplies; both run 14 micro-rotations. On the same inputs they differ in 0.895 % of forward and 0.435 % of inverse transforms, by at most 1 LSB. In the loop the first such difference appears at tick 2063 (t = 0.2063 s, during the lift); from there on the two runs see slightly different currents and the differences compound, but the joint angles never differ by more than 9.2 microdegree and the plant currents by more than 0.292 mA, about 1.2 LSB of the current word. The loop does not amplify the last-bit differences: the current sets the torque, and the link's inertia integrates the torque twice before it becomes an angle.
+The pairs (`fold14`, `pipe14`) and (`rfold14`, `rpipe14`) give traces that are identical in every column except the configuration name, sequence ids and cycle stamps included. Each pair is one recurrence on one word length scheduled two ways (folded or pipelined, docs/DESIGN.md 9.1, 9.2). Each tick is two dependent transactions, so only the latency shows in the trace, and both schedules have the same latency; the initiation interval never shows. Nothing in these traces tells the folded core from the pipelined one: only the build (the ARCH parameter) does.
 
-`lut256` differs from the CORDIC cores by more than the last bit: on the same inputs 66.6 % of its forward outputs differ from `fold14`'s, by up to 19 LSB, because it truncates the 16-bit phase to its table grid (docs/DESIGN.md 3.4; phase error up to 2 pi / 2^(LUT_BITS+2)), an error proportional to the current. In the loop that gives a peak angle difference of 21.3 microdegree to `fold14` and 21.6 microdegree to `rfold14`, 17,163 times smaller than the peak tracking error.
+The rotator `rfold14` rotates the input vector itself, while `fold14` rotates a unit vector and multiplies; both run 14 micro-rotations. On the same inputs they differ in 0.895 % of forward and 0.435 % of inverse transactions of this trajectory (1.57 % and 0.96 % of the distinct inputs), by at most 1 LSB. In the loop the first such difference appears at tick 2063 (t = 0.2063 s, during the lift); from there on the two runs see slightly different currents and the differences compound, but the joint angles never differ by more than 9.2 microdegree and the plant currents by more than 0.292 mA, about 1.2 LSB of the current word. The loop does not amplify the last-bit differences: the current sets the torque, and the link's inertia integrates the torque twice before it becomes an angle.
+
+`lut256` differs from the CORDIC cores by more than the last bit: on the same inputs 66.6 % of its forward outputs per transaction (84.8 % per distinct input) differ from `fold14`'s, by up to 19 LSB, because it truncates the 16-bit phase to its table grid (docs/DESIGN.md 3.4; phase error up to 2 pi / 2^(LUT_BITS+2)), an error proportional to the current. In the loop that gives a peak angle difference of 21.3 microdegree to `fold14` and 21.6 microdegree to `rfold14`, 17,163 times smaller than the peak tracking error.
 
 ### The RTL in the loop computes what the integer model computes
 
@@ -90,13 +92,15 @@ At each one's own achieved clock a tick's two transforms take 59.2 ns on `rfold1
 
 The same holds for the pipelined pair: `rpipe14` takes 32 cycles per tick against 36 for `pipe14`, at 27,685 µm² against 36,454 µm² for `pipe14` (-24.1 %; beyond the 5.4 % area variation of `results/synth/variation.csv`; post-synthesis, 1.900 ns).
 
-Of the 5 cores, `rfold14` is the smallest (9,057.44 µm² at 1.900 ns) and `lut256` needs the fewest cycles per tick (8); the peak tracking error is 0.3653 deg with every one of them, so in this loop the choice between them is a choice of cost, not of control quality.
+Of the 5 cores, `rfold14` is the smallest (9,057.44 µm² at 1.900 ns) and `lut256` needs the fewest cycles per tick (8); the peak tracking error is 0.3653 deg with every one of them, so in this loop and at this load the choice between them is a choice of cost, not of control quality.
 
-Against the 100 µs tick every core is far from the limit: the slowest, `fold14` with 36 cycles, uses 360 ns (0.36 % of the tick) at the assumed 100 MHz (64.8 ns, 0.065 %, at its achieved clock), and a clock of 360 kHz would still meet the budget. For one joint at this tick rate the cores therefore differ in what they cost (area, and power, which is not measured here), not in anything the loop can use; cycles per tick start to matter only when one core serves many joints or a much faster loop.
+Against the 100 µs tick every core is far from the limit: the slowest, `fold14` with 36 cycles, uses 360 ns (0.36 % of the tick) at the assumed 100 MHz (64.8 ns, 0.065 %, at its achieved clock). The longest measured tick span, 37 edges from forward input to inverse output on `fold14` (both latencies and the one-edge hand-off), would fill the tick exactly at 370 kHz: any faster clock meets the budget, as long as the controller's own computing time is not counted. For one joint at this tick rate the cores therefore differ in what they cost (area, and power, which is not measured here), not in anything the loop can use; cycles per tick start to matter only when one core serves many joints or a much faster loop.
 
 ### Fault injection
 
 With the stationary voltages returned by the inverse transform replaced by zero (both transactions still run every tick), the lift fails as intended for `lut256`, `fold14`, `pipe14`, `rfold14` and `rpipe14`: the link never rises above 0 deg in 1.2 s, so the checks above would catch a loop that does not close through the core.
+
+A fault run exercises little of its core, because the link does not move: its transactions carry phase code 0 only, the forward input is zero in every tick, and the inverse input is nonzero in at most 9,999 of 12,000 ticks (`metrics.md`). Each fault run shows that its loop does not close without the voltages the core returns; it is not a check of the core's arithmetic over its phase range, which the nominal runs above are.
 
 ### Revisions of the inputs
 
@@ -106,6 +110,7 @@ The traces were simulated from the RTL whose SHA-256 values `simulation_record.j
 
 - One trajectory and one plant, with no sensor noise, no PWM current ripple and no quantisation of the angle sensor beyond the 16-bit phase code.
 - Time per tick uses an assumed clock or the post-synthesis clock (pre-layout, slow corner); power and layout are in `results/gls` and `results/pnr`, not here. Gate-level netlists are not in the loop. The achieved clock is a point of the synthesis track's ladder of trial periods: the core's limit lies between it and the first failing period, 2.7 to 2.9 % shorter.
+- One operating point, which uses a small part of the input word: the largest forward input was 3,124 codes (0.76 A, 9.5 % of the signed 16-bit range) and the largest inverse input 928 codes (0.91 V, 2.8 %) (`cores.csv`, `fwd_input_peak_code`, `inv_input_peak_code`). That the choice of core does not change the tracking is shown for this load only. Differences that grow with the input, such as the LUT core's phase-truncation error, would be larger at a heavier load; that was not run.
 - Cycles per tick exclude the software controller and the transfers to and from the core.
 - Other precisions and `UNROLL` > 1 were not run in the loop: their values equal their `UNROLL = 1` member (docs/DESIGN.md 9.1), only their latency changes (C + 4 or C + 2, C = ceil(N / UNROLL)). `HOLD_COEF` changes no value and no cycle, so the loop cannot see it.
 
@@ -124,6 +129,6 @@ The traces were simulated from the RTL whose SHA-256 values `simulation_record.j
 | `arm_lut256_rtl.gif`, `arm_lut256_rtl.mp4` | the arm with `lut256` in the loop, 1200 x 672 px, 101 frames at 25 fps |
 | `arm_rfold14_rtl.gif`, `arm_rfold14_rtl.mp4` | the arm with `rfold14` in the loop, 1200 x 672 px, 101 frames at 25 fps |
 
-`make demo` runs the simulation and then the report; `make demo-report` rebuilds the report alone from the recorded traces and the current `results/synth`, without a simulator.
+`make demo` runs the simulation and then the report; `make demo-report` rebuilds the report alone from the recorded traces and the current `results/synth`, without a simulator. `make demo-model` runs the same loop with the integer model in place of the RTL and writes `build/robot-model`: this directory takes only runs with the RTL in the loop.
 
 All checks passed: **yes**

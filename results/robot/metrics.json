@@ -23,6 +23,7 @@
     "rk4_step_s": 1e-05,
     "transform_budget_s": 0.0001,
     "cycles_per_tick_definition": "forward latency + inverse latency (output transfer edge minus input transfer edge, summed); excludes software controller time, the turnaround between the two dependent transactions and transfer time to and from the core",
+    "budget_check_definition": "missed ticks and the slowest clock meeting the budget use the tick span: forward input transfer edge to inverse output transfer edge, both latencies plus the hand-off between the dependent transactions; the controller's software time and transfers to and from the core are excluded",
     "clock_assumptions": [
       {
         "name": "assumed_100MHz",
@@ -142,6 +143,10 @@
         "quantisation_clip_ticks": {
           "forward_input": 0,
           "inverse_input": 0
+        },
+        "input_peak_code": {
+          "fwd": 3124,
+          "inv": 928
         }
       },
       "checks": {
@@ -269,7 +274,9 @@
             "budget_share_max_pct": 0.014
           }
         ],
-        "slowest_clock_meeting_budget_hz": 80000.0
+        "missed_ticks_basis": "tick span: forward input transfer edge to inverse output transfer edge, both latencies plus the hand-off between the dependent transactions; the controller's software time and transfers to and from the core are excluded",
+        "slowest_clock_meeting_budget_hz": 90000.0,
+        "slowest_clock_basis_cycles": 9
       },
       "checks_passed": true
     },
@@ -294,6 +301,10 @@
         "quantisation_clip_ticks": {
           "forward_input": 0,
           "inverse_input": 0
+        },
+        "input_peak_code": {
+          "fwd": 3123,
+          "inv": 928
         }
       },
       "checks": {
@@ -421,7 +432,9 @@
             "budget_share_max_pct": 0.0648
           }
         ],
-        "slowest_clock_meeting_budget_hz": 360000.0
+        "missed_ticks_basis": "tick span: forward input transfer edge to inverse output transfer edge, both latencies plus the hand-off between the dependent transactions; the controller's software time and transfers to and from the core are excluded",
+        "slowest_clock_meeting_budget_hz": 370000.0,
+        "slowest_clock_basis_cycles": 37
       },
       "checks_passed": true
     },
@@ -446,6 +459,10 @@
         "quantisation_clip_ticks": {
           "forward_input": 0,
           "inverse_input": 0
+        },
+        "input_peak_code": {
+          "fwd": 3123,
+          "inv": 928
         }
       },
       "checks": {
@@ -573,7 +590,9 @@
             "budget_share_max_pct": 0.0648
           }
         ],
-        "slowest_clock_meeting_budget_hz": 360000.0
+        "missed_ticks_basis": "tick span: forward input transfer edge to inverse output transfer edge, both latencies plus the hand-off between the dependent transactions; the controller's software time and transfers to and from the core are excluded",
+        "slowest_clock_meeting_budget_hz": 370000.0,
+        "slowest_clock_basis_cycles": 37
       },
       "checks_passed": true
     },
@@ -598,6 +617,10 @@
         "quantisation_clip_ticks": {
           "forward_input": 0,
           "inverse_input": 0
+        },
+        "input_peak_code": {
+          "fwd": 3123,
+          "inv": 928
         }
       },
       "checks": {
@@ -725,7 +748,9 @@
             "budget_share_max_pct": 0.05920000000000001
           }
         ],
-        "slowest_clock_meeting_budget_hz": 320000.0
+        "missed_ticks_basis": "tick span: forward input transfer edge to inverse output transfer edge, both latencies plus the hand-off between the dependent transactions; the controller's software time and transfers to and from the core are excluded",
+        "slowest_clock_meeting_budget_hz": 330000.0,
+        "slowest_clock_basis_cycles": 33
       },
       "checks_passed": true
     },
@@ -750,6 +775,10 @@
         "quantisation_clip_ticks": {
           "forward_input": 0,
           "inverse_input": 0
+        },
+        "input_peak_code": {
+          "fwd": 3123,
+          "inv": 928
         }
       },
       "checks": {
@@ -877,7 +906,9 @@
             "budget_share_max_pct": 0.05920000000000001
           }
         ],
-        "slowest_clock_meeting_budget_hz": 320000.0
+        "missed_ticks_basis": "tick span: forward input transfer edge to inverse output transfer edge, both latencies plus the hand-off between the dependent transactions; the controller's software time and transfers to and from the core are excluded",
+        "slowest_clock_meeting_budget_hz": 330000.0,
+        "slowest_clock_basis_cycles": 33
       },
       "checks_passed": true
     }
@@ -895,7 +926,15 @@
       "lift_window_max_error_deg": 45.0,
       "final_angle_deg": 0.0,
       "current_limit_active_ticks": 9668,
-      "voltage_limit_active_ticks": 9884
+      "voltage_limit_active_ticks": 9884,
+      "phase_codes_distinct": 1,
+      "phase_code_range": [
+        0,
+        0
+      ],
+      "ticks_nonzero_forward_input": 0,
+      "ticks_nonzero_inverse_input": 9999,
+      "ticks": 12000
     },
     "criterion": {
       "peak_tracking_error_deg": 45.0,
@@ -980,7 +1019,15 @@
         "lift_window_max_error_deg": 45.0,
         "final_angle_deg": 0.0,
         "current_limit_active_ticks": 9668,
-        "voltage_limit_active_ticks": 9884
+        "voltage_limit_active_ticks": 9884,
+        "phase_codes_distinct": 1,
+        "phase_code_range": [
+          0,
+          0
+        ],
+        "ticks_nonzero_forward_input": 0,
+        "ticks_nonzero_inverse_input": 9999,
+        "ticks": 12000
       },
       "criterion": {
         "peak_tracking_error_deg": 45.0,
@@ -1064,7 +1111,15 @@
         "lift_window_max_error_deg": 45.0,
         "final_angle_deg": 0.0,
         "current_limit_active_ticks": 9668,
-        "voltage_limit_active_ticks": 9884
+        "voltage_limit_active_ticks": 9884,
+        "phase_codes_distinct": 1,
+        "phase_code_range": [
+          0,
+          0
+        ],
+        "ticks_nonzero_forward_input": 0,
+        "ticks_nonzero_inverse_input": 9999,
+        "ticks": 12000
       },
       "criterion": {
         "peak_tracking_error_deg": 45.0,
@@ -1148,7 +1203,15 @@
         "lift_window_max_error_deg": 45.0,
         "final_angle_deg": 0.0,
         "current_limit_active_ticks": 9668,
-        "voltage_limit_active_ticks": 9884
+        "voltage_limit_active_ticks": 9884,
+        "phase_codes_distinct": 1,
+        "phase_code_range": [
+          0,
+          0
+        ],
+        "ticks_nonzero_forward_input": 0,
+        "ticks_nonzero_inverse_input": 9999,
+        "ticks": 12000
       },
       "criterion": {
         "peak_tracking_error_deg": 45.0,
@@ -1232,7 +1295,15 @@
         "lift_window_max_error_deg": 45.0,
         "final_angle_deg": 0.0,
         "current_limit_active_ticks": 9668,
-        "voltage_limit_active_ticks": 9884
+        "voltage_limit_active_ticks": 9884,
+        "phase_codes_distinct": 1,
+        "phase_code_range": [
+          0,
+          0
+        ],
+        "ticks_nonzero_forward_input": 0,
+        "ticks_nonzero_inverse_input": 9999,
+        "ticks": 12000
       },
       "criterion": {
         "peak_tracking_error_deg": 45.0,
@@ -1316,7 +1387,15 @@
         "lift_window_max_error_deg": 45.0,
         "final_angle_deg": 0.0,
         "current_limit_active_ticks": 9668,
-        "voltage_limit_active_ticks": 9884
+        "voltage_limit_active_ticks": 9884,
+        "phase_codes_distinct": 1,
+        "phase_code_range": [
+          0,
+          0
+        ],
+        "ticks_nonzero_forward_input": 0,
+        "ticks_nonzero_inverse_input": 9999,
+        "ticks": 12000
       },
       "criterion": {
         "peak_tracking_error_deg": 45.0,
@@ -1691,7 +1770,9 @@
       "in2reg_slack_at_first_fail_ns": -0.015,
       "clock_period_inputs_untimed_ns": null,
       "clock_limit_note": "campaign sweep",
-      "synthesis_tables_agree": true
+      "synthesis_tables_agree": true,
+      "fwd_input_peak_code": 3124,
+      "inv_input_peak_code": 928
     },
     {
       "config": "fold14",
@@ -1735,7 +1816,9 @@
       "in2reg_slack_at_first_fail_ns": 0.753,
       "clock_period_inputs_untimed_ns": null,
       "clock_limit_note": "campaign sweep",
-      "synthesis_tables_agree": true
+      "synthesis_tables_agree": true,
+      "fwd_input_peak_code": 3123,
+      "inv_input_peak_code": 928
     },
     {
       "config": "pipe14",
@@ -1779,7 +1862,9 @@
       "in2reg_slack_at_first_fail_ns": 1.17,
       "clock_period_inputs_untimed_ns": null,
       "clock_limit_note": "campaign sweep",
-      "synthesis_tables_agree": true
+      "synthesis_tables_agree": true,
+      "fwd_input_peak_code": 3123,
+      "inv_input_peak_code": 928
     },
     {
       "config": "rfold14",
@@ -1823,7 +1908,9 @@
       "in2reg_slack_at_first_fail_ns": -0.028,
       "clock_period_inputs_untimed_ns": 1.55,
       "clock_limit_note": "campaign extension",
-      "synthesis_tables_agree": true
+      "synthesis_tables_agree": true,
+      "fwd_input_peak_code": 3123,
+      "inv_input_peak_code": 928
     },
     {
       "config": "rpipe14",
@@ -1867,7 +1954,9 @@
       "in2reg_slack_at_first_fail_ns": -0.015,
       "clock_period_inputs_untimed_ns": 1.1,
       "clock_limit_note": "campaign extension",
-      "synthesis_tables_agree": true
+      "synthesis_tables_agree": true,
+      "fwd_input_peak_code": 3123,
+      "inv_input_peak_code": 928
     }
   ],
   "core_pairs": [
@@ -1920,7 +2009,14 @@
         "4": 458,
         "5": 136,
         "6": 3
-      }
+      },
+      "closed_loop_stamps_identical": false,
+      "open_loop_fwd_zero_input_pct": 21.08,
+      "open_loop_inv_zero_input_pct": 22.59,
+      "open_loop_fwd_distinct_inputs": 9406,
+      "open_loop_fwd_distinct_differing_pct": 84.83946417180523,
+      "open_loop_inv_distinct_inputs": 9049,
+      "open_loop_inv_distinct_differing_pct": 69.42203558404243
     },
     {
       "config_a": "lut256",
@@ -1971,7 +2067,14 @@
         "4": 458,
         "5": 136,
         "6": 3
-      }
+      },
+      "closed_loop_stamps_identical": false,
+      "open_loop_fwd_zero_input_pct": 21.08,
+      "open_loop_inv_zero_input_pct": 22.59,
+      "open_loop_fwd_distinct_inputs": 9406,
+      "open_loop_fwd_distinct_differing_pct": 84.83946417180523,
+      "open_loop_inv_distinct_inputs": 9049,
+      "open_loop_inv_distinct_differing_pct": 69.42203558404243
     },
     {
       "config_a": "lut256",
@@ -2022,7 +2125,14 @@
         "4": 461,
         "5": 138,
         "6": 3
-      }
+      },
+      "closed_loop_stamps_identical": false,
+      "open_loop_fwd_zero_input_pct": 21.08,
+      "open_loop_inv_zero_input_pct": 22.59,
+      "open_loop_fwd_distinct_inputs": 9406,
+      "open_loop_fwd_distinct_differing_pct": 84.93514777801403,
+      "open_loop_inv_distinct_inputs": 9049,
+      "open_loop_inv_distinct_differing_pct": 69.36678085976351
     },
     {
       "config_a": "lut256",
@@ -2073,7 +2183,14 @@
         "4": 461,
         "5": 138,
         "6": 3
-      }
+      },
+      "closed_loop_stamps_identical": false,
+      "open_loop_fwd_zero_input_pct": 21.08,
+      "open_loop_inv_zero_input_pct": 22.59,
+      "open_loop_fwd_distinct_inputs": 9406,
+      "open_loop_fwd_distinct_differing_pct": 84.93514777801403,
+      "open_loop_inv_distinct_inputs": 9049,
+      "open_loop_inv_distinct_differing_pct": 69.36678085976351
     },
     {
       "config_a": "fold14",
@@ -2099,7 +2216,14 @@
       },
       "open_loop_inv_count_by_lsb": {
         "0": 20000
-      }
+      },
+      "closed_loop_stamps_identical": true,
+      "open_loop_fwd_zero_input_pct": 21.14,
+      "open_loop_inv_zero_input_pct": 22.565,
+      "open_loop_fwd_distinct_inputs": 9432,
+      "open_loop_fwd_distinct_differing_pct": 0.0,
+      "open_loop_inv_distinct_inputs": 9067,
+      "open_loop_inv_distinct_differing_pct": 0.0
     },
     {
       "config_a": "fold14",
@@ -2127,7 +2251,14 @@
       "open_loop_inv_count_by_lsb": {
         "0": 19913,
         "1": 87
-      }
+      },
+      "closed_loop_stamps_identical": false,
+      "open_loop_fwd_zero_input_pct": 21.14,
+      "open_loop_inv_zero_input_pct": 22.565,
+      "open_loop_fwd_distinct_inputs": 9432,
+      "open_loop_fwd_distinct_differing_pct": 1.5691263782866836,
+      "open_loop_inv_distinct_inputs": 9067,
+      "open_loop_inv_distinct_differing_pct": 0.9595235469284218
     },
     {
       "config_a": "fold14",
@@ -2155,7 +2286,14 @@
       "open_loop_inv_count_by_lsb": {
         "0": 19913,
         "1": 87
-      }
+      },
+      "closed_loop_stamps_identical": false,
+      "open_loop_fwd_zero_input_pct": 21.14,
+      "open_loop_inv_zero_input_pct": 22.565,
+      "open_loop_fwd_distinct_inputs": 9432,
+      "open_loop_fwd_distinct_differing_pct": 1.5691263782866836,
+      "open_loop_inv_distinct_inputs": 9067,
+      "open_loop_inv_distinct_differing_pct": 0.9595235469284218
     },
     {
       "config_a": "pipe14",
@@ -2183,7 +2321,14 @@
       "open_loop_inv_count_by_lsb": {
         "0": 19913,
         "1": 87
-      }
+      },
+      "closed_loop_stamps_identical": false,
+      "open_loop_fwd_zero_input_pct": 21.14,
+      "open_loop_inv_zero_input_pct": 22.565,
+      "open_loop_fwd_distinct_inputs": 9432,
+      "open_loop_fwd_distinct_differing_pct": 1.5691263782866836,
+      "open_loop_inv_distinct_inputs": 9067,
+      "open_loop_inv_distinct_differing_pct": 0.9595235469284218
     },
     {
       "config_a": "pipe14",
@@ -2211,7 +2356,14 @@
       "open_loop_inv_count_by_lsb": {
         "0": 19913,
         "1": 87
-      }
+      },
+      "closed_loop_stamps_identical": false,
+      "open_loop_fwd_zero_input_pct": 21.14,
+      "open_loop_inv_zero_input_pct": 22.565,
+      "open_loop_fwd_distinct_inputs": 9432,
+      "open_loop_fwd_distinct_differing_pct": 1.5691263782866836,
+      "open_loop_inv_distinct_inputs": 9067,
+      "open_loop_inv_distinct_differing_pct": 0.9595235469284218
     },
     {
       "config_a": "rfold14",
@@ -2237,7 +2389,14 @@
       },
       "open_loop_inv_count_by_lsb": {
         "0": 20000
-      }
+      },
+      "closed_loop_stamps_identical": true,
+      "open_loop_fwd_zero_input_pct": 21.14,
+      "open_loop_inv_zero_input_pct": 22.525,
+      "open_loop_fwd_distinct_inputs": 9428,
+      "open_loop_fwd_distinct_differing_pct": 0.0,
+      "open_loop_inv_distinct_inputs": 9043,
+      "open_loop_inv_distinct_differing_pct": 0.0
     }
   ],
   "all_checks_passed": true,
