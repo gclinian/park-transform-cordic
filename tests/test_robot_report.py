@@ -150,6 +150,21 @@ def test_open_loop_difference_counts_lsb_against_park_int(short_runs):
         assert sum(result[d]["count_by_lsb"].values()) == len(trace)
     assert result["fwd"]["lsb_si"] == DRIVE.current_base_a / 2 ** 14
     assert compare.open_loop_difference(trace, "pipe14", DRIVE)["fwd"]["differing"] == 0
+    # Per distinct input (phase code and input pair, each once) and zero inputs.
+    for d in ("fwd", "inv"):
+        by_input = {}
+        for k in range(len(trace)):
+            key = (int(trace["theta_code"][k]), int(trace[f"{d}_x_code"][k]), int(trace[f"{d}_y_code"][k]))
+            by_input.setdefault(key, expected[d][k])
+        zero = sum(1 for k in range(len(trace)) if trace[f"{d}_x_code"][k] == 0 == trace[f"{d}_y_code"][k])
+        assert result[d]["distinct_inputs"] == len(by_input)
+        assert result[d]["distinct_differing"] == sum(e > 0 for e in by_input.values())
+        assert result[d]["distinct_differing_pct"] == pytest.approx(
+            100.0 * result[d]["distinct_differing"] / len(by_input))
+        assert result[d]["zero_input"] == zero > 0       # the link rests for the first 0.2 s
+    peaks = compare.input_peak_codes(trace)
+    assert peaks["fwd"] == max(abs(int(v)) for c in ("fwd_x_code", "fwd_y_code") for v in trace[c])
+    assert peaks["inv"] == max(abs(int(v)) for c in ("inv_x_code", "inv_y_code") for v in trace[c])
 
 
 def test_closed_loop_difference(short_runs):
@@ -440,7 +455,11 @@ def test_report_tables_and_record(recorded):
     pairs = report.read_csv_rows(recorded / "core_pairs.csv")
     assert [(p["config_a"], p["config_b"]) for p in pairs] == [("fold14", "rfold14")]
     assert pairs[0]["closed_loop_stamps_identical"] == "no"      # latency C + 4 against C + 2
+    assert float(pairs[0]["open_loop_fwd_zero_input_pct"]) > 0
+    assert 0 < int(pairs[0]["open_loop_fwd_distinct_inputs"]) <= int(metrics["runs"][1]["ticks"])
+    assert all(int(c["fwd_input_peak_code"]) > 0 and int(c["inv_input_peak_code"]) > 0 for c in cores)
     readme = (recorded / "README.md").read_text()
+    assert "% of the signed 16-bit range" in readme and "per transaction of this trajectory" in readme
     for c in cores:
         assert f"| `{c['config']}` | {c['family']} |" in readme
     assert metrics["synthesis_inputs"]["files_sha256"]

@@ -60,6 +60,21 @@ def _ratio(a: float, b: float) -> str:
     return f"{a / b:,.0f}" if b > 0 else "n/a"
 
 
+WORD_RANGE_CODES = 2 ** 15        # magnitude range of a signed 16-bit word
+
+
+def _input_range(cores: list[dict], drive) -> dict | None:
+    """Largest input word of each direction over every core's run, as codes,
+    SI value and share of the signed 16-bit range (``cores.csv``)."""
+    if not cores or any(c.get("fwd_input_peak_code", "") == "" for c in cores):
+        return None
+    out = {}
+    for direction, base in (("fwd", drive.current_base_a), ("inv", drive.voltage_base_v)):
+        code = max(int(c[f"{direction}_input_peak_code"]) for c in cores)
+        out[direction] = {"code": code, "si": code * lsb(base), "pct": 100.0 * code / WORD_RANGE_CODES}
+    return out
+
+
 def _regeneration_sentence(metrics: dict, rtl: bool) -> str:
     runs = [r for r in metrics["runs"] if r["backend"] != "float"]
     same = all(r["checks"]["regenerates_identically"]["passed"] for r in runs)
@@ -94,6 +109,10 @@ def readme(out: Path, metrics: dict) -> str:
     agreement = synth.get("agreement_with_synthesis_tables") or {}
     agree_all = bool(agreement) and all(a["passed"] for a in agreement.values())
     stage = synth.get("timing_stage")
+    load = _input_range(cores, drive)
+    load_text = ("" if load is None else
+                 f" and at this load (inputs up to {load['fwd']['pct']:.1f} % of the word for the currents "
+                 f"and {load['inv']['pct']:.1f} % for the voltages, under *What this does not show*)")
     lines: list[str] = []
     add = lines.append
 
@@ -168,9 +187,9 @@ def readme(out: Path, metrics: dict) -> str:
             f"{_ratio(fm['tracking_peak_deg'], max(devs))} times smaller than the peak tracking error "
             f"and {_ratio(metrics['criteria']['model_deviation_theta_peak_deg'], max(devs))} times inside "
             f"the {metrics['criteria']['model_deviation_theta_peak_deg']:g} deg limit set before the runs "
-            "(`params/robot.json`). At this word length (16-bit data and outputs) the choice of core does "
-            "not change how well the joint follows the command: the tracking error is set by the "
-            "controller and the plant, not by the transform arithmetic.")
+            f"(`params/robot.json`). At this word length (16-bit data and outputs){load_text} the choice "
+            "of core does not change how well the joint follows the command: the tracking error is set by "
+            "the controller and the plant, not by the transform arithmetic.")
         add("")
 
     # ---- pairs ---------------------------------------------------------------
@@ -180,7 +199,8 @@ def readme(out: Path, metrics: dict) -> str:
         "recorded, compared with A's outputs. *Closed loop*: the runs of A and B compared tick by tick; "
         "until the first differing transaction word both cores saw identical inputs.")
     add("")
-    add("| Core A | Core B | Open loop: forward outputs differing (%) | max (LSB) | inverse differing (%) "
+    add("| Core A | Core B | Open loop: forward outputs differing (% of transactions) | max (LSB) "
+        "| inverse differing (% of transactions) "
         "| max (LSB) | Closed loop: first differing tick | peak angle difference (microdegree) "
         "| peak i_q difference (mA) |")
     add("|---|---|---|---|---|---|---|---|---|")
@@ -191,6 +211,18 @@ def readme(out: Path, metrics: dict) -> str:
             f"| {p['open_loop_inv_max_lsb']} | {'none (identical)' if same else p['first_tick_words_differ']} "
             f"| {_udeg(p['theta_peak_diff_deg'])} | {_ma(p['iq_peak_diff_a'])} |")
     add("")
+    if pairs:
+        def spread(column: str) -> str:
+            values = [float(p[column]) for p in pairs]
+            low, high = f"{min(values):.1f}", f"{max(values):.1f}"
+            return low if low == high else f"{low} to {high}"
+        add("The open-loop shares are per transaction of this trajectory, so an input counts as often as "
+            "the trajectory repeats it. Mostly before the lift and after the return, while the link rests, "
+            f"the inputs are zero: {spread('open_loop_fwd_zero_input_pct')} % of the forward and "
+            f"{spread('open_loop_inv_zero_input_pct')} % of the inverse transactions have a zero input. `core_pairs.csv` also gives the "
+            "share over distinct inputs (phase code and input pair, each counted once; columns "
+            "`open_loop_*_distinct_differing_pct`), quoted below where it matters.")
+        add("")
     identical = [p for p in pairs if p["closed_loop_values_identical"] == "yes"]
     for stamps, group in (("yes", [p for p in identical if p["closed_loop_stamps_identical"] == "yes"]),
                           ("no", [p for p in identical if p["closed_loop_stamps_identical"] != "yes"])):
@@ -224,8 +256,9 @@ def readme(out: Path, metrics: dict) -> str:
         add(f"The rotator `{rotator}` rotates the input vector itself, while `{cordic}` rotates a unit "
             "vector and multiplies; both run 14 micro-rotations. On the same inputs they differ in "
             f"{_f(p['open_loop_fwd_differing_pct'], 3)} % of forward and {_f(p['open_loop_inv_differing_pct'], 3)} % "
-            f"of inverse transforms, by at most {max(int(p['open_loop_fwd_max_lsb']), int(p['open_loop_inv_max_lsb']))} "
-            f"LSB. In the loop the first such difference appears at tick {p['first_tick_words_differ']} "
+            f"of inverse transactions of this trajectory ({_f(p['open_loop_fwd_distinct_differing_pct'], 3)} % "
+            f"and {_f(p['open_loop_inv_distinct_differing_pct'], 3)} % of the distinct inputs), by at most "
+            f"{max(int(p['open_loop_fwd_max_lsb']), int(p['open_loop_inv_max_lsb']))} LSB. In the loop the first such difference appears at tick {p['first_tick_words_differ']} "
             f"(t = {int(p['first_tick_words_differ']) / params_note['sample_rate_hz']:g} s, during the lift); from "
             "there on the two runs see slightly different currents and the differences compound, but the "
             f"joint angles never differ by more than {_udeg(p['theta_peak_diff_deg'])} microdegree and the "
@@ -237,8 +270,9 @@ def readme(out: Path, metrics: dict) -> str:
     if lut and cordic and pair(lut, cordic):
         p, q = pair(lut, cordic), pair(lut, rotator) if rotator else None
         add(f"`{lut}` differs from the CORDIC cores by more than the last bit: on the same inputs "
-            f"{_f(p['open_loop_fwd_differing_pct'], 3)} % of its forward outputs differ from `{cordic}`'s, by "
-            f"up to {p['open_loop_fwd_max_lsb']} LSB, because it "
+            f"{_f(p['open_loop_fwd_differing_pct'], 3)} % of its forward outputs per transaction "
+            f"({_f(p['open_loop_fwd_distinct_differing_pct'], 3)} % per distinct input) differ from "
+            f"`{cordic}`'s, by up to {p['open_loop_fwd_max_lsb']} LSB, because it "
             "truncates the 16-bit phase to its table grid (docs/DESIGN.md 3.4; phase error up to "
             "2 pi / 2^(LUT_BITS+2)), an error proportional to the current. In the loop that gives a peak "
             f"angle difference of {_udeg(p['theta_peak_diff_deg'])} microdegree to `{cordic}`"
@@ -431,8 +465,9 @@ def readme(out: Path, metrics: dict) -> str:
         add(f"Of the {len(cores)} cores, `{small['config']}` is the smallest ({_area(small['area_um2'])} µm² at "
             f"{small['area_period_ns']} ns) and `{quick['config']}` needs the fewest cycles per tick "
             f"({quick['cycles_per_tick_max']}); "
-            + (f"the peak tracking error is {peaks.pop()} deg with every one of them, so in this loop the "
-               "choice between them is a choice of cost, not of control quality."
+            + (f"the peak tracking error is {peaks.pop()} deg with every one of them, so in this loop"
+               + (" and at this load" if load else "")
+               + " the choice between them is a choice of cost, not of control quality."
                if len(peaks) == 1 else "their peak tracking errors differ (table above)."))
         add("")
     if cores:
@@ -511,6 +546,14 @@ def readme(out: Path, metrics: dict) -> str:
         + (f" The achieved clock is a point of the synthesis track's ladder of trial periods: the core's "
            f"limit lies between it and the first failing period, {min(brackets):g} to {max(brackets):g} % "
            "shorter." if brackets else ""))
+    if load:
+        add(f"- One operating point, which uses a small part of the input word: the largest forward input "
+            f"was {load['fwd']['code']:,} codes ({load['fwd']['si']:.2f} A, {load['fwd']['pct']:.1f} % of the "
+            f"signed 16-bit range) and the largest inverse input {load['inv']['code']:,} codes "
+            f"({load['inv']['si']:.2f} V, {load['inv']['pct']:.1f} %) (`cores.csv`, "
+            "`fwd_input_peak_code`, `inv_input_peak_code`). That the choice of core does not change the "
+            "tracking is shown for this load only. Differences that grow with the input, such as the "
+            "LUT core's phase-truncation error, would be larger at a heavier load; that was not run.")
     add("- Cycles per tick exclude the software controller and the transfers to and from the core.")
     add("- Other precisions and `UNROLL` > 1 were not run in the loop: their values equal their "
         "`UNROLL = 1` member (docs/DESIGN.md 9.1), only their latency changes (C + 4 or C + 2, "

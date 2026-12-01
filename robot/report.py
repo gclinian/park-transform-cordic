@@ -161,6 +161,7 @@ def run_metrics(params: RobotParams, trace: Trace, entry: dict, integrity: dict,
         record["measured"]["quantisation_clip_ticks"] = {
             "forward_input": int(trace["fwd_input_clip"].sum()),
             "inverse_input": int(trace["inv_input_clip"].sum())}
+        record["measured"]["input_peak_code"] = compare.input_peak_codes(trace)
         record["cycles"] = checks.cycle_metrics(trace) | {
             "source": ("measured in RTL simulation" if trace.backend == "rtl" else
                        "synthesised by ModelPark from the design latency (not a measurement)")}
@@ -271,6 +272,9 @@ def core_rows(runs: list[dict], comparisons: dict[str, dict], pairs: list[dict],
                 "clock_limit_note": (f"campaign {limit['achieved_campaign']}" if limit["available"]
                                      else limit["reason"]),
                 "synthesis_tables_agree": agree["passed"]}
+        # Added: the largest input word of each direction over the run.
+        peaks = r["measured"]["input_peak_code"]
+        row |= {"fwd_input_peak_code": peaks["fwd"], "inv_input_peak_code": peaks["inv"]}
         rows.append(row)
     return rows
 
@@ -285,7 +289,12 @@ PAIR_COLUMNS = (
     "open_loop_inv_differing_pct", "open_loop_inv_max_lsb", "open_loop_fwd_count_by_lsb",
     "open_loop_inv_count_by_lsb",
     # Added: sequence ids and the four cycle stamps identical as well.
-    "closed_loop_stamps_identical")
+    "closed_loop_stamps_identical",
+    # Added: transactions with a zero input, and the share of differing
+    # outputs over distinct inputs instead of over transactions.
+    "open_loop_fwd_zero_input_pct", "open_loop_inv_zero_input_pct",
+    "open_loop_fwd_distinct_inputs", "open_loop_fwd_distinct_differing_pct",
+    "open_loop_inv_distinct_inputs", "open_loop_inv_distinct_differing_pct")
 
 
 def pair_rows(core_traces: dict[str, Trace], params: RobotParams) -> list[dict]:
@@ -319,6 +328,12 @@ def pair_rows(core_traces: dict[str, Trace], params: RobotParams) -> list[dict]:
                 "open_loop_fwd_count_by_lsb": opened["fwd"]["count_by_lsb"],
                 "open_loop_inv_count_by_lsb": opened["inv"]["count_by_lsb"],
                 "closed_loop_stamps_identical": closed["schedule_columns_identical"],
+                "open_loop_fwd_zero_input_pct": opened["fwd"]["zero_input_pct"],
+                "open_loop_inv_zero_input_pct": opened["inv"]["zero_input_pct"],
+                "open_loop_fwd_distinct_inputs": opened["fwd"]["distinct_inputs"],
+                "open_loop_fwd_distinct_differing_pct": opened["fwd"]["distinct_differing_pct"],
+                "open_loop_inv_distinct_inputs": opened["inv"]["distinct_inputs"],
+                "open_loop_inv_distinct_differing_pct": opened["inv"]["distinct_differing_pct"],
             })
     return rows
 
@@ -600,7 +615,8 @@ def metrics_markdown(metrics: dict, tuning: dict) -> str:
     out += ["", "## Differences between cores (measured on the recorded traces)", "",
             "Closed loop: the two runs compared tick by tick. Open loop: the integer model of the second "
             "core evaluated on the inputs the first core's run recorded, against that run's outputs "
-            "(LSB of the Q2.14 output word).", "",
+            "(LSB of the Q2.14 output word); differing shares per transaction of the run and, in the "
+            "second table, per distinct input (phase code and input pair).", "",
             "| Core A | Core B | Values identical | Cycle stamps identical | First tick words differ "
             "| Angle diff. RMS (deg) | Angle diff. peak (deg) | i_q diff. peak (A) "
             "| Open loop fwd differing (%) | fwd max (LSB) | inv differing (%) | inv max (LSB) |",
@@ -612,6 +628,14 @@ def metrics_markdown(metrics: dict, tuning: dict) -> str:
                    f"| {_fmt(p['theta_peak_diff_deg'])} | {_fmt(p['iq_peak_diff_a'])} "
                    f"| {_fmt(p['open_loop_fwd_differing_pct'])} | {p['open_loop_fwd_max_lsb']} "
                    f"| {_fmt(p['open_loop_inv_differing_pct'])} | {p['open_loop_inv_max_lsb']} |")
+    out += ["", "| Core A | Core B | fwd transactions with zero input (%) | fwd distinct inputs "
+            "| fwd distinct inputs differing (%) | inv transactions with zero input (%) "
+            "| inv distinct inputs | inv distinct inputs differing (%) |", "|---|---|---|---|---|---|---|---|"]
+    for p in metrics["core_pairs"]:
+        out.append(f"| {p['config_a']} | {p['config_b']} | {_fmt(p['open_loop_fwd_zero_input_pct'])} "
+                   f"| {p['open_loop_fwd_distinct_inputs']} | {_fmt(p['open_loop_fwd_distinct_differing_pct'])} "
+                   f"| {_fmt(p['open_loop_inv_zero_input_pct'])} | {p['open_loop_inv_distinct_inputs']} "
+                   f"| {_fmt(p['open_loop_inv_distinct_differing_pct'])} |")
 
     out += ["", "## Fault injection (returned stationary voltages forced to zero)", "",
             "| Run | Duration (s) | Max angle (deg) | Lift window max err. (deg) | Lift completed "

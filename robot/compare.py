@@ -19,7 +19,10 @@ its two transactions (``theta_code`` and the ``*_code`` columns of
     one run recorded, compared word by word with that run's outputs: how far
     two architectures differ on identical inputs, in LSB of the Q2.14 output
     word (4 A / 2^14 = 0.244 mA for the forward transform, 16 V / 2^14 =
-    0.977 mV for the inverse).
+    0.977 mV for the inverse).  The share of differing outputs is given per
+    transaction of the run, which weights each input by how often the
+    trajectory repeats it (at rest the input is zero for thousands of ticks),
+    and per distinct input (phase code and input pair).
 
 ``closed_loop_difference``
     Two runs of the loop compared tick by tick: whether every value column
@@ -111,6 +114,9 @@ def open_loop_difference(trace: Trace, other: str, drive) -> dict:
         mu, mv = park_int_vec(cfg, mode, theta, x, y)[:2]
         diff = np.maximum(np.abs(mu - u), np.abs(mv - v))
         counts = np.bincount(diff)
+        # Each distinct input once (the recorded outputs of an input are the same every time).
+        _, first = np.unique(np.stack([theta, x, y], axis=1), axis=0, return_index=True)
+        zero = (x == 0) & (y == 0)
         out[direction] = {
             "transactions": int(diff.size),
             "differing": int(np.count_nonzero(diff)),
@@ -118,8 +124,21 @@ def open_loop_difference(trace: Trace, other: str, drive) -> dict:
             "max_lsb": int(diff.max()),
             "lsb_si": lsb(getattr(drive, base_name)),
             "count_by_lsb": {str(k): int(n) for k, n in enumerate(counts) if n},
+            "zero_input": int(np.count_nonzero(zero)),
+            "zero_input_pct": 100.0 * np.count_nonzero(zero) / diff.size,
+            "distinct_inputs": int(first.size),
+            "distinct_differing": int(np.count_nonzero(diff[first])),
+            "distinct_differing_pct": 100.0 * np.count_nonzero(diff[first]) / first.size,
         }
     return out
+
+
+def input_peak_codes(trace: Trace) -> dict[str, int]:
+    """Largest magnitude of an input word (x or y) per direction over the run:
+    how much of the 16-bit word the trajectory used."""
+    return {direction: int(max(np.abs(trace[f"{direction}_x_code"]).max(),
+                               np.abs(trace[f"{direction}_y_code"]).max()))
+            for direction in ("fwd", "inv")}
 
 
 def closed_loop_difference(a: Trace, b: Trace) -> dict:
