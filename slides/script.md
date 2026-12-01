@@ -50,11 +50,11 @@ Cost at equal accuracy, every configuration synthesised at one 1.9 nanoseconds c
 
 Folding against pipelining at N = 14: the folded core keeps 0.52 times the area and 354 instead of 1,619 flip-flops at the same latency, but accepts a request only every 15 cycles. Per transform it spends 3.21 times the energy: it pays clock, registers and leakage for 15 cycles; a gate-level estimate. In the robot, where the core is almost always idle, it draws 0.29 times the power.
 
-## Slide 9: Without the four multipliers, the folded rotator needs 52.3 % less area than fold14
+## Slide 9: Rotating the vector itself removes the four multipliers: 52.3 % less area than fold14, but no faster clock
 
-*Budget 35 s; this text about 35 s. Claims: acc.rotator, arch.motivation, table.area_blocks, tech.rotator.*
+*Budget 35 s; this text about 34 s. Claims: acc.rotator, table.area_blocks, tech.rotator.*
 
-The measurements pointed at the multipliers: their stage limits the clock of every datapath core with one micro-rotation per clock, and they are over half of the table and folded cores. So, beyond the brief, we built a CORDIC that rotates the input vector itself, with no multiplier. The folded rotator needs 52.3 percent less area than fold14 and the pipelined one 24.1 percent less than pipe14, both 2 cycles shorter and no less accurate.
+Beyond the brief we built a known alternative: a CORDIC that rotates the input vector itself. The four multipliers go; a constant gain correction of the inputs remains, 49.8 percent of rfold14's area. The folded rotator needs 52.3 percent less area than fold14, the pipelined one 24.1 percent less than pipe14, both 2 cycles shorter and no less accurate. The clock did not improve: that correction's input path limits it.
 
 ## Slide 10: Unfolding cuts fold14's time per transform by 34.0 %, then reaches a plateau
 
@@ -86,7 +86,7 @@ The RTL is in the loop: a simulated motor and arm, every forward and inverse tra
 
 Under our conditions the table is the cheapest of the three engines and the pipelined CORDIC the largest. A lower II helps a stream of independent vectors: the pipelined core sustains 15.0 times the folded core's rate. One feedback loop cannot use it: it waits for two dependent transforms per tick. Even latency does not matter here: every core tracks the same, and the slowest would limit the loop only at 278 times the robot's rate.
 
-## Slide 15: Folding trades area for throughput here as in the published architectures
+## Slide 15: Folding saves area at the cost of throughput, here as in the published architectures
 
 *Budget 33 s; this text about 33 s. Claims: rw.folding, rw.rom.*
 

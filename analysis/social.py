@@ -32,6 +32,8 @@ from analysis.media_numbers import (EMOJI_RE, HASHTAG_RE, X_LIMIT, Number, plain
 SOCIAL = "social"
 REPO = "https://github.com/[YOUR-GITHUB-NAME]/park-transform-cordic"
 PLACEHOLDERS = ("[COURSE NAME]", "[TEAMMATES TO CREDIT]", "[YOUR-GITHUB-NAME]")
+# what only the student can say: their own part beside the AI agent's (the LinkedIn drafts must carry it)
+OWN_PART = "[WHAT I DID MYSELF]"
 THREAD_MIN, THREAD_MAX = 5, 7
 LINKEDIN_MIN_WORDS, LINKEDIN_MAX_WORDS = 150, 300
 MAX_HASHTAGS = 3
@@ -54,12 +56,12 @@ class Post:
 
 THREAD = [
     Post("docs/media/hero.png",
-         "1/5 Course project ([COURSE NAME]): one fixed-point Park transform for robot-joint motor control in "
-         "five architectures, each taken from SystemVerilog RTL to routed layout (32 nm educational library). An "
-         "AI coding agent, Claude Code, wrote the code under my direction.",
-         "1/5 [COURSE NAME] 期末專題：替機器人關節馬達控制器做一個定點數 Park 轉換，用 SystemVerilog 寫成五種"
-         "硬體架構，每一種都從 RTL 做到 32 奈米教學元件庫的佈局繞線。程式碼由 AI 程式開發代理 Claude Code "
-         "在我的指導下撰寫。",
+         "1/5 Course project ([COURSE NAME]): a fixed-point Park transform for robot-joint motor control in five "
+         "architectures, RTL to routed layout (32 nm). Claude Code, an AI coding agent, designed, wrote and analysed "
+         "it under our direction; EDA tools measured it.",
+         "1/5 [COURSE NAME] 期末專題：替機器人關節馬達控制器做一個定點數 Park 轉換，五種硬體架構，從 "
+         "SystemVerilog RTL 做到 32 奈米元件庫的佈局繞線。設計、程式、分析和這些草稿都由 AI 程式開發代理 "
+         "Claude Code 在我們的指導下完成；量測由 EDA 工具執行。",
          {"pnr.closure": "every default design closes after layout"}),
     Post("docs/media/design_space.png",
          "2/5 Area vs time per transform, {rq1.target:n_all|int} configurations. Of those accurate "
@@ -88,17 +90,17 @@ THREAD = [
                             "stream the pipelined core sustains more than ten times the folded core's rate",
           "rq2.loop": "although their II differs"}),
     Post("docs/media/rotator.png",
-         "4/5 Beyond the brief: a CORDIC that rotates the current vector itself needs no multipliers. A known "
-         "technique; here it cut cell area by {tech.rotator:rfold14_area_pct|apct1} (folded) and "
-         "{tech.rotator:rpipe14_area_pct|apct1} (pipelined), saved {tech.rotator:rfold14_latency_less|int} cycles "
-         "and kept the accuracy. The clock did not improve: a tie, set by the input path.",
-         "4/5 題目之外：讓 CORDIC 直接旋轉電流向量，就不需要乘法器。這是已知的技術；在這裡它讓摺疊式核心的面積"
-         "少了 {tech.rotator:rfold14_area_pct|apct1}、管線化少了 {tech.rotator:rpipe14_area_pct|apct1}，延遲少 "
-         "{tech.rotator:rfold14_latency_less|int} 個週期，精度沒有變差。時脈沒有變快：在誤差內打平，由輸入路徑"
-         "決定。",
-         {"tech.rotator": "removing the multipliers makes both schedules smaller beyond the variation, two cycles "
-                          "shorter, lower in energy per transform and no less accurate at N = 14; the rotators' "
-                          "clock ties with the multiplier cores' and is limited by the input path"}),
+         "4/5 Beyond the brief: a CORDIC that rotates the vector itself, a known technique, swaps the four "
+         "multipliers for a constant gain correction. Here it cut cell area by {tech.rotator:rfold14_area_pct|apct1} "
+         "(folded) and {tech.rotator:rpipe14_area_pct|apct1} (pipelined), same accuracy. The clock did not improve: "
+         "the input scaling sets it.",
+         "4/5 題目之外：讓 CORDIC 直接旋轉電流向量，就不需要一般的乘法器，只剩一個常數增益校正。這是已知的技術；"
+         "在這裡它讓摺疊式核心的面積少了 {tech.rotator:rfold14_area_pct|apct1}、管線化少了 "
+         "{tech.rotator:rpipe14_area_pct|apct1}，精度沒有變差。時脈沒有變快：輸入端的縮放決定了它。",
+         {"tech.rotator": "replacing the four multipliers by a constant gain correction makes both schedules "
+                          "smaller beyond the variation, two cycles shorter, lower in energy per transform and no "
+                          "less accurate at N = 14; the rotators' clock ties with the multiplier cores' and is limited "
+                          "by the input path, and after layout the folded rotator closes last"}),
     Post("",
          "5/5 Checks and limits: {ver.regression:vcs_tx|int} RTL transactions, {ver.regression:mismatches|int} "
          "mismatches against bit-exact models. Power and energy are tool estimates; one slow process corner, one robot "
@@ -115,38 +117,38 @@ THREAD = [
 
 LINKEDIN_EN = """\
 Does a robot joint's current loop need a pipelined transform? Here, no.
-I took one fixed-point Park transform through five hardware architectures, from SystemVerilog RTL to routed layout, and measured what each one costs.
+Our term project for [COURSE NAME] took one fixed-point Park transform through five hardware architectures, from SystemVerilog RTL to routed layout, and measured what each costs. Team: [TEAMMATES TO CREDIT].
 
-This was my term project for [COURSE NAME], with [TEAMMATES TO CREDIT]. Results (SAED 32 nm library):
+Results (SAED 32 nm library):
 
-• Loop against stream. With the RTL in the current loop of a simulated robot arm, the folded CORDIC (a new input every {ans.throughput:ii_fold14|int} cycles) and the pipelined one (every cycle) left identical traces. Only a stream of independent vectors gains, at {ans.throughput:ratio|x1} the rate. At the robot's {ans.conditions:rate_khz|khz} tick not even latency limits the loop.
-• Cost at equal accuracy ({rq1.target:target|pu} peak error), after synthesis at {ans.conditions:period|ns3}: the cheapest passing sine table is {rq1.brief_order:lut|area}, every passing folded CORDIC {rq1.brief_order:fold_min|areak} to {rq1.brief_order:fold_max|area}, the cheapest pipelined CORDIC {rq1.brief_order:pipe|area}. The order is not general: at {ans.cost_conditions:p_hi|ns1} the table and folded CORDIC tie, and at half the target the folded CORDIC is smallest.
-• Smaller is not lower energy: the folded CORDIC has {tech.folding:fold_area_ratio|x2} the pipelined one's area but spends {tech.folding:fold_energy_post|x2} its energy per transform after layout, though at the robot's duty it draws {tech.folding:fold_duty_power|x2} the power before layout (tool estimates).
-• Rotating the current vector with the CORDIC itself, a known technique, removes the four multipliers: {tech.rotator:rfold14_area_pct|spct1} area folded, {tech.rotator:rpipe14_area_pct|spct1} pipelined, no loss of accuracy. The clock did not improve; the input path sets it.
+• Loop against stream. With the RTL in the current loop of a simulated robot arm, a folded CORDIC (a new input every {ans.throughput:ii_fold14|int} cycles) and a pipelined one (every cycle) left identical traces. Only a stream of independent vectors gains, at {ans.throughput:ratio|x1} the rate. At the robot's {ans.conditions:rate_khz|khz} tick not even latency limits the loop.
+• Cost at equal accuracy ({rq1.target:target|pu} peak error), after synthesis at {ans.conditions:period|ns3}: cheapest passing sine table {rq1.brief_order:lut|area}, every passing folded CORDIC {rq1.brief_order:fold_min|areak} to {rq1.brief_order:fold_max|area}, cheapest pipelined CORDIC {rq1.brief_order:pipe|area}. Not general: at {ans.cost_conditions:p_hi|ns1} the table and folded CORDIC tie, and at half the target the folded CORDIC is smallest.
+• Smaller is not lower energy: the folded CORDIC has {tech.folding:fold_area_ratio|x2} the pipelined one's area but spends {tech.folding:fold_energy_post|x2} its energy per transform after layout (tool estimates).
+• Rotating the current vector with the CORDIC itself, a known technique, replaces the four multipliers by a constant gain correction: {tech.rotator:rfold14_area_pct|spct1} area folded, {tech.rotator:rpipe14_area_pct|spct1} pipelined, same accuracy. The clock did not improve.
 • {ver.regression:vcs_tx|int} RTL transactions, {ver.regression:mismatches|int} mismatches against bit-exact models.
 
 Limits: one slow library corner, power from tools, one robot trajectory using a small part of the input range.
 
-Claude Code, an AI coding agent, wrote the RTL, scripts and analysis under my direction; every number comes from running that code with the EDA tools, and links to its CSV: """ + REPO + """
+How it was made: Claude Code, an AI coding agent, wrote the design contract, RTL, scripts, analysis and these drafts under our direction; the measurements come from running that code with Synopsys and Cadence tools. My own part: [WHAT I DID MYSELF]. Every number links to its CSV: """ + REPO + """
 
 #VLSI #DigitalDesign #MotorControl
 """
 
 LINKEDIN_ZH = """\
-機器人關節的電流迴路，需要管線化的座標轉換嗎？我量到的答案是：不需要。
-我把同一個定點數 Park 轉換做成五種硬體架構，從 SystemVerilog RTL 一路做到佈局繞線，量測每一種的代價。
+機器人關節的電流迴路，需要管線化的座標轉換嗎？在這裡，不需要。
+我們在 [COURSE NAME] 的期末專題，把同一個定點數 Park 轉換做成五種硬體架構，從 SystemVerilog RTL 一路做到佈局繞線，量測每一種的代價。團隊：[TEAMMATES TO CREDIT]。
 
-這是我在 [COURSE NAME] 的期末專題，和 [TEAMMATES TO CREDIT] 一起完成。結果如下（SAED 32 奈米元件庫）：
+結果（SAED 32 奈米教學元件庫）：
 
-• 迴路與串流。把 RTL 接進模擬機械手臂的電流迴路，摺疊式 CORDIC（每 {ans.throughput:ii_fold14|int} 個週期收一筆輸入）和管線化（每個週期一筆）留下完全相同的軌跡：每個控制週期都要等兩個前後相依的轉換。只有獨立向量的串流受益，速率是 {ans.throughput:ratio|x1}。在機器人 {ans.conditions:rate_khz|khz} 的控制頻率下，連延遲都不會限制迴路。
-• 精度相同（峰值誤差 {rq1.target:target|pu}）時的面積，合成時脈限制 {ans.conditions:period|ns3}：達標的正弦查表最小 {rq1.brief_order:lut|area}，達標的摺疊式 CORDIC 都在 {rq1.brief_order:fold_min|areak} 到 {rq1.brief_order:fold_max|area}，管線化 CORDIC 最小 {rq1.brief_order:pipe|area}。這個順序不是通則：時脈放寬到 {ans.cost_conditions:p_hi|ns1} 時查表和摺疊式 CORDIC 打平，精度目標減半時摺疊式 CORDIC 最小。
-• 面積小不代表能量低：摺疊式 CORDIC 面積是管線化的 {tech.folding:fold_area_ratio|x2}，佈局後每次轉換的能量卻是 {tech.folding:fold_energy_post|x2}；不過在機器人的工作週期下，它佈局前的平均功耗只有 {tech.folding:fold_duty_power|x2}（皆為工具估計值）。
-• 讓 CORDIC 直接旋轉電流向量（已知的技術），可以拿掉四個乘法器：摺疊式面積 {tech.rotator:rfold14_area_pct|spct1}、管線化 {tech.rotator:rpipe14_area_pct|spct1}，精度沒有變差。時脈沒有變快，由輸入路徑決定。
+• 迴路與串流。把 RTL 接進模擬機械手臂的電流迴路，摺疊式 CORDIC（每 {ans.throughput:ii_fold14|int} 個週期收一筆輸入）和管線化（每個週期一筆）留下完全相同的軌跡。只有獨立向量的串流受益，速率是 {ans.throughput:ratio|x1}。在機器人 {ans.conditions:rate_khz|khz} 的控制頻率下，連延遲都不會限制迴路。
+• 精度相同（峰值誤差 {rq1.target:target|pu}）時的面積，合成時脈限制 {ans.conditions:period|ns3}：達標的正弦查表最小 {rq1.brief_order:lut|area}，達標的摺疊式 CORDIC 都在 {rq1.brief_order:fold_min|areak} 到 {rq1.brief_order:fold_max|area}，管線化 CORDIC 最小 {rq1.brief_order:pipe|area}。這不是通則：時脈放寬到 {ans.cost_conditions:p_hi|ns1} 時查表和摺疊式 CORDIC 打平，精度目標減半時摺疊式 CORDIC 最小。
+• 面積小不代表能量低：摺疊式 CORDIC 面積是管線化的 {tech.folding:fold_area_ratio|x2}，佈局後每次轉換的能量卻是 {tech.folding:fold_energy_post|x2}（工具估計值）。
+• 讓 CORDIC 直接旋轉電流向量（已知的技術），四個乘法器換成一個常數增益校正：摺疊式面積 {tech.rotator:rfold14_area_pct|spct1}、管線化 {tech.rotator:rpipe14_area_pct|spct1}，精度相同。時脈沒有變快。
 • {ver.regression:vcs_tx|int} 筆 RTL 交易，與位元精確模型比對 {ver.regression:mismatches|int} 筆不符。
 
 限制：只有一個慢速製程角，功耗與能量是工具估計，機器人只跑一條軌跡，只用到輸入範圍的一小部分。
 
-RTL、腳本與分析由 AI 程式開發代理 Claude Code 在我的指導下撰寫；每個數字都是用 EDA 工具執行這些程式得到的，並連到它的來源 CSV：""" + REPO + """
+怎麼做出來的：設計規格、RTL、腳本、分析和這些草稿，都由 AI 程式開發代理 Claude Code 在我們的指導下撰寫；量測結果則是用 Synopsys 與 Cadence 工具執行這些程式得到的。我自己負責的部分：[WHAT I DID MYSELF]。每個數字都連到來源 CSV：""" + REPO + """
 
 #VLSI #DigitalDesign #MotorControl
 """
@@ -158,11 +160,11 @@ LINKEDIN_BASIS = {
     "rq1.brief_order": "at comparable accuracy the brief's three architectures order lut < fold < pipe in area",
     "ans.cost_conditions": "the area order of the brief's architectures depends on the conditions",
     "tech.folding": "folding (resource sharing) makes the core smaller beyond the variation at equal latency and "
-                    "raises the energy per transform, post-synthesis and post-route; at the robot duty the folded "
-                    "core draws less power",
-    "tech.rotator": "removing the multipliers makes both schedules smaller beyond the variation, two cycles "
-                    "shorter, lower in energy per transform and no less accurate at N = 14; the rotators' clock "
-                    "ties with the multiplier cores' and is limited by the input path",
+                    "raises the energy per transform, post-synthesis and post-route",
+    "tech.rotator": "replacing the four multipliers by a constant gain correction makes both schedules "
+                          "smaller beyond the variation, two cycles shorter, lower in energy per transform and no "
+                          "less accurate at N = 14; the rotators' clock ties with the multiplier cores' and is limited "
+                          "by the input path, and after layout the folded rotator closes last",
     "ver.regression": "the regression found no mismatch, loss, duplicate or stale result on either simulator",
     "lim.estimates": "power and energy are tool estimates",
     "lim.scope": "the robot loop exercises a small part of the input word",
@@ -252,6 +254,8 @@ def rule_problems(d: Drafts) -> list[str]:
         for ph in PLACEHOLDERS:
             if ph not in whole:
                 out.append(f"{where}: placeholder {ph} missing")
+        if dr.kind == "linkedin" and OWN_PART not in whole:
+            out.append(f"{where}: placeholder {OWN_PART} missing: the student's own part beside the AI agent's")
         if not re.search(r"\bAI\b", whole) or AI_SENTENCE[dr.lang] not in whole:
             out.append(f"{where}: does not say that an AI coding agent (Claude Code) wrote the code")
         if REPO not in whole:
@@ -341,7 +345,8 @@ def readme_md(d: Drafts) -> str:
         "| `linkedin_en.md`, `linkedin_zh.md` | the LinkedIn post in English and Traditional Chinese |",
         "| `numbers.md` | every number of the drafts with its claim, kind, stage and source |", "",
         "Placeholders to replace: `[COURSE NAME]` (the course name as you want it written), `[TEAMMATES TO "
-        "CREDIT]`, `[YOUR-GITHUB-NAME]` (in the repository link). X counts a link as 23 characters whatever its "
+        "CREDIT]`, `[YOUR-GITHUB-NAME]` (in the repository link), and in the LinkedIn drafts `[WHAT I DID MYSELF]` "
+        "(your own part; the AI agent's part is stated beside it). X counts a link as 23 characters whatever its "
         "length; a placeholder is counted as written, so recheck a post's length if what replaces it is longer.", "",
         "Rules checked: a thread of 5 to 7 posts, each within 280 characters as X counts them (a CJK character "
         "counts 2); the first post stands alone with the hero image and says that this is a course project built "

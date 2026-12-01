@@ -1007,33 +1007,45 @@ def _unfold_pipelined(ctx):
 
 
 @claim("tech.rotator", "tech", MIXED, "syn",
-       [DESIGNS + ": syn_common_area_um2, cyc_latency_cycles, gls_energy_per_transform_pj, "
-        "pnr_energy_per_transform_pj, acc_peak_err_pu, syn_ach_period_ns, syn_ach_limiting_class",
-        "results/synth/variation.csv"],
-       "removing the multipliers makes both schedules smaller beyond the variation, two cycles shorter, lower in "
-       "energy per transform and no less accurate at N = 14; the rotators' clock ties with the multiplier cores' "
-       "and is limited by the input path")
+       [DESIGNS + ": syn_common_area_um2, syn_common_area_input_scaling_um2, cyc_latency_cycles, "
+        "gls_energy_per_transform_pj, pnr_energy_per_transform_pj, acc_peak_err_pu, syn_ach_period_ns, "
+        "syn_ach_limiting_class, pnr_achieved_period_ns", "results/synth/variation.csv"],
+       "replacing the four multipliers by a constant gain correction makes both schedules smaller beyond the "
+       "variation, two cycles shorter, lower in energy per transform and no less accurate at N = 14; the rotators' "
+       "clock ties with the multiplier cores' and is limited by the input path, and after layout the folded rotator "
+       "closes last")
 def _rotator(ctx):
     parts, holds, vals = [], True, {}
     for r, m in (("rfold14", "fold14"), ("rpipe14", "pipe14")):
         da = 100 * (ctx.v(r, "syn_common_area_um2") / ctx.v(m, "syn_common_area_um2") - 1)
         e1, e2 = ratio_val(ctx, r, m, "gls_energy_per_transform_pj"), ratio_val(ctx, r, m, "pnr_energy_per_transform_pj")
         dl = ctx.v(m, "cyc_latency_cycles") - ctx.v(r, "cyc_latency_cycles")
+        scale = 100 * ctx.v(r, "syn_common_area_input_scaling_um2") / ctx.v(r, "syn_common_area_um2")
         holds &= (da < 0 and not is_tie(ctx.v(r, "syn_common_area_um2"), ctx.v(m, "syn_common_area_um2"), ctx.th.area_pct)
                   and e1 < 1 and e2 < 1 and dl > 0 and ctx.v(r, "acc_peak_err_pu") <= ctx.v(m, "acc_peak_err_pu")
                   and is_tie(ctx.v(r, "syn_ach_period_ns"), ctx.v(m, "syn_ach_period_ns"), ctx.th.period_pct)
                   and "in2reg" in ctx.row(r)["syn_ach_limiting_class"])
         vals.update({f"{r}_area_pct": da, f"{r}_latency_less": dl, f"{r}_energy_pre": e1, f"{r}_energy_post": e2,
-                     f"{r}_period": ctx.v(r, "syn_ach_period_ns"), f"{m}_period": ctx.v(m, "syn_ach_period_ns")})
+                     f"{r}_period": ctx.v(r, "syn_ach_period_ns"), f"{m}_period": ctx.v(m, "syn_ach_period_ns"),
+                     f"{r}_scaling_pct": scale, f"{r}_pnr_period": ctx.v(r, "pnr_achieved_period_ns"),
+                     f"{m}_pnr_period": ctx.v(m, "pnr_achieved_period_ns")})
         parts.append(f"{r} against {m}: area {pct(da)}, latency {cnt(dl, 'cycles')} shorter, energy per transform "
                      f"x{times(e1)} before and x{times(e2)} after layout (estimates), clock "
                      f"{ns(ctx.v(r, 'syn_ach_period_ns'))} against {ns(ctx.v(m, 'syn_ach_period_ns'))}, a tie")
+    pnr = {c: float(ctx.row(c)["pnr_achieved_period_ns"]) for c in DEFAULTS_ORDER}
+    last = [c for c in DEFAULTS_ORDER if pnr[c] == max(pnr.values())]
+    holds &= last == ["rfold14"]
     abl = [ctx.row(c) for c in ("rfold14-inputs0", "rpipe14-inputs0")]
-    text = ("Rotating the input vector itself instead of a unit vector removes the coefficient datapath and its "
-            "four multipliers. " + "; ".join(parts) + ". The rotators' clock is set by the input path through the "
-            "gain compensation: with every input path untimed, another constraint set, "
+    text = ("Rotating the input vector itself instead of a unit vector, as a rotation-mode CORDIC does (a known "
+            "technique: the Rotate configuration of [2], [3]), removes the coefficient datapath and its four general "
+            "multipliers; the CORDIC gain is then corrected by multiplying both inputs by a constant, which synthesis "
+            "builds from shifts and adds. " + "; ".join(parts) + ". That input scaling takes "
+            f"{pct(vals['rfold14_scaling_pct'])} of rfold14's area and {pct(vals['rpipe14_scaling_pct'])} of "
+            "rpipe14's, and its path from the pins sets the rotators' clock: with every input path untimed, another "
+            "constraint set, "
             + names(f"{a['base_config']} closes at {ns(ctx.v(a['config'], 'syn_ach_period_ns'))}" for a in abl)
-            + ".")
+            + f". After layout rfold14 closes last of the five, at {ns(vals['rfold14_pnr_period'])} against "
+              f"{ns(vals['fold14_pnr_period'])} for fold14 (lim.ladder).")
     vals.update({f"{a['base_config']}_untimed": ctx.v(a["config"], "syn_ach_period_ns") for a in abl})
     return holds, text, vals
 

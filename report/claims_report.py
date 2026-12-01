@@ -402,20 +402,29 @@ def _dominant(ctx):
 
 
 @claim("acc.rotator", "acc", MEASURED, "rtl_accuracy",
-       [ROT_VS_CORDIC + ": n_iter, more_accurate, difference_half_output_lsb, stimulus_identical"],
+       [ROT_VS_CORDIC + ": n_iter, more_accurate, difference_half_output_lsb, difference_axis_half_output_lsb, "
+        "difference_disk_half_output_lsb, difference_aimed_half_output_lsb, lower_on_*, stimulus_identical"],
        "on identical stimulus the rotator is more accurate than the multiplier CORDIC at N = 12, 14 and 16 and tied "
        "with it at N = 8 and 10")
 def _acc_rotator(ctx):
     rows = {int(r["n_iter"]): r for r in ctx.csv(ROT_VS_CORDIC)}
     better = [n for n, r in rows.items() if r["more_accurate"] == "rotator"]
     tie = [n for n, r in rows.items() if r["more_accurate"].startswith("tie")]
-    holds = set(better) == {12, 14, 16} and set(tie) == {8, 10}
-    big = max((ctx.cv(ROT_VS_CORDIC, rows[n], "difference_half_output_lsb") for n in better), key=float)
+    sets = ("lower_on_axis_sweep", "lower_on_unit_disk", "lower_on_aimed", "lower_on_combined")
+    holds = (set(better) == {12, 14, 16} and set(tie) == {8, 10}
+             and all(rows[n][k] == "rotator" for n in better for k in sets)
+             and all(rows[n]["stimulus_identical"] == "yes" for n in rows))
+    comb = [ctx.cv(ROT_VS_CORDIC, rows[n], "difference_half_output_lsb") for n in better]
+    per_set = [(ctx.cv(ROT_VS_CORDIC, rows[n], c), n) for n in better for c in
+               ("difference_axis_half_output_lsb", "difference_disk_half_output_lsb", "difference_aimed_half_output_lsb")]
+    big, big_n = max(per_set, key=lambda t: float(t[0]))
     text = (f"Rotator against multiplier CORDIC on identical stimulus: at N = {names(str(n) for n in sorted(better))} "
-            f"the rotator has the lower peak on every stimulus set, by up to {num(big, '+.3f')} half output LSB; at "
+            f"the rotator has the lower peak on every stimulus set; its combined peak is "
+            f"{num(min(comb, key=float), '.3f')} to {num(max(comb, key=float), '.3f')} half output LSB lower, and "
+            f"on a single set the difference reaches {num(big, '.3f')} (N = {big_n}). At "
             f"N = {names(str(n) for n in sorted(tie))} the order changes from set to set, a tie. Both turn by the "
             f"same residual angle; the CORDIC adds the rounding of its coefficients to 16 fractional bits.")
-    return holds, text, {}
+    return holds, text, {"comb_min": min(comb, key=float), "comb_max": max(comb, key=float), "set_max": big}
 
 
 @claim("acc.clipping", "acc", MEASURED, "rtl_accuracy",
@@ -922,7 +931,7 @@ def _lut_table(ctx):
 
 @claim("rw.folding", "rw", MEASURED, "syn",
        [DESIGNS + ": syn_common_area_um2, cyc_ii_cycles", "results/synth/variation.csv"],
-       "folding trades area for throughput in these standard-cell implementations as in the published ones")
+       "folding saves area at the cost of throughput in these standard-cell implementations as in the published ones")
 def _rw_folding(ctx):
     parts, holds = [], True
     for f, p in PAIRS_SCHEDULE:
@@ -930,8 +939,7 @@ def _rw_folding(ctx):
         holds &= r < 1 and not is_tie(ctx.v(f, "syn_common_area_um2"), ctx.v(p, "syn_common_area_um2"), ctx.th.area_pct)
         parts.append(f"{f} needs x{times(r)} of {p}'s area at II {ctx.s(f, 'cyc_ii_cycles')} against "
                      f"{ctx.s(p, 'cyc_ii_cycles')}")
-    text = ("Folding trades area for throughput in our standard-cell implementations as in the published ones: at "
-            "the common clock " + "; ".join(parts) + ".")
+    text = ("At the common clock " + "; ".join(parts) + ".")
     return holds, text, {**{f"{f}_area_ratio": ratio_val(ctx, f, p, "syn_common_area_um2") for f, p in PAIRS_SCHEDULE},
                          **{f"{c}_ii": ctx.v(c, "cyc_ii_cycles") for f, p in PAIRS_SCHEDULE for c in (f, p)}}
 

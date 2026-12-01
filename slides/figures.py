@@ -534,6 +534,96 @@ def fig_blocks(fx: FigCtx, size):
     return fig
 
 
+def _reg(ax, x, y, w, h, label, fc="#d9d9d9", hatch=None, size=16):
+    """A register: a filled box with a clock triangle on its lower edge."""
+    ax.add_patch(Rectangle((x - w / 2, y - h / 2), w, h, fc=fc, ec=INK, lw=1.6, hatch=hatch))
+    t = 0.11
+    ax.add_patch(plt.Polygon([(x - t, y - h / 2), (x + t, y - h / 2), (x, y - h / 2 + t * 1.2)], closed=True,
+                             fc="white", ec=INK, lw=1.2))
+    ax.text(x, y + 0.06, label, ha="center", va="center", fontsize=size, color=INK, linespacing=1.1)
+
+
+def _mux(ax, x, y, h=0.9, w=0.32):
+    ax.add_patch(plt.Polygon([(x - w / 2, y + h / 2), (x + w / 2, y + h / 2 - 0.14), (x + w / 2, y - h / 2 + 0.14),
+                              (x - w / 2, y - h / 2)], closed=True, fc="white", ec=INK, lw=1.6))
+
+
+ROT_LIGHT = "#d7cff8"
+ROT_DARK = "#6a4ce2"
+ROT_BLOCKS = [("four multipliers", ACCENT), ("rest of datapath", "#f6c4c4"), ("angle engine", "#aaaaaa"),
+              ("gain correction", "#b7a8f2"), ("rotation", ROT_DARK), ("other", "#dddddd")]
+
+
+def rotator_blocks(fx: FigCtx, cfg: str) -> list[float]:
+    """Cell area of ``cfg`` split as ROT_BLOCKS (the input-scaling cone of a rotator is its gain correction)."""
+    r = fx.row(cfg)
+
+    def g(col):
+        return float(fx.v(cfg, col)) if r.get(col, "") not in ("", None) else 0.0
+    tot = g("syn_common_area_um2")
+    mult, dp, eng, rot = (g("syn_common_area_multipliers_um2"), g("syn_common_area_datapath_um2"),
+                          g("syn_common_area_engine_um2"), g("syn_common_area_rotator_um2"))
+    gain = g("syn_common_area_input_scaling_um2") if rot else 0.0
+    other = tot - dp - eng - rot
+    if other < -0.01 * tot or gain > rot:
+        raise ValueError(f"{cfg}: the blocks do not add up ({other:.1f} µm²)")
+    return [mult, dp - mult, eng, gain, rot - gain, max(other, 0.0)]
+
+
+def fig_rotator(fx: FigCtx, size):
+    """Left: the folded rotator at register level. Right: where the area goes, CORDIC against rotator."""
+    W, H = size
+    fig, ax = _canvas(size)
+    fx.claims |= {"tech.rotator", "table.area_blocks"}
+    ax.text(0.05, H - 0.12, "Folded rotator (rfold14), registers shaded", fontsize=17, fontweight="bold", va="top")
+    yt, yb = H - 1.15, 0.95
+    ax.text(0.05, yt, "x, y", fontsize=17, va="center")
+    _box(ax, 2.07, yt, 1.75, 0.78, "× X0, a constant\n(gain correction)", fc=ROT_LIGHT, ec=ROT_DARK)
+    _arrow(ax, (0.55, yt), (1.19, yt))
+    ax.text(0.05, yb, "θ, mode", fontsize=17, va="center")
+    _box(ax, 2.07, yb, 1.75, 0.62, "quadrant, z0", fc="white")
+    _arrow(ax, (0.93, yb), (1.19, yb))
+    tx, ty = 3.3, (yt + yb) / 2 + 0.2
+    _box(ax, tx, ty, 0.78, 0.62, "¼ turn", fc="white")
+    _arrow(ax, (2.95, yt), (tx - 0.39, ty + 0.2))
+    _arrow(ax, (2.95, yb), (tx - 0.39, ty - 0.2))
+    mx, my = 4.0, ty
+    _mux(ax, mx, my)
+    _arrow(ax, (tx + 0.39, my), (mx - 0.16, my))
+    _reg(ax, 4.62, my, 0.62, 1.15, "x\ny\nz")
+    _arrow(ax, (mx + 0.16, my), (4.31, my))
+    _box(ax, 5.68, my, 1.0, 0.9, "1 micro-\nrotation", fc=ROT_LIGHT, ec=ROT_DARK)
+    _arrow(ax, (4.93, my), (5.18, my))
+    ax.add_patch(FancyArrowPatch((5.68, my + 0.45), (mx - 0.02, my + 0.42), connectionstyle="arc3,rad=0.45",
+                                 arrowstyle="-|>", mutation_scale=16, color=ROT_DARK, lw=1.8))
+    ax.text(4.85, my + 1.02, "N times", ha="center", va="bottom", fontsize=16, color=INK2)
+    _box(ax, 4.62, 0.42, 1.15, 0.55, "round, sat.", fc="white")
+    _arrow(ax, (4.62, my - 0.58), (4.62, 0.70))
+    _reg(ax, 5.85, 0.42, 0.62, 0.55, "u v", size=16)
+    _arrow(ax, (5.2, 0.42), (5.54, 0.42))
+    ax.plot([6.45, 6.45], [0.15, H - 0.15], color=GRID, lw=2)
+    # right: area split
+    a = fig.add_axes((7.85 / W, 1.32 / H, (W - 8.4) / W, (H - 1.75) / H))
+    cfgs = ["rpipe14", "pipe14", "rfold14", "fold14"]
+    for y, cfg in enumerate(cfgs):
+        left = 0.0
+        for (name, col), v in zip(ROT_BLOCKS, rotator_blocks(fx, cfg)):
+            if v > 0:
+                a.barh(y, v / 1e3, left=left, height=0.62, color=col, edgecolor="white", lw=1.2)
+                left += v / 1e3
+        a.text(left + 0.5, y, f"{float(fx.v(cfg, 'syn_common_area_um2')) / 1e3:.1f}", va="center", fontsize=16)
+    a.set_yticks(range(len(cfgs)), cfgs)
+    a.tick_params(axis="y", length=0, labelcolor=INK, labelsize=17)
+    a.grid(axis="y", visible=False)
+    a.set_xlim(0, 44)
+    a.set_title("Cell area, thousand µm² (common clock)", pad=6)
+    from matplotlib.patches import Patch
+    fig.legend(handles=[Patch(color=c, label=n) for n, c in ROT_BLOCKS], loc="lower left", ncol=3, frameon=False,
+               bbox_to_anchor=(6.6 / W, -0.03), handlelength=0.8, columnspacing=0.7, fontsize=16,
+               labelspacing=0.15, handletextpad=0.4)
+    return fig
+
+
 # =========================================================================
 # 10. Unfolding
 # =========================================================================
@@ -847,7 +937,8 @@ def robot_still(root: Path) -> tuple[bytes, dict]:
 FIGURES = {
     "question": fig_question, "transform": fig_transform, "architectures": fig_architectures,
     "verification": fig_verification, "accuracy": fig_accuracy, "area_accuracy": fig_area_accuracy,
-    "folding": fig_folding, "blocks": fig_blocks, "unfolding": fig_unfolding, "power": fig_power,
+    "folding": fig_folding, "blocks": fig_blocks, "rotator": fig_rotator, "unfolding": fig_unfolding,
+    "power": fig_power,
     "layout": fig_layout, "answer": fig_answer, "rom_lead": fig_rom_lead, "clocks": fig_clocks,
 }
 NEEDS_ROOT = {"layout"}
@@ -871,6 +962,11 @@ ALT = {
                "energy per transform and power at the robot's duty.",
     "blocks": "Stacked bar chart: cell area of the five designs split into the four multipliers, the rest of the "
               "datapath, the sine ROMs, the angle engine and the rotator.",
+    "rotator": "Register-level diagram of the folded rotator: inputs scaled by a constant gain correction, a quarter "
+               "turn, a multiplexer into the x, y, z register, one micro-rotation fed back N times, rounding and the "
+               "output register; beside it, the cell area of fold14, rfold14, pipe14 and rpipe14 split into the "
+               "four multipliers, the rest of the datapath, the CORDIC angle engine, the gain correction, the "
+               "rotation and other logic.",
     "unfolding": "Two line charts against UNROLL: time per transform of fold14 and rfold14, and latency of one "
                  "transform for the four CORDIC kinds.",
     "power": "Bar chart of energy per transform of the five designs before and after layout, and a line chart of "

@@ -36,7 +36,9 @@ TEMPLATE = "report/REPORT.template.md"
 README = "README.md"
 RELATED = "docs/related_work.md"
 
-PLACEHOLDER = re.compile(r"\{\{(claim|table|appendix|stages|text)(?::([\w.]+))?\}\}")
+PLACEHOLDER = re.compile(r"\{\{(claim|table|appendix|stages|text|references)(?::([\w.]+))?\}\}")
+REFERENCES = "docs/references.md"
+CITATION = re.compile(r"(?<![\w`])\[(\d{1,2})\](?!\()")
 BLOCK = re.compile(r"(<!-- BEGIN generated: ([\w-]+)[^>]*-->\n)(.*?)(<!-- END generated: \2 -->)", re.S)
 
 
@@ -121,7 +123,7 @@ def stage_legend(ctx: Context, results: list[Result]) -> str:
 
 # ------------------------------------------------------------------- report
 
-def render_report(ctx: Context, results: list[Result], template: str) -> str:
+def render_report(ctx: Context, results: list[Result], template: str, root: Path = ROOT) -> str:
     R = by_id(results)
 
     def rep(m):
@@ -130,6 +132,8 @@ def render_report(ctx: Context, results: list[Result], template: str) -> str:
             return appendix(results)
         if kind == "stages":
             return stage_legend(ctx, results)
+        if kind == "references":
+            return m.group(0)
         if kind == "text":
             if cid not in TEXTS:
                 raise BuildError(f"{TEMPLATE}: unknown text {cid}")
@@ -137,7 +141,32 @@ def render_report(ctx: Context, results: list[Result], template: str) -> str:
         if cid not in R:
             raise BuildError(f"{TEMPLATE}: unknown claim {cid}")
         return table_md(R[cid], REPORT) if kind == "table" else cite(R[cid], REPORT)
-    return PLACEHOLDER.sub(rep, template)
+    out = PLACEHOLDER.sub(rep, template)
+    body = out.split("{{references}}")[0]
+    return out.replace("{{references}}", reference_list(sorted({int(n) for n in CITATION.findall(body)}), root))
+
+
+def reference_entries(root: Path = ROOT) -> dict[int, str]:
+    """Every entry of docs/references.md, its reading label and long links left to that file."""
+    text = (root / REFERENCES).read_text()
+    out = {}
+    for m in re.finditer(r"^\[(\d+)\] (.*?)(?:\n\n|\Z)", text, re.S | re.M):
+        e = " ".join(m.group(2).split())
+        e = e.split("**[")[0].strip()
+        e = re.sub(r"\[Online\]\. Available: \S+", "", e)
+        e = re.sub(r"\(accessed [^)]*\)", "", e)
+        e = re.sub(r"\s+", " ", e).strip()
+        e = re.sub(r"\.(?:\s*\.)+", ".", e).rstrip(".") + "."
+        out[int(m.group(1))] = e
+    return out
+
+
+def reference_list(numbers: list[int], root: Path = ROOT) -> str:
+    entries = reference_entries(root)
+    missing = [n for n in numbers if n not in entries]
+    if missing:
+        raise BuildError(f"{TEMPLATE}: cites {missing}, which {REFERENCES} does not list")
+    return "\n".join(f"- [{n}] {entries[n]}" for n in numbers)
 
 
 def used_claims(template: str) -> list[str]:
@@ -296,7 +325,7 @@ def render_all(root: Path = ROOT, ctx: Context | None = None) -> tuple[dict[str,
     results = evaluate(ctx)
     R = by_id(results)
     template = (root / TEMPLATE).read_text()
-    out = {REPORT: render_report(ctx, results, template)}
+    out = {REPORT: render_report(ctx, results, template, root)}
     readme = (root / README).read_text()
     out[README] = replace_blocks(readme, readme_blocks(R), README)
     related = (root / RELATED).read_text()

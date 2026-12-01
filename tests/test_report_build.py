@@ -198,3 +198,13 @@ def test_every_ring_caption_states_the_rule_the_pareto_code_applies(rendered):
     files, _ = rendered
     assert RING_RULE in files[REPORT]
     assert RING_RULE in (ROOT / "results/summary/README.md").read_text()
+
+
+def test_the_report_lists_every_reference_it_cites(rendered):
+    files, _ = rendered
+    text = files[REPORT]
+    body, refs = text.split("## References")[0], text.split("## References")[1].split("## Appendix")[0]
+    cited = {int(n) for n in build.CITATION.findall(body)}
+    listed = {int(n) for n in re.findall(r"^- \[(\d+)\]", refs, re.M)}
+    assert cited and cited == listed, (sorted(cited), sorted(listed))
+    assert ". ." not in refs

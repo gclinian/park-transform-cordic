@@ -205,29 +205,31 @@ SLIDES = [
     ),
     SlideText(
         "rotator", 35, "wide",
-        "Without the four multipliers, the folded rotator needs {tech.rotator:rfold14_area_pct|apct1} less area "
-        "than fold14",
-        lines=["The multiplier stage limits the clock in {arch.motivation:n_mult|int} of {arch.motivation:n_dp|int} "
-               "datapath cores with one micro-rotation per clock",
-               "Rotator (beyond the brief): a CORDIC that turns the input vector itself, no multiplier",
-               "rpipe14 is {tech.rotator:rpipe14_area_pct|apct1} smaller than pipe14; both rotators are "
-               "{tech.rotator:rfold14_latency_less|int} cycles shorter"],
-        figure="blocks",
-        basis={"arch.motivation": "fails first in every datapath core with one micro-rotation per clock",
-               "tech.rotator": "makes both schedules smaller beyond the variation, two cycles shorter",
+        "Rotating the vector itself removes the four multipliers: {tech.rotator:rfold14_area_pct|apct1} less area "
+        "than fold14, but no faster clock",
+        lines=["A known technique ([2], [3], [16]); only a constant gain correction of the inputs remains",
+               "rpipe14: {tech.rotator:rpipe14_area_pct|apct1} less than pipe14; both "
+               "{tech.rotator:rfold14_latency_less|int} cycles shorter, no less accurate",
+               "Clock {tech.rotator:rfold14_period|ns3} against {tech.rotator:fold14_period|ns3}, a tie, set by the "
+               "input path; after layout rfold14 closes last"],
+        figure="rotator",
+        basis={"tech.rotator": "makes both schedules smaller beyond the variation, two cycles shorter, lower in "
+                               "energy per transform and no less accurate at N = 14; the rotators' clock ties with "
+                               "the multiplier cores' and is limited by the input path, and after layout the folded "
+                               "rotator closes last",
                "acc.rotator": "more accurate than the multiplier CORDIC at N = 12, 14 and 16"},
-        notes_en="The measurements pointed at the multipliers: their stage limits the clock of every datapath core "
-                 "with one micro-rotation per clock, and they are over half of the table and folded cores. So, beyond "
-                 "the brief, we built a CORDIC "
-                 "that rotates the input vector itself, with no multiplier. The folded rotator needs "
-                 "{tech.rotator:rfold14_area_pct|apct1} less area than fold14 and the pipelined one "
+        notes_en="Beyond the brief we built a known alternative: a CORDIC that rotates the input vector itself. The "
+                 "four multipliers go; a constant gain correction of the inputs remains, "
+                 "{tech.rotator:rfold14_scaling_pct|pct1} of rfold14's area. The folded rotator needs "
+                 "{tech.rotator:rfold14_area_pct|apct1} less area than fold14, the pipelined one "
                  "{tech.rotator:rpipe14_area_pct|apct1} less than pipe14, both "
-                 "{tech.rotator:rfold14_latency_less|int} cycles shorter and no less accurate.",
-        notes_zh="量測結果指向乘法器：每週期做一次微旋轉、有資料路徑的核心，都是乘法器這一級限制時脈，它們也占了查表和摺疊式核心"
-                 "一半以上的面積。所以我們在題目之外，做了直接旋轉輸入向量、不用乘法器的 CORDIC。摺疊式旋轉器比 "
-                 "fold14 少了 {tech.rotator:rfold14_area_pct|apct1} 的面積，管線化的比 pipe14 少了 "
-                 "{tech.rotator:rpipe14_area_pct|apct1}，兩者都短了 {tech.rotator:rfold14_latency_less|int} 個"
-                 "週期，精度也沒有變差。",
+                 "{tech.rotator:rfold14_latency_less|int} cycles shorter and no less accurate. The clock did not "
+                 "improve: that correction's input path limits it.",
+        notes_zh="題目之外，我們做了一個已知的替代做法：直接旋轉輸入向量的 CORDIC。四個乘法器拿掉了，只剩輸入端的"
+                 "常數增益校正，占 rfold14 面積的 {tech.rotator:rfold14_scaling_pct|pct1}。摺疊式旋轉器比 fold14 "
+                 "少了 {tech.rotator:rfold14_area_pct|apct1} 的面積，管線化的比 pipe14 少了 "
+                 "{tech.rotator:rpipe14_area_pct|apct1}，兩者都短了 {tech.rotator:rfold14_latency_less|int} 個週期，"
+                 "精度也沒有變差。但時脈沒有變快，現在由這個校正的輸入路徑限制。",
     ),
     SlideText(
         "unfolding", 30, "wide",
@@ -352,13 +354,13 @@ SLIDES = [
     ),
     SlideText(
         "comparison", 33, "wide",
-        "Folding trades area for throughput here as in the published architectures",
+        "Folding saves area at the cost of throughput, here as in the published architectures",
         lines=["Table: the sine and cosine memory of [1]; CORDIC: word-serial and parallel forms of [2], [3]",
                "Ours are measurements of our RTL in standard cells: directions compare, numbers do not",
                "Without a RAM macro the table is logic, {rw.rom:rom_pct|pct1} of lut256; its lead is gone at "
                "{rw.rom:p_hi|ns3}"],
         figure="rom_lead",
-        basis={"rw.folding": "folding trades area for throughput",
+        basis={"rw.folding": "folding saves area at the cost of throughput",
                "rw.rom": "and not under the most relaxed one"},
         notes_en="Our table maps to the sine and cosine memory in Microsemi's diagram, our CORDICs to the "
                  "word-serial and parallel forms of Xilinx and Andraka. Their figures are FPGA resources, so we "

@@ -50,11 +50,11 @@ Park 轉換把靜止座標的電流向量轉到轉子座標，也就是把向量
 
 N = 14 時比較摺疊和管線化。摺疊式核心只用 0.52 倍的面積，正反器從 1,619 個降到 354 個，延遲相同，但每 15 個週期才收一筆請求。每次轉換的能量是 3.21 倍，因為時脈、暫存器和漏電都要付 15 個週期；這是閘級估計值。在幾乎一直閒置的機器人裡，它的功耗只有 0.29 倍。
 
-## 第 9 頁：Without the four multipliers, the folded rotator needs 52.3 % less area than fold14
+## 第 9 頁：Rotating the vector itself removes the four multipliers: 52.3 % less area than fold14, but no faster clock
 
-*時間預算 35 秒；本段約 36 秒。數字來源：acc.rotator, arch.motivation, table.area_blocks, tech.rotator。*
+*時間預算 35 秒；本段約 36 秒。數字來源：acc.rotator, table.area_blocks, tech.rotator。*
 
-量測結果指向乘法器：每週期做一次微旋轉、有資料路徑的核心，都是乘法器這一級限制時脈，它們也占了查表和摺疊式核心一半以上的面積。所以我們在題目之外，做了直接旋轉輸入向量、不用乘法器的 CORDIC。摺疊式旋轉器比 fold14 少了 百分之 52.3 的面積，管線化的比 pipe14 少了 百分之 24.1，兩者都短了 2 個週期，精度也沒有變差。
+題目之外，我們做了一個已知的替代做法：直接旋轉輸入向量的 CORDIC。四個乘法器拿掉了，只剩輸入端的常數增益校正，占 rfold14 面積的 百分之 49.8。摺疊式旋轉器比 fold14 少了 百分之 52.3 的面積，管線化的比 pipe14 少了 百分之 24.1，兩者都短了 2 個週期，精度也沒有變差。但時脈沒有變快，現在由這個校正的輸入路徑限制。
 
 ## 第 10 頁：Unfolding cuts fold14's time per transform by 34.0 %, then reaches a plateau
 
@@ -86,7 +86,7 @@ RTL 在迴路裡：馬達和手臂是模擬的，每一次正向和反向轉換�
 
 我們的答案：在我們的條件下，三種引擎裡查表最便宜，管線化 CORDIC 最大。較低的啟動間隔幫助一串獨立的向量：管線化核心的速率是摺疊式的 15.0 倍。它幫不了單一回授迴路，因為每個控制週期都要等兩次前後相依的轉換。這種迴路唯一用得到的是延遲，但在這裡連延遲都不重要：每個核心的追蹤都一樣，最慢的核心也要到機器人速率的 278 倍才會開始限制迴路。
 
-## 第 15 頁：Folding trades area for throughput here as in the published architectures
+## 第 15 頁：Folding saves area at the cost of throughput, here as in the published architectures
 
 *時間預算 33 秒；本段約 32 秒。數字來源：rw.folding, rw.rom。*
 

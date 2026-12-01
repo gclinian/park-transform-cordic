@@ -88,7 +88,8 @@ PNG_META = {"Software": None}
 # statement). The wording of the image was written against that statement; if
 # the statement changes, the build stops here so the image is reworded too.
 BASIS = {
-    HERO: {"tech.rotator": "removing the multipliers makes both schedules smaller beyond the variation",
+    HERO: {"tech.rotator": "replacing the four multipliers by a constant gain correction makes both schedules "
+                           "smaller beyond the variation",
            "ans.throughput": "in the feedback loop the folded and the pipelined core leave identical traces",
            "ver.regression": "no mismatch, loss, duplicate or stale result",
            "robot.tracking": "the choice of core does not change the tracking",
@@ -97,9 +98,12 @@ BASIS = {
     DESIGN: {"rq1.front_time": "the configurations no other one dominates beyond the variation are",
              "lim.ties": "spreads between configurations expected to cost the same, not run-to-run noise",
              "rq1.target": "only LUT and CORDIC configurations below the default precision miss the target"},
-    ROTATOR: {"tech.rotator": "removing the multipliers makes both schedules smaller beyond the variation, two "
-                              "cycles shorter, lower in energy per transform and no less accurate at N = 14; the "
-                              "rotators' clock ties with the multiplier cores' and is limited by the input path",
+    ROTATOR: {"tech.rotator": "replacing the four multipliers by a constant gain correction makes both schedules "
+                              "smaller beyond the variation, two cycles shorter, lower in energy per transform and "
+                              "no less accurate at N = 14; the rotators' clock ties with the multiplier cores' and is "
+                              "limited by the input path, and after layout the folded rotator closes last",
+              "lim.ladder": "after layout only some pairs of the five designs are ordered beyond the measured tool "
+                            "noise",
               "pnr.energy": "after layout",
               "rq1.defaults_accuracy": "the rotator's is no larger than the CORDIC's at N = 14",
               "cyc.contract": "equal the designed values in every configuration"},
@@ -312,6 +316,16 @@ class Build:
                              "reword 'the smallest of the five' in the media and the drafts")
         return first
 
+    def layout_order(self, a: str, b: str) -> str:
+        """How ``b``'s post-route clock compares with ``a``'s: a tie unless lim.ladder orders the pair beyond the
+        tool noise, then the direction (results/pnr calls every such order weak, which the row label says)."""
+        pairs = list(self.v("lim.ladder", "resolved_pairs"))
+        if f"{a} faster than {b}" in pairs:
+            return "later"
+        if f"{b} faster than {a}" in pairs:
+            return "earlier"
+        return "a tie"
+
     def placement(self, config: str) -> dict:
         """The placed cells of ``config``'s layout at the place-and-route common period (pnr.closure)."""
         ps = round(float(self.v("pnr.closure", "common")) * 1000)
@@ -504,10 +518,11 @@ class Build:
     # ----------------------------------------------------------- rotator
     def rotator(self) -> bytes:
         c = Canvas(self, ROTATOR)
-        c.text(40, 64, "What removing the four multipliers did", 46, weight="bold", va="baseline")
-        c.text(40, 110, "A CORDIC that rotates the input vector itself (a known technique) against the CORDIC",
+        c.text(40, 64, "What replacing the four multipliers did", 46, weight="bold", va="baseline")
+        c.text(40, 110, "Violet: a CORDIC that rotates the input vector itself (a known technique; a constant",
                30, color=INK_2, va="baseline")
-        c.text(40, 146, "that feeds four multipliers, both at N = 14.", 30, color=INK_2, va="baseline")
+        c.text(40, 146, "gain correction remains). Grey: the CORDIC feeding four multipliers. Both at N = 14.", 30,
+               color=INK_2, va="baseline")
         col_x = (450, 1025)
         col_w = 535
         for x, head in zip(col_x, ("folded: fold14 → rfold14", "pipelined: pipe14 → rpipe14")):
@@ -532,39 +547,41 @@ class Build:
             (("Peak error",), (("{rq1.defaults_accuracy:fold|sci}", "{rq1.defaults_accuracy:rfold|sci}", ""),
                                ("{rq1.defaults_accuracy:fold|sci}", "{rq1.defaults_accuracy:rfold|sci}", "")),
              (("rq1.defaults_accuracy", "fold", "rfold"), ("rq1.defaults_accuracy", "fold", "rfold"))),
-            (("Clock period",), (("{tech.rotator:fold14_period|ns3}", "{tech.rotator:rfold14_period|ns3}", "a tie"),
-                                 ("{tech.rotator:pipe14_period|ns3}", "{tech.rotator:rpipe14_period|ns3}",
-                                  "a tie")),
+            (("Clock, synthesis",), (("{tech.rotator:fold14_period|ns3}", "{tech.rotator:rfold14_period|ns3}",
+                                      "a tie"),
+                                     ("{tech.rotator:pipe14_period|ns3}", "{tech.rotator:rpipe14_period|ns3}",
+                                      "a tie")),
              (("tech.rotator", "fold14_period", "rfold14_period"), ("tech.rotator", "pipe14_period",
                                                                     "rpipe14_period"))),
+            (("Clock, layout", "(any order weak)"), (("{tech.rotator:fold14_pnr_period|ns3}", "{tech.rotator:rfold14_pnr_period|ns3}",
+                                   self.layout_order("fold14", "rfold14")),
+                                  ("{tech.rotator:pipe14_pnr_period|ns3}", "{tech.rotator:rpipe14_pnr_period|ns3}",
+                                   self.layout_order("pipe14", "rpipe14"))),
+             (("tech.rotator", "fold14_pnr_period", "rfold14_pnr_period"), ("tech.rotator", "pipe14_pnr_period",
+                                                                            "rpipe14_pnr_period"))),
         ]
-        y = 226
-        row_h = 86
+        y = 222
+        row_h = 80
         bar_w, bar_h = 190, 24
         for label, cells, vals in rows:
             c.ax.plot([40, 1560], [y, y], color=GRID, lw=1.5)
             for i, line in enumerate(label):
-                c.text(40, y + 34 + 38 * i, line, 30, weight="normal" if line.startswith("(") else "bold",
+                c.text(40, y + 34 + 37 * i, line, 30, weight="normal" if line.startswith("(") else "bold",
                        color=INK_2 if line.startswith("(") else INK, va="baseline")
             for x, (t_m, t_r, change), (cid, km, kr) in zip(col_x, cells, vals):
                 vm, vr = float(self.v(cid, km)), float(self.v(cid, kr))
                 top = max(vm, vr)
                 for i, (val, t, col) in enumerate(((vm, t_m, MULT_GREY), (vr, t_r, ROT_VIOLET))):
-                    base = y + 34 + 38 * i
+                    base = y + 34 + 37 * i
                     c.rect(x, base - bar_h + 2, bar_w * val / top, bar_h, facecolor=col, edgecolor="none")
                     c.text(x + bar_w + 14, base, t, 30, va="baseline")
                 if change:
-                    c.text(x + col_w, y + 54, change, 32, weight="bold", ha="right", va="baseline",
-                           color=ROT_VIOLET if change != "a tie" else INK_2)
+                    c.text(x + col_w, y + 52, change, 32, weight="bold", ha="right", va="baseline",
+                           color=ROT_VIOLET if change[0] in "{−-0123456789" else INK_2)
             y += row_h
         c.ax.plot([40, 1560], [y, y], color=GRID, lw=1.5)
-        kx = 40
-        for label, col in (("four multipliers", MULT_GREY), ("rotator", ROT_VIOLET)):
-            c.rect(kx, y + 14, 26, 26, facecolor=col, edgecolor="none")
-            kx = c.right(c.text(kx + 36, y + 38, label, 30, va="baseline")) + 40
-        c.text(kx + 20, y + 38, "The rotators' clock is set by their input path.", 30, color=INK_2, va="baseline")
-        c.text(40, 836, "Area, flip-flops, clock: after synthesis (SAED 32 nm, slow corner), area at "
-                        "{ans.conditions:period|ns3}.", 30, color=INK_2, va="baseline")
+        c.text(40, 836, "Area, flip-flops: after synthesis at {ans.conditions:period|ns3} (SAED 32 nm, slow corner). "
+                        "Rotator clock: input path.", 30, color=INK_2, va="baseline")
         c.text(40, 872, "Energy: PrimePower estimate after layout. Error: RTL vs float64. Tie: within "
                         "{ans.conditions:period_thr|pct1}.", 30, color=INK_2, va="baseline")
         data = c.finish()

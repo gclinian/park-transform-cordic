@@ -25,7 +25,7 @@ ALLOWED = [
     (r"\b(?:float64|SAED ?32(?:/28)?(?: nm)?|SAED32|Q2\.14|Q2\.16|Q2\.22|Q3\.22)\b", "names of formats and the library"),
     (r"\bClaude (?:Fable 5\.2|Opus 5\.5)\b", "model names of the AI-usage statement"),
     (r"\bPython 3\.12\b", "the Python version requirements.txt is pinned for"),
-    (r"\b(?:16|18|24)-bit\b", "contract word widths (DESIGN.md 3)"),
+    (r"\b(?:16|18|24|25)-bit\b", "contract word widths (DESIGN.md 3, 9.2)"),
     (r"\b(?:14|16|22) fractional bits\b", "contract fraction widths (DESIGN.md 3)"),
     (r"\b16 x 18\b", "the multiplier operand widths (DESIGN.md 3.2)"),
     (r"2\^(?:24|−i|M)\b", "contract constants and symbols (DESIGN.md 3.3, 3.5)"),
