@@ -3,16 +3,18 @@
 
     python syn/gls/functional.py [CONFIG ...] [--jobs N]
 
-CONFIG defaults to the manifest's default configurations; their netlists come
-from syn/gls/netlists.py.  Each netlist is compiled by the harness,
+CONFIG defaults to glslib.TRACK_CONFIGS; their netlists come from
+syn/gls/netlists.py.  Each netlist is compiled by the harness,
 ``rtlsim.build(cfg, gls_netlist=...)``, with the SAED32 Verilog cell models,
 and simulated with the testbench's own clock and the cell models' built-in
 specify delays and timing checks (no SDF; see syn/gls/timing.py for that).
 The runs use the harness's simulator and plusargs through
 ``glsim.run_harness_gls``, which keeps the simulator log so that the timing-
 check violations of the cell models are counted; their scrubbed logs are
-committed.  Two runs per configuration, each repeated on the RTL
-(``rtlsim.run_batch``) with the same commands:
+committed.  The testbench's ``+timeout`` is cut to four times latency plus
+II (no correct run comes near it), so a netlist stuck at X fails quickly.
+Two runs per configuration, each repeated on the RTL (``rtlsim.run_batch``,
+built with the design's HOLD_COEF) with the same commands:
 
   protocol  the directed protocol scenario of tests/test_harness.py
             (axes, saturation, rounding ties, bursts, bubbles, a request
@@ -65,7 +67,8 @@ def gls_run(cfg: Config, scenario: str, netlist: Path) -> glsim.SimResult:
     vcd = vcd_path(cfg) if scenario == "protocol" else None
     if vcd is not None:
         vcd.parent.mkdir(parents=True, exist_ok=True)
-    return glsim.run_harness_gls(cfg, netlist, commands_of(cfg, scenario), vcd=vcd)
+    return glsim.run_harness_gls(cfg, netlist, commands_of(cfg, scenario), vcd=vcd,
+                                 edge_timeout=glsim.edge_timeout(cfg))
 
 
 def scenario_row(cfg: Config, scenario: str, sim: glsim.SimResult, rtl_events: list) -> dict:
@@ -147,12 +150,14 @@ def record(configs: list[Config], period_ps: int) -> dict:
         "testbench_clock_ps": glsim.testbench_period_ps(),
         "netlists": {name: glslib.relative(path) for name, path in netlists.items()},
         "cell_models": "$SAED32_ROOT/lib/stdcell_rvt/verilog/saed32nm.v (built-in specify delays and timing checks, no SDF)",
-        "compile_commands": {name: gls_build_command(Config.from_name(name), path)
+        "compile_commands": {name: gls_build_command(glslib.design(name), path)
                              for name, path in netlists.items()},
         "run": "glsim.run_harness_gls(cfg, <netlist>, commands): the harness's simv of "
                "rtlsim.build(cfg, gls_netlist=<netlist>), run as " + " ".join(glsim.simv_argv(
-                   "<build>/simv", "<run>/cmd.txt", "<run>/rsp.txt", [], "<run>/sim.log"))
+                   "<build>/simv", "<run>/cmd.txt", "<run>/rsp.txt", ["+timeout=<4 x (latency + II)>"],
+                   "<run>/sim.log"))
                + "; the protocol run also with +vcd=build/gls/vcd/<config>-protocol.vcd",
+        "edge_timeouts": {cfg.name: glsim.edge_timeout(cfg) for cfg in configs},
         "pass_rule": "scoreboard clean (integer oracle, losses, duplicates, stale, latency), "
                      "events equal to the RTL run, no timing-check violation at a non-reset edge",
         "stimulus": {
@@ -162,16 +167,17 @@ def record(configs: list[Config], period_ps: int) -> dict:
                       f"{rtlsim.STREAM_RESET_EDGES}-edge reset",
         },
         "seeds": {"protocol": glslib.seeds()["protocol"], **glsim.random_seeds()},
-        "parameter_sets": {cfg.name: cfg.defines for cfg in configs},
-        "reference": "the same commands on the RTL (rtlsim.run_batch without gls_netlist)",
+        "parameter_sets": {cfg.name: {**cfg.defines, "HOLD_COEF": cfg.hold_coef} for cfg in configs},
+        "reference": "the same commands on the RTL (rtlsim.run_batch without gls_netlist, "
+                     "extra_defines HOLD_COEF = 0 for the -hold0 variants)",
     }
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("configs", nargs="*", help="configuration names (default: manifest defaults)")
-    parser.add_argument("--jobs", type=int, default=12, help="concurrent simulator runs")
+    parser.add_argument("configs", nargs="*", help="configuration names (default: glslib.TRACK_CONFIGS)")
+    parser.add_argument("--jobs", type=int, default=8, help="concurrent simulator runs")
     args = parser.parse_args()
     configs = sorted(glslib.select_configs(args.configs), key=glslib.config_order)
     period_ps = glslib.common_period_ps()

@@ -3,7 +3,9 @@
 
     python syn/gls/netlists.py [CONFIG ...] [--jobs N]
 
-CONFIG defaults to the manifest's default configurations.  Each one is
+CONFIG defaults to glslib.TRACK_CONFIGS: the manifest's default
+configurations, rfold14, rpipe14 and the HOLD_COEF = 0 variants fold14-hold0
+and rfold14-hold0 (syn/run_synth.py's variant names).  Each one is
 synthesised by syn/dc_synth.tcl at the common clock period of
 results/synth/campaigns.csv with WRITE_NETLIST=1.  The runs go through
 syn/run_synth.py's own job runner, so the RTL snapshot, the dc_shell command
@@ -13,10 +15,12 @@ park_core.v, park_core.sdf, park_core.sdc and the reports.  A finished run is
 reused while the RTL is unchanged.
 
 The rerun is then compared with the committed synthesis result of the same
-configuration and period (results/synth/synth_summary.csv, campaign common):
-area by class, cell and flip-flop counts, worst slack and critical path, and
-DC's vectorless power estimate, each parsed by syn/parse_reports.py exactly as
-for the committed table, plus the SHA-256 of every RTL file synthesised.
+configuration and period (results/synth/synth_summary.csv, campaign common,
+or campaign hold for a -hold0 variant): area by class, cell and flip-flop
+counts, worst slack and critical path, DC's vectorless power estimate and the
+SHA-256 of the netlist without its date line, each parsed by
+syn/parse_reports.py exactly as for the committed table, plus the SHA-256 of
+every RTL file synthesised (results/synth/rtl_sources.csv, same campaign).
 Output: results/gls/netlist_check.csv (one row per configuration and
 quantity, failing rows kept) and results/gls/netlists_record.json.
 """
@@ -33,7 +37,7 @@ from parkfx import Config
 COMPARED = (
     "area_total_cell_um2", "area_comb_excl_bufinv_um2", "area_bufinv_um2", "area_seq_um2",
     "ff_count", "total_cells", "worst_slack_ns", "met", "crit_start", "crit_end",
-    "est_power_dynamic_uw", "est_power_leakage_uw",
+    "est_power_dynamic_uw", "est_power_leakage_uw", "netlist_sha256",
 )
 
 
@@ -50,24 +54,26 @@ def run_dc(configs: list[Config], period_ps: int, jobs: int) -> None:
         raise SystemExit(f"Design Compiler failed for {', '.join(stats.failed)}")
 
 
-def rtl_hashes_row(cfg: Config) -> dict[str, str]:
+def rtl_hashes_row(cfg: Config, campaign: str) -> dict[str, str]:
     """RTL files of the rerun's snapshot against those of the committed campaign."""
     snapshot = glslib.netlist_campaign_dir() / "rtl_snapshot" / "hashes.json"
     rerun = json.loads(snapshot.read_text())
-    committed = {r["file"]: r["sha256"] for r in glslib.read_csv(glslib.SYNTH_RESULTS / "rtl_sources.csv")
-                 if r["campaign"] == "common"}
+    committed = glslib.synth_rtl(campaign)
     return {"config": cfg.name, "quantity": "rtl_sha256",
             "committed": f"{len(committed)} files", "rerun": f"{len(rerun)} files",
-            "equal": "yes" if rerun == committed else "no"}
+            "equal": "yes" if committed and rerun == committed else "no"}
 
 
 def check_rows(cfg: Config, period_ps: int) -> list[dict[str, str]]:
-    """One row per compared quantity; ``equal`` is an exact text comparison."""
+    """One row per compared quantity; ``equal`` is an exact text comparison.
+    The first row, ``synth_campaign``, names the committed campaign compared with."""
     import parse_reports
-    rerun = parse_reports.summarize_run(glslib.netlist_dir(cfg, period_ps), "common",
-                                        {"configs": [glslib.manifest_row(cfg)]})
+    rerun = parse_reports.summarize_run(glslib.netlist_dir(cfg, period_ps), "common", glslib.manifest())
     committed = glslib.committed_synthesis_row(cfg, period_ps)
-    rows = [rtl_hashes_row(cfg)]
+    campaign = committed["campaign"] if committed else ""
+    rows = [{"config": cfg.name, "quantity": "synth_campaign", "committed": campaign,
+             "rerun": glslib.NETLIST_CAMPAIGN, "equal": "yes" if committed else "not committed"},
+            rtl_hashes_row(cfg, campaign or "common")]
     for column in COMPARED:
         old = committed[column] if committed else ""
         new = str(rerun[column])
@@ -88,16 +94,19 @@ def record(configs: list[Config], period_ps: int) -> dict:
         "library": info["library"],
         "dc_command_first_config": glslib.scrub(" ".join(argv)),
         "run_directory": f"build/syn/{glslib.NETLIST_CAMPAIGN}/<config>_{period_ps}ps",
-        "committed_reference": "results/synth/synth_summary.csv (campaign common), "
-                               "results/synth/rtl_sources.csv",
+        "committed_reference": "results/synth/synth_summary.csv (campaign common; campaign hold "
+                               "for the -hold0 variants), results/synth/rtl_sources.csv (same campaign)",
+        "synth_files_sha256": {rel: glslib.sha256_file(glslib.ROOT / rel) for rel in
+                               ("results/synth/synth_summary.csv", "results/synth/rtl_sources.csv",
+                                "results/synth/campaigns.csv")},
     }
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("configs", nargs="*", help="configuration names (default: manifest defaults)")
-    parser.add_argument("--jobs", type=int, default=4, help="concurrent dc_shell runs")
+    parser.add_argument("configs", nargs="*", help="configuration names (default: glslib.TRACK_CONFIGS)")
+    parser.add_argument("--jobs", type=int, default=8, help="concurrent dc_shell runs")
     args = parser.parse_args()
     if shutil.which("dc_shell") is None:
         raise SystemExit("dc_shell is not on PATH (source env.sh)")

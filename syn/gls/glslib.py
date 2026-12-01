@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import csv
 import getpass
+import hashlib
 import json
 import re
 import socket
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 
@@ -29,6 +31,68 @@ SYNTH_RESULTS = ROOT / "results" / "synth"
 # Design Compiler runs of this track live next to the synthesis campaigns,
 # in build/syn/<NETLIST_CAMPAIGN>/<config>_<period>ps/ (syn/run_synth.py layout).
 NETLIST_CAMPAIGN = "gls-netlists"
+# What the track measures by default: the manifest's default configurations,
+# their rotator counterparts (docs/DESIGN.md 9.4) and the two folded cores
+# without the hold of the register after the rotation (HOLD_COEF = 0,
+# sections 3.5 and 9.2), which exist only so that the hold can be measured.
+TRACK_CONFIGS = ("lut256", "fold14", "pipe14", "rfold14", "rpipe14", "fold14-hold0", "rfold14-hold0")
+# Suffix of a HOLD_COEF = 0 build: the synthesis track's variant name
+# (syn/run_synth.py VARIANTS), so both tracks name the same netlist alike.
+HOLD0_SUFFIX = "-hold0"
+# Campaigns of results/synth/synth_summary.csv that hold the committed
+# synthesis row of a netlist at the common clock: "common" for every
+# configuration, "hold" for the HOLD_COEF = 0 variants.
+SYNTH_CAMPAIGNS = ("common", "hold")
+
+
+@dataclass(frozen=True)
+class Design(Config):
+    """A configuration as this track builds it: a parkfx :class:`Config`
+    plus ``hold_coef``, the HOLD_COEF parameter of park_core (docs/DESIGN.md
+    3.5, 9.2), which changes no value and no cycle and is therefore no part
+    of a Config.  Everything a Config has (latency, II, family, defines) is
+    the base configuration's; ``name`` adds ``-hold0`` when ``hold_coef`` is 0."""
+    hold_coef: int = 1
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.hold_coef not in (0, 1):
+            raise ValueError(f"hold_coef must be 0 or 1, got {self.hold_coef!r}")
+        if self.hold_coef == 0 and not self.folded:
+            raise ValueError(f"HOLD_COEF changes only the folded cores, not {self.base.name}")
+
+    @property
+    def base(self) -> Config:
+        """The configuration without HOLD_COEF."""
+        return Config(self.arch, lut_bits=self.lut_bits, n_iter=self.n_iter, unroll=self.unroll)
+
+    @property
+    def name(self) -> str:
+        return self.base.name + ("" if self.hold_coef else HOLD0_SUFFIX)
+
+    @property
+    def is_variant(self) -> bool:
+        return self.hold_coef == 0
+
+    @property
+    def extra_defines(self) -> dict[str, int] | None:
+        """Testbench macros of an RTL build of this design (rtlsim's
+        ``extra_defines``); None for the default HOLD_COEF = 1."""
+        return None if self.hold_coef else {"HOLD_COEF": 0}
+
+    @classmethod
+    def from_name(cls, name: str) -> "Design":
+        base_name, hold0 = (name[:-len(HOLD0_SUFFIX)], True) if name.endswith(HOLD0_SUFFIX) else (name, False)
+        cfg = Config.from_name(base_name)
+        return cls(cfg.arch, lut_bits=cfg.lut_bits, n_iter=cfg.n_iter, unroll=cfg.unroll,
+                   hold_coef=0 if hold0 else 1)
+
+    def __str__(self) -> str:
+        return self.name
+
+
+def design(name: str) -> Design:
+    return Design.from_name(name)
 
 
 def manifest() -> dict:
@@ -39,29 +103,27 @@ def seeds() -> dict[str, int]:
     return manifest()["seeds"]
 
 
-def select_configs(names: Iterable[str] | None) -> list[Config]:
-    """The configurations named on a command line, or the manifest defaults."""
-    chosen = list(names) if names else manifest()["defaults"]
-    return [Config.from_name(name) for name in chosen]
+def select_configs(names: Iterable[str] | None) -> list[Design]:
+    """The configurations named on a command line, or TRACK_CONFIGS."""
+    return [Design.from_name(name) for name in (list(names) if names else TRACK_CONFIGS)]
 
 
 def manifest_row(cfg: Config) -> dict:
-    """The params/manifest.json row of ``cfg``, or an equivalent one for a
-    configuration the manifest does not list (role "other")."""
-    for row in manifest()["configs"]:
-        if row["name"] == cfg.name:
-            return row
-    key = "lut_bits" if cfg.arch == "lut" else "n_iter"
-    row = {"name": cfg.name, "arch": cfg.arch, key: getattr(cfg, key), "role": "other"}
-    if cfg.unroll != 1:            # as the manifest writes it: only when it is not 1
-        row["unroll"] = cfg.unroll
-    return row
+    """The params/manifest.json row of ``cfg`` as syn/run_synth.py builds its
+    runs: the manifest row, a ``-hold0`` variant of one (role "ablation",
+    settings HOLD_COEF = 0), or an equivalent row for a configuration the
+    manifest does not list (role "other")."""
+    import run_synth
+    return run_synth.config_row(cfg.name, manifest())
 
 
-def config_order(cfg: Config) -> tuple[int, int, str]:
-    """Sort key: manifest order, then configurations the manifest does not list."""
+def config_order(cfg: Config) -> tuple[int, int, int, str]:
+    """Sort key: manifest order, a HOLD_COEF = 0 variant right after its base
+    configuration, then configurations the manifest does not list."""
     names = [row["name"] for row in manifest()["configs"]]
-    return (names.index(cfg.name) if cfg.name in names else len(names), cfg.arch_code, cfg.name)
+    base = cfg.base.name if isinstance(cfg, Design) else cfg.name
+    variant = int(isinstance(cfg, Design) and cfg.is_variant)
+    return (names.index(base) if base in names else len(names), variant, cfg.arch_code, cfg.name)
 
 
 def read_csv(path: Path) -> list[dict[str, str]]:
@@ -77,13 +139,52 @@ def common_period_ps() -> int:
     return round(float(rows[0]["common_period_ns"]) * 1000)
 
 
-def committed_synthesis_row(cfg: Config, period_ps: int) -> dict[str, str] | None:
-    """The committed results/synth/synth_summary.csv row of ``cfg`` at the common clock."""
+def committed_synthesis_row(cfg: Config, period_ps: int,
+                            rows: list[dict[str, str]] | None = None) -> dict[str, str] | None:
+    """The committed results/synth/synth_summary.csv row of ``cfg`` at
+    ``period_ps``: of campaign common, else (a HOLD_COEF = 0 variant) of
+    campaign hold; None when neither has one."""
     period = f"{period_ps / 1000:.3f}"
-    for row in read_csv(SYNTH_RESULTS / "synth_summary.csv"):
-        if (row["config"], row["campaign"], row["period_constraint_ns"]) == (cfg.name, "common", period):
-            return row
+    rows = read_csv(SYNTH_RESULTS / "synth_summary.csv") if rows is None else rows
+    for campaign in SYNTH_CAMPAIGNS:
+        for row in rows:
+            if (row["config"], row["campaign"], row["period_constraint_ns"]) == (cfg.name, campaign, period):
+                return row
     return None
+
+
+def sha256_file(path: Path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def current_rtl() -> dict[str, str]:
+    """SHA-256 of rtl/files.f and the files it lists, as they are now."""
+    files = ["rtl/files.f"] + [line.strip() for line in (ROOT / "rtl" / "files.f").read_text().splitlines()
+                               if line.strip() and not line.strip().startswith(("#", "//"))]
+    return {rel: sha256_file(ROOT / rel) for rel in files}
+
+
+def synth_rtl(campaign: str) -> dict[str, str]:
+    """SHA-256 of the RTL files a results/synth campaign synthesised
+    (results/synth/rtl_sources.csv)."""
+    return {r["file"]: r["sha256"] for r in read_csv(SYNTH_RESULTS / "rtl_sources.csv")
+            if r["campaign"] == campaign}
+
+
+def measured_rtl() -> dict[str, str]:
+    """SHA-256 of the RTL files the measured netlists were synthesised from:
+    results/synth/rtl_sources.csv of the campaign each netlist was compared
+    with (results/gls/netlist_check.csv), which the check found equal to the
+    snapshot of the netlist rerun for every configuration."""
+    rows = read_csv(RESULTS / "netlist_check.csv")
+    checks = [r for r in rows if r["quantity"] == "rtl_sha256"]
+    if not checks or any(r["equal"] != "yes" for r in checks):
+        raise SystemExit("netlist_check.csv does not tie every netlist to results/synth/rtl_sources.csv")
+    campaigns = sorted({r["committed"] for r in rows if r["quantity"] == "synth_campaign"} or {"common"})
+    tables = [synth_rtl(c) for c in campaigns]
+    if any(t != tables[0] for t in tables):
+        raise SystemExit(f"the campaigns {campaigns} of results/synth synthesised different RTL")
+    return tables[0]
 
 
 def netlist_campaign_dir() -> Path:

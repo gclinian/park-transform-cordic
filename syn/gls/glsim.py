@@ -222,11 +222,20 @@ def with_license_retry(fn: Callable[..., T], *args, **kwargs) -> T:
     raise AssertionError("unreachable")
 
 
+def rtl_extra_defines(cfg: Config) -> dict[str, int] | None:
+    """Testbench macros of the RTL build that matches ``cfg``'s netlist:
+    HOLD_COEF = 0 for a glslib.Design variant, none otherwise."""
+    return getattr(cfg, "extra_defines", None)
+
+
 def harness_events(cfg: Config, commands: list[tuple], netlist: Path | None = None) -> list[Event]:
     """One harness batch run (RTL, or the netlist with ``netlist``); testbench
-    error events are returned, not raised."""
+    error events are returned, not raised.  The RTL run is built with the
+    design's HOLD_COEF (:func:`rtl_extra_defines`), so a netlist without the
+    hold is compared with the RTL without it."""
+    extra = None if netlist is not None else rtl_extra_defines(cfg)
     return with_license_retry(rtlsim.run_batch, cfg, commands, gls_netlist=netlist,
-                              allow_errors=True)
+                              allow_errors=True, extra_defines=extra)
 
 
 # --------------------------------------------------------------------------
@@ -369,13 +378,24 @@ def run_timing(cfg: Config, simv: Path, commands: list[tuple], period_ps: int, *
 
 
 def run_harness_gls(cfg: Config, netlist: Path, commands: list[tuple],
-                    vcd: Path | None = None) -> SimResult:
+                    vcd: Path | None = None, edge_timeout: int | None = None) -> SimResult:
     """One run of the harness's gate-level build of ``netlist``
     (``rtlsim.build(cfg, gls_netlist=netlist)``) with the testbench's own
-    clock and the harness's plusargs, keeping the simulator log."""
+    clock and the harness's plusargs, keeping the simulator log.
+    ``edge_timeout`` sets the testbench's ``+timeout`` (edges), so that a
+    netlist stuck at X fails within minutes instead of waiting out the
+    default timeout for every request."""
     simv = with_license_retry(rtlsim.build, cfg, gls_netlist=netlist)
     plusargs = [f"+vcd={Path(vcd).resolve()}"] if vcd is not None else []
-    return _run_simv(simv, commands, plusargs, f"gls-{cfg.name}")
+    if edge_timeout is not None:
+        plusargs.append(f"+timeout={edge_timeout}")
+    return with_license_retry(_run_simv, simv, commands, plusargs, f"gls-{cfg.name}")
+
+
+def edge_timeout(cfg: Config) -> int:
+    """A testbench ``+timeout`` (edges) that no correct run reaches: four
+    times the longest wait for an acceptance plus a drain."""
+    return 4 * (cfg.latency + cfg.ii)
 
 
 # --------------------------------------------------------------------------
