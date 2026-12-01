@@ -260,6 +260,41 @@ def stage_keys(*texts: str) -> set[str]:
     return out
 
 
+def parse_range(text: str) -> tuple[float, float] | None:
+    """'1.800..1.900' -> (1.8, 1.9)."""
+    if not text or ".." not in text:
+        return None
+    lo, hi = text.split("..")
+    return float(lo), float(hi)
+
+
+def range_text(a: dict) -> str:
+    """'1.800 ns' or '1.800 to 1.900 ns' from achieved_range_ns."""
+    r = parse_range(a.get("achieved_range_ns", ""))
+    if r is None:
+        return ""
+    return f"{r[0]:.3f} ns" if r[0] == r[1] else f"{r[0]:.3f} to {r[1]:.3f} ns"
+
+
+def resolved_pairs(rows: list[dict]) -> tuple[list[tuple[dict, dict]], list[tuple[dict, dict]]]:
+    """(resolved, unresolved) pairs of designs by their achieved-period ranges
+    with the tool noise (achieved_range_ns): resolved when the ranges do not
+    overlap, the faster design first."""
+    res, unres = [], []
+    for i, a in enumerate(rows):
+        for b in rows[i + 1:]:
+            ra, rb = parse_range(a.get("achieved_range_ns", "")), parse_range(b.get("achieved_range_ns", ""))
+            if ra is None or rb is None:
+                continue
+            if ra[1] < rb[0] - 1e-9:
+                res.append((a, b))
+            elif rb[1] < ra[0] - 1e-9:
+                res.append((b, a))
+            else:
+                unres.append((a, b))
+    return res, unres
+
+
 def rtl_note(campaigns: list[str]) -> tuple[dict, dict, bool]:
     """(rtl of the first campaign, synth reference, every campaign the checkout's RTL)."""
     rtl = {}
@@ -371,42 +406,121 @@ def main() -> None:
         w("## Findings")
         w("")
         closes = [a for a in main_ach if a["achieved_period_ns"]]
+        noise = (float(main_ach[0]["tool_noise_setup_ns"]), float(main_ach[0]["tool_noise_hold_ns"])) \
+            if main_ach[0].get("tool_noise_setup_ns") else None
         clock = ("- **Clock.** With the flow's implementation margin, "
                  + "; ".join(f"{a['config']} closes at {a['achieved_period_ns']} ns"
                              + (f" and fails at {a['first_failing_below_ns']} ns" if a["first_failing_below_ns"]
                                 else "")
                              for a in closes)
                  + f" after layout (`achieved_clock.csv`, campaign `ladder`, 100 ps ladder steps); the common "
-                   f"period, the fastest at which all five close, is {common} ns.")
-        if nomargin:
-            clock += (" Without the margin the same flow closes at "
-                      + "; ".join(f"{k} {v['achieved_period_ns'] or 'no ladder period'}"
-                                  + (" ns" if v["achieved_period_ns"] else "") for k, v in nomargin.items())
-                      + " (campaign `ladder_nomargin`, common period "
-                      + (next(iter(nomargin.values()))["common_period_ns"] or "none") + " ns).")
+                   f"period, the fastest at which all five close, is {common} ns. Closing means PrimeTime setup and "
+                   "design rules met on ss0p95v125c/Cmax, hold met on both corners, zero routing DRC, opens and "
+                   "LVS errors, with IC Compiler optimising to "
+                 + f"{main_ach[0]['impl_margin_ns']} ns more setup uncertainty than sign-off.")
+        if noise:
+            clock += (" Allowing for the tool noise measured below (a run that meets or misses its period by no "
+                      "more than that could have gone the other way), the achieved periods lie at "
+                      + "; ".join(f"{a['config']} {range_text(a)}"
+                                  + (f" ({a['achieved_range_why']})" if a.get("achieved_range_why") else "")
+                                  for a in closes) + " (`achieved_range_ns`).")
         w(clock)
+        sens = read_csv("sensitivity.csv")
+        pert = [s for s in sens if s["campaign"].startswith(parse_pnr.PERTURB_PREFIX)]
+        rep_rows = [s for s in sens if s["campaign"] == parse_pnr.REPEAT_CAMPAIGN]
+        if pert:
+            identical = [s for s in rep_rows if s["columns_identical"].split(" of ")[0]
+                         == s["columns_identical"].split(" of ")[1]]
+            w("- **Tool noise.** "
+              + (f"Rerunning the {len(rep_rows)} common-period runs from scratch with identical inputs (campaign "
+                 f"`repeat`) reproduces {'every compared column of all of them' if len(identical) == len(rep_rows) else f'all compared columns of {len(identical)} of them'} "
+                 "(`sensitivity.csv`, `columns_identical`): the flow is deterministic, so a repeat shows no noise. "
+                 if rep_rows else "")
+              + f"Moving IC Compiler's implementation margin by 1 ps ("
+              + joined(sorted({f"{s['impl_margin_ns']} ns" for s in pert})) + " instead of "
+              + f"{pert[0]['ref_impl_margin_ns']} ns; the same netlists, signed off with the same constraints) moves "
+                "PrimeTime's setup slack by "
+              + ", ".join(f"{s['setup_wns_delta_ps']} ps ({s['config']}, {s['impl_margin_ns']})" for s in pert)
+              + f", at most {1000 * noise[0]:.1f} ps, the fast-corner hold slack by at most {1000 * noise[1]:.0f} ps, "
+                "and the cell area by "
+              + f"{min(float(s['area_delta_pct']) for s in pert):+.2f} to {max(float(s['area_delta_pct']) for s in pert):+.2f} % "
+                "(`setup_wns_delta_ps`, `hold_fast_wns_delta_ps`, `area_delta_pct`). A change that should not "
+                "matter moves the outcome by that much, so a run that meets or misses its period by less is "
+                "decided by where the tool happened to stop, not by the design. This is measured at the common "
+                "period with ten perturbed runs; it is a lower bound of the noise, not its distribution.")
+        if nomargin:
+            nm_rows = [a for a in nomargin.values()]
+            limited = [a for a in nm_rows if a.get("clock_status", "").startswith("flow-limited")]
+            nm_runs = [r for r in current if r["campaign"] == "ladder_nomargin"]
+            icc_fail = [float(r["icc_setup_wns_with_margin_ns"]) for r in nm_runs
+                        if r["met"] == "no" and r.get("icc_setup_wns_with_margin_ns")]
+            worst_rev = max(nm_rows, key=lambda a: float(a.get("setup_wns_reversal_max_ns") or 0))
+            rev_runs = [r for r in nm_runs if r["config"] == worst_rev["config"] and r.get("setup_wns_exact_ns")]
+            text = ("- **Without the margin (campaign `ladder_nomargin`).** The same flow with IC Compiler optimising "
+                    "to the sign-off constraint itself reaches "
+                    + "; ".join(f"{a['config']} {a['achieved_period_ns'] or 'no ladder period'}"
+                                + (" ns" if a["achieved_period_ns"] else "") for a in nm_rows)
+                    + ". These are not clock limits of the designs. ")
+            if limited:
+                text += ("At " + "; ".join(f"{a['config']} {a['clock_status'].split('closes at ', 1)[1]}"
+                                           for a in limited)
+                         + " ns the campaign fails a netlist (the same SHA-256) that the named campaign closes at the "
+                           "same period with the same sign-off (`clock_status`), so there the layout tool, not the "
+                           "design, decided the outcome. ")
+            if icc_fail:
+                text += (f"IC Compiler's own final setup slack, which includes its setup uncertainty, is "
+                         f"{min(icc_fail):.3f} to {max(icc_fail):.3f} ns at every failing step of the campaign "
+                         "(`icc_setup_wns_failing_ns`, 10 ps resolution): it stopped short of its own target. ")
+            if rev_runs and float(worst_rev.get("setup_wns_reversal_max_ns") or 0) > 0:
+                text += (f"PrimeTime's setup slack does not even fall as the period shortens: {worst_rev['config']} "
+                         + ", ".join(f"{float(r['setup_wns_exact_ns']):.4f}" for r in rev_runs) + " ns at "
+                         + ", ".join(r["period_constraint_ns"] for r in rev_runs) + " ns (largest rise towards "
+                         f"shorter periods {1000 * float(worst_rev['setup_wns_reversal_max_ns']):.1f} ps, "
+                         "`setup_wns_reversal_max_ns`). ")
+            text += ("Without a margin every run ends within a few tens of ps of zero slack and the sign decides the "
+                     "outcome, so this campaign measures how sensitive a margin-free flow is, not the designs; no "
+                     "post-synthesis-to-post-route degradation is derived from its flow-limited rows (their "
+                     "degradation columns are empty).")
+            w(text)
         if rots and mult and all(a["achieved_period_ns"] for a in main_ach):
-            fastest_mult = min(float(a["achieved_period_ns"]) for a in mult)
-            slowest_mult = max(float(a["achieved_period_ns"]) for a in mult)
-            faster = all(float(a["achieved_period_ns"]) < fastest_mult for a in rots)
-            slower = all(float(a["achieved_period_ns"]) > slowest_mult for a in rots)
-            verdict = ("close faster than every multiplier design" if faster else
-                       "close slower than every multiplier design" if slower else
-                       "do not close faster than the multiplier designs")
+            pairs_rm = []
+            for a in rots:
+                base = a["config"][1:]
+                b = next((m for m in mult if m["config"] == base), None)
+                if b:
+                    pairs_rm.append((a, b))
+            res, unres = resolved_pairs([x for ab in pairs_rm for x in ab])
+            res = [(x, y) for x, y in res if {x["config"], y["config"]} in [{a["config"], b["config"]}
+                                                                              for a, b in pairs_rm]]
+            text = ("- **Rotators.** Against the multiplier design with the same schedule, with the margin: "
+                    + "; ".join(f"{a['config']} closes at {a['achieved_period_ns']} ns, {b['config']} at "
+                                f"{b['achieved_period_ns']} ns" for a, b in pairs_rm) + ". ")
+            if noise:
+                text += ("With the tool noise allowed for (`achieved_range_ns`): "
+                         + "; ".join(f"{a['config']} {range_text(a)}, {b['config']} {range_text(b)}"
+                                     for a, b in pairs_rm) + "; "
+                         + (("resolved: " + joined([f"{x['config']} faster than {y['config']}" for x, y in res])
+                             + "; the other pair is not") if res else
+                            "no clock difference between a rotator and its multiplier counterpart is resolved at the "
+                            "ladder's 100 ps resolution")
+                         + ". ")
             fails = "; ".join(
-                f"{a['config']} fails at {a['first_failing_below_ns']} ns with register-to-register / "
+                f"{a['config']} fails at {a['first_failing_below_ns']} ns by "
+                f"{-1000 * float(a['setup_wns_failing_below_exact_ns']):.1f} ps, register-to-register / "
                 f"input-to-register setup WNS {a['reg2reg_wns_failing_below_ns']} / "
-                f"{a['in2reg_wns_failing_below_ns']} ns, worst path `{a['crit_start_failing_below']}` -> "
-                f"`{a['crit_end_failing_below']}`"
-                for a in rots if a["first_failing_below_ns"])
-            w(f"- **Rotators.** The rotator cores {verdict}: "
-              + "; ".join(f"{a['config']} closes at {a['achieved_period_ns']} ns" for a in rots)
-              + f", the multiplier designs at {fastest_mult:.3f} to {slowest_mult:.3f} ns. " + fails
-              + " (`achieved_clock.csv`). Without the multipliers, the clock is set by the rotator's own stage "
-                "(a register-to-register path) and by the input scaling between the input pins and the first "
-                "register (input to register, with the 0.2 x period input delay), as docs/DESIGN.md 9.2 "
-                "anticipates; a negative input-to-register slack names the input scaling as a limit. The "
-                "ladder reaches down to 0.8 ns (`pnr/run_pnr.py`), so no design was stopped by its bottom.")
+                f"{a['in2reg_wns_failing_below_ns']} ns, limited by the {a['limiting_class_failing_below']} path "
+                f"`{a['crit_start_failing_below']}` -> `{a['crit_end_failing_below']}`"
+                for a in rots if a["first_failing_below_ns"] and a.get("setup_wns_failing_below_exact_ns"))
+            in2reg = [a for a in rots if "in2reg" in a.get("limiting_class_failing_below", "").split("=")]
+            text += (fails + " (`achieved_clock.csv`). "
+                     + (("The clock of " if len(in2reg) == 1 else "The clocks of ") + joined([a["config"] for a in in2reg])
+                        + (" is" if len(in2reg) == 1 else " are")
+                        + " set by the input-to-register path (input pins, the input scaling of docs/DESIGN.md 9.2, "
+                          "first register), whose budget is the assumed input delay of 0.2 x period in the SDC, not "
+                          "by the rotation stages; another input-delay assumption would move it. "
+                        if in2reg else "")
+                     + "The ladder reaches down to 0.8 ns (`pnr/run_pnr.py`), so no design was stopped by its bottom.")
+            w(text)
         # ranking by clock
         syn_known = [a for a in closes if a["post_synth_achieved_period_ns"]]
         text = ("- **Ranking by clock.** After layout: " + tied_ranking(closes, "achieved_period_ns", "ns")
@@ -429,42 +543,49 @@ def main() -> None:
                                                                  if not a["post_synth_achieved_period_ns"]])) + ".")
         text += " " + _layout_cost_text(closes, ladder)
         w(text)
-        nm_close = [v for v in nomargin.values() if v["achieved_period_ns"]]
-        if len(nm_close) == len(closes) and nm_close:
-            nm_groups = [g.split(" (")[0] for g in tied_ranking(nm_close, "achieved_period_ns", "").split(" < ")]
-            post_groups = [g.split(" (")[0] for g in tied_ranking(closes, "achieved_period_ns", "").split(" < ")]
-            nm_runs = [r for r in current if r["campaign"] == "ladder_nomargin"]
-            near = [r for r in nm_runs if r["met"] == "no" and r.get("setup_wns_exact_ns")
-                    and -0.001 < float(r["setup_wns_exact_ns"]) < 0]
-            w("- **How firm the clock ranking is.** Without the implementation margin (campaign "
-              "`ladder_nomargin`) the order is " + tied_ranking(nm_close, "achieved_period_ns", "ns")
-              + (", the same order." if nm_groups == post_groups else
-                 ", a different order: the clock differences between these designs are no larger than what the "
-                 "implementation margin, a setting of the layout tool, moves.")
-              + (" Runs of that campaign missed a period by less than 1 ps: "
-                 + ", ".join(f"{r['config']} at {r['period_constraint_ns']} ns "
-                             f"({1000 * float(r['setup_wns_exact_ns']):.2f} ps)" for r in near)
-                 + " (`setup_wns_exact_ns`), and closed at a longer period above them." if near else "")
-              + " At the 100 ps resolution of the ladders the five designs close within "
-              + f"{1000 * (max(float(a['achieved_period_ns']) for a in closes) - min(float(a['achieved_period_ns']) for a in closes)):.0f} ps "
-                "of each other with the margin; a clock difference of one step between two designs is not an "
-                "architectural result.")
+        spread_ps = 1000 * (max(float(a["achieved_period_ns"]) for a in closes)
+                            - min(float(a["achieved_period_ns"]) for a in closes)) if closes else 0.0
+        nm_runs = [r for r in current if r["campaign"] == "ladder_nomargin"]
+        near = [r for r in nm_runs if r["met"] == "no" and r.get("setup_wns_exact_ns")
+                and -0.001 < float(r["setup_wns_exact_ns"]) < 0]
+        text = (f"- **How firm the clock ranking is.** With the margin the five designs close within {spread_ps:.0f} ps "
+                "of each other, one or two 100 ps ladder steps. ")
+        if noise:
+            res, unres = resolved_pairs(closes)
+            text += ("With the tool noise allowed for (`achieved_range_ns`), "
+                     + (("the pairs whose ranges do not overlap are "
+                         + joined([f"{x['config']} faster than {y['config']}" for x, y in res])
+                         + f"; the other {len(unres)} of {len(res) + len(unres)} pairs are not resolved by these "
+                           "ladders. ") if res else
+                        f"none of the {len(unres)} pairs of designs has ranges that do not overlap: no clock "
+                        "difference between the five designs is resolved by these ladders. "))
+        if near:
+            text += ("Runs of the no-margin campaign missed a period by less than 1 ps ("
+                     + ", ".join(f"{r['config']} at {r['period_constraint_ns']} ns "
+                                 f"{1000 * float(r['setup_wns_exact_ns']):.2f} ps" for r in near)
+                     + ", `setup_wns_exact_ns`). ")
+        text += ("A clock difference of one ladder step between two designs is an architectural result only when "
+                 "both runs that decide it are farther from zero slack than the tool noise.")
+        w(text)
         # ranking by area
         syn_area_order = order_by(cols, "syn_area_total_cell_um2")
         pnr_area_order = order_by(cols, "area_std_cells_um2")
-        core_order = order_by(cols, "core_area_um2")
+        core_ratio = [float(c["syn_area_total_cell_um2"]) / float(c["core_area_um2"]) for c in cols]
         w(f"- **Area and its ranking.** At the common period ({common} ns) the standard-cell area grows in "
           "place and route by " + ", ".join(f"{c['area_growth_vs_syn_pct']} % ({c['config']})" for c in cols)
           + " over the synthesised netlist's (`area_growth_vs_syn_pct`): clock tree, hold buffers for the fast "
             "corner, design-rule fixing to the scaled limits and optimisation against the setup margin. "
             "Post-synthesis cell area: " + ranking([f"{n} ({um(at_common[n]['syn_area_total_cell_um2'])})"
                                                     for n in syn_area_order])
-          + " um^2; post-route: " + ranking([f"{n} ({um(at_common[n]['area_std_cells_um2'])})"
-                                            for n in pnr_area_order])
-          + " um^2; core area at the " + cols[0]["util_target"] + " utilisation target: "
-          + ranking([f"{n} ({um(at_common[n]['core_area_um2'])})" for n in core_order]) + " um^2. "
-          + ("The ranking by area survives layout." if syn_area_order == pnr_area_order == core_order
-             else "Layout changes the ranking by area."))
+          + " um^2; post-route cell area: " + ranking([f"{n} ({um(at_common[n]['area_std_cells_um2'])})"
+                                                      for n in pnr_area_order]) + " um^2. "
+          + ("The ranking by cell area survives layout." if syn_area_order == pnr_area_order
+             else "Layout changes the ranking by cell area.")
+          + " The core area is not a layout result: the floorplan sizes the core from the synthesised netlist at "
+            f"the {cols[0]['util_target']} utilisation target (post-synthesis cell area / core area "
+          + f"{min(core_ratio):.3f} to {max(core_ratio):.3f}, rounded to whole rows), so its order is the "
+            "post-synthesis order by construction; what layout adds shows as placement utilisation "
+          + ", ".join(f"{c['placement_util_pct']} % ({c['config']})" for c in cols) + " (`placement_util_pct`).")
         # critical path
         post_stage = [(c["config"], stage_of(c["crit_end"])) for c in cols]
         syn_stage = [(c["config"], stage_of(c["syn_crit_end"])) for c in cols]
@@ -602,6 +723,10 @@ def main() -> None:
             def eratio(a, b):
                 return float(pw[a]["energy_per_transform_pj"]) / float(pw[b]["energy_per_transform_pj"])
 
+            def dratio(a, b):
+                return (float(pw[a]["dynamic_energy_per_transform_pj"])
+                        / float(pw[b]["dynamic_energy_per_transform_pj"]))
+
             def at_ratio(a, b):
                 return (float(at_common[a]["area_std_cells_um2"]) * ii[a]) / (float(at_common[b]["area_std_cells_um2"])
                                                                               * ii[b])
@@ -616,23 +741,43 @@ def main() -> None:
                   f"{common} ns; post-route cell area, energy per transform from `power.csv`, area x II as the "
                   "area-time cost of one transform at equal clock): "
                   + "; ".join(f"{what}, {a} against {b}: II {ii[a]} against {ii[b]}, cell area x"
-                              f"{ratio(a, b, 'area_std_cells_um2'):.2f}, energy per transform x{eratio(a, b):.2f}, "
-                              f"area x II x{at_ratio(a, b):.2f}" for a, b, what in pairs)
-                  + ". " + _tradeoff_summary(pairs, ratio, eratio, at_ratio, main_ach, nomargin))
+                              f"{ratio(a, b, 'area_std_cells_um2'):.2f}, energy per transform x{eratio(a, b):.2f} "
+                              f"(dynamic energy only x{dratio(a, b):.2f}), area x II x{at_ratio(a, b):.2f}"
+                              for a, b, what in pairs)
+                  + ". The total-energy ratios include leakage at 125 C, the worst-case temperature, where it is "
+                    "largest; it is " + ", ".join(f"{pct(pw[n], 'power_leakage_uw')} of the power of {n}"
+                                                 for n in names if n in pw)
+                  + "; at a cooler operating point leakage is smaller and the ratios lie closer to the "
+                    "dynamic-only ones (not analysed here). "
+                  + _tradeoff_summary(pairs, ratio, eratio, at_ratio, main_ach))
+        pin_w, pin_d = float(cols[0].get("pin_width_um") or 0), float(cols[0].get("pin_depth_um") or 0)
         hold_txt = ("- **Sign-off checks.** Every met run has non-negative setup and hold slack on both corners, "
                     "no PrimeTime design-rule violation, zero routing DRC violations, no open net, fully "
-                    "connected power rails and a clean `verify_lvs`.")
+                    "connected power rails, and no open, short or minimum-area error in `verify_lvs` "
+                    "(`lvs_open_nets`, `lvs_short_nets`, `lvs_area_errors`). "
+                    + (f"The I/O pins are {pin_w:.3f} x {pin_d:.3f} um on M3 (`pin_width_um`, `pin_depth_um`): the "
+                       "layer's minimum width, and the depth that gives its minimum area. IC Compiler's default "
+                       f"pin, a {pin_w:.3f} um square ({pin_w * pin_w:.4f} um^2), is below that area, and "
+                       "`verify_lvs` reports it on every pin no wire covers, such as lut256's unused theta[5:0] "
+                       "inputs; an earlier version of this flow left those errors and did not count them."
+                       if pin_w and pin_d else ""))
         w(hold_txt)
         if gls:
             ok = all(g["ok"] == "yes" for g in gls)
             corners = sorted({g.get("sdf_corner", "max") for g in gls})
             cnames = {"max": "the slow-corner (max)", "min": "the fast-corner (min)"}
+            layouts = list(dict.fromkeys((g["config"], g["period_constraint_ns"]) for g in gls))
+            ach_runs = [(c, p) for c, p in layouts if p != common]
             w("- **Simulation.** " + (
-                "The routed netlists of all " + str(len({g['config'] for g in gls})) + " designs pass the "
-                "project's protocol scenario and random transactions in SDF-annotated simulation at the common "
-                "clock with " + joined([cnames.get(c, c) for c in corners]) + " delays, starting from unknown "
-                "register values, with zero oracle mismatches and zero timing-check violations (`gls.csv`); "
-                "the power streams pass the oracle as well (`power.csv`, `stream_mismatches`)."
+                f"The routed netlists of all {len(layouts)} layouts (" + str(len({g['config'] for g in gls}))
+                + " designs at the common period"
+                + ((", and " + joined([f"{c} at {p} ns" for c, p in ach_runs])
+                    + ", the layouts at their achieved periods, each simulated at its own clock") if ach_runs else "")
+                + ") pass the project's "
+                "protocol scenario and random transactions in SDF-annotated simulation with "
+                + joined([cnames.get(c, c) for c in corners]) + " delays, starting from unknown register values, "
+                "with zero oracle mismatches and zero timing-check violations (`gls.csv`, `run_role`); the power "
+                "streams pass the oracle as well (`power.csv`, `stream_mismatches`)."
                 if ok else "See `gls.csv`: not every post-route simulation passed."))
         w("")
 
@@ -838,7 +983,7 @@ def main() -> None:
           "Every run is a row of `pnr_summary.csv`, failed ones included. Campaign `ladder` is the flow as "
           f"described above (implementation margin {main_ach[0]['impl_margin_ns'] if main_ach else ''} ns); "
           "campaign `ladder_nomargin` is the same flow with the setup margin set to 0 (see Implementation "
-          "margin). `Why not met` gives the deciding slack to the femtosecond; *syn WNS* is Design Compiler's "
+          "margin), a probe of how sensitive the flow is rather than a second set of clock limits (Findings). `Why not met` gives the deciding slack to the femtosecond; *syn WNS* is Design Compiler's "
           "worst slack of the same netlist.")
         w("")
         for camp in dict.fromkeys(r["campaign"] for r in current if r["campaign"].startswith("ladder")):
@@ -859,15 +1004,18 @@ def main() -> None:
         w("Achieved clock (`achieved_clock.csv`):")
         w("")
         w(table(["Campaign", "Config", "Margin (ns)", "Post-route achieved (ns)", "MHz", "Setup / hold slow / hold fast "
-                 "WNS there (ns)", "Worst group there", "Failing below (ns)",
+                 "WNS there (ns)", "Worst group there", "Failing below (ns)", "With tool noise (ns)", "Status",
                  "Post-synthesis achieved / failing below (ns)", "Clock degradation", "Common period (ns)"],
                 [[a["campaign"], a["config"], a["impl_margin_ns"], a["achieved_period_ns"], a["achieved_freq_mhz"],
                   f"{a['setup_wns_there_ns']} / {a['hold_wns_there_ns']} / {a['hold_fast_wns_there_ns']}",
                   a.get("crit_group_there", ""), a["first_failing_below_ns"],
+                  a.get("achieved_range_ns", "").replace("..", " to "),
+                  a.get("clock_status", ""),
                   f"{a['post_synth_achieved_period_ns']} / {a['post_synth_first_fail_below_ns']}"
                   if a["post_synth_achieved_period_ns"] else "not used (see below)",
                   f"{a['clock_degradation_min_pct']} to {a['clock_degradation_max_pct']} %"
-                  if a["clock_degradation_max_pct"] else "",
+                  if a["clock_degradation_max_pct"] else ("none: flow-limited" if a.get("clock_status", "")
+                                                          .startswith("flow-limited") else ""),
                   a["common_period_ns"]] for a in achieved]))
         w("")
         if any(a.get("failing_stages_failing_below") for a in achieved):
@@ -893,7 +1041,12 @@ def main() -> None:
           + " ".join(f"{s}." for s in sources) + " A true post-route limit lies between the failing and the "
           "achieved ladder period, a true post-synthesis limit between its failing and achieved period; the "
           "degradation columns (`clock_degradation_min_pct`, `clock_degradation_max_pct`) are the extremes of "
-          "that bracket, not a measurement of one number.")
+          "that bracket, not a measurement of one number, and are left empty for a flow-limited row "
+          "(`clock_status`: a failing step whose netlist another campaign closes at the same period). *With tool "
+          "noise* (`achieved_range_ns`) widens the achieved period by one ladder step downwards when the run one "
+          "step below fails setup by no more than the measured noise (`tool_noise_setup_ns`), and upwards when "
+          "the closing run's setup or hold slack is no larger than the noise (`tool_noise_setup_ns`, "
+          "`tool_noise_hold_ns`; see Tool noise).")
         above = []
         for a in achieved:
             if not a["achieved_period_ns"]:
@@ -925,7 +1078,8 @@ def main() -> None:
               f"final post-route view of setup slack is {min(nm):.3f} to {max(nm):.3f} ns "
               "(`icc_setup_wns_with_margin_ns`, campaign `ladder_nomargin`, 10 ps resolution), and PrimeTime finds "
               f"{min(pt):.3f} to {max(pt):.3f} ns on the same layouts (`setup_wns_ns`): the runs end within a few "
-              "tens of ps of zero on either side, and which side decides the outcome. "
+              "tens of ps of zero on either side, and which side decides the outcome (see Findings, Without the "
+              "margin, and Tool noise). "
               + ("Extra post-route optimisation moves the slack but does not close the run either (`probes.csv`, "
                  "timing-closure probes below). " if closure and all(p["outcome"] != "met" for p in closure) else
                  "The timing-closure probes below show what extra post-route optimisation does. ")
@@ -1181,6 +1335,26 @@ def main() -> None:
                               "syn_worst_slack_ns", "wirelength_um", "total_cells", "outcome")]))
         w("")
 
+    sens = read_csv("sensitivity.csv")
+    pert = [s for s in sens if s["campaign"].startswith(parse_pnr.PERTURB_PREFIX)]
+    if pert:
+        if not repeat:
+            w("## Repeatability")
+            w("")
+        w("Campaigns " + joined([f"`{c}`" for c in dict.fromkeys(s["campaign"] for s in pert)]) + " rerun the "
+          "same common-period runs with IC Compiler's implementation margin 1 ps lower and higher, nothing else "
+          "changed; the netlist is the same in every rerun (`same_netlist`, SHA-256). Differences against campaign "
+          "`ladder` (`sensitivity.csv`):")
+        w("")
+        w(table(["Campaign", "Config", "Margin (ns)", "Same netlist", "Setup WNS ladder -> rerun (ns)",
+                 "Setup change (ps)", "Fast hold change (ps)", "Cell area change (%)", "Wire length change (%)",
+                 "Outcome ladder / rerun"],
+                [[s["campaign"], s["config"], s["impl_margin_ns"], s["same_netlist"],
+                  f"{float(s['ref_setup_wns_exact_ns']):.4f} -> {float(s['setup_wns_exact_ns']):.4f}",
+                  s["setup_wns_delta_ps"], s["hold_fast_wns_delta_ps"], s["area_delta_pct"],
+                  s["wirelength_delta_pct"], f"{s['ref_met']} / {s['met']}"] for s in sens]))
+        w("")
+
     # ---------------------------------------------------------------- retired
     if retired:
         w("## Retired campaigns")
@@ -1328,12 +1502,16 @@ def main() -> None:
         "**Ladder resolution.** 100 ps steps; achieved periods are upper bounds within one step, and the "
         "comparison with synthesis is a bracket (Clock ladder).",
         "**Margins.** Closing depends on IC Compiler's declared margins (setup, hold, design rules); the setup "
-        "margin is removed over a whole ladder (`ladder_nomargin`), the hold margin and the design-rule scale "
-        "once each (probes `hold_margin0`, `drv_scale1`); other values of them were not tried.",
-        "**Tool variation.** A rerun with identical inputs gives identical results (Repeatability), but a small "
-        "change of the input (another period, another margin) moves the outcome by tens of ps and a few percent "
-        "of area: runs miss a period by less than 1 ps, and the implementation margin changes the clock order of "
-        "the designs (Findings). Differences of that size between designs are not architectural.",
+        "margin is removed over a whole ladder (`ladder_nomargin`) and moved by 1 ps at the common period "
+        "(`perturb_*`), the hold margin and the design-rule scale removed once each (probes `hold_margin0`, "
+        "`drv_scale1`); other values of them were not tried.",
+        "**Tool variation.** A rerun with identical inputs gives identical results, but a change that should not "
+        "matter (the margin 1 ps off) moves the slack by up to the tool noise of Findings, measured on ten runs "
+        "at one period only; it is a lower bound. Clock differences between designs no larger than that, or "
+        "decided by runs within it of zero slack, are not architectural.",
+        "**Ideal clock source.** The clk port has no driving cell; the clock-tree size and the clock power "
+        "exclude the root driver, and PrimePower charges no switching power to the port-driven root net (an "
+        "estimate of it is given separately in `power.csv`).",
         "**Defaults only.** One configuration per architecture (N = 14, UNROLL = 1, 256 intervals) and the "
         "default `HOLD_COEF = 1`; the unrolled and precision variants of docs/DESIGN.md 9.4 were not placed.",
         "**Educational library.** SAED32 is not a production process; areas, delays and power compare the "
@@ -1381,6 +1559,8 @@ def main() -> None:
     w("python pnr/run_pnr.py ladder --fresh                     # the five defaults; --configs to choose")
     w("python pnr/run_pnr.py ladder --campaign ladder_nomargin --impl-margin-ns 0 --fresh")
     w("python pnr/run_pnr.py ladder --campaign repeat --at-common-of ladder --fresh")
+    w("python pnr/run_pnr.py ladder --campaign perturb_m049 --at-common-of ladder --impl-margin-ns 0.049 --fresh")
+    w("python pnr/run_pnr.py ladder --campaign perturb_m051 --at-common-of ladder --impl-margin-ns 0.051 --fresh")
     w("python pnr/probe_flow.py")
     w("python pnr/gls_pnr.py --random 4000")
     w("python pnr/power_pnr.py")
@@ -1398,7 +1578,7 @@ def main() -> None:
     print("wrote results/pnr/README.md")
 
 
-def _tradeoff_summary(pairs, ratio, eratio, at_ratio, main_ach, nomargin) -> str:
+def _tradeoff_summary(pairs, ratio, eratio, at_ratio, main_ach) -> str:
     """Plain conclusions that hold for the measured ratios (each clause is checked against them)."""
     def period(table, name):
         row = table.get(name) if isinstance(table, dict) else next((a for a in table if a["config"] == name), None)
@@ -1410,9 +1590,9 @@ def _tradeoff_summary(pairs, ratio, eratio, at_ratio, main_ach, nomargin) -> str
         out.append("Folding reduces the cell area but multiplies the time per transform by the II, so it loses "
                    "in area x II and in energy per transform")
     if rots and all(ratio(a, b, "area_std_cells_um2") < 1 and eratio(a, b) < 1 for a, b in rots):
-        out.append("the rotator saves area and energy at both schedules; its clock is "
-                   + "; ".join(f"{a} {period(main_ach, a)} ns against {b} {period(main_ach, b)} ns with the margin "
-                               f"({period(nomargin, a)} against {period(nomargin, b)} ns without)" for a, b in rots))
+        out.append("the rotator saves area and energy at both schedules; its achieved clock is "
+                   + "; ".join(f"{a} {period(main_ach, a)} ns against {b} {period(main_ach, b)} ns" for a, b in rots)
+                   + " (see Rotators for how firm that difference is)")
     return ("; ".join(out) + ".") if out else ""
 
 

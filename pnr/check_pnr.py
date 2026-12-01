@@ -7,6 +7,9 @@ Works from the committed files alone (no build/ directory needed):
                raw reports under raw/ with the same parsers and must match
                exactly; achieved_clock.csv is recomputed from the summary and
                the committed campaign record
+  1b. noise    sensitivity.csv is recomputed from the summary; every rerun
+               of a common-period run (repeat, perturb_*) placed the same
+               netlist as campaign ladder
   2. settings  every run of the current flow used the committed scripts of
                this track (pnr/icc_flow.tcl, pnr/pt_signoff.tcl; SHA-256 in
                runner.json), the same tool versions, libraries, technology
@@ -141,6 +144,33 @@ def check_achieved(rows: list[dict], manifest: dict) -> None:
                            and x["met"] == "yes" for x in rows if x["campaign"] == camp):
                     fail(f"{name}: no met run at the common period {common} ps")
     print("achieved: achieved_clock.csv matches the summary and the campaign record")
+
+
+def check_sensitivity(rows: list[dict]) -> None:
+    """1b. sensitivity.csv follows from the summary; every rerun placed the
+    ladder run's netlist (same SHA-256), and the identical-input repeat is
+    identical in every compared column."""
+    path = RESULTS_DIR / "sensitivity.csv"
+    again = parse_pnr.sensitivity_rows([dict(r) for r in rows])
+    if not path.exists():
+        if again:
+            fail("sensitivity.csv missing although the summary holds reruns of the common-period runs")
+        return
+    committed = parse_pnr.read_csv(path)
+    if [{k: str(v) for k, v in r.items()} for r in again] != committed:
+        fail("sensitivity.csv differs from what the summary gives")
+    for s in committed:
+        if s["same_netlist"] != "yes":
+            fail(f"sensitivity {s['campaign']}/{s['config']}: not the ladder run's netlist")
+        if s["campaign"] == parse_pnr.REPEAT_CAMPAIGN:
+            n, of = s["columns_identical"].split(" of ")
+            if n != of:
+                print(f"sensitivity: {s['config']} repeat differs in {int(of) - int(n)} of {of} columns "
+                      "(reported, not a failure)")
+    noise = parse_pnr.tool_noise(committed)
+    print(f"sensitivity: {len(committed)} reruns recomputed"
+          + (f"; tool noise {1000 * noise['setup_ns']:.1f} ps setup, {1000 * noise['hold_ns']:.1f} ps hold "
+             f"over {noise['runs']} perturbed runs" if noise else "; no perturbation campaign"))
 
 
 def campaign_record(camp: str) -> dict:
@@ -462,6 +492,7 @@ def main() -> None:
     manifest = parse_pnr.load_manifest()
     check_numbers(rows, manifest)
     check_achieved(rows, manifest)
+    check_sensitivity(rows)
     check_settings(rows)
     check_met(rows)
     check_rtl(rows)

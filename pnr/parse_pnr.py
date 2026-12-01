@@ -10,6 +10,10 @@ writes, under results/pnr/:
                          common period, the post-synthesis numbers of the
                          same configuration for comparison, and what fails one
                          ladder step below (stages, path class)
+  sensitivity.csv        the common-period runs rerun with identical inputs
+                         (campaign repeat) and with the implementation margin
+                         1 ps off (perturb_*), against campaign ladder: how far
+                         slack and area move for a change that should not matter
   run_times.csv          wall-clock seconds per stage and per IC Compiler step
   flow_record.txt        tool versions, settings and the exact commands
   raw/<campaign>/<run>/  scrubbed tool reports every CSV number is read from
@@ -1320,6 +1324,138 @@ def ladder_campaigns() -> list[str]:
     return sorted(names, key=lambda n: (n != "ladder", n))
 
 
+# Reruns of the common-period runs of campaign ladder: `repeat` with identical
+# inputs, `perturb_*` with IC Compiler's implementation margin 1 ps off.
+REPEAT_CAMPAIGN = "repeat"
+PERTURB_PREFIX = "perturb_"
+
+
+def _f(row: dict, key: str) -> float | None:
+    try:
+        return float(row[key])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def sensitivity_rows(rows: list[dict]) -> list[dict]:
+    """One row per rerun of a common-period run of campaign ladder (campaign
+    repeat: the same inputs; perturb_*: the same netlist with the
+    implementation margin moved by 1 ps), with the differences against the
+    ladder run: PrimeTime setup and hold slack, cell area, wire length, and
+    whether the placed netlist is the same (SHA-256)."""
+    ref = {(r["config"], r["period_constraint_ns"]): r for r in rows
+           if r["campaign"] == "ladder" and r.get("flow", "current") == "current"}
+    out = []
+    for r in rows:
+        camp = r["campaign"]
+        if r.get("flow", "current") != "current" or not (camp == REPEAT_CAMPAIGN or camp.startswith(PERTURB_PREFIX)):
+            continue
+        a = ref.get((r["config"], r["period_constraint_ns"]))
+        if a is None or _f(r, "setup_wns_exact_ns") is None or _f(a, "setup_wns_exact_ns") is None:
+            continue
+        cmp_cols = [k for k in r if not k.startswith("_") and k != "campaign" and not k.endswith("_wall_s")]
+        same_cols = sum(1 for k in cmp_cols if str(r[k]) == str(a.get(k, "")))
+
+        def delta_ps(key):
+            x, y = _f(r, key), _f(a, key)
+            return f"{1000 * (x - y):.1f}" if x is not None and y is not None else ""
+
+        def delta_pct(key):
+            x, y = _f(r, key), _f(a, key)
+            return f"{100 * (x - y) / y:.2f}" if x is not None and y else ""
+        out.append({
+            "campaign": camp, "config": r["config"], "period_constraint_ns": r["period_constraint_ns"],
+            "perturbation": ("none (identical inputs)" if camp == REPEAT_CAMPAIGN else
+                             f"implementation margin {r.get('impl_margin_ns', '')} ns instead of "
+                             f"{a.get('impl_margin_ns', '')} ns"),
+            "impl_margin_ns": r.get("impl_margin_ns", ""), "ref_campaign": "ladder",
+            "ref_impl_margin_ns": a.get("impl_margin_ns", ""),
+            "same_netlist": ("yes" if r.get("syn_netlist_sha256") and r.get("syn_netlist_sha256") == a.get("syn_netlist_sha256")
+                             else "no" if r.get("syn_netlist_sha256") and a.get("syn_netlist_sha256") else ""),
+            "met": r["met"], "ref_met": a["met"],
+            "setup_wns_exact_ns": r["setup_wns_exact_ns"], "ref_setup_wns_exact_ns": a["setup_wns_exact_ns"],
+            "setup_wns_delta_ps": delta_ps("setup_wns_exact_ns"),
+            "hold_fast_wns_ns": r.get("hold_fast_wns_ns", ""), "ref_hold_fast_wns_ns": a.get("hold_fast_wns_ns", ""),
+            "hold_fast_wns_delta_ps": delta_ps("hold_fast_wns_ns"),
+            "area_std_cells_um2": r.get("area_std_cells_um2", ""), "ref_area_std_cells_um2": a.get("area_std_cells_um2", ""),
+            "area_delta_pct": delta_pct("area_std_cells_um2"),
+            "wirelength_delta_pct": delta_pct("wirelength_um"),
+            "columns_identical": f"{same_cols} of {len(cmp_cols)}",
+        })
+    return out
+
+
+def tool_noise(sens: list[dict]) -> dict | None:
+    """The largest change of PrimeTime's setup slack (and of the fast-corner
+    hold slack) that a 1 ps change of the implementation margin caused at the
+    common period (perturb_* rows of sensitivity_rows), in ns; None when no
+    perturbation was run."""
+    pert = [s for s in sens if s["campaign"].startswith(PERTURB_PREFIX) and s["setup_wns_delta_ps"]]
+    if not pert:
+        return None
+    setup = max(abs(float(s["setup_wns_delta_ps"])) for s in pert) / 1000
+    hold = max((abs(float(s["hold_fast_wns_delta_ps"])) for s in pert if s["hold_fast_wns_delta_ps"]), default=0.0) / 1000
+    return {"setup_ns": setup, "hold_ns": hold, "runs": len(pert),
+            "campaigns": sorted({s["campaign"] for s in pert})}
+
+
+def achieved_range(mine: list[dict], best: dict | None, fail: dict | None, ladder_ps: list[int],
+                   noise: dict | None) -> tuple[str, str]:
+    """(lo..hi, why) of a configuration's achieved period once the measured
+    tool noise is allowed for: the failing run one step below could have
+    closed if it failed setup by no more than the setup noise (lo = that
+    period), and the closing run could have failed if its setup or hold slack
+    is no larger than the noise (hi = the next ladder period above).  Empty
+    without a noise measurement or an achieved period."""
+    if noise is None or best is None:
+        return "", ""
+    p = float(best["period_constraint_ns"])
+    lo = hi = p
+    why = []
+    if fail is not None and fail.get("outcome") == "setup violated" and _f(fail, "setup_wns_exact_ns") is not None \
+            and abs(float(fail["setup_wns_exact_ns"])) <= noise["setup_ns"] + 1e-12:
+        lo = float(fail["period_constraint_ns"])
+        why.append(f"fails {fail['period_constraint_ns']} ns by {-1000 * float(fail['setup_wns_exact_ns']):.1f} ps")
+    margins = [("setup", _f(best, "setup_wns_exact_ns"), noise["setup_ns"]),
+               ("slow-corner hold", _f(best, "hold_wns_ns"), noise["hold_ns"]),
+               ("fast-corner hold", _f(best, "hold_fast_wns_ns"), noise["hold_ns"])]
+    near = [(k, v) for k, v, n in margins if v is not None and v <= n + 1e-12]
+    above = [q / 1000 for q in sorted(ladder_ps) if q / 1000 > p + 1e-9]
+    if near and above:
+        hi = above[0]
+        why += [f"meets {best['period_constraint_ns']} ns with {k} slack {1000 * v:.1f} ps" for k, v in near]
+    return f"{lo:.3f}..{hi:.3f}", "; ".join(why)
+
+
+def setup_reversal(mine: list[dict]) -> float | None:
+    """Largest amount by which PrimeTime's setup slack at a longer period of
+    one campaign falls below the slack at a shorter period (0 when the slack
+    never decreases as the period grows), in ns."""
+    pts = [(float(r["period_constraint_ns"]), float(r["setup_wns_exact_ns"])) for r in mine
+           if _f(r, "setup_wns_exact_ns") is not None]
+    if len(pts) < 2:
+        return None
+    pts.sort()
+    return max([0.0] + [s1 - s2 for i, (_, s1) in enumerate(pts) for (_, s2) in pts[i + 1:]])
+
+
+def closed_elsewhere(rows: list[dict], campaign: str, failing: list[dict]) -> list[str]:
+    """'2.000 (ladder)' for every failing run of ``campaign`` whose netlist
+    (same SHA-256) another current campaign closed at the same period: there
+    the layout tool, not the design, decided the outcome."""
+    out = []
+    for f in failing:
+        h = f.get("syn_netlist_sha256")
+        if not h:
+            continue
+        others = sorted({r["campaign"] for r in rows if r["campaign"] != campaign and r.get("flow", "current") == "current"
+                         and r["config"] == f["config"] and r["period_constraint_ns"] == f["period_constraint_ns"]
+                         and r["met"] == "yes" and r.get("syn_netlist_sha256") == h})
+        if others:
+            out.append(f"{f['period_constraint_ns']} ({', '.join(others)})")
+    return out
+
+
 def achieved_rows(rows: list[dict], manifest: dict, campaign: str = "ladder",
                   rtl: dict | None = None) -> list[dict]:
     """Per configuration of the ladder campaign: fastest closing period, common
@@ -1333,6 +1469,7 @@ def achieved_rows(rows: list[dict], manifest: dict, campaign: str = "ladder",
     reference = synth_reference(campaign_rtl(campaign) if rtl is None else rtl)
     synth = synth_achieved(reference)
     common = record.get("common_ps")
+    noise = tool_noise(sensitivity_rows(rows))
     out = []
     for name in record["configs"]:
         mine = sorted((r for r in rows if r["campaign"] == campaign and r["config"] == name),
@@ -1358,6 +1495,15 @@ def achieved_rows(rows: list[dict], manifest: dict, campaign: str = "ladder",
         # (syn_fail, syn_period]; the degradation is bracketed by the extremes.
         lo = 100 * (fail_p - syn_period) / syn_period if fail_p and syn_period else None
         hi = 100 * (best_p - syn_fail) / syn_fail if best_p and syn_fail else None
+        failing = [r for r in mine if r["met"] == "no"]
+        elsewhere = closed_elsewhere(rows, campaign, failing)
+        if elsewhere:
+            # a failing rung whose netlist another campaign closed: the
+            # achieved period here is set by the layout tool, so no
+            # post-synthesis-to-post-route degradation is derived from it
+            lo = hi = None
+        rng, rng_why = achieved_range(mine, best, fail, record.get("ladder_ps", []), noise)
+        reversal = setup_reversal(mine)
         out.append({
             "campaign": campaign, "config": name,
             "impl_margin_ns": margins.pop() if len(margins) == 1 else "mixed",
@@ -1414,6 +1560,22 @@ def achieved_rows(rows: list[dict], manifest: dict, campaign: str = "ladder",
             "post_synth_failing_stages_at_first_fail": s.get("failing_stages_at_first_fail", ""),
             "post_synth_reg2reg_slack_at_first_fail_ns": s.get("reg2reg_slack_at_first_fail_ns", ""),
             "post_synth_in2reg_slack_at_first_fail_ns": s.get("in2reg_slack_at_first_fail_ns", ""),
+            # How firm the achieved period is (added with the verification of
+            # the five-design round).  clock_status: 'flow-limited' when a
+            # failing rung's netlist closed at the same period in another
+            # campaign; the IC Compiler's own final setup WNS (with its
+            # uncertainty) at each failing rung; the largest drop of setup
+            # slack towards longer periods; and the achieved period's range
+            # once the measured tool noise (perturb_* campaigns) is allowed for.
+            "clock_status": ("flow-limited: the same netlist closes at "
+                             + "; ".join(elsewhere) if elsewhere else "closing clock" if best else ""),
+            "icc_setup_wns_failing_ns": " ".join(f"{r['period_constraint_ns']}:{r['icc_setup_wns_with_margin_ns']}"
+                                                 for r in failing if r.get("icc_setup_wns_with_margin_ns")),
+            "setup_wns_reversal_max_ns": f"{reversal:.4f}" if reversal is not None else "",
+            "tool_noise_setup_ns": f"{noise['setup_ns']:.4f}" if noise else "",
+            "tool_noise_hold_ns": f"{noise['hold_ns']:.4f}" if noise else "",
+            "achieved_range_ns": rng,
+            "achieved_range_why": rng_why,
         })
     return out
 
@@ -1850,6 +2012,10 @@ def main() -> None:
     if ach:
         write_csv(RESULTS_DIR / "achieved_clock.csv", ach)
         outputs.append(RESULTS_DIR / "achieved_clock.csv")
+    sens = sensitivity_rows(rows)
+    if sens:
+        write_csv(RESULTS_DIR / "sensitivity.csv", sens)
+        outputs.append(RESULTS_DIR / "sensitivity.csv")
     write_csv(RESULTS_DIR / "run_times.csv", run_time_rows(rows))
     outputs.append(RESULTS_DIR / "run_times.csv")
     power = [p for p in (power_row(r["_run_dir"], r["campaign"], r) for r in rows) if p]
