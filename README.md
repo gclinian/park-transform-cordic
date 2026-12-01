@@ -1,74 +1,107 @@
-# Fixed-point Park transforms for robot-joint motor control
+# Folding, pipelining and table lookup for a robot-joint Park transform
 
-A "DSP in VLSI Design" term project (Implementation track). One synthesizable
-SystemVerilog core, `park_core`, computes the forward and inverse Park
-transform with three interchangeable trigonometric engines, and the project
-measures what each costs at comparable accuracy:
+A term project for the course "DSP in VLSI Design" (Implementation track). One synthesizable SystemVerilog core, `park_core`, computes the forward and inverse Park transform of a motor current loop in fixed point, with five interchangeable architectures: a quarter-wave sine table, a folded and a pipelined CORDIC (the three the brief asks for, each feeding one four-multiplier datapath), and two CORDIC rotators that turn the input vector itself and need no multiplier. The project measures what each costs at comparable accuracy: RTL simulation against two oracles, synthesis and place and route in the SAED 32 nm educational standard-cell library, gate-level power estimates, and a simulated robot arm with the RTL in its control loop. Every number below is generated from the committed measurements and links to its source.
 
-| Design | Engine | Latency (cycles) | Initiation interval |
+![The five routed cores at one scale](results/pnr/layout_all.png)
+
+| The arm with the RTL of `lut256` in the loop | Area against time per transform, every configuration |
+|---|---|
+| ![One-link arm lifting with the RTL in the loop](results/robot/arm_lut256_rtl.gif) | ![Design space](results/summary/design_space.png) |
+
+<!-- BEGIN generated: five-designs (make report; do not edit) -->
+| Design | [Peak error (p.u.)](results/accuracy/accuracy_summary.csv)<br>measured, RTL | [Latency / II (cycles)](results/cycle/cycle.csv)<br>measured, RTL | [Area (µm²)](results/synth/synth_summary.csv)<br>measured, post-synthesis at [1.900 ns](results/synth/synth_summary.csv) | [Clock (ns)](results/synth/performance.csv)<br>measured, post-synthesis | [Clock (ns)](results/pnr/achieved_clock.csv)<br>measured, post-route | [Time per transform (ns)](results/summary/designs.csv)<br>derived: II x post-synthesis clock | [Energy per transform (pJ)](results/gls/energy_area_time.csv)<br>estimate, post-synthesis at [1.900 ns](results/gls/energy_area_time.csv) | [Energy per transform (pJ)](results/pnr/power.csv)<br>estimate, post-route at [2.000 ns](results/pnr/achieved_clock.csv) |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| `lut256` | 6.08e-03 | 4 / 1 | 17,568 | 1.750 | 1.900 | 1.750 | 15.4 | 17.7 |
+| `fold14` | 1.60e-04 | 18 / 15 | 18,972 | 1.800 | 1.900 | 27.000 | 118.9 | 138.1 |
+| `pipe14` | 1.60e-04 | 18 / 1 | 36,454 | 1.800 | 1.900 | 1.800 | 37.0 | 41.5 |
+| `rfold14` | 1.53e-04 | 16 / 15 | 9,057 | 1.850 | 2.000 | 27.750 | 74.0 | 90.5 |
+| `rpipe14` | 1.53e-04 | 16 / 1 | 27,685 | 1.850 | 1.900 | 1.850 | 27.8 | 30.6 |
+
+*The five default designs. Peak error: largest component error of the RTL outputs against a float64 rotation over every tested vector of norm <= 1 (the target is 0.01 p.u.). Area: standard-cell area of the SAED 32 nm educational library after synthesis at one common clock constraint. Clocks: the shortest passing point of a ladder of trial periods, after synthesis (slow corner, wire-load model, ideal clock) and after place and route (signed off on two corners). Time per transform: initiation interval (II) times the post-synthesis clock. Energy: tool estimates for a full-rate stream of random vectors. Each column header links to its source file.*
+<!-- END generated: five-designs -->
+
+## The answer
+
+*For a robot joint controller, what do quarter-wave lookup, folded CORDIC and pipelined CORDIC cost at comparable transform accuracy? Does faster sustained throughput benefit a single feedback loop, a stream of independent vectors, or both?* ([SPEC.md](SPEC.md))
+
+<!-- BEGIN generated: answer (make report; do not edit) -->
+Of the three architectures of the brief, at the common clock and each meeting the target, the quarter-wave table is the smallest (lut256, [17,568 µm²](results/synth/synth_summary.csv)), the folded CORDIC follows ([18,937 µm²](results/synth/synth_summary.csv) to [19,150 µm²](results/synth/synth_summary.csv) for every qualifying N, [7.8 %](results/synth/synth_summary.csv) or more above lut256) and the pipelined CORDIC is the largest (pipe8, [25,573 µm²](results/synth/synth_summary.csv), [33.5 %](results/synth/synth_summary.csv) above the largest folded one); each step exceeds the [5.4 %](results/synth/variation.csv) area variation. <sup>[rq1.brief_order](report/REPORT.md#claim-rq1.brief_order)</sup>
+
+The folded CORDIC buys its small area with throughput: at each core's own achieved post-synthesis clock fold14 delivers one transform every [27.000 ns](results/summary/designs.csv) (II [15](results/cycle/cycle.csv)), against [1.800 ns](results/summary/designs.csv) for pipe14 and [1.750 ns](results/summary/designs.csv) for lut256 (II 1). <sup>[ans.fold_price](report/REPORT.md#claim-ans.fold_price)</sup>
+
+Beyond the brief, the rotators remove the four multipliers: every qualifying folded rotator ([8,733 µm²](results/synth/synth_summary.csv) to [9,203 µm²](results/synth/synth_summary.csv)) needs [0.52](results/synth/synth_summary.csv) or less of lut256's area, and the cheapest pipelined rotator, rpipe8 ([17,980 µm²](results/synth/synth_summary.csv), II [1](results/cycle/cycle.csv)), differs from lut256 by [2.3 %](results/synth/synth_summary.csv), inside the [5.4 %](results/synth/variation.csv) area variation: a tie. <sup>[rq1.rotators](report/REPORT.md#claim-rq1.rotators)</sup>
+
+In the closed robot loop, where each control tick runs a forward transform, the controller and an inverse transform that needs the controller's result, fold14 (II [15](results/cycle/cycle.csv)) and pipe14 (II [1](results/cycle/cycle.csv)) leave identical traces, value for value and cycle for cycle; for a stream of independent vectors pipe14 sustains [15.0](results/summary/designs.csv) times fold14's rate at achieved clocks that tie. <sup>[ans.throughput](report/REPORT.md#claim-ans.throughput)</sup>
+
+So a lower II (faster sustained throughput) benefits a stream of independent vectors and does not benefit a single feedback loop, which pays two latencies per update. Lower latency is what the loop can use: lut256 needs [4 cycles](results/cycle/cycle.csv) per transform, [7.0 ns](results/summary/designs.csv) at its achieved clock, against [29.6 ns](results/summary/designs.csv) to [32.4 ns](results/summary/designs.csv) for the other default designs; at the robot's tick rate even the slowest of them leaves the core idle almost all the time (rq2.tick). <sup>[rq2.answer](report/REPORT.md#claim-rq2.answer)</sup>
+<!-- END generated: answer -->
+
+<!-- BEGIN generated: conditions (make report; do not edit) -->
+**Conditions.** Area is cell area in the SAED 32 nm educational library after synthesis at one common clock constraint of [1.900 ns](results/synth/synth_summary.csv), which all 27 configurations without unrolling meet (slow corner, wire-load model, ideal clock); a clock is the shortest passing point of a ladder of trial periods; a difference within [5.39 %](results/synth/variation.csv) in area or [5.71 %](results/synth/variation.csv) in period, the run-to-run variation of synthesis, is a tie; power and energy are tool estimates; the robot loop is one trajectory at a [10 kHz](params/robot.json) control tick, at which every configuration leaves the core idle for at least [99.6 %](results/cycle/workload.csv) of the tick. <sup>[ans.conditions](report/REPORT.md#claim-ans.conditions)</sup>
+<!-- END generated: conditions -->
+
+The argument, the verification, the limits and the comparison with published architectures are in the report, [`report/REPORT.md`](report/REPORT.md); the design contract is [`docs/DESIGN.md`](docs/DESIGN.md) and the assignment [`SPEC.md`](SPEC.md).
+
+## Run it
+
+**Requirements.** Python 3.12 with the packages pinned in [`requirements.txt`](requirements.txt) (`make setup` creates `.venv` from binary wheels). For the measurement targets: Synopsys VCS, Design Compiler, IC Compiler, PrimeTime and PrimePower, Cadence Xcelium (optional cross-check) and the SAED 32/28 nm EDK. `source env.sh` finds them; its header names the variables to set on another machine. No site path, host or license-server name is committed.
+
+| Target | What it does | Needs | Recorded run time |
 |---|---|---|---|
-| `lut256` | quarter-wave sine ROM, 256 intervals | 4 | 1 |
-| `fold14` | folded (word-serial) CORDIC, 14 iterations | 18 | 15 |
-| `pipe14` | pipelined (unrolled) CORDIC, 14 iterations | 18 | 1 |
+| `make setup` | create `.venv` and install `requirements.txt` | Python | not recorded |
+| `make test` | RTL regression on VCS (`SIM=xrun`: Xcelium subset); records `results/tests` | VCS; the gate-level part needs `make netlists` first | below |
+| `make sweep` | accuracy and precision of every configuration on the RTL; `results/accuracy` | VCS | not recorded |
+| `make cycle` | latency, II, waveforms, workload; `results/cycle` | VCS, Xcelium | not recorded |
+| `make synth` | every Design Compiler campaign and the regression netlists; `results/synth` | Design Compiler | below |
+| `make netlists` | only the gate-level netlists `make test` simulates | Design Compiler | below |
+| `make gls` | gate-level simulation and power of the five designs and two ablations; `results/gls` | VCS, Design Compiler | not recorded |
+| `make pnr` | place and route, sign-off timing, post-route simulation and power, layout figures; `results/pnr` | IC Compiler, PrimeTime, PrimePower, VCS | below |
+| `make demo` | robot arm with the RTL of the five designs in the loop, animations; `results/robot` | VCS | below (simulations only) |
+| `make figures` | architecture and timing diagrams; `docs/figures` | none | not recorded |
+| `make summary` | joins every track into `results/summary`: design table, Pareto analysis, claims | none | not recorded |
+| `make report` | `make summary`, then this README's generated blocks, `report/REPORT.md` and the measured blocks of `docs/related_work.md` | none | not recorded |
 
-All three share one multiply/add/round/saturate datapath and are verified bit
-for bit against an integer model, synthesized to a 32 nm standard-cell library,
-and run inside a closed-loop simulation of a motor-driven one-link robot arm
-with the RTL simulator in the loop. Two extensions
-([`docs/DESIGN.md`](docs/DESIGN.md) section 9) go beyond the brief: `UNROLL`
-micro-rotations per clock for every CORDIC-based core, and two rotator cores
-(`rfold`, `rpipe`) that turn the input vector itself and need no multiplier.
+Each measurement target has a report-only form that rebuilds its directory from the committed logs without a tool (`make accuracy-report`, `make cycle-report`, `make synth-report`, `make pnr-report`, `make demo-report`), and the deliverables have check forms that rebuild into a scratch directory and fail on any difference (`make figures-check`, `make summary-check`, `make report-check`). `make` lists every target. The targets that need no EDA tool finish within a minute on the machine used (not recorded).
 
-![One-link arm with the LUT core in the loop](results/robot/arm_lut256_rtl.gif)
+<!-- BEGIN generated: run-times (make report; do not edit) -->
+Recorded run times on the shared machine used: the VCS regression [189 s](results/tests/pytest_vcs.log), the Xcelium subset [42 s](results/tests/pytest_xrun.log); synthesis [561](results/synth/campaigns.csv) Design Compiler runs, [38.1 h](results/synth/campaigns.csv) of tool time in a pool of [8](results/synth/campaigns.csv) jobs, the longest campaign (extension) spanning [3.7 h](results/synth/campaigns.csv); the regression netlists alone [258 s](results/synth/campaigns.csv); the place-and-route ladder campaign [27 min](results/pnr/raw/ladder/campaign.json) of wall time (the other campaigns are in results/pnr/README.md); the robot loop's 11 runs, fault runs included, [61 s](results/robot/simulation_record.json) of simulation. <sup>[repro.times](report/REPORT.md#claim-repro.times)</sup>
+<!-- END generated: run-times -->
 
-**Status: work in progress.** The assignment brief is [`SPEC.md`](SPEC.md) and
-the design contract everything is written against is
-[`docs/DESIGN.md`](docs/DESIGN.md).
+**A clean clone** has no `build/` directory: `make summary`, `make report` and every `-check` target run at once; `make test` on a host with Design Compiler expects the netlists of `make netlists`; `make synth-report` and `make pnr-report` need the tool reports in `build/` that only their full targets write. The committed results describe one RTL revision; `make summary` refuses to join results of different revisions.
 
-| Part | State | Where |
-|---|---|---|
-| RTL, integer and float64 models, testbench, scoreboard | done, independently reviewed | `rtl/`, `model/`, `tb/`, `sim/` |
-| Arithmetic and protocol regression (VCS and Xcelium) | done, 0 mismatches in 5,798,704 transactions on VCS (71 configurations) and 920,040 on Xcelium, gate-level runs of the three defaults included | `tests/`, [`results/tests/`](results/tests/README.md) |
-| Accuracy and precision sweep, predicted against measured | done | [`results/accuracy/`](results/accuracy/README.md) |
-| Cycle behaviour, labelled waveforms, workload interpretation | done, all 43 manifest rows | [`results/cycle/`](results/cycle/README.md) |
-| Synthesis: 17 configurations, area and timing | done for the previous RTL revision, rerun pending | [`results/synth/`](results/synth/README.md) |
-| Place and route, two-corner sign-off timing, layouts | done for the previous RTL revision, rerun pending | [`results/pnr/`](results/pnr/README.md) |
-| Robot arm with RTL in the loop | done | [`results/robot/`](results/robot/metrics.md) |
-| Architecture and timing diagrams | done | [`docs/figures/`](docs/figures/README.md) |
-| Comparison with published architectures | done | [`docs/related_work.md`](docs/related_work.md), [`docs/references.md`](docs/references.md) |
-| Architecture extensions (`UNROLL`, rotator cores) | RTL, models, regression and cycle behaviour done; synthesis, gate level, layout and accuracy pending | [`docs/DESIGN.md`](docs/DESIGN.md) section 9 |
-| Gate-level power, final report | in progress | |
+<!-- BEGIN generated: versions (make report; do not edit) -->
+Tool versions as the runs recorded them: [VCS Q-2020.03](results/tests/versions_vcs.json) and Xcelium [22.03-s003](results/tests/versions_xrun.json) for simulation, Design Compiler [V-2023.12](results/synth/flow_record.txt) for synthesis, IC Compiler [V-2023.12](results/pnr/flow_record.txt) for place and route, PrimeTime and PrimePower [T-2022.03](results/pnr/flow_record.txt) for sign-off timing and post-route power, the SAED 32/28 nm educational library, and Python [3.12.13](results/tests/versions_vcs.json) with imageio [2.38.2](results/tests/versions_vcs.json), imageio-ffmpeg [0.7.0](results/tests/versions_vcs.json), matplotlib [3.11.2](results/tests/versions_vcs.json), numpy [2.2.6](results/tests/versions_vcs.json), pillow [12.2.0](results/tests/versions_vcs.json), pytest [9.2.0](results/tests/versions_vcs.json), scipy [1.16.3](results/tests/versions_vcs.json). <sup>[repro.versions](report/REPORT.md#claim-repro.versions)</sup>
+<!-- END generated: versions -->
 
-The review of the RTL replaced each add-or-subtract pair by a single adder,
-which changes no output and no cycle count but makes every design smaller.
-Since then the folded engine's coefficient register also holds its result
-between transforms (`HOLD_COEF`, DESIGN 3.5), so the datapath multipliers no
-longer switch through every intermediate rotation state, and the extensions
-joined the code base. The synthesis, gate-level and place-and-route numbers in
-`results/` still describe the RTL before these changes (their recorded source
-hashes say which) and are being regenerated; the regression's own gate-level
-check (`results/tests/`) already runs netlists of the current RTL.
+## Repository
 
-![Placed and routed cores at one scale](results/pnr/layout_all.png)
+| Path | Contents |
+|---|---|
+| [`SPEC.md`](SPEC.md) | the assignment brief |
+| [`docs/DESIGN.md`](docs/DESIGN.md) | the design contract: formats, pipeline boundaries, handshake, testbench protocol, layout |
+| `rtl/` | `park_core` and its engines; `rtl/gen/` the generated constants |
+| `model/parkfx/` | integer models of every architecture and the float64 oracle |
+| `tb/`, `sim/`, `tests/` | testbench, simulator harness and scoreboard, pytest regression |
+| `experiments/` | accuracy, cycle, waveform and workload experiments |
+| `syn/`, `syn/gls/` | Design Compiler scripts and parsers; gate-level simulation and power |
+| `pnr/` | IC Compiler, PrimeTime and PrimePower scripts, layout rendering |
+| `robot/` | motor, arm and controllers, the RTL-in-the-loop run, the animations |
+| `analysis/` | the cross-track join, Pareto analysis and figures behind `results/summary` |
+| `report/` | the registry of claims (`claims.py`, `claims_report.py`), the report template and its builder |
+| [`docs/figures/`](docs/figures/README.md) | architecture and timing diagrams |
+| [`docs/related_work.md`](docs/related_work.md), [`docs/references.md`](docs/references.md) | comparison with published architectures, and the checked references |
+| `params/` | configuration manifest, generated constants, robot parameters |
 
-## Running it
+## Results
 
-The flow uses Synopsys VCS (simulation), Cadence Xcelium (cross-check),
-Synopsys Design Compiler, IC Compiler and PrimeTime with the SAED 32/28 nm
-educational library (synthesis, place and route, timing) and Python 3.12. `env.sh` finds the tools; see its header for the
-variables to set on another machine.
-
-```
-make setup          # Python environment
-make test           # regression on VCS;  make test SIM=xrun  for Xcelium
-make sweep          # accuracy and precision sweep
-make cycle          # latency, initiation interval, waveforms, workload
-make synth          # both synthesis campaigns (about an hour)
-make pnr            # place and route, sign-off timing, layout figures
-make demo           # robot arm with the RTL in the loop
-make figures        # architecture diagrams
-make                # list every target
-```
-
-Every number in `results/` is written by a script from simulator or synthesis
-output; nothing is edited by hand.
+| Directory | What it holds |
+|---|---|
+| [`report/REPORT.md`](report/REPORT.md) | the final report: question, answer, every finding with its source |
+| [`results/summary/`](results/summary/README.md) | one row per configuration joining every track; Pareto fronts; the claims |
+| [`results/tests/`](results/tests/README.md) | the regression: every SPEC check, both simulators, the gate-level check |
+| [`results/accuracy/`](results/accuracy/README.md) | peak error and RMS error of every configuration, predicted against measured |
+| [`results/cycle/`](results/cycle/README.md) | latency, II, waveforms, the workload interpretation |
+| [`results/synth/`](results/synth/README.md) | area, achieved clocks, clock limiters, unfolding, the coefficient hold |
+| [`results/gls/`](results/gls/README.md) | gate-level simulation, timing-annotated simulation, power and energy estimates |
+| [`results/pnr/`](results/pnr/README.md) | place and route: closing clocks, tool noise, layouts, post-route power |
+| [`results/robot/`](results/robot/README.md) | the arm with the RTL in the loop: tracking, core comparison, animations |

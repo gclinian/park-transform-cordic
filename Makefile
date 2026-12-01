@@ -33,7 +33,7 @@ TEST_STAGE   := build/test_record
 
 .PHONY: help setup gen gen-check test figures figures-check sweep accuracy accuracy-report \
         cycle cycle-report synth synth-report netlists gls pnr pnr-report demo demo-report demo-model \
-        summary summary-check clean
+        summary summary-check report report-check clean
 
 help: ## list the targets and variables
 	@echo "targets:"
@@ -168,6 +168,16 @@ summary: ## join results/* into results/summary: design table, Pareto tables and
 
 summary-check: ## fail if results/summary differs from what `make summary` builds
 	$(ENV) python -m analysis --check
+
+# `report` evaluates every claim of report/claims.py on results/summary and
+# writes report/REPORT.md (from report/REPORT.template.md), the generated
+# blocks of README.md and the measured blocks of docs/related_work.md; it
+# stops when a claim no longer holds. `python -m report claims` lists them.
+report: summary ## make summary, then report/REPORT.md and the generated blocks of README.md and docs/related_work.md
+	$(ENV) python -m report
+
+report-check: summary-check ## fail if a claim no longer holds, or the report, README or related work is stale or has a broken link
+	$(ENV) python -m report --check
 
 clean: ## remove build/ (simulator and synthesis scratch) and Python caches
 	rm -rf build .pytest_cache
