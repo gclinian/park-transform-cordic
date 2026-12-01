@@ -281,7 +281,13 @@ def test_the_clock_order_is_compared_pair_by_pair():
     assert name(tied) == {("lut256", "fold14"), ("pipe14", "rpipe14")}
     text = write_readme.clock_order_text(_clock_rows(post, syn), None)
     assert text.startswith("No pair of designs swaps places") and "within 50 ps" in text and "within 100 ps" in text
-    variation = {"threshold_pct": "5.7", "spread_pct": "5.7", "set": "a set", "_file": "results/synth/variation.csv"}
+    sys.path.insert(0, str(ROOT))
+    from syn import variation as tie_rule
+    from fractions import Fraction
+    threshold = tie_rule.Threshold("period_ns", Fraction("1.850") / Fraction("1.750"), "a set")
+    variation = {"threshold": threshold, "threshold_pct": "5.7", "set": "a set",
+                 "_file": "results/synth/variation.csv"}
+    # 1.850 / 1.750 is the set's own spread: within it, compared unrounded.
     assert "not resolved beyond that variation" in write_readme.clock_order_text(_clock_rows(post, syn), variation)
     reversed_ = write_readme.clock_order_text(_clock_rows({"lut256": "1.900", "fold14": "1.800"},
                                                           {"lut256": "1.750", "fold14": "1.800"}), None)

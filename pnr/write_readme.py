@@ -190,15 +190,16 @@ def clock_order_text(rows: list[dict], variation: dict | None) -> str:
     text += (f" Each post-synthesis period is known to within {'/'.join(map(str, syn_steps))} ps (its bracket in "
              f"results/synth), each post-route period to within {'/'.join(map(str, post_steps))} ps.")
     if variation:
-        periods = [float(r[before]) for r in rows]
-        spread = round(100 * (max(periods) - min(periods)) / min(periods), 1)
-        text += (f" The post-synthesis clocks span {spread:.1f} % ({min(periods):.3f} to {max(periods):.3f} ns), "
-                 + ("no more than" if spread <= float(variation["threshold_pct"]) else "more than")
-                 + f" the {variation['threshold_pct']} % that the synthesis track measures between achieved periods "
-                   f"of runs that should be equal and uses as its tie threshold ({variation['_file']}: "
-                   f"{variation['set']})"
+        periods = [r[before] for r in rows]
+        lo, hi = min(periods, key=float), max(periods, key=float)
+        spread = 100 * (float(hi) - float(lo)) / float(lo)
+        within = variation["threshold"].within(hi, lo)
+        text += (f" The post-synthesis clocks span {spread:.1f} % ({float(lo):.3f} to {float(hi):.3f} ns), "
+                 + ("no more than" if within else "more than")
+                 + f" the {variation['threshold_pct']} % that synthesis alone moves the achieved period of "
+                   f"identical RTL, the project's tie threshold ({variation['_file']}: {variation['set']})"
                  + (", so the post-synthesis order is not resolved beyond that variation either."
-                    if spread <= float(variation["threshold_pct"]) else "."))
+                    if within else "."))
     return text
 
 

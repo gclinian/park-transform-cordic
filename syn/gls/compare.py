@@ -54,6 +54,7 @@ import subprocess
 from collections import defaultdict
 
 import glslib
+import variation as tie_rule   # syn/variation.py (glslib puts syn/ on the path)
 
 R = glslib.RESULTS
 # The commit whose results/gls/ held the measurement of the folded engine
@@ -567,11 +568,13 @@ def synth_clocks(revision_ok: bool) -> dict[str, dict]:
 
 
 def synth_variation(revision_ok: bool) -> dict[str, str]:
-    """The tie thresholds of results/synth/variation.csv (largest spread
-    between synthesis runs that should be equal), per quantity, in %."""
+    """The project's tie thresholds (syn/variation.py, from
+    results/synth/variation.csv: the spread of identical RTL between
+    synthesis runs), per quantity, in % to one decimal for the report."""
     if not revision_ok:
         return {}
-    return {r["quantity"]: r["threshold_pct"] for r in glslib.read_csv(glslib.SYNTH_RESULTS / "variation.csv")}
+    return {q: t.text(1) for q, t in tie_rule.read(glslib.SYNTH_RESULTS / "variation.csv").items()
+            if q in (tie_rule.AREA, tie_rule.PERIOD)}
 
 
 def energy_area_time_rows(res: Results, clocks: dict[str, dict]) -> list[dict]:

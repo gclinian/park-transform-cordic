@@ -27,6 +27,7 @@ KEY = ("lut256", "fold14", "pipe14", "rfold14", "rpipe14")
 DATAPATH_BITS = 171   # docs/DESIGN.md 3.2, the register inventory check_synth.py counts
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from parse_reports import TIE_NS  # noqa: E402  (the tie rule of the first-fail attribution)
+import variation as tie_rule  # noqa: E402  (the one definition of the tie thresholds)
 TIE_PS = round(TIE_NS * 1000)
 # What each warning code found in the runs means for this design (reviewed by
 # hand against the messages' text in messages.csv; a new code prints as "not
@@ -88,11 +89,6 @@ def shifter_verdict(fold_mid: str, rfold_mid: str, fold_step: str, rfold_step: s
         return (f"Both differences point to the variable shifters costing the folded forms about {min(mid):.2f} to "
                 f"{max(mid):.2f} ns per copy, but they are at the resolution of these measurements.")
     return "These differences do not show a consistent cost of the variable shifters."
-
-
-def within(value: float, best: float, pct_: float) -> bool:
-    """Whether ``value`` exceeds ``best`` by less than ``pct_`` percent (analyse_synth.within)."""
-    return value <= best * (1 + pct_ / 100) + 1e-12
 
 
 def num(text: str, digits: int = 0) -> str:
@@ -470,15 +466,18 @@ def main() -> None:
     w(f"({cite('performance.csv')}; stage: {STAGE}. Latency and II as observed by the regression; "
       "time per transform is the interval between independent transforms at full rate, latency the time "
       "from input to output transfer of one transform; area x time = area x II x period.)")
-    th = {r["quantity"]: float(r["threshold_pct"]) for r in variation}
-    pt, pa = th.get("period_ns", 0.0), th.get("area_um2", 0.0)
+    th = tie_rule.thresholds_of(variation)
+    pt = th[tie_rule.PERIOD].pct if tie_rule.PERIOD in th else 0.0
+    pa = th[tie_rule.AREA].pct if tie_rule.AREA in th else 0.0
+    pat = th[tie_rule.AREA_TIME].pct if tie_rule.AREA_TIME in th else 0.0
     front = [r for r in perf if r["pareto"]]
     if front and variation:
         w()
-        w(f"**Ties.** Synthesis alone moves the achieved period by up to {pt:.1f} % and the area by up to "
-          f"{pa:.1f} % between runs that the architecture says should be equal ({cite('variation.csv')}; "
-          "Limitations); differences smaller than that are reported as ties here, not as findings, and area x "
-          f"time differences below {pt + pa:.1f} % (the two added) likewise.")
+        w(f"**Ties.** Synthesis alone moves identical RTL by up to {pt:.1f} % in achieved period and {pa:.1f} % "
+          f"in area ({cite('variation.csv')}; Limitations says on which runs and what that can resolve); "
+          "differences smaller than that are reported as ties here, not as findings, and area x time "
+          f"differences below {pat:.1f} % ((1 + area) x (1 + period) - 1) likewise. \"Within the period "
+          "variation\" compares the time per transform, II x period.")
         w()
         best_t = min(float(r["time_per_transform_ns"]) for r in perf)
         exact = [r["config"] for r in perf if float(r["time_per_transform_ns"]) == best_t]
@@ -659,7 +658,7 @@ def main() -> None:
       "micro-rotation\" is the change of the achieved period from the previous row divided by the change in "
       "UNROLL, given only where the rotation chain limits both rows (section 3), with the resolution the two "
       "brackets allow; \"limit changes\" marks the step U = 1 -> 2, where the limiting path changes. \"Ties\" "
-      f"means within the synthesis variation of the best row of its kind ({pt:.1f} % in time, {pt + pa:.1f} % in "
+      f"means within the synthesis variation of the best row of its kind ({pt:.1f} % in time, {pat:.1f} % in "
       "area x time).)")
     w()
     fast = [r for r in unroll if int(r["unroll"]) > 1 and float(r["achieved_period_ns"]) <= float(period)]
@@ -709,9 +708,10 @@ def main() -> None:
           f"({pct(float(bl['latency_ns']), l1)}); {at_text}; flip-flops {base['ff_count']} at U = 1, "
           f"{rs[-1]['ff_count']} at U = {rs[-1]['unroll']}.")
     free = [r for r in unroll if r["unroll"] == "2" and r["kind"] in ("pipe", "rpipe")
-            and within(float(r["achieved_period_ns"]),
-                       float(next(x["achieved_period_ns"] for x in unroll if x["kind"] == r["kind"] and x["unroll"] == "1")),
-                       pt)]
+            and tie_rule.PERIOD in th
+            and th[tie_rule.PERIOD].within(
+                r["achieved_period_ns"],
+                next(x["achieved_period_ns"] for x in unroll if x["kind"] == r["kind"] and x["unroll"] == "1"))]
     if free:
         w()
         w("**A second micro-rotation per stage costs the pipelined cores no clock that synthesis resolves**: "
@@ -817,6 +817,13 @@ def main() -> None:
                          f"({100 * float(a['area_change_vs_hold0_um2']) / float(b['area_total_cell_um2']):+.1f} %) and "
                          f"{int(a['cells_change_vs_hold0']):+d} cells at {a['period_constraint_ns']} ns"
                          for a, b in met)
+        if met and tie_rule.AREA in th:
+            resolved = [a for a, b in met
+                        if not th[tie_rule.AREA].tie(a["area_total_cell_um2"], b["area_total_cell_um2"])]
+            cost += (" (" + ("each within" if not resolved else "beyond" if len(resolved) == len(met)
+                             else "partly beyond") + f" the {pa:.1f} % area variation"
+                     + (", so the whole-core difference does not resolve the hold's area; results/gls "
+                        "measures it on the parts the hold changes" if not resolved else "") + ")")
         skipped = "; ".join(
             f"at {a['period_constraint_ns']} ns the HOLD_COEF = {x['hold_coef']} run fails (slack {x['worst_slack_ns']} ns), "
             "so that pair is not a cost at met timing and is not quoted"
@@ -832,12 +839,16 @@ def main() -> None:
             better = "1" if worse == "0" else "0"
             miss = next((r for r in rs if r["hold_coef"] == worse and r["period_constraint_ns"] == ach[better]), None)
             diff = 100 * abs(float(ach["0"]) - float(ach["1"])) / min(float(ach["0"]), float(ach["1"]))
+            tied = tie_rule.PERIOD in th and th[tie_rule.PERIOD].tie(ach["0"], ach["1"])
             timing = (f"Achieved period {ach['1']} ns with the hold, {ach['0']} ns without"
                       + (f"; the HOLD_COEF = {worse} run misses {ach[better]} ns by {abs(float(miss['worst_slack_ns'])):.3f} ns"
                          + (f", less than the {TIE_PS} ps tie of section 3" if abs(float(miss['worst_slack_ns'])) < TIE_NS else "")
                          if miss else "")
-                      + f". A {diff:.1f} % difference in achieved period between two different netlists is within the "
-                      f"{pt:.1f} % synthesis variation ({cite('variation.csv')}), so no timing effect of the hold is resolved.")
+                      + (f". A {diff:.1f} % difference in achieved period between two different netlists is within the "
+                         f"{pt:.1f} % synthesis variation ({cite('variation.csv')}), so no timing effect of the hold is "
+                         "resolved." if tied else
+                         f". The {diff:.1f} % difference in achieved period exceeds the {pt:.1f} % synthesis variation "
+                         f"({cite('variation.csv')})."))
         own_text = ("At each variant's own achieved clock: " + "; ".join(
             f"{own[h]['area_total_cell_um2']} um^2 at {own[h]['period_constraint_ns']} ns "
             + ("with" if h == "1" else "without") + " the hold" for h in ("1", "0") if own[h]) + ".")
@@ -1052,12 +1063,36 @@ def main() -> None:
       + (f"{min(brackets):.1f} % to {max(brackets):.1f} % after refinement" if brackets else "at most 5 %")
       + "); differences smaller than the bracket are not resolved.")
     if variation:
-        w("- **Synthesis variation.** DC results differ between runs that the architecture says should be equal: "
-          + "; ".join(f"{r['set']}: {r['spread_pct']} % ({r['min_config']} {r['min']} to {r['max_config']} {r['max']})"
-                      for r in variation)
-          + f" ({cite('variation.csv')}, largest relative difference (max - min) / min). Differences below "
-          f"{pa:.1f} % in area or {pt:.1f} % in period are therefore reported as ties, not as architectural effects. "
-          "A run is deterministic: the same RTL at the same period gives the same netlist (check `reruns`).")
+        areas = [r for r in variation if r["quantity"] == tie_rule.AREA]
+        wa = next((r for r in areas if r["sets_threshold"] == "yes"), None)
+        wp = next((r for r in variation if r["quantity"] == tie_rule.PERIOD), None)
+        common_row = next((r for r in areas if r["period_constraint_ns"] == period), None)
+        parts = []
+        if wa:
+            parts.append(
+                f"in area, u_dp (park_datapath, the same RTL in every core with the datapath) spreads by "
+                f"{min(float(r['spread_pct']) for r in areas):.1f} to {pa:.1f} % over the runs that meet timing at "
+                f"each of {len(areas)} clock constraints, widest at {wa['period_constraint_ns']} ns ({wa['members']} "
+                f"runs, {wa['min_config']} {wa['min']} to {wa['max_config']} {wa['max']} um^2)"
+                + (f", {float(common_row['spread_pct']):.1f} % at the common clock ({common_row['members']} runs)"
+                   if common_row and common_row is not wa else ""))
+        if wp:
+            parts.append(
+                f"in achieved period, the {wp['members']} UNROLL = 1 cores whose identical multiplier stage fails "
+                f"first span {wp['min']} to {wp['max']} ns ({pt:.1f} %, two ladder steps)")
+        w("- **Synthesis variation.** Design Compiler is deterministic (the same RTL at the same period gives "
+          "the same netlist, check `reruns`), but identical RTL moves with its surroundings and constraint: "
+          + "; ".join(parts) + f" ({cite('variation.csv')}; syn/variation.py holds the one definition every "
+          f"report of this project uses). Differences below {pa:.1f} % in area, {pt:.1f} % in period or "
+          f"{pat:.1f} % in area x time are therefore reported as ties, not as architectural effects. What "
+          "this can resolve: area differences above the threshold at any constraint, and achieved periods "
+          "more than two ladder steps apart near 1.8 ns. What it cannot: whether whole cores, which are "
+          "different hardware and up to three times larger than u_dp, vary more or less than this one "
+          "block; one-step period differences (each period is known only to its bracket); and the variation "
+          "of paths other than the multiplier stage (the rotation chain and the input paths that limit the "
+          "UNROLL > 1 rows and the rotators borrow the multiplier stage's). Sets of whole cores that differ "
+          "in hardware (folded cores over N, whose angle table, counter and, for the rotators, gain constant "
+          "change with N) are not used.")
     w(f"- **Ties in slack.** Stages or path classes whose failing slacks lie within {TIE_PS} ps of each other "
       "are named together (section 3).")
     w("- **Power is an estimate** (`est_*`: vectorless, default toggle rate). Measured power of the netlists "

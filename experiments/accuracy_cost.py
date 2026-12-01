@@ -23,15 +23,11 @@ accuracy, named in ``accuracy_from``, and only when the equivalence holds.
 Whether the cheapest qualifying point is really cheaper than the next one is
 judged on evidence from the same synthesis results:
 
-* the synthesis track's area tie threshold (``variation.csv``, read by
-  ``accuracy_synth``): the largest relative area spread between runs that the
-  architecture says should be equal, below which ``results/synth`` calls an
-  area difference a tie.  It applies to every family, the rotators included;
-* for a family with the multiplier datapath, also the datapath spread in
-  um^2: the datapath RTL is the same in every configuration that has one, so
-  the spread (max - min) of its area over the UNROLL = 1 rows at the common
-  clock is synthesis noise on identical RTL.  A rotator has no datapath, so
-  this estimate does not apply to it;
+* the project's area tie threshold (syn/variation.py, read from
+  ``variation.csv`` by ``accuracy_synth``): the largest relative spread of the
+  identical datapath RTL (u_dp) between the runs at one clock constraint,
+  below which every report calls an area difference a tie.  It applies to
+  every family, the rotators included;
 * the family trend: a least-squares line of total area against the precision
   number of the configuration name (ROM intervals, iterations) over every
   UNROLL = 1 member of the family that was synthesised, measured for
@@ -41,10 +37,8 @@ judged on evidence from the same synthesis results:
   architectural difference.
 
 The cheapest point is "resolved" only when its margin over the runner-up
-exceeds the tie threshold (and, with a datapath, the datapath spread) and the
-family area tracks precision.  Without the threshold (no ``variation.csv``
-of the measured RTL) a datapath family is judged on its spread alone and a
-rotator family is not resolved.
+exceeds the tie threshold and the family area tracks precision.  Without the
+threshold (no ``variation.csv`` of the measured RTL) no family is resolved.
 """
 from __future__ import annotations
 
@@ -55,7 +49,7 @@ from scipy import stats
 from parkfx import Config
 
 from experiments.accuracy_metrics import precision
-from experiments.accuracy_synth import MEASURED, SynthInputs, read_synth
+from experiments.accuracy_synth import MEASURED, SynthInputs, area_tie_threshold, read_synth
 
 AREA = "area_total_cell_um2"
 TREND_P = 0.05
@@ -72,15 +66,6 @@ def common_clock(synth_dir: Path) -> tuple[str, dict[str, dict]]:
 
 NO_COMMON_RUN = "no run at the common clock"
 NO_SYNTHESIS = "no synthesis row"
-
-
-def datapath_spread_um2(synth: dict[str, dict]) -> float | None:
-    """max - min of the datapath area over the UNROLL = 1 configurations that have
-    one (its RTL is identical in all of them); None when fewer than two have one."""
-    areas = [float(r["area_datapath_um2"]) for name, r in synth.items()
-             if (cfg := Config.from_name(name)).has_datapath and cfg.unroll == 1
-             and r.get("area_datapath_um2")]
-    return max(areas) - min(areas) if len(areas) > 1 else None
 
 
 def cost_row(cfg: Config, summary: dict, synth: dict | None, period: str,
@@ -156,49 +141,34 @@ def family_trend(synth: dict[str, dict], family: str) -> dict:
 
 
 NO_ESTIMATE = "no noise estimate"
-NO_DATAPATH = "n/a (no datapath)"
 
 
 def _yes_no(flag: bool) -> str:
     return "yes" if flag else "no"
 
 
-def runner_up_fields(best: dict, runner: dict, spread: float | None, trend: dict,
-                     tie: dict | None = None) -> dict:
+def runner_up_fields(best: dict, runner: dict, trend: dict, tie: dict | None = None) -> dict:
     """The next qualifying configuration by area and whether the margin to it is
-    resolved: above the tie threshold of ``tie`` (``accuracy_synth.area_variation``)
-    and, for a family with the datapath, above its ``spread``; never without a
-    noise estimate that applies."""
+    resolved: beyond the area tie threshold of ``tie``
+    (``accuracy_synth.area_variation``, compared exactly), and the family's
+    area tracks precision; never without a threshold."""
     margin = float(runner[AREA]) - float(best[AREA])
-    margin_pct = 100 * margin / float(best[AREA])
-    datapath = Config.from_name(best["config"]).has_datapath
-    above_spread = spread is not None and margin > spread
-    above_tie = bool(tie) and margin_pct > tie["threshold_pct"]
-    if tie:
-        noise_ok = above_tie and (above_spread or not datapath)
-    else:
-        noise_ok = datapath and above_spread
-    resolved = noise_ok and trend.get("family_area_tracks_precision") != "no"
+    threshold = area_tie_threshold(tie or {})
+    above_tie = threshold is not None and not threshold.within(runner[AREA], best[AREA])
+    resolved = above_tie and trend.get("family_area_tracks_precision") != "no"
     return {"runner_up": runner["config"], "runner_up_area_um2": runner[AREA],
             "runner_up_peak_pu": runner["measured_peak_pu"],
             "margin_to_runner_up_um2": f"{margin:.2f}",
             "margin_to_runner_up_pct": _pct(float(runner[AREA]), float(best[AREA])),
-            "margin_exceeds_datapath_spread": (NO_DATAPATH if not datapath
-                                               else _yes_no(above_spread) if spread is not None
-                                               else NO_ESTIMATE),
-            "margin_exceeds_synth_area_tie": _yes_no(above_tie) if tie else NO_ESTIMATE,
+            "margin_exceeds_synth_area_tie": _yes_no(above_tie) if threshold else NO_ESTIMATE,
             "cheapest_resolved": "yes" if resolved else "no"}
 
 
-def tie_fields(tie: dict | None, family: str) -> dict:
-    """The tie threshold a family is judged with, and whether the set that sets it is
-    this family's own members (then it cannot separate two of them by itself)."""
+def tie_fields(tie: dict | None) -> dict:
+    """The tie threshold every family is judged with, and the set that defines it."""
     if not tie:
         return {}
-    own = all(Config.from_name(tie[k]).arch == family for k in ("min_config", "max_config")
-              if tie.get(k))
-    return {"synth_area_tie_pct": f"{tie['threshold_pct']:.1f}", "synth_area_tie_set": tie["set"],
-            "synth_area_tie_from_this_family": _yes_no(own)}
+    return {"synth_area_tie_pct": f"{tie['threshold_pct']:.1f}", "synth_area_tie_set": tie["set"]}
 
 
 def lowest_cost_rows(rows: list[dict], synth: dict[str, dict],
@@ -207,7 +177,6 @@ def lowest_cost_rows(rows: list[dict], synth: dict[str, dict],
     the family trend, and the members that do not qualify or were not synthesised
     (of the measured RTL).  ``synth``: the usable synthesis rows by configuration;
     ``tie``: the synthesis area tie threshold (``SynthInputs.area_tie``)."""
-    spread_um2 = datapath_spread_um2(synth)
     out = []
     for family in family_order(rows):
         members = [r for r in rows if r["arch"] == family]
@@ -219,8 +188,7 @@ def lowest_cost_rows(rows: list[dict], synth: dict[str, dict],
                                            and r.get("timing_met") != NO_COMMON_RUN),
                "not_run_at_common_clock": " ".join(r["config"] for r in members
                                                    if r.get("timing_met") == NO_COMMON_RUN),
-               "datapath_spread_um2": "" if spread_um2 is None else f"{spread_um2:.2f}", **trend,
-               **tie_fields(tie, family)}
+               **trend, **tie_fields(tie)}
         if passing:
             best = passing[0]
             row.update({"cheapest_qualifying": best["config"], AREA: best[AREA],
@@ -230,7 +198,7 @@ def lowest_cost_rows(rows: list[dict], synth: dict[str, dict],
                         "common_period_ns": best["common_period_ns"],
                         "synth_campaign": best.get("synth_campaign", "")})
         if len(passing) > 1:
-            row.update(runner_up_fields(passing[0], passing[1], spread_um2, trend, tie))
+            row.update(runner_up_fields(passing[0], passing[1], trend, tie))
         out.append(row)
     cheapest = [float(r[AREA]) for r in out if r.get(AREA)]
     for r in out:

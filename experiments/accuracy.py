@@ -124,12 +124,12 @@ LOWEST_COST_COLUMNS = [
     "family", "cheapest_qualifying", "area_total_cell_um2", "area_vs_cheapest_family_pct",
     "measured_peak_pu", "latency_contract", "ii_contract", "common_period_ns", "runner_up",
     "runner_up_area_um2", "runner_up_peak_pu", "margin_to_runner_up_um2",
-    "margin_to_runner_up_pct", "datapath_spread_um2", "margin_exceeds_datapath_spread",
+    "margin_to_runner_up_pct",
     "family_points", "family_slope_um2_per_unit", "family_slope_stderr_um2", "family_fit_r2",
     "family_slope_p_value", "family_area_tracks_precision", "cheapest_resolved",
     "qualifying_by_area", "non_qualifying", "not_synthesised", "synth_campaign",
     "not_run_at_common_clock", "synth_area_tie_pct", "synth_area_tie_set",
-    "synth_area_tie_from_this_family", "margin_exceeds_synth_area_tie"]
+    "margin_exceeds_synth_area_tie"]
 
 
 # --------------------------------------------------------------------------

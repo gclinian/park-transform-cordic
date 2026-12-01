@@ -30,7 +30,7 @@ from experiments.accuracy_aimed import aimed_set, computed_bound, describe_aimed
 from experiments.accuracy_bounds import (E_OUT, cordic_bounds, cordic_converges, lut_bounds,
                                          predicted_bounds)
 from experiments.accuracy_compare import prediction_row, window_position
-from experiments.accuracy_cost import (common_clock, datapath_spread_um2, family_trend,
+from experiments.accuracy_cost import (common_clock, family_trend,
                                        lowest_cost_rows)
 from experiments.accuracy_diagnosis import decompose, decomposition_row, dominance, effective_angle
 from experiments.accuracy_files import (read_axis_archive, read_csv, write_axis_archive,
@@ -353,34 +353,44 @@ def _cost(config: str, area: float | None, qualifies: str) -> dict:
     return row if area is None else {**row, "area_total_cell_um2": f"{area:.2f}"}
 
 
-def _synth(areas: dict[str, float], datapath: tuple[float, float] = (100.0, 104.0)) -> dict:
-    """Synthesis rows: total areas, and a datapath spread of datapath[1] - datapath[0]."""
-    return {name: {"arch": Config.from_name(name).arch, "area_total_cell_um2": f"{a:.2f}",
-                   "area_datapath_um2": f"{datapath[i % 2]:.2f}"}
-            for i, (name, a) in enumerate(areas.items())}
+def _synth(areas: dict[str, float]) -> dict:
+    """Synthesis rows: total areas."""
+    return {name: {"arch": Config.from_name(name).arch, "area_total_cell_um2": f"{a:.2f}"}
+            for name, a in areas.items()}
 
 
-def test_lowest_cost_rows_compare_the_margin_with_the_spread_in_um2_and_need_a_trend():
+# An area tie of 3.5 %: the record accuracy_synth.area_variation makes of variation.csv.
+TIE = {"threshold_pct": 3.5, "set": "u_dp at a clock constraint of 5.000 ns", "members": 22,
+       "min": "100.00", "min_config": "a", "max": "103.50", "max_config": "b"}
+
+
+def test_lowest_cost_rows_compare_the_margin_with_the_area_tie_and_need_a_trend():
     areas = {"lut64": 100, "lut256": 120, "lut512": 150, "lut1024": 210,
              "fold6": 133, "fold8": 130, "fold10": 129, "fold14": 136}
     rows = [_cost(n, a, "no" if n in ("lut64", "fold6") else "yes") for n, a in areas.items()]
-    lut, fold = lowest_cost_rows(rows, _synth(areas))
+    lut, fold = lowest_cost_rows(rows, _synth(areas), TIE)
     assert lut["cheapest_qualifying"] == "lut256" and lut["margin_to_runner_up_um2"] == "30.00"
-    assert lut["margin_exceeds_datapath_spread"] == "yes" and lut["cheapest_resolved"] == "yes"
+    assert lut["margin_exceeds_synth_area_tie"] == "yes" and lut["cheapest_resolved"] == "yes"
     assert lut["non_qualifying"] == "lut64" and lut["area_vs_cheapest_family_pct"] == "0.0"
-    assert lut["datapath_spread_um2"] == "4.00" and lut["family_area_tracks_precision"] == "yes"
-    # fold10 is 1 um^2 cheaper than fold8: below the spread, and fold area has no trend in N.
+    assert lut["synth_area_tie_pct"] == "3.5" and lut["family_area_tracks_precision"] == "yes"
+    # fold10 is 1 um^2 (0.8 %) cheaper than fold8: within the tie, and fold area has no trend in N.
     assert fold["cheapest_qualifying"] == "fold10" and fold["runner_up"] == "fold8"
-    assert fold["margin_exceeds_datapath_spread"] == "no" and fold["cheapest_resolved"] == "no"
+    assert fold["margin_exceeds_synth_area_tie"] == "no" and fold["cheapest_resolved"] == "no"
     assert fold["family_area_tracks_precision"] == "no"
 
 
-def test_a_margin_above_the_spread_is_unresolved_when_area_does_not_track_precision():
+def test_a_margin_above_the_tie_is_unresolved_when_area_does_not_track_precision():
     areas = {"fold6": 140, "fold8": 120, "fold10": 150, "fold12": 125}
     rows = [_cost(n, a, "yes") for n, a in areas.items()]
-    (fold,) = lowest_cost_rows(rows, _synth(areas))
-    assert fold["margin_exceeds_datapath_spread"] == "yes"
+    (fold,) = lowest_cost_rows(rows, _synth(areas), TIE)
+    assert fold["margin_exceeds_synth_area_tie"] == "yes"
     assert fold["family_area_tracks_precision"] == "no" and fold["cheapest_resolved"] == "no"
+
+
+def test_without_a_tie_threshold_no_family_is_resolved():
+    areas = {"lut64": 100, "lut256": 120, "lut512": 150}
+    (lut,) = lowest_cost_rows([_cost(n, a, "yes") for n, a in areas.items()], _synth(areas))
+    assert lut["margin_exceeds_synth_area_tie"] == "no noise estimate" and lut["cheapest_resolved"] == "no"
 
 
 def test_lowest_cost_rows_list_unsynthesised_members():
@@ -401,17 +411,18 @@ def test_family_trend_reproduces_the_synthesis_scaling_check():
         assert trend["family_fit_r2"] == row["r2"]
 
 
-def test_datapath_spread_reproduces_the_synthesis_variation_row():
-    """The noise estimate of the cost join is the synthesis track's datapath set."""
-    _, synth = common_clock(SYNTH)
-    rows = [r for r in read_csv(SYNTH / "variation.csv") if r["set"].startswith("datapath u_dp")] \
-        if (SYNTH / "variation.csv").is_file() else []
-    if not rows:
-        pytest.skip("results/synth has no datapath variation row")
-    (row,) = rows
-    assert int(row["members"]) == sum(Config.from_name(n).has_datapath for n in synth)
-    assert datapath_spread_um2(synth) == pytest.approx(float(row["max"]) - float(row["min"]),
-                                                       abs=0.005)
+def test_the_area_tie_is_the_synthesis_threshold_of_identical_rtl():
+    """The cost join's noise estimate is the project's one area threshold
+    (syn/variation.py), from u_dp, the same RTL in every core with a datapath."""
+    from experiments.accuracy_synth import area_variation
+    from syn import variation
+    if not (SYNTH / "variation.csv").is_file():
+        pytest.skip("results/synth has no variation.csv")
+    rows = read_csv(SYNTH / "variation.csv")
+    _, tie = area_variation(rows)
+    threshold = variation.read(SYNTH / "variation.csv")["area_um2"]
+    assert tie["threshold_pct"] == round(threshold.pct, 3)
+    assert tie["set"].startswith("u_dp at a clock constraint of ")
 
 
 def test_cost_labels_stay_inside_the_axes():
@@ -434,7 +445,12 @@ def test_common_clock_reads_the_committed_synthesis_campaign():
     period, rows = common_clock(SYNTH)
     assert float(period) > 0
     assert {cfg.name for cfg in BASELINE} <= set(rows)
-    assert 0 < datapath_spread_um2(rows) < 1000
+    # u_dp is synthesised in every core with the datapath; the rotators keep
+    # an empty one (docs/DESIGN.md 9.2), which no spread may count.
+    dp = [float(r["area_datapath_um2"]) for n, r in rows.items() if Config.from_name(n).has_datapath]
+    assert dp and all(a > 0 for a in dp)
+    assert all(float(r["area_datapath_um2"] or 0) == 0 for n, r in rows.items()
+               if not Config.from_name(n).has_datapath)
 
 
 def test_axis_archive_round_trips_and_is_byte_identical(tmp_path):

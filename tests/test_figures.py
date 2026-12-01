@@ -252,12 +252,13 @@ def make_tree(root: Path, *, synth_rtl="current", pnr_rtl="current", tests_rtl="
     _write_csv(root / fm.SYNTH_CRITICAL, critical)
     if variation:
         _write_csv(root / fm.SYNTH_VARIATION, [
-            {"quantity": "area_um2", "set": "test area set", "min": "10000.00",
-             "min_config": "fold8", "max": "10539.00", "max_config": "fold10",
-             "spread_pct": "5.4", "threshold_pct": "5.4", "sets_threshold": "yes"},
+            # The area tie: the widest u_dp spread, 3.00 % (syn/variation.py).
+            {"quantity": "area_um2", "set": "test area set", "members": "18", "min": "10000.00",
+             "min_config": "fold8", "max": "10300.00", "max_config": "fold10",
+             "spread_pct": "3.000", "threshold_pct": "3.000", "sets_threshold": "yes"},
             {"quantity": "area_um2", "set": "narrow set", "min": "10000.00",
              "min_config": "lut64", "max": "10100.00", "max_config": "lut128",
-             "spread_pct": "1.0", "threshold_pct": "5.4", "sets_threshold": ""},
+             "spread_pct": "1.000", "threshold_pct": "3.000", "sets_threshold": ""},
             # Rounded spread_pct (5.7) is below the set's own (1.850 / 1.750 - 1) = 5.71 %.
             {"quantity": "period_ns", "set": "test period set", "members": "17",
              "min": variation_min, "min_config": "lut64", "max": "1.850", "max_config": "fold6",
@@ -299,7 +300,7 @@ def test_results_of_this_revision_are_read_exactly(tmp_path):
     assert m.get("rfold14", fm.MULT_COLUMN) is None                      # no u_dp
     assert m.get("lut256", "multiplier_share_pct").value == "53.4"      # 7000 / 13100
     assert m.get("-", "variation_period_pct").value == "5.71"           # not the rounded 5.7
-    assert m.get("-", "variation_area_pct") is None     # whole-core sets are not a threshold
+    assert m.get("-", "variation_area_pct").value == "3.00"   # the sets_threshold row
     assert m.get("lut64", "variation_period_min_ns").value == "1.750"
     spread = next(v for v in m.values if v.quantity == "achieved_period_spread_pct")
     assert spread.value == "0.00" and spread.kind == "derived"
@@ -328,7 +329,8 @@ def test_results_of_this_revision_are_read_exactly(tmp_path):
 
 def test_areas_are_compared_at_every_constraint_where_all_five_close(tmp_path):
     """2.000 and 3.000 ns (1.900 fails); variants and other revisions are not
-    used; the threshold is the u_dp spread at the same constraint."""
+    used; the threshold is the area tie of variation.csv (3.00 %), the
+    u_dp spread at each constraint is shown beside it."""
     m = fm.read_measured(make_tree(tmp_path))
     assert m.periods() == ["2.000", "3.000"]
     assert m.at("2.000", "rfold14 / fold14", "area_change_pct").value == "-42.6"  # 8100 / 14100
@@ -348,7 +350,7 @@ def test_areas_are_compared_at_every_constraint_where_all_five_close(tmp_path):
 
 
 def test_resolution_is_decided_unrounded(tmp_path):
-    """Closest pair 2.004 % against a u_dp spread of 2.0049 %: both print as
+    """Closest pair 2.004 % against an area tie of 2.0049 %: both print as
     2.00, and the pair is not resolved."""
     tree = make_tree(tmp_path)
     rows = list(csv.DictReader(open(tree / fm.SYNTH_SUMMARY)))
@@ -358,14 +360,15 @@ def test_resolution_is_decided_unrounded(tmp_path):
                                         "pipe14": "30000.00", "rfold14": "5000.00",
                                         "rpipe14": "40000.00"}.get(r["config"],
                                                                    r["area_total_cell_um2"])
-            r["area_datapath_um2"] = {"lut256": "10000.00", "fold14": "10200.49",
-                                      "pipe14": "10100.00", "lut64": "10050.00"}.get(
-                                          r["config"], r["area_datapath_um2"])
     _write_csv(tree / fm.SYNTH_SUMMARY, rows)
+    variation = list(csv.DictReader(open(tree / fm.SYNTH_VARIATION)))
+    for r in variation:
+        if r["sets_threshold"] == "yes" and r["quantity"] == "area_um2":
+            r["max"] = "10200.49"
+    _write_csv(tree / fm.SYNTH_VARIATION, variation)
     m = fm.read_measured(tree)
     closest = m.at("3.000", "fold14 / lut256", "closest_area_difference_pct")
-    spread = m.at("3.000", "u_dp", "identical_rtl_area_spread_pct")
-    assert closest.value == "2.00" and spread.value == "2.00"
+    assert closest.value == "2.00" and m.get("-", "variation_area_pct").value == "2.00"
     assert m.at("3.000", "fold14 / lut256", "closest_pair_resolved").value == "no"
 
 
@@ -387,7 +390,8 @@ def test_clock_spread_is_set_against_the_variation_unrounded(tmp_path):
     assert m.get("-", "variation_period_pct").value == "5.71"
     assert m.get(five, "achieved_period_spread_against_variation").value == "larger"
     assert m.get(five, "achieved_period_ladder_steps").value == "2"
-    assert "That is more than 17 runs that should be equal span" in fig_overview.clock_line(m)
+    assert ("That is more than 17 runs limited by the identical multiplier stage span"
+            in fig_overview.clock_line(m))
 
 
 def test_untimed_inputs_and_input_delay_only_when_recorded(tmp_path):
@@ -521,8 +525,8 @@ def test_every_stage_of_the_synthesis_track_has_words():
 def test_variation_of_another_revision_or_absent_is_left_out(tmp_path):
     m = fm.read_measured(make_tree(tmp_path / "a", variation=False))
     assert m.get("-", "variation_period_pct") is None
-    assert any(n.startswith("No synthesis variation of the clock: results/synth/variation.csv is "
-                            "absent") for n in m.notes)
+    assert any(n.startswith("No synthesis variation: results/synth/variation.csv is absent")
+               for n in m.notes)
     tree = make_tree(tmp_path / "b")
     rtl_rows = list(csv.DictReader(open(tree / fm.SYNTH_RTL)))
     for r in rtl_rows:
@@ -531,9 +535,9 @@ def test_variation_of_another_revision_or_absent_is_left_out(tmp_path):
     _write_csv(tree / fm.SYNTH_RTL, rtl_rows)
     m = fm.read_measured(tree)
     assert m.get("-", "variation_period_pct") is None
-    assert ("No synthesis variation of the clock: results/synth/variation.csv is derived from "
-            "campaigns common and sweep. Synthesis campaign common measured another revision of "
-            "the RTL (results/synth/rtl_sources.csv).") in m.notes
+    assert ("No synthesis variation: results/synth/variation.csv is derived from "
+            "campaigns common, sweep, extension. Synthesis campaign common measured another "
+            "revision of the RTL (results/synth/rtl_sources.csv).") in m.notes
 
 
 def test_a_multiplier_area_outside_the_datapath_is_not_drawn(tmp_path):
@@ -617,7 +621,8 @@ def test_overview_draws_every_measured_number_and_passes_the_layout_check(tmp_pa
         assert "post-synthesis (test stage)" in flat
         assert "(0.75 of the period)" in flat
         assert ("Post-synthesis clocks 2.000 to 2.000 ns (0.00 %, 0 ladder steps of 0.100 ns). "
-                "17 runs that should be equal span as much (lut64 1.750 to fold6 1.850 ns") in flat
+                "17 runs limited by the identical multiplier stage span as much (lut64 1.750 to "
+                "fold6 1.850 ns") in flat
         assert "the clock does not separate the five" in flat
         assert "clock 2.500 ns post-route" in texts
         assert "33.3 M transforms/s = 1 / (2.000 ns × II 15)" in texts
@@ -647,9 +652,10 @@ def test_area_figure_draws_the_bars_and_every_constraint(tmp_path):
         assert "u_dp spread, identical RTL (%)" in texts
         assert ("Rotator instead of CORDIC coefficients + 4 multipliers: −44.0 to −42.6 % "
                 "folded") in flat
-        assert ("The closest pair and the spread of u_dp (identical RTL) at the same constraint: "
-                "2.000 ns pipe14 against rpipe14 0.00 % against 1.00 %, not resolved; 3.000 ns "
-                "fold14 against lut256 4.17 % against 2.22 %, resolved.") in flat
+        assert ("The closest pair at each constraint, against the area tie threshold (3.00 %, the "
+                "widest spread of u_dp, identical RTL, over the met runs at one constraint; "
+                "results/synth/variation.csv): 2.000 ns pipe14 against rpipe14 0.00 %, not "
+                "resolved; 3.000 ns fold14 against lut256 4.17 %, resolved.") in flat
         assert "rfold N multiplies by a different constant X0[N]" in flat
         assert "(Design Compiler (V-test, test_library), post-synthesis (test stage)" not in flat
         assert "Cell area from Design Compiler (V-test, test_library), post-synthesis" in flat

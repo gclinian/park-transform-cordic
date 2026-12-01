@@ -127,8 +127,7 @@ def comparison_lines(m: Measured) -> list[str]:
         no = [p for p in judged if verdicts[p].value == "no"]
 
         def example(p):
-            v, s = _closest(m, p), m.at(p, "u_dp", "identical_rtl_area_spread_pct")
-            return f"{v.value} % against {s.value} % at {p} ns"
+            return f"{_closest(m, p).value} % at {p} ns"
         if not no:
             tail = f"at every constraint ({example(judged[0])})"
         elif not yes:
@@ -137,16 +136,21 @@ def comparison_lines(m: Measured) -> list[str]:
             tail = (f"at {_runs(periods, yes)} ({example(yes[0])}), but not at "
                     f"{_runs(periods, no)} ({example(no[-1])})")
         lines.append(f"The closest pair at every constraint is {hi} against {lo}: {lo} is smaller "
-                     f"by more than the spread of u_dp (identical RTL) at the same constraint "
-                     f"{tail}.")
+                     f"by more than the area tie threshold{_threshold_text(m)} {tail}.")
     elif judged:
         each = "; ".join(
-            f"{p} ns {closest[p].config.replace(' / ', ' against ')} {closest[p].value} % against "
-            f"{m.at(p, 'u_dp', 'identical_rtl_area_spread_pct').value} %, "
+            f"{p} ns {closest[p].config.replace(' / ', ' against ')} {closest[p].value} %, "
             + ("resolved" if verdicts[p].value == "yes" else "not resolved") for p in judged)
-        lines.append("The closest pair and the spread of u_dp (identical RTL) at the same "
-                     f"constraint: {each}.")
+        lines.append(f"The closest pair at each constraint, against the area tie threshold"
+                     f"{_threshold_text(m)}: {each}.")
     return lines
+
+
+def _threshold_text(m: Measured) -> str:
+    """' (3.38 %, the widest u_dp spread ...)' for the area tie threshold."""
+    v = m.get("-", "variation_area_pct")
+    return (f" ({v.value} %, the widest spread of u_dp, identical RTL, over the met runs at one "
+            "constraint; results/synth/variation.csv)" if v is not None else "")
 
 
 def _closest(m: Measured, p: str):
@@ -175,9 +179,12 @@ def table_rows(m: Measured) -> list[tuple[str, list[str], bool]]:
     if any(s is not None for s in spread):
         rows.append(("u_dp spread, identical RTL (%)",
                      [s.value if s is not None else "–" for s in spread], False))
-        verdict = [m.at(p, v.config, "closest_pair_resolved") for p, v in zip(periods, closest)]
-        rows.append(("closest pair resolved", [v.value if v is not None else "–"
-                                               for v in verdict], False))
+    verdict = [m.at(p, v.config, "closest_pair_resolved") for p, v in zip(periods, closest)]
+    if any(v is not None for v in verdict):
+        tie = m.get("-", "variation_area_pct")
+        rows.append((f"closest pair resolved (> {tie.value} % tie)" if tie is not None
+                     else "closest pair resolved", [v.value if v is not None else "–"
+                                                    for v in verdict], False))
     return rows
 
 

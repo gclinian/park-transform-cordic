@@ -6,7 +6,7 @@ the figures are drawn.
     results/synth/achieved_clock_extension.csv the same for the arch-extension rows
     results/synth/achieved_clock_ablation.csv  the same with the data-input paths untimed
     results/synth/critical_paths.csv           what fails one ladder step below the achieved period
-    results/synth/variation.csv                how far synthesis alone moves the achieved period
+    results/synth/variation.csv                how far synthesis alone moves area and achieved period
     results/synth/flow_record.txt              the input and output delay of every run
     results/synth/rtl_sources.csv              SHA-256 of the RTL each synthesis campaign read
     results/pnr/achieved_clock.csv             post-route achieved period (campaign ladder)
@@ -25,11 +25,13 @@ and designed values), and labelled so.
 
 Areas are compared at every clock constraint at which all five cores close
 timing, not at one only (`Measured.at_constraint`).  A difference between
-two cores counts as resolved when it is larger than the spread of the one
-block whose RTL is identical in every core that has it, park_datapath
-(u_dp), over every met run at the same constraint.  Sets of whole cores
-that differ in hardware (rfold N, for example, multiplies by a different
-constant X0[N] for every N) are not used for that threshold.
+two cores counts as resolved when it is larger than the project's area tie
+threshold (syn/variation.py, read from variation.csv): the widest spread of
+the one block whose RTL is identical in every core that has it,
+park_datapath (u_dp), over the met runs at one constraint.  The spread at
+each constraint is shown too, computed by the same definition.  Sets of whole
+cores that differ in hardware (rfold N, for example, multiplies by a
+different constant X0[N] for every N) are not used for the threshold.
 """
 from __future__ import annotations
 
@@ -42,6 +44,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from parkfx.config import Config
+from syn import variation as tie_rule
 
 ROOT = Path(__file__).resolve().parents[2]
 OVERVIEW_CONFIGS = tuple(Config.from_name(n) for n in
@@ -67,7 +70,7 @@ INPUT_FILES = (SYNTH_SUMMARY, SYNTH_ACHIEVED, SYNTH_ACHIEVED_EXT, SYNTH_ABLATION
                TESTS_VERSIONS)
 # variation.csv is derived from these campaigns; the overview uses its sets of
 # achieved periods only.
-VARIATION_CAMPAIGNS = ("common", "sweep")
+VARIATION_CAMPAIGNS = ("common", "sweep", "extension")
 # Campaigns whose default builds give the areas at each constraint, in order of
 # preference when a configuration was run at the same constraint by several.
 AREA_CAMPAIGNS = ("common", "sweep", "extension")
@@ -139,9 +142,12 @@ class Measured:
     at_constraint: list[tuple[str, Value]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     rtl_digest: str = ""
-    # The widest set of achieved periods that should be equal (a row of
-    # variation.csv, min and max as numbers), when it describes this RTL.
+    # The project's tie thresholds (syn/variation.py, read from variation.csv),
+    # when that file describes this RTL: the set of achieved periods that
+    # defines the period threshold (min and max as numbers), and the area
+    # threshold (a variation.Threshold).
     variation_period: dict | None = None
+    variation_area: object = None
 
     def get(self, config: str, quantity: str) -> Value | None:
         return next((v for v in self.values if v.config == config and v.quantity == quantity),
@@ -305,7 +311,9 @@ def read_measured(root: Path = ROOT) -> Measured:
             used[SYNTH_SUMMARY].append(f"{cfg.name} areas ({row['campaign']})")
         _conditions(m, [r for r in common if r["config"] in {c.name for c in OVERVIEW_CONFIGS}
                         and _default_build(r) and campaign_status(r["campaign"]) == CURRENT])
-    _areas_by_constraint(m, summary, campaign_status, used)
+    m.variation_period, m.variation_area = _read_variation(root, present, describes, used,
+                                                            campaign_status, m)
+    _areas_by_constraint(m, summary, campaign_status, used, m.variation_area)
 
     # ---- achieved post-synthesis periods and what fails one ladder step below
     for rel, camp in ((SYNTH_ACHIEVED, "sweep"), (SYNTH_ACHIEVED_EXT, "extension")):
@@ -396,7 +404,6 @@ def read_measured(root: Path = ROOT) -> Measured:
     else:
         m.notes.append(f"No post-route clock: {PNR_ACHIEVED} is absent.")
 
-    m.variation_period = _read_variation(root, present, describes, used, campaign_status, m)
     _read_regression(root, rtl, present, describes, used, left_out, m)
     _derive(m, m.variation_period)
     m.notes += left_out.notes()
@@ -540,26 +547,25 @@ def _multipliers(m: Measured, config: str, row: dict, datapath: float, cond: str
                           "product registers", SYNTH_SUMMARY, where))
 
 
-def _areas_by_constraint(m: Measured, summary: list[dict], campaign_status, used) -> None:
+def _areas_by_constraint(m: Measured, summary: list[dict], campaign_status, used,
+                         threshold: "tie_rule.Threshold | None") -> None:
     """At every clock constraint at which each of the five has a met default run
     in a campaign of this RTL: their areas, the comparisons of AREA_PAIRS, the
-    closest pair, and the spread of u_dp over every met default run with a
-    datapath at that constraint (identical RTL, so the spread is what
-    synthesis alone does to it).  The closest pair is resolved when it differs
-    by more than that spread; both are compared unrounded."""
+    closest pair, the spread of u_dp at that constraint (syn/variation.py's
+    definition: identical RTL, met default runs), and whether the closest pair
+    is resolved: whether it differs by more than the project's area tie
+    ``threshold``, compared exactly (no verdict without one)."""
     names = [c.name for c in OVERVIEW_CONFIGS]
     rank = {c: k for k, c in enumerate(AREA_CAMPAIGNS)}
-    rows = sorted((r for r in summary if r["campaign"] in rank and _default_build(r)
-                   and r["met"] == "yes" and campaign_status(r["campaign"]) == CURRENT),
-                  key=lambda r: rank[r["campaign"]])
+    current = [r for r in summary if campaign_status(r["campaign"]) == CURRENT]
+    rows = sorted((r for r in current if r["campaign"] in rank and _default_build(r)
+                   and r["met"] == "yes"), key=lambda r: rank[r["campaign"]])
     cores: dict[str, dict[str, dict]] = {}
-    udp: dict[str, dict[str, float]] = {}
     for r in rows:
         p = _fmt_period(r["period_constraint_ns"])
         if r["config"] in names:
             cores.setdefault(p, {}).setdefault(r["config"], r)
-        if float(r.get("area_datapath_um2") or 0) > 0:
-            udp.setdefault(p, {}).setdefault(r["config"], float(r["area_datapath_um2"]))
+    udp = {_fmt_period(s["period_constraint_ns"]): s for s in tie_rule.area_sets(current)}
     periods = sorted((p for p, got in cores.items() if len(got) == len(names)), key=float)
     if summary and not periods:
         m.notes.append(f"No area comparison across constraints: no clock constraint in "
@@ -584,63 +590,75 @@ def _areas_by_constraint(m: Measured, summary: list[dict], campaign_status, used
         closest = area[hi] / area[lo] - 1
         add(f"{hi} / {lo}", "closest_area_difference_pct", f"{100 * closest:.2f}", "%",
             "derived", f"the closest pair of the {len(names)}; {cond}", "area_total_cell_um2")
-        dp = udp.get(p, {})
-        if len(dp) >= 2:
-            lo_c, hi_c = min(dp, key=dp.get), max(dp, key=dp.get)
-            spread = dp[hi_c] / dp[lo_c] - 1
+        s = udp.get(p)
+        if s is not None:
+            spread = float(s["max"]) / float(s["min"]) - 1
             add("u_dp", "identical_rtl_area_spread_pct", f"{100 * spread:.2f}", "%", "derived",
                 f"(max - min) / min of u_dp (park_datapath, the same RTL in every core with a "
-                f"datapath) over the {len(dp)} met default runs at {p} ns: {lo_c} "
-                f"{dp[lo_c]:.2f} to {hi_c} {dp[hi_c]:.2f} um^2", "area_datapath_um2")
-            add(f"{hi} / {lo}", "closest_pair_resolved", "yes" if closest > spread else "no", "",
-                "derived", "the closest pair differs by more than the u_dp spread at the same "
-                "constraint (both unrounded)", "area_total_cell_um2, area_datapath_um2")
+                f"datapath) over the {s['members']} met default runs at {p} ns: {s['min_config']} "
+                f"{s['min']} to {s['max_config']} {s['max']} um^2 (syn/variation.py)",
+                "area_datapath_um2")
+        if threshold is not None:
+            resolved = not threshold.tie(cores[p][hi]["area_total_cell_um2"],
+                                         cores[p][lo]["area_total_cell_um2"])
+            add(f"{hi} / {lo}", "closest_pair_resolved", "yes" if resolved else "no", "",
+                "derived", f"the closest pair differs by more than the area tie threshold of "
+                f"{threshold.pct:.2f} % (results/synth/variation.csv, the widest u_dp spread "
+                f"over the constraints; compared unrounded)", "area_total_cell_um2")
     if periods:
         used[SYNTH_SUMMARY].append(f"areas of the five and of u_dp at {len(periods)} constraints")
 
 
-def _read_variation(root, present, describes, used, campaign_status, m) -> dict | None:
-    """The widest set of achieved periods that the synthesis track says should
-    be equal (variation.csv); returns its row with min and max as numbers, so
-    that comparisons are made unrounded.  The recorded value is recomputed from
-    the set's min and max, not taken from the rounded spread_pct."""
+def _read_variation(root, present, describes, used, campaign_status, m):
+    """The project's tie thresholds (syn/variation.py, from variation.csv):
+    returns the period set's row with min and max as numbers (compared
+    unrounded) and the area Threshold, each None when not available."""
     if not present[SYNTH_VARIATION]:
-        m.notes.append(f"No synthesis variation of the clock: {SYNTH_VARIATION} is absent, so the "
-                       "clock spread is not set against it.")
-        return None
+        m.notes.append(f"No synthesis variation: {SYNTH_VARIATION} is absent, so neither the "
+                       "clock spread nor the closest areas are set against it.")
+        return None, None
     status = {c: campaign_status(c) for c in VARIATION_CAMPAIGNS}
     describes[SYNTH_VARIATION] = "; ".join(f"campaign {c}: {s}" for c, s in status.items())
     stale = [c for c, s in status.items() if s != CURRENT]
     if stale:
-        m.notes.append(f"No synthesis variation of the clock: {SYNTH_VARIATION} is derived from "
-                       f"campaigns {' and '.join(VARIATION_CAMPAIGNS)}. "
+        m.notes.append(f"No synthesis variation: {SYNTH_VARIATION} is derived from "
+                       f"campaigns {', '.join(VARIATION_CAMPAIGNS)}. "
                        + _rtl_reason(f"Synthesis campaign {stale[0]}", status[stale[0]],
                                      SYNTH_RTL))
-        return None
-    sets = [r for r in read_csv(root / SYNTH_VARIATION) if r["quantity"] == "period_ns"]
-    if not sets:
+        return None, None
+    thresholds = tie_rule.read(root / SYNTH_VARIATION)
+    area = thresholds.get(tie_rule.AREA)
+    if area is not None:
+        row = f"quantity area_um2, set '{area.set}'"
+        m.values.append(Value(
+            "-", "variation_area_pct", f"{area.pct:.2f}", "%", "derived",
+            f"(max - min) / min of the widest set of identical RTL ({area.members} runs): "
+            f"{area.set}, {area.min_config} {area.min} to {area.max_config} {area.max} um^2",
+            SYNTH_VARIATION, row))
+        used[SYNTH_VARIATION].append("area tie threshold")
+    period = thresholds.get(tie_rule.PERIOD)
+    if period is None:
         m.notes.append(f"No synthesis variation of the clock: no period set in {SYNTH_VARIATION}.")
-        return None
-    widest = max(sets, key=lambda r: float(r["max"]) / float(r["min"]))
-    spread = float(widest["max"]) / float(widest["min"]) - 1
-    members = widest.get("members", "")
+        return None, area
+    spread = float(period.ratio) - 1
+    row = f"quantity period_ns, set '{period.set}'"
     m.values.append(Value(
         "-", "variation_period_pct", f"{100 * spread:.2f}", "%", "derived",
-        f"(max - min) / min of the widest set of achieved periods that should be equal"
-        f"{f' ({members} runs)' if members else ''}: {widest['set']}, {widest['min_config']} "
-        f"{widest['min']} to {widest['max_config']} {widest['max']} ns", SYNTH_VARIATION,
-        f"quantity period_ns, set '{widest['set']}'"))
-    row = f"quantity period_ns, set '{widest['set']}'"
+        f"(max - min) / min of the set of achieved periods that defines the period tie threshold"
+        f"{f' ({period.members} runs)' if period.members else ''}: {period.set}, {period.min_config} "
+        f"{period.min} to {period.max_config} {period.max} ns", SYNTH_VARIATION, row))
     for end in ("min", "max"):
-        m.values.append(Value(widest[f"{end}_config"], f"variation_period_{end}_ns", widest[end],
-                              "ns", "measured", f"the {'shortest' if end == 'min' else 'longest'} "
-                              f"achieved period of the set '{widest['set']}'", SYNTH_VARIATION,
-                              row))
-    if members:
-        m.values.append(Value("-", "variation_period_members", members, "runs", "measured",
-                              f"runs in the set '{widest['set']}'", SYNTH_VARIATION, row))
-    used[SYNTH_VARIATION].append("largest achieved-period spread")
-    return {**widest, "min": float(widest["min"]), "max": float(widest["max"])}
+        m.values.append(Value(getattr(period, f"{end}_config"), f"variation_period_{end}_ns",
+                              getattr(period, end), "ns", "measured",
+                              f"the {'shortest' if end == 'min' else 'longest'} "
+                              f"achieved period of the set '{period.set}'", SYNTH_VARIATION, row))
+    if period.members:
+        m.values.append(Value("-", "variation_period_members", str(period.members), "runs",
+                              "measured", f"runs in the set '{period.set}'", SYNTH_VARIATION, row))
+    used[SYNTH_VARIATION].append("period tie threshold")
+    return ({"set": period.set, "members": str(period.members), "min": float(period.min),
+             "max": float(period.max), "min_config": period.min_config,
+             "max_config": period.max_config}, area)
 
 
 def _derive(m: Measured, variation: dict | None) -> None:

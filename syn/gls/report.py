@@ -1174,9 +1174,9 @@ def variation_note() -> str:
     area = record.get("synth_variation_threshold_pct", {}).get("area_um2")
     if not area:
         return ""
-    return (f"Each setting is one synthesis run, and runs that should be equal differ by up to {area} % in "
-            "area (`results/synth/variation.csv`); the split by part above separates the hold's own cells from "
-            "that variation")
+    return (f"Each setting is one synthesis run, and synthesis alone moves the area of identical RTL by up to "
+            f"{area} % (`results/synth/variation.csv`); the split by part above separates the hold's own cells "
+            "from that variation")
 
 
 def above_idle_text(config: str, reference: str) -> str:
@@ -1583,9 +1583,9 @@ def variation_text() -> str:
     v = record.get("synth_variation_threshold_pct", {})
     if not v:
         return ""
-    return (f"Synthesis variation (`results/synth/variation.csv`: up to {v.get('area_um2', '?')} % in area and "
-            f"{v.get('period_ns', '?')} % in achieved period between runs that should be equal) applies to the "
-            "area and clock columns.")
+    return (f"Synthesis variation (`results/synth/variation.csv`: identical RTL moves by up to "
+            f"{v.get('area_um2', '?')} % in area and {v.get('period_ns', '?')} % in achieved period between "
+            "synthesis runs) applies to the area and clock columns.")
 
 
 def energy_area_time_section() -> str:

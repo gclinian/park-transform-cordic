@@ -14,6 +14,7 @@ from parkfx import Config
 
 from .compare import lsb
 from .params import load_params
+from . import synth_inputs
 from .render import core_description
 from .report import CORES_CSV, PAIRS_CSV, read_csv_rows
 
@@ -106,6 +107,7 @@ def readme(out: Path, metrics: dict) -> str:
     synth = metrics["synthesis_inputs"]
     thresholds = synth.get("variation_thresholds_pct") or {}
     period_pct, area_pct = thresholds.get("period_pct"), thresholds.get("area_pct")
+    period_set, area_set = thresholds.get("period_set"), thresholds.get("area_set")
     agreement = synth.get("agreement_with_synthesis_tables") or {}
     agree_all = bool(agreement) and all(a["passed"] for a in agreement.values())
     stage = synth.get("timing_stage")
@@ -401,11 +403,12 @@ def readme(out: Path, metrics: dict) -> str:
         """'x µm² against y µm² (ratio; beyond / within the area variation)'."""
         x, y = float(a["area_um2"]), float(b["area_um2"])
         change = 100.0 * (x - y) / y
-        within = area_pct is not None and abs(change) < area_pct
+        within = (synth_inputs.within_variation(a["area_um2"], b["area_um2"], area_set)
+                  if area_set else area_pct is not None and abs(change) < area_pct)
         return (f"{x:,.0f} µm² against {y:,.0f} µm² for `{b['config']}` ({change:+.1f} %"
                 + ("" if area_pct is None else
-                   f"; {'within' if within else 'beyond'} the {area_pct:g} % area variation of "
-                   "`results/synth/variation.csv`")
+                   f"; {'within' if within else 'beyond'} the {area_pct:.1f} % area variation of identical "
+                   "RTL in `results/synth/variation.csv`")
                 + f"; post-synthesis, {a['area_period_ns']} ns)")
 
     if fold and pipe:
@@ -440,16 +443,17 @@ def readme(out: Path, metrics: dict) -> str:
             p_r, p_f = float(rf["clock_achieved_period_ns"]), float(fold["clock_achieved_period_ns"])
             n_r, n_f = int(rf["cycles_per_tick_max"]), int(fold["cycles_per_tick_max"])
             dp = 100.0 * (p_r - p_f) / p_f
-            resolved = period_pct is not None and abs(dp) >= period_pct
+            resolved = period_pct is not None and not (
+                synth_inputs.within_variation(p_r, p_f, period_set) if period_set else abs(dp) < period_pct)
             add(f"At each one's own achieved clock a tick's two transforms take {_ns(t_r)} ns on "
                 f"`{rf['config']}` against {_ns(t_f)} ns on `{fold['config']}` ({100.0 * (t_r - t_f) / t_f:+.1f} %): "
                 f"{abs(n_f - n_r)} {'fewer' if n_r < n_f else 'more'} cycles ({100.0 * (n_r - n_f) / n_f:+.1f} %, "
                 f"exact) at a period {abs(dp):.1f} % {'longer' if dp > 0 else 'shorter'} "
                 f"({_period(rf['clock_achieved_period_ns'])} against {_period(fold['clock_achieved_period_ns'])} ns)"
                 + ("" if period_pct is None else
-                   (f", a period difference {'above' if resolved else 'below'} the {period_pct:g} % that the "
-                    "synthesis track measured between runs that should reach the same period "
-                    "(`results/synth/variation.csv`)"
+                   (f", a period difference {'above' if resolved else 'within'} the {period_pct:.1f} % that "
+                    "synthesis alone moves the achieved period of cores limited by the identical multiplier "
+                    "stage (`results/synth/variation.csv`)"
                     + ("" if resolved else ", so only the cycle difference is resolved")))
                 + ".")
             add("")

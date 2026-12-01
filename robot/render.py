@@ -383,12 +383,12 @@ def _resolution_notes(cores: list[dict], variation: dict | None) -> tuple[str, s
         time_note.append("Each period is a ladder point: the core's limit lies up to "
                          + (low if low == high else f"{low}-{high}") + " % below it.")
     if variation.get("period_pct") is not None:
-        time_note.append(f"Period differences under {variation['period_pct']:g} % (synthesis variation, "
+        time_note.append(f"Period differences up to {variation['period_pct']:.1f} % (synthesis variation, "
                          "results/synth/variation.csv) are not resolved.")
     area_note = ""
     if variation.get("area_pct") is not None:
-        area_note = (f"Area differences under {variation['area_pct']:g} % are within the synthesis "
-                     "variation (results/synth/variation.csv).")
+        area_note = (f"Area differences up to {variation['area_pct']:.1f} % are within the synthesis "
+                     "variation of identical RTL (results/synth/variation.csv).")
     return _note(" ".join(time_note)), _note(area_note)
 
 

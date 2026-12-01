@@ -235,29 +235,77 @@ def test_the_multiplier_cone_is_restricted_to_the_datapath():
 # ---------------------------------------------------------------------------
 # Ties: synthesis variation and the per-micro-rotation delay
 # ---------------------------------------------------------------------------
-def test_variation_thresholds_and_ties():
-    area = ([{"config": f"lut{n}", "family": "lut", "arch": "lut", "precision": str(n),
-              "area_datapath_um2": str(a), "area_total_cell_um2": "1"} for n, a in ((64, 100.0), (128, 102.0))]
-            + [{"config": f"rfold{n}", "family": "rotator", "arch": "rfold", "precision": str(n),
-                "area_datapath_um2": "0", "area_total_cell_um2": str(a)} for n, a in ((8, 95.0), (10, 100.0))])
+def _summary_row(config, campaign, period, area_dp, met="yes", variant=""):
+    return {"config": config, "campaign": campaign, "period_constraint_ns": period, "met": met,
+            "variant": variant, "area_datapath_um2": area_dp}
+
+
+def test_variation_thresholds_come_from_identical_rtl_only():
+    """syn/variation.py: the area threshold is the widest u_dp spread over the
+    met default runs at one constraint; rotators (no datapath), failing runs,
+    ablation variants and reruns are left out; the period threshold is the
+    multiplier-limited set; both exact from min and max."""
+    summary = [_summary_row("lut64", "common", "1.900", "100.00"),
+               _summary_row("lut128", "common", "1.900", "102.00"),
+               _summary_row("lut128", "sweep", "1.900", "150.00"),           # a rerun: the common run is taken
+               _summary_row("fold14", "common", "1.900", "130.00", met="no"),  # fails: not a member
+               _summary_row("fold14-hold0", "hold", "1.900", "90.00", variant="hold0"),
+               _summary_row("rfold8", "common", "1.900", "0"),                 # no datapath
+               _summary_row("lut64", "sweep", "5.000", "100.00"),
+               _summary_row("pipe8", "sweep", "5.000", "103.50"),
+               _summary_row("pipe6", "sweep", "9.000", "50.00")]               # alone: no set
     perf = [{"config": c, "family": f, "unroll": u, "limiting_stage_at_first_fail": s, "achieved_period_ns": p,
-             "time_per_transform_ns": tt, "area_um2": a, "area_time_um2_ns": str(float(tt) * float(a)), "pareto": pa}
+             "time_per_transform_ns": tt, "area_um2": a, "area_time_um2_ns": str(round(float(tt) * float(a))),
+             "pareto": pa}
             for c, f, u, s, p, tt, a, pa in (
-                ("lut64", "lut", "", "mult", "1.750", "1.750", "100", "yes"),
-                ("lut128", "lut", "", "mult=lut_rom", "1.800", "1.800", "102", ""),
-                ("rfold8", "rotator", "1", "rot_rotation", "1.900", "17.100", "90", "yes"),
-                ("rfold10", "rotator", "1", "rot_rotation", "1.850", "20.350", "200", ""))]
-    rows, th = analyse_synth.variation(area, perf)
-    assert th["area_um2"] == pytest.approx(5.3) and th["period_ns"] == pytest.approx(2.9)
-    assert th["area_time"] == pytest.approx(5.3 + 2.9)
+                ("lut64", "lut", "", "mult", "1.750", "1.750", "100.00", "yes"),
+                ("lut128", "lut", "", "mult=lut_rom", "1.850", "1.850", "102.00", ""),
+                ("rfold8", "rotator", "1", "rot_rotation", "1.900", "17.100", "90.00", "yes"),
+                ("rfold10", "rotator", "1", "rot_rotation", "1.850", "20.350", "200.00", ""))]
+
+    class FakeInputs:
+        pass
+    inputs = FakeInputs()
+    inputs.summary = summary
+    rows, th = analyse_synth.variation(inputs, perf)
+    area = [r for r in rows if r["quantity"] == "area_um2"]
+    assert [(r["period_constraint_ns"], r["members"], r["min_config"], r["max_config"]) for r in area] == [
+        ("1.900", 2, "lut64", "lut128"), ("5.000", 2, "lut64", "pipe8")]
     assert [r["sets_threshold"] for r in rows] == ["", "yes", "yes"]
+    assert th["area_um2"].pct == pytest.approx(3.5) and th["area_um2"].min_config == "lut64"
+    # 1.850 / 1.750: the set's own maximum is within its threshold, unrounded.
+    assert th["period_ns"].within("1.850", "1.750") and rows[-1]["spread_pct"] == "5.714"
+    assert th["area_time"].pct == pytest.approx(100 * (1.035 * 1.85 / 1.75 - 1))
     analyse_synth.mark_ties(perf, th)
     by = {r["config"]: r for r in perf}
-    assert by["lut128"]["within_variation_of_fastest"] == "yes"       # 2.9 % slower: a tie
+    assert by["lut128"]["within_variation_of_fastest"] == "yes"       # 5.7 % slower: the set's edge, a tie
     assert by["rfold8"]["within_variation_of_fastest"] == ""
     assert by["lut64"]["pareto_not_separated_from"] == "lut128"
     assert by["rfold8"]["pareto_not_separated_from"] == ""
     assert by["lut64"]["within_variation_of_smallest"] == "" and by["rfold8"]["within_variation_of_smallest"] == "yes"
+
+
+def test_every_consumer_reads_the_thresholds_from_the_one_definition():
+    """The thresholds are defined once (syn/variation.py); every report that
+    calls a difference a tie takes them through it, none parses the rounded
+    percentages of variation.csv."""
+    readers = ["syn/analyse_synth.py", "syn/write_readme.py", "experiments/accuracy_synth.py",
+               "experiments/workload.py", "robot/synth_inputs.py", "syn/gls/compare.py", "pnr/parse_pnr.py",
+               "docs/figures/fig_measured.py"]
+    for name in readers:
+        text = (ROOT / name).read_text()
+        assert "variation" in text and ("import variation" in text or "from syn import variation" in text), name
+        assert 'float(r["threshold_pct"])' not in text and "float(row.get(\"threshold_pct\"" not in text, name
+
+
+def test_the_committed_variation_rows_are_identical_rtl():
+    rows = committed("variation.csv")
+    assert {r["quantity"] for r in rows} == {"area_um2", "period_ns"}
+    for r in rows:
+        if r["quantity"] == "area_um2":
+            assert r["set"].startswith("u_dp at a clock constraint of ") and r["period_constraint_ns"]
+    widest = [r for r in rows if r["sets_threshold"] == "yes"]
+    assert sorted(r["quantity"] for r in widest) == ["area_um2", "period_ns"]
 
 
 def test_the_micro_rotation_delay_comes_from_chain_limited_rows_only(monkeypatch):
@@ -278,7 +326,11 @@ def test_the_micro_rotation_delay_comes_from_chain_limited_rows_only(monkeypatch
     perf = [{"config": c, "latency_cycles": "1", "ii_cycles": "1", "achieved_period_ns": a["achieved_period_ns"],
              "bracket_pct": "1", "area_um2": "10", "ff_count": "1", "time_per_transform_ns": a["achieved_period_ns"],
              "latency_ns": "1", "area_time_um2_ns": "10", "limiting_class": ""} for c, a in ach.items()]
-    rows = analyse_synth.unroll_table(perf, FakeInputs(), {"period_ns": 5.0, "area_time": 10.0})
+    from fractions import Fraction
+    import variation as tie_rule
+    rows = analyse_synth.unroll_table(perf, FakeInputs(), {
+        "period_ns": tie_rule.Threshold("period_ns", Fraction(105, 100)),
+        "area_time": tie_rule.Threshold("area_time", Fraction(110, 100))})
     by = {r["unroll"]: r for r in rows}
     assert by[1]["chain_limited"] == "no" and by[2]["chain_limited"] == "yes"
     assert by[2]["period_per_added_microrotation_ns"] == "" and by[2]["step_note"].startswith("limiting path changes")

@@ -240,15 +240,21 @@ def _area_findings(values: list[dict], constraints: list[dict]) -> list[str]:
     pairs = {r["config"] for r in closest.values() if r is not None}
     judged = [p for p in periods if closest[p] is not None
               and (p, closest[p]["config"], "closest_pair_resolved") in at]
-    spreads = [float(at[(p, "u_dp", "identical_rtl_area_spread_pct")]) for p in judged]
+    spreads = [float(at[(p, "u_dp", "identical_rtl_area_spread_pct")]) for p in judged
+               if (p, "u_dp", "identical_rtl_area_spread_pct") in at]
+    tie = next((r for r in values if r["config"] == "-" and r["quantity"] == "variation_area_pct"), None)
+    tie_text = (f"{tie['value']} %, the widest spread of u_dp (park_datapath, the same RTL in every core "
+                f"with a datapath) over the met runs at one clock constraint, {tie['conditions'].split(': ', 1)[-1]}"
+                if tie else "the widest u_dp spread")
+    span = (f" (at these constraints alone u_dp spreads by {min(spreads):.2f} to {max(spreads):.2f} %)"
+            if spreads else "")
     if len(pairs) == 1 and judged:
         hi, lo = pairs.pop().split(" / ")
         yes = [p for p in judged if at[(p, f"{hi} / {lo}", "closest_pair_resolved")] == "yes"]
         no = [p for p in judged if p not in yes]
 
         def example(p):
-            return (f"{closest[p]['value']} % against {at[(p, 'u_dp', 'identical_rtl_area_spread_pct')]}"
-                    f" % at {p} ns")
+            return f"{closest[p]['value']} % at {p} ns"
         if not no:
             where = f"at every constraint ({example(yes[0])})"
         elif not yes:
@@ -258,26 +264,24 @@ def _area_findings(values: list[dict], constraints: list[dict]) -> list[str]:
                      f"{_runs(periods, no)} ({example(no[-1])}), where the two are within what "
                      "synthesis alone does to identical RTL")
         out.append(
-            "- **Which area differences are resolved.** The threshold is the spread of u_dp "
-            "(park_datapath, the same RTL in every core with a datapath) over every met run at "
-            f"the same constraint: {min(spreads):.2f} to {max(spreads):.2f} % over these "
-            "constraints. Sets of whole cores that differ in hardware, such as rfold N (pre "
-            "multiplies by X0[N], a different constant for every N), are not used for it. The "
+            "- **Which area differences are resolved.** The threshold is the project's area tie "
+            f"(`syn/variation.py`, `results/synth/variation.csv`): {tie_text}{span}. Sets of whole "
+            "cores that differ in hardware, such as rfold N (pre multiplies by X0[N], a different "
+            "constant for every N), are not used for it. The "
             f"closest pair of the five is {hi} against {lo} at every constraint; {lo} is smaller "
-            f"than {hi} by more than that spread {where}. Every other pair differs by more than "
+            f"than {hi} by more than that threshold {where}. Every other pair differs by more than "
             "the closest one, so it is resolved at least wherever the closest pair is "
             "(`area_constraints.csv`).")
     elif judged:
         each = "; ".join(
-            f"{p} ns {closest[p]['config'].replace(' / ', ' against ')} {closest[p]['value']} % "
-            f"against {at[(p, 'u_dp', 'identical_rtl_area_spread_pct')]} %, "
+            f"{p} ns {closest[p]['config'].replace(' / ', ' against ')} {closest[p]['value']} %, "
             + ("resolved" if at[(p, closest[p]["config"], "closest_pair_resolved")] == "yes"
                else "not resolved") for p in judged)
         out.append(
-            "- **Which area differences are resolved.** The threshold is the spread of u_dp "
-            "(park_datapath, the same RTL in every core with a datapath) over every met run at "
-            "the same constraint; sets of whole cores that differ in hardware are not used for "
-            f"it. The closest pair at each constraint: {each} (`area_constraints.csv`).")
+            "- **Which area differences are resolved.** The threshold is the project's area tie "
+            f"(`syn/variation.py`, `results/synth/variation.csv`): {tie_text}{span}; sets of whole "
+            "cores that differ in hardware are not used for it. The closest pair at each "
+            f"constraint: {each} (`area_constraints.csv`).")
     return out
 
 
@@ -311,16 +315,17 @@ def _clock_findings(values: list[dict]) -> list[str]:
         set_name = lo["conditions"].split("of the set ", 1)[-1]
         tputs = ", ".join(f"{n} {v(n, 'throughput_mtps')}" for n in names)
         if verdict == "within":
-            line += (f" The widest set of {what} that `results/synth/variation.csv` says should "
-                     f"be equal ({set_name}: {lo['config']} {lo['value']} to {hi['config']} "
-                     f"{hi['value']} ns) spans as much (compared unrounded), so at this ladder's "
+            line += (f" The {what} that define the period tie threshold, whose identical "
+                     f"multiplier stage limits each of them (`results/synth/variation.csv`, "
+                     f"{set_name}: {lo['config']} {lo['value']} to {hi['config']} "
+                     f"{hi['value']} ns), span as much (compared unrounded), so at this ladder's "
                      "resolution the clock does not separate the five, and their throughput "
                      f"differs by the II (derived: {tputs} M transforms/s). The rotators are "
                      "limited by other paths than that set (next items), so this compares "
                      "magnitudes, not causes.")
         else:
-            line += (f" That is more than the widest set of {what} that "
-                     f"`results/synth/variation.csv` says should be equal ({lo['config']} "
+            line += (f" That is more than the {what} that define the period tie threshold "
+                     f"span (`results/synth/variation.csv`, {lo['config']} "
                      f"{lo['value']} to {hi['config']} {hi['value']} ns).")
     out = [line]
     m = _as_measured(values)

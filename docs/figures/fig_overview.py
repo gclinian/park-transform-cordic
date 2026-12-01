@@ -262,10 +262,10 @@ def clock_line(m: Measured) -> str | None:
     span = (f"{var['min_config']} {var['min']:.3f} to {var['max_config']} {var['max']:.3f} ns, "
             "results/synth/variation.csv")
     if verdict.value == "within":
-        return line + (f"  {runs.capitalize()} that should be equal span as much ({span}): at "
-                       "this ladder's resolution the clock does not separate the five; their "
-                       "throughput differs by the II.")
-    return line + f"  That is more than {runs} that should be equal span ({span})."
+        return line + (f"  {runs.capitalize()} limited by the identical multiplier stage span as much "
+                       f"({span}): at this ladder's resolution the clock does not separate the "
+                       "five; their throughput differs by the II.")
+    return line + f"  That is more than {runs} limited by the identical multiplier stage span ({span})."
 
 
 def notes(m: Measured | None) -> list[str]:

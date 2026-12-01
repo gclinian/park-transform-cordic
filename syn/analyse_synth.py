@@ -27,9 +27,10 @@ RTL it simulated), and writes, under results/synth/:
                            the rotation chain only
   hold.csv                 fold14 and rfold14 with HOLD_COEF = 1 and 0
   variation.csv            how much synthesis alone moves area and achieved
-                           period (sets of runs whose architecture says they
-                           should be equal); differences below these
-                           thresholds are reported as ties, not as findings
+                           period, measured on runs of identical RTL (the one
+                           definition of syn/variation.py); differences below
+                           these thresholds are reported as ties, not as
+                           findings
   analysis_sources.csv     SHA-256 of every file read, and whether the file
                            describes the RTL as it is now
 
@@ -48,6 +49,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_synth  # noqa: E402
+import variation as tie_rule  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RESULTS_DIR = REPO_ROOT / "results" / "synth"
@@ -267,73 +269,29 @@ def pareto(points: list[tuple[float, float]]) -> list[bool]:
     return out
 
 
-def variation(area: list[dict], perf: list[dict]) -> tuple[list[dict], dict[str, float]]:
-    """How far synthesis alone moves area and achieved period.
-
-    Each set holds runs that the architecture says should be equal: the
-    identical datapath RTL across the configurations that have it, the folded
-    cores over N (one stage reused, N only changes the angle table and the
-    counter), and the achieved period of the configurations whose clock the
-    identical multiplier stage limits.  The spread of a set is its largest
-    relative difference, (max - min) / min.  The thresholds are the largest
-    spread of each quantity; differences below them are ties, not findings.
-    """
-    rows = []
-
-    def add(quantity: str, name: str, why: str, members: list[tuple[str, float]]) -> None:
-        if len(members) < 2:
-            return
-        values = [v for _, v in members]
-        lo, hi = min(values), max(values)
-        fmt = f2 if quantity == "area_um2" else f3
-        rows.append({"quantity": quantity, "set": name, "why_equal": why, "members": len(members),
-                     "min": fmt(lo), "min_config": next(c for c, v in members if v == lo),
-                     "max": fmt(hi), "max_config": next(c for c, v in members if v == hi),
-                     "spread_pct": f"{100 * (hi - lo) / lo:.1f}"})
-    dp = [r for r in area if r["family"] != "rotator"]
-    add("area_um2", "datapath u_dp at the common clock", "identical RTL in every configuration with the datapath",
-        [(r["config"], float(r["area_datapath_um2"])) for r in dp])
-    for arch in ("fold", "rfold"):
-        add("area_um2", f"{arch} N = {', '.join(sorted((r['precision'] for r in area if r['arch'] == arch), key=int))}, whole core "
-            "at the common clock", "one stage reused: N changes only the angle table and the counter",
-            [(r["config"], float(r["area_total_cell_um2"])) for r in area if r["arch"] == arch])
-    mult = [r for r in perf if r["family"] in ("lut", "cordic") and str(r["unroll"]) in ("", "1")
-            and "mult" in r["limiting_stage_at_first_fail"].split("=")]
-    add("period_ns", "achieved period of the UNROLL = 1 configurations with the datapath whose first failing "
-        "path ends in the multiplier stage", "the identical multiplier stage of u_dp limits each of them",
-        [(r["config"], float(r["achieved_period_ns"])) for r in mult])
-    thresholds = {}
-    for quantity in ("area_um2", "period_ns"):
-        spreads = [float(r["spread_pct"]) for r in rows if r["quantity"] == quantity]
-        thresholds[quantity] = max(spreads) if spreads else 0.0
-    for r in rows:
-        r["threshold_pct"] = f"{thresholds[r['quantity']]:.1f}"
-        r["sets_threshold"] = "yes" if float(r["spread_pct"]) == thresholds[r["quantity"]] else ""
-    # Area x time: the relative variations of area and period add (first order).
-    thresholds["area_time"] = thresholds["area_um2"] + thresholds["period_ns"]
-    return rows, thresholds
+def variation(inputs: "Inputs", perf: list[dict]) -> tuple[list[dict], dict]:
+    """The rows of variation.csv and the thresholds they set (syn/variation.py)."""
+    rows = tie_rule.variation_rows(inputs.summary, perf)
+    return rows, tie_rule.thresholds_of(rows)
 
 
-def within(value: float, best: float, pct: float) -> bool:
-    """Whether ``value`` exceeds ``best`` by less than ``pct`` percent."""
-    return value <= best * (1 + pct / 100) + 1e-12
-
-
-def mark_ties(perf: list[dict], thresholds: dict[str, float]) -> None:
+def mark_ties(perf: list[dict], thresholds: dict) -> None:
     """Pareto front members that synthesis variation does not separate from
-    another configuration, and the rows within variation of the best time,
-    area and area x time."""
-    pt, pa, pat = thresholds["period_ns"], thresholds["area_um2"], thresholds["area_time"]
+    another configuration, and the rows within variation of the shortest
+    time per transform (II x period, against the period threshold), of the
+    smallest area and of the smallest area x time."""
+    pt, pa, pat = (thresholds[tie_rule.PERIOD], thresholds[tie_rule.AREA],
+                   thresholds[tie_rule.AREA_TIME])
     best_t = min(float(r["time_per_transform_ns"]) for r in perf)
     best_a = min(float(r["area_um2"]) for r in perf)
     best_at = min(float(r["area_time_um2_ns"]) for r in perf)
     for r in perf:
-        t, a = float(r["time_per_transform_ns"]), float(r["area_um2"])
-        r["within_variation_of_fastest"] = "yes" if within(t, best_t, pt) else ""
-        r["within_variation_of_smallest"] = "yes" if within(a, best_a, pa) else ""
-        r["within_variation_of_smallest_area_time"] = "yes" if within(float(r["area_time_um2_ns"]), best_at, pat) else ""
+        t, a = r["time_per_transform_ns"], r["area_um2"]
+        r["within_variation_of_fastest"] = "yes" if pt.within(t, f3(best_t)) else ""
+        r["within_variation_of_smallest"] = "yes" if pa.within(a, f2(best_a)) else ""
+        r["within_variation_of_smallest_area_time"] = "yes" if pat.within(r["area_time_um2_ns"], f"{best_at:.0f}") else ""
         near = [o["config"] for o in perf if o is not r and r["pareto"]
-                and within(float(o["time_per_transform_ns"]), t, pt) and within(float(o["area_um2"]), a, pa)]
+                and pt.within(o["time_per_transform_ns"], t) and pa.within(o["area_um2"], a)]
         r["pareto_not_separated_from"] = " ".join(near)
 
 
@@ -449,7 +407,7 @@ def bracket_ns(a: dict) -> float:
     return float(a["achieved_period_ns"]) - float(a["first_fail_below_ns"])
 
 
-def unroll_table(perf: list[dict], inputs: Inputs, thresholds: dict[str, float]) -> list[dict]:
+def unroll_table(perf: list[dict], inputs: Inputs, thresholds: dict) -> list[dict]:
     """The four CORDIC kinds at N = 14 over UNROLL, each row at its own
     achieved clock.  The period added per micro-rotation is given only
     between two rows whose clocks the rotation chain limits; where the
@@ -501,9 +459,10 @@ def unroll_table(perf: list[dict], inputs: Inputs, thresholds: dict[str, float])
                 "fastest_transform": "yes" if float(r["time_per_transform_ns"]) == best_t else "",
                 "smallest_area_time": "yes" if float(r["area_time_um2_ns"]) == best_at else "",
                 "within_variation_of_fastest": (
-                    "yes" if within(float(r["time_per_transform_ns"]), best_t, thresholds["period_ns"]) else ""),
+                    "yes" if thresholds[tie_rule.PERIOD].within(r["time_per_transform_ns"], f3(best_t)) else ""),
                 "within_variation_of_smallest_area_time": (
-                    "yes" if within(float(r["area_time_um2_ns"]), best_at, thresholds["area_time"]) else ""),
+                    "yes" if thresholds[tie_rule.AREA_TIME].within(r["area_time_um2_ns"], f"{best_at:.0f}")
+                    else ""),
             })
             prev = (u, p, a, chain)
     return out
@@ -612,7 +571,7 @@ def main() -> None:
     inputs = Inputs(manifest)
     area = area_common(inputs)
     perf = performance(inputs)
-    var, thresholds = variation(area, perf)
+    var, thresholds = variation(inputs, perf)
     mark_ties(perf, thresholds)
     unroll = unroll_table(perf, inputs, thresholds)
     tables = {
