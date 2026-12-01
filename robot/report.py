@@ -283,7 +283,9 @@ PAIR_COLUMNS = (
     "first_tick_theta_differs", "theta_rms_diff_deg", "theta_peak_diff_deg", "iq_rms_diff_a",
     "iq_peak_diff_a", "open_loop_inputs_of", "open_loop_fwd_differing_pct", "open_loop_fwd_max_lsb",
     "open_loop_inv_differing_pct", "open_loop_inv_max_lsb", "open_loop_fwd_count_by_lsb",
-    "open_loop_inv_count_by_lsb")
+    "open_loop_inv_count_by_lsb",
+    # Added: sequence ids and the four cycle stamps identical as well.
+    "closed_loop_stamps_identical")
 
 
 def pair_rows(core_traces: dict[str, Trace], params: RobotParams) -> list[dict]:
@@ -316,6 +318,7 @@ def pair_rows(core_traces: dict[str, Trace], params: RobotParams) -> list[dict]:
                 "open_loop_inv_max_lsb": opened["inv"]["max_lsb"],
                 "open_loop_fwd_count_by_lsb": opened["fwd"]["count_by_lsb"],
                 "open_loop_inv_count_by_lsb": opened["inv"]["count_by_lsb"],
+                "closed_loop_stamps_identical": closed["schedule_columns_identical"],
             })
     return rows
 
@@ -591,11 +594,13 @@ def metrics_markdown(metrics: dict, tuning: dict) -> str:
             "Closed loop: the two runs compared tick by tick. Open loop: the integer model of the second "
             "core evaluated on the inputs the first core's run recorded, against that run's outputs "
             "(LSB of the Q2.14 output word).", "",
-            "| Core A | Core B | Values identical | First tick words differ | Angle diff. RMS (deg) "
-            "| Angle diff. peak (deg) | i_q diff. peak (A) | Open loop fwd differing (%) | fwd max (LSB) "
-            "| inv differing (%) | inv max (LSB) |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+            "| Core A | Core B | Values identical | Cycle stamps identical | First tick words differ "
+            "| Angle diff. RMS (deg) | Angle diff. peak (deg) | i_q diff. peak (A) "
+            "| Open loop fwd differing (%) | fwd max (LSB) | inv differing (%) | inv max (LSB) |",
+            "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for p in metrics["core_pairs"]:
         out.append(f"| {p['config_a']} | {p['config_b']} | {'yes' if p['closed_loop_values_identical'] else 'no'} "
+                   f"| {'yes' if p['closed_loop_stamps_identical'] else 'no'} "
                    f"| {_fmt(p['first_tick_words_differ'])} | {_fmt(p['theta_rms_diff_deg'])} "
                    f"| {_fmt(p['theta_peak_diff_deg'])} | {_fmt(p['iq_peak_diff_a'])} "
                    f"| {_fmt(p['open_loop_fwd_differing_pct'])} | {p['open_loop_fwd_max_lsb']} "

@@ -157,6 +157,11 @@ def test_closed_loop_difference(short_runs):
     same = compare.closed_loop_difference(a, short_runs["pipe14"])
     assert same["value_columns_identical"] and same["first_tick_words_differ"] is None
     assert same["theta_peak_deg"] == 0.0
+    # Equal latency and two dependent transactions per tick: the cycle stamps
+    # are identical too, so the trace cannot tell the folded from the pipelined core.
+    assert same["schedule_columns_identical"]
+    late = compare.closed_loop_difference(a, altered(short_runs["pipe14"], "inv_output_cycle", 3, 1))
+    assert late["value_columns_identical"] and not late["schedule_columns_identical"]
     tick = len(a) - 5
     moved = compare.closed_loop_difference(a, altered(a, "theta_rad", tick, 1e-9))
     assert not moved["value_columns_identical"] and moved["first_tick_theta_differs"] == tick
@@ -434,6 +439,7 @@ def test_report_tables_and_record(recorded):
     assert [c["cycles_per_tick_max"] for c in cores] == ["36", "32"]
     pairs = report.read_csv_rows(recorded / "core_pairs.csv")
     assert [(p["config_a"], p["config_b"]) for p in pairs] == [("fold14", "rfold14")]
+    assert pairs[0]["closed_loop_stamps_identical"] == "no"      # latency C + 4 against C + 2
     readme = (recorded / "README.md").read_text()
     for c in cores:
         assert f"| `{c['config']}` | {c['family']} |" in readme
@@ -457,6 +463,27 @@ def test_report_refuses_altered_inputs(recorded, tmp_path, monkeypatch):
     (copy / report.RECORD_NAME).write_text(json.dumps(record))
     with pytest.raises(report.InputError, match="changed since the traces were simulated"):
         report.main(["--out", str(copy), "--no-render"])
+
+
+def test_readme_states_what_identical_pairs_share(recorded, tmp_path, monkeypatch):
+    """A pair of cores with identical values is described by what the trace
+    shows: identical cycle stamps (equal latency, dependent transactions) or
+    not, never assumed."""
+    from robot import readme
+    metrics = json.loads((recorded / "metrics.json").read_text())
+    copy = tmp_path / "pairs"
+    copy.mkdir()
+    (copy / "cores.csv").write_bytes((recorded / "cores.csv").read_bytes())
+    pair = report.read_csv_rows(recorded / "core_pairs.csv")[0]
+    for stamps, expected in (("yes", "sequence ids and cycle stamps included"),
+                             ("no", "their cycle stamps differ")):
+        row = pair | {"config_b": "pipe14", "family_b": "cordic", "closed_loop_values_identical": "yes",
+                      "closed_loop_stamps_identical": stamps}
+        with open(copy / "core_pairs.csv", "w") as f:
+            f.write(",".join(row) + "\n" + ",".join(f'"{v}"' for v in row.values()) + "\n")
+        text = readme.readme(copy, metrics)
+        assert expected in text
+        assert ("only their cycle stamps differ" in text) is False
 
 
 def test_report_of_a_single_core(recorded, tmp_path, monkeypatch):

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from parkfx import Config
+
 from .compare import lsb
 from .params import load_params
 from .render import core_description
@@ -190,12 +192,24 @@ def readme(out: Path, metrics: dict) -> str:
             f"| {_udeg(p['theta_peak_diff_deg'])} | {_ma(p['iq_peak_diff_a'])} |")
     add("")
     identical = [p for p in pairs if p["closed_loop_values_identical"] == "yes"]
-    if identical:
-        add(("The pairs " if len(identical) > 1 else "The pair ")
-            + _names([f"(`{p['config_a']}`, `{p['config_b']}`)" for p in identical])
-            + " give traces whose values are bit-identical; only their cycle stamps differ. Each pair is one "
-            "recurrence on one word length scheduled two ways (folded or pipelined, docs/DESIGN.md 9.1, "
-            "9.2), so the schedule is invisible to the loop.")
+    for stamps, group in (("yes", [p for p in identical if p["closed_loop_stamps_identical"] == "yes"]),
+                          ("no", [p for p in identical if p["closed_loop_stamps_identical"] != "yes"])):
+        if not group:
+            continue
+        members = _names([f"(`{p['config_a']}`, `{p['config_b']}`)" for p in group])
+        lead = ("The pairs " if len(group) > 1 else "The pair ") + members
+        same_arch = all(Config.from_name(p["config_a"]).family == Config.from_name(p["config_b"]).family
+                        for p in group)
+        why = (" Each pair is one recurrence on one word length scheduled two ways (folded or pipelined, "
+               "docs/DESIGN.md 9.1, 9.2)." if same_arch else "")
+        if stamps == "yes":
+            add(lead + " give traces that are identical in every column except the configuration name, "
+                "sequence ids and cycle stamps included." + why + " Each tick is two dependent "
+                "transactions, so only the latency shows in the trace, and both schedules have the same "
+                "latency; the initiation interval never shows. Nothing in these traces tells the folded "
+                "core from the pipelined one: only the build (the ARCH parameter) does.")
+        else:
+            add(lead + " give traces whose values are bit-identical; their cycle stamps differ." + why)
         add("")
     by_pair = {(p["config_a"], p["config_b"]): p for p in pairs}
     cordic = next((c["config"] for c in cores if c["family"] == "cordic"), None)

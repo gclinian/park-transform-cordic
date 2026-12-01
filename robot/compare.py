@@ -23,7 +23,8 @@ its two transactions (``theta_code`` and the ``*_code`` columns of
 
 ``closed_loop_difference``
     Two runs of the loop compared tick by tick: whether every value column
-    (everything but the sequence ids and cycle stamps) is identical, the first
+    (everything but the sequence ids and cycle stamps) is identical, whether
+    the sequence ids and cycle stamps are identical too, the first
     tick at which a transaction word differs (up to that tick both cores saw
     the same inputs), the first tick at which the joint angle differs, and the
     RMS and peak difference of the joint angle and of the plant's i_q.  This
@@ -41,9 +42,9 @@ from .backends import FORWARD, INVERSE
 from .trace import COLUMNS, Trace
 
 Q_FRACTION_BITS = 14
-VALUE_COLUMNS = tuple(c for c in COLUMNS if c not in (
-    "config", "backend", "fwd_seq", "inv_seq",
-    "fwd_accept_cycle", "fwd_output_cycle", "inv_accept_cycle", "inv_output_cycle"))
+SCHEDULE_COLUMNS = ("fwd_seq", "inv_seq",
+                    "fwd_accept_cycle", "fwd_output_cycle", "inv_accept_cycle", "inv_output_cycle")
+VALUE_COLUMNS = tuple(c for c in COLUMNS if c not in ("config", "backend", *SCHEDULE_COLUMNS))
 WORD_COLUMNS = ("theta_code", "fwd_x_code", "fwd_y_code", "fwd_u_code", "fwd_v_code",
                 "inv_x_code", "inv_y_code", "inv_u_code", "inv_v_code")
 # (direction, mode bit, returned SI columns, base attribute of params.drive)
@@ -130,6 +131,7 @@ def closed_loop_difference(a: Trace, b: Trace) -> dict:
     for c in words:
         word_diff |= a[c] != b[c]
     identical = all(np.array_equal(a[c], b[c]) for c in VALUE_COLUMNS if c in a.data and c in b.data)
+    schedule = all(np.array_equal(a[c], b[c]) for c in SCHEDULE_COLUMNS if c in a.data and c in b.data)
     dth = a["theta_rad"] - b["theta_rad"]
     diq = a["iq_true_a"] - b["iq_true_a"]
     theta_diff = np.flatnonzero(dth != 0)
@@ -137,6 +139,7 @@ def closed_loop_difference(a: Trace, b: Trace) -> dict:
     return {
         "a": a.run, "b": b.run,
         "value_columns_identical": identical,
+        "schedule_columns_identical": schedule,
         "first_tick_words_differ": int(first_word[0]) if first_word.size else None,
         "ticks_words_differ": int(np.count_nonzero(word_diff)),
         "first_tick_theta_differs": int(theta_diff[0]) if theta_diff.size else None,
