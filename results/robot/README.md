@@ -60,30 +60,39 @@ Three independent checks, per core. (1) The whole RTL run against the whole run 
 
 ### Cycles per tick and the architecture trade-off (`cores.csv`)
 
-| Core | Latency (cycles) | II (cycles) | Cycles per tick | Tick span (cycles) | Time per tick at 100 MHz, assumed (ns) | Achieved clock, post-synthesis (MHz) | Time per tick at it (ns) | Share of the tick at it (%) | Cell area, post-synthesis (µm²) |
-|---|---|---|---|---|---|---|---|---|---|
-| `lut256` | 4 | 1 | 8 | 9 | 80 | n/a | n/a | n/a | n/a |
-| `fold14` | 18 | 15 | 36 | 37 | 360 | n/a | n/a | n/a | n/a |
-| `pipe14` | 18 | 1 | 36 | 37 | 360 | n/a | n/a | n/a | n/a |
-| `rfold14` | 16 | 15 | 32 | 33 | 320 | n/a | n/a | n/a | n/a |
-| `rpipe14` | 16 | 1 | 32 | 33 | 320 | n/a | n/a | n/a | n/a |
+| Core | Latency (cycles) | II (cycles) | Cycles per tick | Tick span (cycles) | Time per tick at 100 MHz, assumed (ns) | Achieved clock, post-synthesis (MHz) | Achieved period (ns) | Time per tick at it (ns) | Share of the tick at it (%) | Cell area, post-synthesis (µm²) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `lut256` | 4 | 1 | 8 | 9 | 80 | 571.4 | 1.750 | 14 | 0.014 | 17,568.47 |
+| `fold14` | 18 | 15 | 36 | 37 | 360 | 555.6 | 1.800 | 64.8 | 0.0648 | 18,972.10 |
+| `pipe14` | 18 | 1 | 36 | 37 | 360 | 555.6 | 1.800 | 64.8 | 0.0648 | 36,454.16 |
+| `rfold14` | 16 | 15 | 32 | 33 | 320 | 540.5 | 1.850 | 59.2 | 0.0592 | 9,057.44 |
+| `rpipe14` | 16 | 1 | 32 | 33 | 320 | 540.5 | 1.850 | 59.2 | 0.0592 | 27,685.43 |
 
-Latency and II are the contract values (docs/DESIGN.md 9.3); the cycles per tick were measured in the RTL simulation and equal twice the latency for every core. The achieved clock is the highest clock of the synthesis summary at which the core met timing (post-synthesis static timing, slow corner, before placement; `results/synth`), and the cell area is the post-synthesis area at the common clock period of the synthesis results (`results/synth/campaigns.csv`); both are read when the report runs and used only from synthesis runs of the RTL simulated here.
+Latency and II are the contract values (docs/DESIGN.md 9.3); the cycles per tick were measured in the RTL simulation and equal twice the latency for every core. The achieved clock is the highest clock of the synthesis summary at which the core met timing, and the time per tick at it is cycles per tick times that period. The cell area is the post-synthesis area at the common clock period of the synthesis results (`results/synth/campaigns.csv`). Both are read from `results/synth` when the report runs and used only from synthesis runs of the RTL simulated here; their stage is post-synthesis (DC compile_ultra), pre-layout STA, NLDM slow corner ss0p95v125c, ideal clock, wire-load model ForQA (top mode), best_case_tree interconnect: net capacitance only, no wire RC delay. The achieved period and area equal those of the synthesis track's own tables (`results/synth/achieved_clock*.csv`, `area_common.csv`) for every core (`metrics.md`).
 
-Not available, with the reason the report found:
+What sets each achieved clock, as the synthesis track measured it one step below the achieved period on its ladder of trial periods (`results/synth/critical_paths.csv`, `achieved_clock*.csv`, `inputs_ablation.csv`). *reg2reg*: a path from one register to the next; *in2reg*: a path from an input pin to the first register; `a=b`: both fail within the synthesis track's tie margin; *bracket*: how much shorter the first failing period is, i.e. the resolution of the achieved period. A slack written -0.000 is a violation smaller than 0.5 ps.
 
-- `lut256`, `fold14` and `pipe14`: achieved clock: results/synth describes another RTL revision (campaign common, common-attempt, sweep: 11 RTL file(s) differ from the simulated RTL).
-- `lut256`, `fold14` and `pipe14`: area: results/synth describes another RTL revision (campaign common, sweep: 11 RTL file(s) differ from the simulated RTL).
-- `rfold14`: achieved clock: no row for 'rfold14' in results/synth/synth_summary.csv met timing (0 rows for the configuration).
-- `rfold14`: area: no run of 'rfold14' at 1.900 ns that met timing.
-- `rpipe14`: achieved clock: no row for 'rpipe14' in results/synth/synth_summary.csv met timing (0 rows for the configuration).
-- `rpipe14`: area: no run of 'rpipe14' at 1.900 ns that met timing.
+| Core | Achieved period (ns) | First failing period (ns) | Bracket (%) | Fails first: path class | Fails first: stage | Worst reg2reg slack there (ns) | Worst in2reg slack there (ns) | Achieved period with input paths untimed (ns) |
+|---|---|---|---|---|---|---|---|---|
+| `lut256` | 1.750 | 1.700 | 2.9 | reg2reg=in2reg | mult=lut_rom | -0.019 | -0.015 | not run |
+| `fold14` | 1.800 | 1.750 | 2.8 | reg2reg | mult=dp_sum | -0.002 | 0.753 | not run |
+| `pipe14` | 1.800 | 1.750 | 2.8 | reg2reg | mult | -0.006 | 1.170 | not run |
+| `rfold14` | 1.850 | 1.800 | 2.7 | in2reg | rot_rotation | -0.013 | -0.028 | 1.550 |
+| `rpipe14` | 1.850 | 1.800 | 2.7 | in2reg | rot_rotation | -0.000 | -0.015 | 1.100 |
 
-In this loop each tick is two dependent transactions (the inverse transform needs the forward result through the controller), so only latency counts and the initiation interval never does: `pipe14` (II 1) and `fold14` (II 15) both take 36 cycles per tick; the area each costs is not quoted here (no synthesis result of the simulated RTL was available when the report ran). An initiation interval of 1 helps only when independent transforms can overlap, which two dependent transforms per tick cannot (`results/cycle/workload.md` treats streams of independent transforms).
+The path class that fails first is reg2reg=in2reg for `lut256`; reg2reg for `fold14` and `pipe14`; in2reg for `rfold14` and `rpipe14`. For `rfold14` and `rpipe14` the input path crosses the pre stage in front of the first rotation register: the constant multiplication by X0, its rounding and the quarter-turn selection (docs/DESIGN.md 9.2), which the cores with the multiplier datapath do not have (in `lut256` an input path ties with a register path). With every input path declared false the synthesis track closes `rfold14` at 1.550 ns and `rpipe14` at 1.100 ns (`results/synth/inputs_ablation.csv`). That is another constraint set: it shows how much of the rotators' period the input path takes, not a clock this design meets with its inputs timed.
 
-The folded rotator `rfold14` needs 32 cycles per tick, 4 fewer than `fold14`, because no multiply-and-add datapath follows its rotation (latency C + 2 instead of C + 4, docs/DESIGN.md 9.3). Its joint angle deviates from the float64 run by at most 24.0 microdegree, against 24.0 for `fold14`.
+In this loop each tick is two dependent transactions (the inverse transform needs the forward result through the controller), so only latency counts and the initiation interval never does: `pipe14` (II 1) and `fold14` (II 15) both take 36 cycles per tick, while the pipelined engine costs 36,454 µm² against 18,972 µm² for `fold14` (+92.1 %; beyond the 5.4 % area variation of `results/synth/variation.csv`; post-synthesis, 1.900 ns). Pipelining buys throughput that a single feedback loop cannot use. An initiation interval of 1 helps only when independent transforms can overlap, which two dependent transforms per tick cannot (`results/cycle/workload.md` treats streams of independent transforms).
 
-Against the 100 µs tick every core is far from the limit: the slowest, `fold14` with 36 cycles, uses 360 ns (0.36 % of the tick) at the assumed 100 MHz, and a clock of 360 kHz would still meet the budget. For one joint at this tick rate the cores therefore differ in what they cost (area, and power, which is not measured here), not in anything the loop can use; cycles per tick start to matter only when one core serves many joints or a much faster loop.
+The folded rotator `rfold14` needs 32 cycles per tick, 4 fewer than `fold14`, because no multiply-and-add datapath follows its rotation (latency C + 2 instead of C + 4, docs/DESIGN.md 9.3), at 9,057 µm² against 18,972 µm² for `fold14` (-52.3 %; beyond the 5.4 % area variation of `results/synth/variation.csv`; post-synthesis, 1.900 ns). Its joint angle deviates from the float64 run by at most 24.0 microdegree, against 24.0 for `fold14`.
+
+At each one's own achieved clock a tick's two transforms take 59.2 ns on `rfold14` against 64.8 ns on `fold14` (-8.6 %): 4 fewer cycles (-11.1 %, exact) at a period 2.8 % longer (1.850 against 1.800 ns), a period difference below the 5.7 % that the synthesis track measured between runs that should reach the same period (`results/synth/variation.csv`), so only the cycle difference is resolved.
+
+The same holds for the pipelined pair: `rpipe14` takes 32 cycles per tick against 36 for `pipe14`, at 27,685 µm² against 36,454 µm² for `pipe14` (-24.1 %; beyond the 5.4 % area variation of `results/synth/variation.csv`; post-synthesis, 1.900 ns).
+
+Of the 5 cores, `rfold14` is the smallest (9,057.44 µm² at 1.900 ns) and `lut256` needs the fewest cycles per tick (8); the peak tracking error is 0.3653 deg with every one of them, so in this loop the choice between them is a choice of cost, not of control quality.
+
+Against the 100 µs tick every core is far from the limit: the slowest, `fold14` with 36 cycles, uses 360 ns (0.36 % of the tick) at the assumed 100 MHz (64.8 ns, 0.065 %, at its achieved clock), and a clock of 360 kHz would still meet the budget. For one joint at this tick rate the cores therefore differ in what they cost (area, and power, which is not measured here), not in anything the loop can use; cycles per tick start to matter only when one core serves many joints or a much faster loop.
 
 ### Fault injection
 
@@ -91,12 +100,12 @@ With the stationary voltages returned by the inverse transform replaced by zero 
 
 ### Revisions of the inputs
 
-The traces were simulated from the RTL whose SHA-256 values `simulation_record.json` records; they equal the current `rtl/` files. Synthesis campaigns in `results/synth/rtl_sources.csv` of that same RTL: none; of another revision, not used: common and sweep. Files read, with their SHA-256 in `metrics.json` (synthesis_inputs): `results/synth/synth_summary.csv`, `results/synth/rtl_sources.csv`, `results/synth/campaigns.csv`.
+The traces were simulated from the RTL whose SHA-256 values `simulation_record.json` records; they equal the current `rtl/` files. Synthesis campaigns in `results/synth/rtl_sources.csv` of that same RTL: common, extension, hold, inputs, netlists, sweep and xinit. Files read, with their SHA-256 in `metrics.json` (synthesis_inputs): `results/synth/synth_summary.csv`, `results/synth/rtl_sources.csv`, `results/synth/campaigns.csv`, `results/synth/achieved_clock.csv`, `results/synth/achieved_clock_extension.csv`, `results/synth/critical_paths.csv`, `results/synth/inputs_ablation.csv`, `results/synth/variation.csv`, `results/synth/area_common.csv`.
 
 ## What this does not show
 
 - One trajectory and one plant, with no sensor noise, no PWM current ripple and no quantisation of the angle sensor beyond the 16-bit phase code.
-- Time per tick uses an assumed clock or the post-synthesis clock (pre-layout, slow corner); power and layout are in `results/gls` and `results/pnr`, not here. Gate-level netlists are not in the loop.
+- Time per tick uses an assumed clock or the post-synthesis clock (pre-layout, slow corner); power and layout are in `results/gls` and `results/pnr`, not here. Gate-level netlists are not in the loop. The achieved clock is a point of the synthesis track's ladder of trial periods: the core's limit lies between it and the first failing period, 2.7 to 2.9 % shorter.
 - Cycles per tick exclude the software controller and the transfers to and from the core.
 - Other precisions and `UNROLL` > 1 were not run in the loop: their values equal their `UNROLL = 1` member (docs/DESIGN.md 9.1), only their latency changes (C + 4 or C + 2, C = ceil(N / UNROLL)). `HOLD_COEF` changes no value and no cycle, so the loop cannot see it.
 
@@ -111,7 +120,7 @@ The traces were simulated from the RTL whose SHA-256 values `simulation_record.j
 | `metrics.json`, `metrics.md` | every metric and check of the report step |
 | `cores.csv`, `core_pairs.csv` | the tables above, one row per core and per pair of cores |
 | `summary.png` | time series of every run: angle, tracking error, deviations, i_q, v_q |
-| `cores.png` | the cores compared: tracking error, deviation from float64, cycles per tick, differences between cores |
+| `cores.png` | the cores compared: tracking error, deviation from float64, cycles per tick, time per tick at the achieved clock, cell area (both from `results/synth`), differences between cores |
 | `arm_lut256_rtl.gif`, `arm_lut256_rtl.mp4` | the arm with `lut256` in the loop, 1200 x 672 px, 101 frames at 25 fps |
 | `arm_rfold14_rtl.gif`, `arm_rfold14_rtl.mp4` | the arm with `rfold14` in the loop, 1200 x 672 px, 101 frames at 25 fps |
 

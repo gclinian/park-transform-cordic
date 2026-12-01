@@ -32,24 +32,36 @@ Criteria (targets): peak tracking error <= 2 deg; lift completed = within 1 deg 
 
 ## RTL cycles and the one-tick transform budget
 
-Budget per tick: 0.0001 s. Cycles per tick = forward latency + inverse latency; software controller time, the turnaround between the two dependent transactions and transfer time are excluded. The achieved post-synthesis clock of a configuration is the highest frequency among its rows of the synthesis summary that met timing, counted only for synthesis campaigns of the simulated RTL.
+Budget per tick: 0.0001 s. Cycles per tick = forward latency + inverse latency; software controller time, the turnaround between the two dependent transactions and transfer time are excluded. The achieved post-synthesis clock of a configuration is the highest frequency among its rows of the synthesis summary that met timing, counted only for synthesis campaigns of the simulated RTL; budget cycles and times use the period constraint of that row (the frequency column is rounded to 0.1 MHz).
 
-| Run | Cycles per tick | Cycle source | Clock | Clock kind | Clock (MHz) | Budget (cycles) | Missed ticks | Slowest clock meeting budget (kHz) |
-|---|---|---|---|---|---|---|---|---|
-| lut256_rtl | 8 | RTL simulation | assumed_100MHz | assumed | 100 | 10000 | 0 | 80 |
-| lut256_rtl | 8 | RTL simulation | achieved_post_synthesis | achieved | not available (results/synth describes another RTL revision (campaign common, common-attempt, sweep: 11 RTL file(s) differ from the simulated RTL)) | n/a | n/a | 80 |
-| fold14_rtl | 36 | RTL simulation | assumed_100MHz | assumed | 100 | 10000 | 0 | 360 |
-| fold14_rtl | 36 | RTL simulation | achieved_post_synthesis | achieved | not available (results/synth describes another RTL revision (campaign common, common-attempt, sweep: 11 RTL file(s) differ from the simulated RTL)) | n/a | n/a | 360 |
-| pipe14_rtl | 36 | RTL simulation | assumed_100MHz | assumed | 100 | 10000 | 0 | 360 |
-| pipe14_rtl | 36 | RTL simulation | achieved_post_synthesis | achieved | not available (results/synth describes another RTL revision (campaign common, common-attempt, sweep: 11 RTL file(s) differ from the simulated RTL)) | n/a | n/a | 360 |
-| rfold14_rtl | 32 | RTL simulation | assumed_100MHz | assumed | 100 | 10000 | 0 | 320 |
-| rfold14_rtl | 32 | RTL simulation | achieved_post_synthesis | achieved | not available (no row for 'rfold14' in results/synth/synth_summary.csv met timing (0 rows for the configuration)) | n/a | n/a | 320 |
-| rpipe14_rtl | 32 | RTL simulation | assumed_100MHz | assumed | 100 | 10000 | 0 | 320 |
-| rpipe14_rtl | 32 | RTL simulation | achieved_post_synthesis | achieved | not available (no row for 'rpipe14' in results/synth/synth_summary.csv met timing (0 rows for the configuration)) | n/a | n/a | 320 |
+| Run | Cycles per tick | Cycle source | Clock | Clock kind | Clock (MHz) | Budget (cycles) | Missed ticks | Slowest clock meeting budget (kHz) | Period (ns) |
+|---|---|---|---|---|---|---|---|---|---|
+| lut256_rtl | 8 | RTL simulation | assumed_100MHz | assumed | 100 | 10000 | 0 | 80 | 10 |
+| lut256_rtl | 8 | RTL simulation | achieved_post_synthesis | achieved | 571.4 | 57142.9 | 0 | 80 | 1.750 |
+| fold14_rtl | 36 | RTL simulation | assumed_100MHz | assumed | 100 | 10000 | 0 | 360 | 10 |
+| fold14_rtl | 36 | RTL simulation | achieved_post_synthesis | achieved | 555.6 | 55555.6 | 0 | 360 | 1.800 |
+| pipe14_rtl | 36 | RTL simulation | assumed_100MHz | assumed | 100 | 10000 | 0 | 360 | 10 |
+| pipe14_rtl | 36 | RTL simulation | achieved_post_synthesis | achieved | 555.6 | 55555.6 | 0 | 360 | 1.800 |
+| rfold14_rtl | 32 | RTL simulation | assumed_100MHz | assumed | 100 | 10000 | 0 | 320 | 10 |
+| rfold14_rtl | 32 | RTL simulation | achieved_post_synthesis | achieved | 540.5 | 54054.1 | 0 | 320 | 1.850 |
+| rpipe14_rtl | 32 | RTL simulation | assumed_100MHz | assumed | 100 | 10000 | 0 | 320 | 10 |
+| rpipe14_rtl | 32 | RTL simulation | achieved_post_synthesis | achieved | 540.5 | 54054.1 | 0 | 320 | 1.850 |
 
 Quantisation clipping (ticks with a saturated input code): lut256_rtl forward 0, inverse 0; fold14_rtl forward 0, inverse 0; pipe14_rtl forward 0, inverse 0; rfold14_rtl forward 0, inverse 0; rpipe14_rtl forward 0, inverse 0.
 
-Synthesis files read (SHA-256): `results/synth/synth_summary.csv` 9faff2820fba56db; `results/synth/rtl_sources.csv` d9e502a10161af4a; `results/synth/campaigns.csv` dc034a2cd6407c06.
+Synthesis files read (SHA-256): `results/synth/synth_summary.csv` 61a94c1170a90418; `results/synth/rtl_sources.csv` 87fe8875d8c54c30; `results/synth/campaigns.csv` 6130f9a9db86fe8b; `results/synth/achieved_clock.csv` 4991b527fd83fbfa; `results/synth/achieved_clock_extension.csv` 12d1679f8871978e; `results/synth/critical_paths.csv` 1f21d6e0ae24d86c; `results/synth/inputs_ablation.csv` e1c65e51a49cc629; `results/synth/variation.csv` 3746bee150eea846; `results/synth/area_common.csv` 57530384afe927d3.
+
+### Same numbers as the synthesis track's tables
+
+The achieved period found above and the cell area at the common clock, against the achieved period of `results/synth/achieved_clock*.csv` and the area of `results/synth/area_common.csv` for the same configuration.
+
+| Config | Achieved period, robot (ns) | Achieved period, synthesis tables (ns) | Area, robot (µm²) | Area, synthesis tables (µm²) | Agree |
+|---|---|---|---|---|---|
+| lut256 | 1.750 | 1.750 | 17568.47 | 17568.47 | pass |
+| fold14 | 1.800 | 1.800 | 18972.10 | 18972.10 | pass |
+| pipe14 | 1.800 | 1.800 | 36454.16 | 36454.16 | pass |
+| rfold14 | 1.850 | 1.850 | 9057.44 | 9057.44 | pass |
+| rpipe14 | 1.850 | 1.850 | 27685.43 | 27685.43 | pass |
 
 ## Differences between cores (measured on the recorded traces)
 
