@@ -7,8 +7,11 @@
 # and the clock net is one of them: the charging of the flip-flops' clock pins
 # and of the clock wire.  Every analysis therefore also writes the power of
 # each input-port net (report_power -net -include_input_nets), and
-# clock_nets.rpt gives the capacitance of each clock net, split into the
-# clock pins and the wire-load model's wire.
+# clock_nets.rpt gives the capacitance of each clock net: the attribute
+# total_capacitance_max (wire-load wire plus the pins' nominal capacitance),
+# the sum of the pins' nominal capacitance, and report_net's table, whose
+# LoadUR column (the pins at the upper end of their rise-capacitance range)
+# is the load report_power charges.
 #
 # Every leaf cell is also put into exactly one part (parts.rpt), and each
 # workload's power is reported per part (parts_<workload>.rpt), so that
@@ -113,6 +116,8 @@ foreach_in_collection port [get_attribute [get_clocks] sources] {
     puts $fh [format "clock_net %s port %s load_pins %d total_capacitance_max_ff %.4f pin_capacitance_max_ff %.4f" \
         [get_object_name $net] [get_object_name $port] [sizeof_collection $pins] \
         [get_attribute $net total_capacitance_max] $pin_cap]
+    redirect -variable net_table { report_net -nosplit $net }
+    puts $fh $net_table
 }
 close $fh
 report_input_nets [file join $OUT_DIR input_nets_vectorless.rpt]

@@ -490,6 +490,38 @@ def test_clock_net_power_is_split_from_the_data_inputs():
         power.input_net_power({k: v for k, v in nets.items() if k != "clk"}, clocks)
 
 
+CLOCK_NETS_WITH_TABLE = CLOCK_NETS + """
+Net Fanout Fanin     Load      LoadUR    LoadUF    LoadLR    LoadLF    Resist    Pins      Attr
+-----------------------------------------------------------------------------------------------
+clk    310      1      458.82    486.11    484.32    425.80    423.39     20.80     311    dr
+-----------------------------------------------------------------------------------------------
+Total 1 nets    310      1   458.82   486.11   484.32   425.80   423.39    20.80    311
+Maximum    310      1   458.82   486.11    484.32    425.80    423.39     20.80     311
+"""
+
+
+def test_clock_net_load_is_split_into_wire_and_pins_as_report_power_charges_them():
+    """report_power charges the clock pins at the upper end of their rise-
+    capacitance range (report_net's LoadUR); the wire-load wire is the same
+    in every capacitance figure of the net."""
+    nets = power.parse_net_power(NET_POWER)
+    clocks = power.parse_clock_nets(CLOCK_NETS_WITH_TABLE)
+    assert clocks[0]["net_load_ff"] == 458.82 and clocks[0]["net_load_upper_rise_ff"] == 486.11
+    summary = power.input_net_power(nets, clocks)
+    assert summary["clock_net_load_ff"] == 486.105
+    assert summary["clock_net_wire_ff"] == pytest.approx(458.82 - 189.878)
+    assert summary["clock_net_pins_ff"] == pytest.approx(486.105 - (458.82 - 189.878))
+    assert summary["clock_net_pins_nominal_ff"] == pytest.approx(189.878)
+    with pytest.raises(SystemExit, match="upper rise load"):
+        power.input_net_power(nets, power.parse_clock_nets(CLOCK_NETS_WITH_TABLE.replace("486.11", "490.00")))
+    with pytest.raises(SystemExit, match="total_capacitance_max"):
+        power.input_net_power(nets, power.parse_clock_nets(CLOCK_NETS_WITH_TABLE.replace("458.82    486", "450.00    486")))
+    row = power.power_row(LUT256, 1900, "duty", "test", {"dynamic_uw": 1.0, "leakage_uw": 1.0, "total_uw": 2.0,
+                                                         **summary})
+    assert (row["est_clock_net_load_ff"], row["est_clock_net_pins_ff"], row["est_clock_net_pins_nominal_ff"]) == \
+        ("486.105", f"{486.105 - (458.82 - 189.878):.3f}", "189.878")
+
+
 RECORDED_SAIF = """(SAIFILE
 (SAIFVERSION "2.0")
 (DIRECTION "backward")

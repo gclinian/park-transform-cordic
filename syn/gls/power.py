@@ -371,22 +371,54 @@ _CLOCK_NET = re.compile(r"^clock_net (\S+) port (\S+) load_pins (\d+) total_capa
 
 def parse_clock_nets(text: str) -> list[dict]:
     """clock_nets.rpt of dc_power.tcl: each clock net, its load pins, its
-    capacitance (wire-load wire plus pins) and that of its pins alone (fF)."""
-    return [{"net": m.group(1), "port": m.group(2), "load_pins": int(m.group(3)),
-             "total_ff": float(m.group(4)), "pins_ff": float(m.group(5))} for m in _CLOCK_NET.finditer(text)]
+    capacitance (wire-load wire plus the pins' nominal capacitance) and that
+    of its pins alone (fF); and, when the report holds report_net's table,
+    its Load and LoadUR columns (fF, two decimals): the nominal load and the
+    load with every pin at the upper end of its rise-capacitance range."""
+    out = []
+    for m in _CLOCK_NET.finditer(text):
+        row = {"net": m.group(1), "port": m.group(2), "load_pins": int(m.group(3)),
+               "total_ff": float(m.group(4)), "pins_ff": float(m.group(5))}
+        table = re.search(rf"^{re.escape(m.group(1))}\s+\d+\s+\d+\s+([\d.]+)\s+([\d.]+)\s", text, re.M)
+        if table:
+            row.update({"net_load_ff": float(table.group(1)), "net_load_upper_rise_ff": float(table.group(2))})
+        out.append(row)
+    return out
+
+
+# report_net prints two decimals, report_power three.
+NET_LOAD_TOLERANCE_FF = 0.011
 
 
 def input_net_power(nets: dict[str, dict[str, float]], clocks: list[dict]) -> dict[str, float]:
     """Switching power (uW) of the clock nets and of the other input-port nets;
-    the clock nets' load as report_power uses it and its wire-load wire part (fF)."""
+    the clock nets' load as report_power charges it, its wire-load wire part,
+    and its pins as report_power charges them and at their nominal
+    capacitance (fF).  The wire part is the same in every capacitance figure
+    of the net (total_capacitance_max minus the pins' nominal capacitance);
+    report_power charges the pins at the upper end of their Liberty
+    rise-capacitance range (report_net's LoadUR), which is checked."""
     names = {c["net"] for c in clocks}
     if not names or not names <= set(nets):
         raise SystemExit("the input-net power report has no row for a clock net")
+    load = sum(nets[n]["load_ff"] for n in names)
+    wire = sum(c["total_ff"] - c["pins_ff"] for c in clocks)
+    for c in clocks:
+        if "net_load_ff" not in c:
+            continue
+        if abs(c["net_load_ff"] - c["total_ff"]) > NET_LOAD_TOLERANCE_FF:
+            raise SystemExit(f"clock net {c['net']}: report_net's load {c['net_load_ff']} fF differs from "
+                             f"total_capacitance_max {c['total_ff']} fF")
+        if abs(c["net_load_upper_rise_ff"] - nets[c["net"]]["load_ff"]) > NET_LOAD_TOLERANCE_FF:
+            raise SystemExit(f"clock net {c['net']}: report_power's load {nets[c['net']]['load_ff']} fF is not "
+                             f"report_net's upper rise load {c['net_load_upper_rise_ff']} fF")
     return {
         "clock_net_switching_uw": sum(nets[n]["switching_uw"] for n in names),
         "data_input_nets_switching_uw": sum(r["switching_uw"] for n, r in nets.items() if n not in names),
-        "clock_net_load_ff": sum(nets[n]["load_ff"] for n in names),
-        "clock_net_wire_ff": sum(c["total_ff"] - c["pins_ff"] for c in clocks),
+        "clock_net_load_ff": load,
+        "clock_net_wire_ff": wire,
+        "clock_net_pins_ff": load - wire,
+        "clock_net_pins_nominal_ff": sum(c["pins_ff"] for c in clocks),
     }
 
 
@@ -554,6 +586,10 @@ def power_row(cfg: Config, period_ps: int, workload: str, source: str, power: di
         "est_data_input_nets_switching_uw": fmt(power.get("data_input_nets_switching_uw"), 3),
         "est_clock_net_load_ff": fmt(power.get("clock_net_load_ff"), 3),
         "est_clock_net_wire_ff": fmt(power.get("clock_net_wire_ff"), 3),
+        # The clock pins as report_power charges them (upper end of the Liberty
+        # rise-capacitance range) and at their nominal capacitance.
+        "est_clock_net_pins_ff": fmt(power.get("clock_net_pins_ff"), 3),
+        "est_clock_net_pins_nominal_ff": fmt(power.get("clock_net_pins_nominal_ff"), 3),
         **energy_columns(cfg, period_ps, power, window),
         **(coverage or dict.fromkeys(SAIF_COLUMNS, "")),
         "basis": basis,
