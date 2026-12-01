@@ -32,7 +32,8 @@ TEST_RESULTS := results/tests
 TEST_STAGE   := build/test_record
 
 .PHONY: help setup gen gen-check test figures figures-check sweep accuracy accuracy-report \
-        cycle cycle-report synth synth-report netlists gls pnr pnr-report demo demo-report demo-model clean
+        cycle cycle-report synth synth-report netlists gls pnr pnr-report demo demo-report demo-model \
+        summary summary-check clean
 
 help: ## list the targets and variables
 	@echo "targets:"
@@ -157,6 +158,16 @@ demo-report: ## rebuild results/robot's metrics, tables, figures and animations 
 
 demo-model: ## the same closed loop with the integer model instead of a simulator; writes build/robot-model, never results/robot
 	$(ENV) python -m robot.run_demo --backend model --configs $(DEMO_CONFIGS) --animate $(DEMO_ANIMATE) --out build/robot-model
+
+# Deliverables built from the committed measurements (no EDA tool needed).
+# `summary` joins every track's results into results/summary (one table per
+# configuration, the Pareto analysis, the claims of report/claims.py); it
+# stops when the tracks describe different RTL or a claim no longer holds.
+summary: ## join results/* into results/summary: design table, Pareto tables and figures, claims, README
+	$(ENV) python -m analysis
+
+summary-check: ## fail if results/summary differs from what `make summary` builds
+	$(ENV) python -m analysis --check
 
 clean: ## remove build/ (simulator and synthesis scratch) and Python caches
 	rm -rf build .pytest_cache

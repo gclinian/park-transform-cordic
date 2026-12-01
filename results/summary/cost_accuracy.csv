@@ -1,0 +1,30 @@
+arch,config,precision_parameter,precision,unroll,default_design,acc_peak_err_pu,acc_target_pu,acc_meets_target,acc_measured_on,syn_common_area_um2,area_vs_cheapest_pct,role
+lut,lut64,LUT_BITS,6,,no,2.447834717161e-02,0.01,fail,itself,15809.03,-10.01,fails the accuracy target
+lut,lut128,LUT_BITS,7,,no,1.221252836912e-02,0.01,fail,itself,16308.93,-7.17,fails the accuracy target
+lut,lut256,LUT_BITS,8,,yes,6.078216906052e-03,0.01,pass,itself,17568.47,0.00,cheapest
+lut,lut512,LUT_BITS,9,,no,3.012109854372e-03,0.01,pass,itself,20470.03,16.52,costs more
+lut,lut1024,LUT_BITS,10,,no,1.476049100886e-03,0.01,pass,itself,24733.04,40.78,costs more
+fold,fold6,N_ITER,6,1,no,3.125760399638e-02,0.01,fail,itself,18961.94,0.13,fails the accuracy target
+fold,fold8,N_ITER,8,1,no,7.837638912595e-03,0.01,pass,itself,19030.30,0.50,tied with the cheapest
+fold,fold10,N_ITER,10,1,no,1.984336267189e-03,0.01,pass,itself,19149.50,1.12,tied with the cheapest
+fold,fold12,N_ITER,12,1,no,5.261014729154e-04,0.01,pass,itself,18936.52,0.00,cheapest
+fold,fold14,N_ITER,14,1,yes,1.601993135958e-04,0.01,pass,itself,18972.10,0.19,tied with the cheapest
+fold,fold16,N_ITER,16,1,no,6.839525122437e-05,0.01,pass,itself,19031.07,0.50,tied with the cheapest
+pipe,pipe6,N_ITER,6,1,no,3.125760399638e-02,0.01,fail,itself,21573.01,-15.64,fails the accuracy target
+pipe,pipe8,N_ITER,8,1,no,7.837638912595e-03,0.01,pass,itself,25572.73,0.00,cheapest
+pipe,pipe10,N_ITER,10,1,no,1.984336267189e-03,0.01,pass,itself,29279.68,14.50,costs more
+pipe,pipe12,N_ITER,12,1,no,5.261014729154e-04,0.01,pass,itself,32981.03,28.97,costs more
+pipe,pipe14,N_ITER,14,1,yes,1.601993135958e-04,0.01,pass,itself,36454.16,42.55,costs more
+pipe,pipe14u2,N_ITER,14,2,no,1.601993135958e-04,0.01,pass,pipe14,35809.91,40.03,costs more
+pipe,pipe16,N_ITER,16,1,no,6.839525122437e-05,0.01,pass,itself,40226.67,57.30,costs more
+rfold,rfold8,N_ITER,8,1,no,7.839558848514e-03,0.01,pass,itself,9203.32,5.39,tied with the cheapest
+rfold,rfold10,N_ITER,10,1,no,1.983321674290e-03,0.01,pass,itself,9058.96,3.74,tied with the cheapest
+rfold,rfold12,N_ITER,12,1,no,5.191380591744e-04,0.01,pass,itself,8732.64,0.00,cheapest
+rfold,rfold14,N_ITER,14,1,yes,1.527132691616e-04,0.01,pass,itself,9057.44,3.72,tied with the cheapest
+rfold,rfold16,N_ITER,16,1,no,6.211725972494e-05,0.01,pass,itself,9051.08,3.65,tied with the cheapest
+rpipe,rpipe8,N_ITER,8,1,no,7.839558848514e-03,0.01,pass,itself,17980.18,0.00,cheapest
+rpipe,rpipe10,N_ITER,10,1,no,1.983321674290e-03,0.01,pass,itself,21101.07,17.36,costs more
+rpipe,rpipe12,N_ITER,12,1,no,5.191380591744e-04,0.01,pass,itself,24073.79,33.89,costs more
+rpipe,rpipe14,N_ITER,14,1,yes,1.527132691616e-04,0.01,pass,itself,27685.43,53.98,costs more
+rpipe,rpipe14u2,N_ITER,14,2,no,1.527132691616e-04,0.01,pass,rpipe14,29168.62,62.23,costs more
+rpipe,rpipe16,N_ITER,16,1,no,6.211725972494e-05,0.01,pass,itself,30867.57,71.68,costs more

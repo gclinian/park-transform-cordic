@@ -1,0 +1,44 @@
+config,arch,unroll,default_design,cyc_latency_cycles,syn_ach_period_ns,acc_peak_err_pu,acc_meets_target,exact_front,status,not_excluded,dominated_beyond_variation_by,tied_in_both_with,latency_ns,syn_ach_area_um2
+lut256,lut,,yes,4,1.750,6.078216906052e-03,pass,yes,front,yes,,,7.000,18318.70
+rfold8,rfold,1,no,10,1.900,7.839558848514e-03,pass,yes,front,yes,,,19.000,9203.32
+rfold12,rfold,1,no,14,1.850,5.191380591744e-04,pass,yes,front by a tie,no,rfold8 rfold10,,25.900,8916.64
+lut512,lut,,no,4,1.750,3.012109854372e-03,pass,no,dominated,no,lut256,,7.000,21007.03
+lut1024,lut,,no,4,1.800,1.476049100886e-03,pass,no,dominated,no,lut256 lut512,,7.200,25510.97
+rpipe14u2,rpipe,2,no,9,1.900,1.527132691616e-04,pass,no,dominated,no,lut256 lut1024 lut512,,17.100,29168.62
+rpipe8,rpipe,1,no,10,1.850,7.839558848514e-03,pass,no,dominated,no,lut256 rfold8,,18.500,18423.41
+rpipe14u4,rpipe,4,no,6,3.250,1.527132691616e-04,pass,no,dominated,no,lut256 lut1024 lut512 rfold8 rpipe8,,19.500,26416.49
+pipe14u2,pipe,2,no,11,1.800,1.601993135958e-04,pass,no,dominated,no,lut256 lut1024 lut512 rpipe14u2 rpipe14u4 rpipe14u7 rfold8 rpipe8,,19.800,36876.29
+rpipe14u7,rpipe,7,no,4,5.160,1.527132691616e-04,pass,no,dominated,no,lut256 lut1024 lut512 fold8 rfold14u2 rfold8 rpipe8,,20.640,24825.29
+fold8,fold,1,no,12,1.750,7.837638912595e-03,pass,no,dominated,no,lut256 rfold14u2 rfold8 rfold10 rpipe8,,21.000,19554.60
+pipe8,pipe,1,no,12,1.750,7.837638912595e-03,pass,no,dominated,no,lut256 lut1024 lut512 fold8 rfold14u2 rpipe14u4 rpipe14u7 rfold8 rfold10 rpipe8,,21.000,26551.69
+rfold14u2,rfold,2,no,9,2.420,1.527132691616e-04,pass,no,dominated,no,rfold8 rfold10,,21.780,11694.69
+rfold10,rfold,1,no,12,1.850,1.983321674290e-03,pass,no,dominated,no,rfold8,,22.200,9254.15
+rpipe10,rpipe,1,no,12,1.900,1.983321674290e-03,pass,no,dominated,no,lut256 lut512 fold8 rfold14u2 rfold14u4 rfold8 rfold10 rpipe8,,22.800,21101.07
+rfold14u4,rfold,4,no,6,4.000,1.527132691616e-04,pass,no,dominated,no,rfold14u2 rfold8 rfold10,,24.000,15009.24
+fold10,fold,1,no,14,1.750,1.984336267189e-03,pass,no,dominated,no,lut256 fold8 rfold14u2 rfold14u4 rfold8 rfold10 rfold12 rpipe8,,24.500,19752.33
+pipe10,pipe,1,no,14,1.750,1.984336267189e-03,pass,no,dominated,no,lut256 lut1024 fold10 lut512 fold8 pipe8 rfold14u2 rfold14u4 rfold14u7 rpipe14u2 rpipe14u4 rpipe14u7 rfold8 rfold10 rfold12 rpipe8 rpipe10 rpipe12,pipe14u4,24.500,30226.11
+pipe14u4,pipe,4,no,8,3.120,1.601993135958e-04,pass,no,dominated,no,lut256 lut1024 fold10 lut512 fold8 pipe8 rfold14u2 rfold14u4 rfold14u7 rpipe14u2 rpipe14u4 rpipe14u7 rfold8 rfold10 rfold12 rpipe8 rpipe10 rpipe12,pipe10,24.960,30487.62
+rfold14u7,rfold,7,no,4,6.250,1.527132691616e-04,pass,no,dominated,no,lut256 fold10 lut512 fold8 rfold14u2 rfold14u4 rfold8 rfold10 rfold12 rpipe8 rpipe10,,25.000,21339.46
+rpipe12,rpipe,1,no,14,1.850,5.191380591744e-04,pass,no,dominated,no,lut256 lut1024 fold10 lut512 fold8 rfold14u2 rfold14u4 rfold14u7 rpipe14u7 rfold8 rfold10 rfold12 rpipe8 rpipe10,,25.900,24299.47
+fold14u2,fold,2,no,11,2.500,1.601993135958e-04,pass,no,dominated,no,lut256 fold10 lut512 fold8 fold12 rfold14u2 rfold14u4 rfold14u7 rfold8 rfold10 rfold12 rpipe8 rpipe10,,27.500,20815.66
+fold12,fold,1,no,16,1.750,5.261014729154e-04,pass,no,dominated,no,lut256 fold10 fold8 rfold14u2 rfold14u4 rfold8 rfold10 rfold12 rfold14 rpipe8,,28.000,19689.30
+pipe12,pipe,1,no,16,1.750,5.261014729154e-04,pass,no,dominated,no,lut256 lut1024 fold10 pipe10 lut512 fold8 fold12 pipe8 fold14u2 pipe14u4 rfold14u2 rfold14u4 rfold14u7 rfold14u14 rpipe14u2 rpipe14u4 rpipe14u7 rpipe14u14 rfold8 rfold10 rfold12 rfold14 rpipe8 rpipe10 rpipe12 rpipe14,,28.000,34092.40
+rpipe14u14,rpipe,14,no,3,9.380,1.527132691616e-04,pass,no,dominated,no,lut256 lut1024 fold10 lut512 fold8 fold12 pipe8 fold14u2 rfold14u2 rfold14u4 rfold14u7 rpipe14u4 rpipe14u7 rfold8 rfold10 rfold12 rfold14 rpipe8 rpipe10 rpipe12,rpipe14,28.140,26626.92
+rfold14u14,rfold,14,no,3,9.850,1.527132691616e-04,pass,no,dominated,no,lut256 lut1024 fold10 pipe10 lut512 fold8 fold12 pipe8 fold14u2 pipe14u4 rfold14u2 rfold14u4 rfold14u7 rpipe14u2 rpipe14u4 rpipe14u7 rpipe14u14 rfold8 rfold10 rfold12 rfold14 rpipe8 rpipe10 rpipe12 rpipe14,pipe14u7,29.550,29871.07
+rfold14,rfold,1,yes,16,1.850,1.527132691616e-04,pass,no,dominated,no,rfold8 rfold10 rfold12,,29.600,9184.00
+rpipe14,rpipe,1,yes,16,1.850,1.527132691616e-04,pass,no,dominated,no,lut256 lut1024 fold10 lut512 fold8 fold12 pipe8 fold14u2 rfold14u2 rfold14u4 rfold14u7 rpipe14u2 rpipe14u4 rpipe14u7 rfold8 rfold10 rfold12 rfold14 rpipe8 rpipe10 rpipe12,pipe14u7 rpipe14u14,29.600,27843.51
+pipe14u7,pipe,7,no,6,5.000,1.601993135958e-04,pass,no,dominated,no,lut256 lut1024 fold10 lut512 fold8 fold12 pipe8 fold14u2 rfold14u2 rfold14u4 rfold14u7 rpipe14u2 rpipe14u4 rpipe14u7 rpipe14u14 rfold8 rfold10 rfold12 rfold14 rpipe8 rpipe10 rpipe12,rfold14u14 rpipe14,30.000,28470.48
+fold14u4,fold,4,no,8,4.000,1.601993135958e-04,pass,no,dominated,no,lut256 fold10 fold14 lut512 fold8 fold12 fold14u2 rfold14u2 rfold14u4 rfold14u7 rfold8 rfold10 rfold12 rfold14 rpipe8 rpipe10,,32.000,22225.91
+fold14,fold,1,yes,18,1.800,1.601993135958e-04,pass,no,dominated,no,lut256 fold10 fold8 fold12 rfold14u2 rfold14u4 rfold8 rfold10 rfold12 rfold14 rfold16 rpipe8,,32.400,19214.56
+pipe14,pipe,1,yes,18,1.800,1.601993135958e-04,pass,no,dominated,no,lut256 lut1024 fold10 fold14 pipe10 lut512 fold8 fold12 pipe8 pipe12 fold14u2 fold14u4 pipe14u2 pipe14u4 pipe14u7 rfold14u2 rfold14u4 rfold14u7 rfold14u14 rpipe14u2 rpipe14u4 rpipe14u7 rpipe14u14 rfold8 rfold10 rfold12 rfold14 rfold16 rpipe8 rpipe10 rpipe12 rpipe14 rpipe16,,32.400,37250.90
+rpipe16,rpipe,1,no,18,1.850,6.211725972494e-05,pass,no,dominated,no,lut256 lut1024 fold10 fold14 fold16 pipe10 lut512 fold8 fold12 pipe8 fold14u2 fold14u4 pipe14u4 pipe14u7 rfold14u2 rfold14u4 rfold14u7 rfold14u14 rpipe14u2 rpipe14u4 rpipe14u7 rpipe14u14 rfold8 rfold10 rfold12 rfold14 rfold16 rpipe8 rpipe10 rpipe12 rpipe14,,33.300,31196.18
+rfold16,rfold,1,no,18,1.900,6.211725972494e-05,pass,no,dominated,no,rfold8 rfold10 rfold12 rfold14,,34.200,9051.08
+fold16,fold,1,no,20,1.750,6.839525122437e-05,pass,no,dominated,no,lut256 fold10 fold14 fold8 fold12 rfold14u2 rfold14u4 rfold8 rfold10 rfold12 rfold14 rfold16 rpipe8,,35.000,19679.13
+pipe16,pipe,1,no,20,1.750,6.839525122437e-05,pass,no,dominated,no,lut256 lut1024 fold10 fold14 fold16 pipe10 pipe14 lut512 fold8 fold12 pipe8 pipe12 fold14u2 fold14u4 fold14u7 pipe14u2 pipe14u4 pipe14u7 rfold14u2 rfold14u4 rfold14u7 rfold14u14 rpipe14u2 rpipe14u4 rpipe14u7 rpipe14u14 rfold8 rfold10 rfold12 rfold14 rfold16 rpipe8 rpipe10 rpipe12 rpipe14 rpipe16,,35.000,41575.42
+fold14u7,fold,7,no,6,5.940,1.601993135958e-04,pass,no,dominated,no,lut256 lut1024 fold10 fold14 fold16 pipe10 lut512 fold8 fold12 pipe8 fold14u2 fold14u4 pipe14u7 rfold14u2 rfold14u4 rfold14u7 rfold14u14 rpipe14u2 rpipe14u4 rpipe14u7 rpipe14u14 rfold8 rfold10 rfold12 rfold14 rfold16 rpipe8 rpipe10 rpipe12 rpipe14,,35.640,28803.16
+pipe14u14,pipe,14,no,5,8.910,1.601993135958e-04,pass,no,dominated,no,lut256 lut1024 fold10 fold14 fold16 pipe10 lut512 fold8 fold12 pipe8 pipe12 fold14u2 fold14u4 fold14u7 pipe14u4 pipe14u7 rfold14u2 rfold14u4 rfold14u7 rfold14u14 rpipe14u2 rpipe14u4 rpipe14u7 rpipe14u14 rfold8 rfold10 rfold12 rfold14 rfold16 rpipe8 rpipe10 rpipe12 rpipe14 rpipe16,,44.550,32423.18
+fold14u14,fold,14,no,5,9.380,1.601993135958e-04,pass,no,dominated,no,lut256 lut1024 fold10 fold14 fold16 pipe10 pipe14 lut512 fold8 fold12 pipe8 pipe12 fold14u2 fold14u4 fold14u7 pipe14u2 pipe14u4 pipe14u7 pipe14u14 rfold14u2 rfold14u4 rfold14u7 rfold14u14 rpipe14u2 rpipe14u4 rpipe14u7 rpipe14u14 rfold8 rfold10 rfold12 rfold14 rfold16 rpipe8 rpipe10 rpipe12 rpipe14 rpipe16,,46.900,37168.81
+lut64,lut,,no,4,1.750,2.447834717161e-02,fail,,fails the accuracy target,,,,7.000,16439.30
+lut128,lut,,no,4,1.800,1.221252836912e-02,fail,,fails the accuracy target,,,,7.200,16594.33
+pipe6,pipe,1,no,10,1.750,3.125760399638e-02,fail,,fails the accuracy target,,,,17.500,22256.91
+fold6,fold,1,no,10,1.850,3.125760399638e-02,fail,,fails the accuracy target,,,,18.500,19073.51

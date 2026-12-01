@@ -1,0 +1,21 @@
+file,rows,count,used,reason
+results/accuracy/accuracy_summary.csv,stimulus_set aimed,27,no,per-set peak; the combined row holds the largest of them
+results/accuracy/accuracy_summary.csv,stimulus_set aimed_cross,20,no,per-set peak; the combined row holds the largest of them
+results/accuracy/accuracy_summary.csv,stimulus_set axis_sweep,27,yes,"peak of the union, RMS error per set"
+results/accuracy/accuracy_summary.csv,stimulus_set combined,27,yes,"peak of the union, RMS error per set"
+results/accuracy/accuracy_summary.csv,stimulus_set unit_disk,27,yes,"peak of the union, RMS error per set"
+results/accuracy/schedule_equivalence.csv,every row,72,yes,18 variants: their outputs equal those of the row whose accuracy they take
+results/cycle/cycle.csv,sim vcs,43,yes,one continuous-stream run per manifest configuration
+results/cycle/cycle.csv,sim xrun,3,no,cross-check on a second simulator (check_cross_sim: pass)
+results/tests/summary_vcs.csv,manifest rows,43,yes,regression outcome per configuration
+results/tests/summary_vcs.csv,role corner,28,no,parameter corners outside the manifest
+results/synth/synth_summary.csv,runs at the common clock used,33,yes,one run per configuration that met it
+results/synth/synth_summary.csv,repeats at the common clock,32,no,"the same configuration and period in another campaign, same area and flip-flops (checked)"
+results/synth/synth_summary.csv,runs at other periods,502,no,ladder points; the achieved clock is read from the achieved-clock tables
+results/synth/performance.csv,every row,43,yes,achieved clock of every manifest configuration
+results/synth/achieved_clock_ablation.csv,every row,4,yes,the variants and their achieved clocks
+results/gls/energy_area_time.csv,every row,7,yes,one netlist per row
+results/pnr/achieved_clock.csv,campaign ladder,5,yes,the place-and-route flow with its implementation margin
+results/pnr/achieved_clock.csv,campaign ladder_nomargin,5,no,flow-sensitivity probe; results/pnr states that these are not clock limits of the designs
+results/pnr/power.csv,every row,5,yes,post-route power at the common period
+results/robot/cores.csv,every row,5,yes,the five designs in the closed loop
