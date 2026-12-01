@@ -22,6 +22,7 @@ it coincides with.  Text is always ink, never a series colour.
 from __future__ import annotations
 
 import math
+import textwrap
 from pathlib import Path
 
 import imageio_ffmpeg
@@ -46,6 +47,7 @@ SERIES_SLOTS = ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"
 # docs/DESIGN.md section 9.2 take the next two.
 FAMILY_SLOT = {"lut": 0, "fold": 1, "pipe": 2, "rfold": 3, "rpipe": 4}
 LINE_WIDTH = 1.5           # points; about 2 px at the figure resolutions below
+NOTE_WIDTH = 74            # characters per line of a note under a panel of the cores figure
 # No software tag in the PNG files, so a rerun on another host gives the same bytes.
 PNG_METADATA = {"Software": None}
 
@@ -365,8 +367,33 @@ def _unavailable(ax, title: str, reason: str) -> None:
             fontsize=9.5, color=INK_SECONDARY, wrap=True)
 
 
+def _note(text: str) -> str:
+    """A panel note wrapped to the width of one panel."""
+    return textwrap.fill(text, width=NOTE_WIDTH, break_long_words=False, break_on_hyphens=False)
+
+
+def _resolution_notes(cores: list[dict], variation: dict | None) -> tuple[str, str]:
+    """Notes for the time and area panels: what the synthesis track's ladder
+    and its variation between equal runs resolve (empty when not known)."""
+    variation = variation or {}
+    brackets = [c["clock_bracket_pct"] for c in cores if c.get("clock_bracket_pct") is not None]
+    time_note = []
+    if brackets:
+        low, high = f"{min(brackets):g}", f"{max(brackets):g}"
+        time_note.append("Each period is a ladder point: the core's limit lies up to "
+                         + (low if low == high else f"{low}-{high}") + " % below it.")
+    if variation.get("period_pct") is not None:
+        time_note.append(f"Period differences under {variation['period_pct']:g} % (synthesis variation, "
+                         "results/synth/variation.csv) are not resolved.")
+    area_note = ""
+    if variation.get("area_pct") is not None:
+        area_note = (f"Area differences under {variation['area_pct']:g} % are within the synthesis "
+                     "variation (results/synth/variation.csv).")
+    return _note(" ".join(time_note)), _note(area_note)
+
+
 def render_cores(path: Path, cores: list[dict], pairs: list[dict], reference: dict,
-                 budget_note: str) -> None:
+                 budget_note: str, variation: dict | None = None) -> None:
     """Six panels comparing the cores of one demo run.
 
     ``cores``: per core ``config``, ``tracking_peak_deg``, ``tracking_rmse_deg``,
@@ -376,10 +403,14 @@ def render_cores(path: Path, cores: list[dict], pairs: list[dict], reference: di
     ``area_um2``, ``area_period_ns`` with ``clock_achieved_note`` and
     ``area_note`` saying why; ``pairs``: ``config_a``, ``config_b``,
     ``theta_peak_diff_deg``, ``closed_loop_values_identical``; ``reference``:
-    the float run's ``tracking_peak_deg`` and ``tracking_rmse_deg``."""
+    the float run's ``tracking_peak_deg`` and ``tracking_rmse_deg``; ``variation``:
+    the synthesis track's ``period_pct`` and ``area_pct`` thresholds, which
+    with each core's ``clock_bracket_pct`` say which differences in the time
+    and area panels are resolved."""
     names = [c["config"] for c in cores]
+    time_note, area_note = _resolution_notes(cores, variation)
     colors = series_colors(names)
-    fig = Figure(figsize=(12, 12.4), dpi=120, facecolor="white")
+    fig = Figure(figsize=(12, 13.6), dpi=120, facecolor="white")
     (ax_trk, ax_dev), (ax_cyc, ax_time), (ax_area, ax_pair) = fig.subplots(3, 2)
 
     _bar_panel(ax_trk, names, [c["tracking_peak_deg"] for c in cores], colors,
@@ -412,10 +443,13 @@ def render_cores(path: Path, cores: list[dict], pairs: list[dict], reference: di
                    time_title, "forward + inverse transform (ns)")
         by_input = [c["config"] for c in cores
                     if (c.get("clock_limiting_class_at_first_fail") or "").split("=")[0] == "in2reg"]
+        notes = [time_note] if time_note else []
         if by_input:
-            ax_time.text(0.0, -0.30, f"{', '.join(by_input)}: the path failing first one step below\n"
-                         "the achieved period starts at an input pin\n(results/synth/critical_paths.csv).",
-                         transform=ax_time.transAxes, fontsize=9, color=INK_SECONDARY, va="top")
+            notes.append(_note(f"{', '.join(by_input)}: the path failing first one step below the "
+                               "achieved period starts at an input pin (results/synth/critical_paths.csv)."))
+        if notes:
+            ax_time.text(0.0, -0.30, "\n".join(notes), transform=ax_time.transAxes, fontsize=9,
+                         color=INK_SECONDARY, va="top")
     else:
         missing = next(c for c in cores if not c.get("transform_ns_per_tick_achieved"))
         _unavailable(ax_time, time_title, str(missing.get("clock_achieved_note", "no achieved clock")))
@@ -427,6 +461,9 @@ def render_cores(path: Path, cores: list[dict], pairs: list[dict], reference: di
                    f"{area_title} at the common clock ({cores[0]['area_period_ns']} ns)",
                    "cell area (µm²)")
         ax_area.xaxis.set_major_formatter(FuncFormatter(lambda v, _pos: f"{v:,.0f}"))
+        if area_note:
+            ax_area.text(0.0, -0.30, area_note, transform=ax_area.transAxes, fontsize=9,
+                         color=INK_SECONDARY, va="top")
     else:
         missing = next(c for c in cores if not c.get("area_um2"))
         _unavailable(ax_area, area_title, str(missing.get("area_note", "no area")))

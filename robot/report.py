@@ -754,7 +754,8 @@ def report(out: Path, render: bool, argv: list[str], log=print) -> tuple[int, se
                        f"{1e6 * params.timing.budget_s:g} µs"
                        + (f" = {assumed.frequency_hz * params.timing.budget_s:,.0f} cycles at the assumed "
                           f"{assumed.frequency_hz / 1e6:g} MHz clock" if assumed else "") + ".")
-        render_cores(out / "cores.png", metrics["cores"], metrics["core_pairs"], float_run, budget_note)
+        render_cores(out / "cores.png", metrics["cores"], metrics["core_pairs"], float_run, budget_note,
+                     metrics["synthesis_inputs"]["variation_thresholds_pct"])
         written |= {"summary.png", "cores.png"}
         simulator = record["versions"].get("simulator")
         animations = []

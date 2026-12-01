@@ -26,7 +26,7 @@ import pytest
 from PIL import Image
 
 from parkfx import Config, park_int
-from robot import checks, compare, report, run_demo, synth_inputs
+from robot import checks, compare, render, report, run_demo, synth_inputs
 from robot.backends import FloatPark, ZeroVoltageFault, make_backend
 from robot.loop import run_closed_loop
 from robot.params import REPO_ROOT, load_params
@@ -631,6 +631,18 @@ def test_cores_figure_renders(tmp_path):
     render_cores(tmp_path / "d.png", cores, pairs, {"tracking_peak_deg": 0.36, "tracking_rmse_deg": 0.16},
                  "note")
     assert Image.open(tmp_path / "d.png").size == Image.open(tmp_path / "c.png").size
+    # With the synthesis track's resolution: ladder brackets and variation thresholds.
+    for c, bracket in zip(cores, (2.9, 2.8, 2.8, 2.7, 2.7)):
+        c["clock_bracket_pct"] = bracket
+    variation = {"period_pct": 5.7, "area_pct": 5.4}
+    time_note, area_note = render._resolution_notes(cores, variation)
+    assert "up to 2.7-2.9 % below" in time_note and "under 5.7 %" in time_note
+    assert "not resolved" in time_note and "under 5.4 %" in area_note
+    assert all(len(line) <= render.NOTE_WIDTH for line in (time_note + "\n" + area_note).splitlines())
+    assert render._resolution_notes(cores, None)[1] == ""
+    render_cores(tmp_path / "f.png", cores, pairs, {"tracking_peak_deg": 0.36, "tracking_rmse_deg": 0.16},
+                 "note", variation)
+    assert Image.open(tmp_path / "f.png").size == Image.open(tmp_path / "c.png").size
     # A single core: no pair to show.
     render_cores(tmp_path / "e.png", cores[:1], [], {"tracking_peak_deg": 0.36, "tracking_rmse_deg": 0.16},
                  "note")
