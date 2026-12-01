@@ -1,0 +1,185 @@
+BLOCK trig_engine: worst setup path ending at a register inside the block
+ 
+****************************************
+Report : timing
+        -path full
+        -delay max
+        -max_paths 1
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 14:36:25 2026
+****************************************
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+  Startpoint: g_fold_u_trig/cnt_reg_1_
+              (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: g_fold_u_trig/rot_reg_x__18_
+            (rising edge-triggered flip-flop clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Des/Clust/Port     Wire Load Model       Library
+  ------------------------------------------------
+  park_core          ForQA                 saed32rvt_ss0p95v125c
+
+  Point                                            Incr       Path
+  -------------------------------------------------------------------
+  clock clk (rise edge)                           0.000      0.000
+  clock network delay (ideal)                     0.000      0.000
+  g_fold_u_trig/cnt_reg_1_/CLK (DFFSSRX1_RVT)     0.000      0.000 r
+  g_fold_u_trig/cnt_reg_1_/Q (DFFSSRX1_RVT)       0.212      0.212 f
+  g_fold_u_trig/U14/Y (NAND2X2_RVT)               0.132      0.344 r
+  g_fold_u_trig/U327/Y (INVX8_RVT)                0.060      0.404 f
+  g_fold_u_trig/U333/Y (AO22X1_RVT)               0.090      0.494 f
+  g_fold_u_trig/U143/Y (OR3X1_RVT)                0.097      0.591 f
+  g_fold_u_trig/U178/Y (OA22X1_RVT)               0.079      0.670 f
+  g_fold_u_trig/U340/Y (NAND2X0_RVT)              0.054      0.724 r
+  g_fold_u_trig/U341/Y (XNOR2X1_RVT)              0.124      0.848 r
+  g_fold_u_trig/U109/Y (NOR2X0_RVT)               0.088      0.936 f
+  g_fold_u_trig/U21/Y (OAI21X1_RVT)               0.128      1.064 r
+  g_fold_u_trig/U419/Y (AOI21X1_RVT)              0.092      1.155 f
+  g_fold_u_trig/U420/Y (OAI21X2_RVT)              0.096      1.251 r
+  g_fold_u_trig/U476/Y (AO21X1_RVT)               0.085      1.336 r
+  g_fold_u_trig/U53/Y (INVX1_RVT)                 0.031      1.367 f
+  g_fold_u_trig/U517/Y (OA21X1_RVT)               0.067      1.434 f
+  g_fold_u_trig/U50/Y (INVX1_RVT)                 0.033      1.467 r
+  g_fold_u_trig/U288/Y (AOI21X1_RVT)              0.094      1.561 f
+  g_fold_u_trig/U5/Y (XOR2X1_RVT)                 0.103      1.664 r
+  g_fold_u_trig/U522/Y (AOI21X1_RVT)              0.092      1.756 f
+  g_fold_u_trig/U523/Y (NAND2X0_RVT)              0.039      1.794 r
+  g_fold_u_trig/rot_reg_x__18_/D (DFFX1_RVT)      0.000      1.794 r
+  data arrival time                                          1.794
+
+  clock clk (rise edge)                           1.900      1.900
+  clock network delay (ideal)                     0.000      1.900
+  clock uncertainty                              -0.050      1.850
+  g_fold_u_trig/rot_reg_x__18_/CLK (DFFX1_RVT)    0.000      1.850 r
+  library setup time                             -0.056      1.794
+  data required time                                         1.794
+  -------------------------------------------------------------------
+  data required time                                         1.794
+  data arrival time                                         -1.794
+  -------------------------------------------------------------------
+  slack (MET)                                                0.000
+
+
+BLOCK datapath: worst setup path ending at a register inside the block
+ 
+****************************************
+Report : timing
+        -path full
+        -delay max
+        -max_paths 1
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 14:36:25 2026
+****************************************
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+  Startpoint: g_fold_u_trig/out_x_reg_5_
+              (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: u_dp/p_xc_reg_28_
+            (rising edge-triggered flip-flop clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Des/Clust/Port     Wire Load Model       Library
+  ------------------------------------------------
+  park_core          ForQA                 saed32rvt_ss0p95v125c
+
+  Point                                                   Incr       Path
+  --------------------------------------------------------------------------
+  clock clk (rise edge)                                  0.000      0.000
+  clock network delay (ideal)                            0.000      0.000
+  g_fold_u_trig/out_x_reg_5_/CLK (DFFX1_RVT)             0.000      0.000 r
+  g_fold_u_trig/out_x_reg_5_/Q (DFFX1_RVT)               0.171      0.171 r
+  g_fold_u_trig/out_x[5] (trig_cordic_folded_14_1_0)     0.000      0.171 r
+  u_dp/in_x[5] (park_datapath)                           0.000      0.171 r
+  u_dp/U882/Y (XOR2X2_RVT)                               0.133      0.303 f
+  u_dp/U175/Y (INVX1_RVT)                                0.039      0.342 r
+  u_dp/U181/Y (AND2X1_RVT)                               0.080      0.422 r
+  u_dp/U180/Y (INVX4_RVT)                                0.076      0.498 f
+  u_dp/U1081/Y (OAI22X1_RVT)                             0.104      0.602 r
+  u_dp/U2565/CO (FADDX1_RVT)                             0.105      0.707 r
+  u_dp/U2566/CO (FADDX1_RVT)                             0.099      0.806 r
+  u_dp/U2575/S (FADDX1_RVT)                              0.151      0.956 f
+  u_dp/U2576/S (FADDX1_RVT)                              0.154      1.110 r
+  u_dp/U204/Y (NOR2X0_RVT)                               0.089      1.199 f
+  u_dp/U197/Y (INVX1_RVT)                                0.032      1.231 r
+  u_dp/U961/Y (AND2X1_RVT)                               0.056      1.287 r
+  u_dp/U964/Y (AOI21X1_RVT)                              0.090      1.377 f
+  u_dp/U1160/Y (OA21X2_RVT)                              0.095      1.473 f
+  u_dp/U2686/Y (OA21X2_RVT)                              0.117      1.589 f
+  u_dp/U2732/Y (OAI21X2_RVT)                             0.122      1.711 r
+  u_dp/U2734/Y (XNOR2X2_RVT)                             0.090      1.801 r
+  u_dp/p_xc_reg_28_/D (DFFX1_RVT)                        0.000      1.801 r
+  data arrival time                                                 1.801
+
+  clock clk (rise edge)                                  1.900      1.900
+  clock network delay (ideal)                            0.000      1.900
+  clock uncertainty                                     -0.050      1.850
+  u_dp/p_xc_reg_28_/CLK (DFFX1_RVT)                      0.000      1.850 r
+  library setup time                                    -0.049      1.801
+  data required time                                                1.801
+  --------------------------------------------------------------------------
+  data required time                                                1.801
+  data arrival time                                                -1.801
+  --------------------------------------------------------------------------
+  slack (MET)                                                       0.000
+
+
+BLOCK rotator: worst setup path ending at a register inside the block
+(no registers)
+BLOCK outputs: worst setup path ending at an output port
+ 
+****************************************
+Report : timing
+        -path full
+        -delay max
+        -max_paths 1
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 14:36:25 2026
+****************************************
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+  Startpoint: g_fold_u_trig/busy_reg
+              (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: in_ready (output port clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Des/Clust/Port     Wire Load Model       Library
+  ------------------------------------------------
+  park_core          ForQA                 saed32rvt_ss0p95v125c
+
+  Point                                                   Incr       Path
+  --------------------------------------------------------------------------
+  clock clk (rise edge)                                  0.000      0.000
+  clock network delay (ideal)                            0.000      0.000
+  g_fold_u_trig/busy_reg/CLK (DFFSSRX1_RVT)              0.000      0.000 r
+  g_fold_u_trig/busy_reg/QN (DFFSSRX1_RVT)               0.162      0.162 f
+  g_fold_u_trig/U298/Y (NBUFFX4_RVT)                     0.117      0.278 f
+  g_fold_u_trig/in_ready (trig_cordic_folded_14_1_0)     0.000      0.278 f
+  in_ready (out)                                         0.000      0.278 f
+  data arrival time                                                 0.278
+
+  clock clk (rise edge)                                  1.900      1.900
+  clock network delay (ideal)                            0.000      1.900
+  clock uncertainty                                     -0.050      1.850
+  output external delay                                 -0.380      1.470
+  data required time                                                1.470
+  --------------------------------------------------------------------------
+  data required time                                                1.470
+  data arrival time                                                -0.278
+  --------------------------------------------------------------------------
+  slack (MET)                                                       1.192
+
+
+1

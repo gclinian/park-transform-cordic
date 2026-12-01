@@ -1,0 +1,54 @@
+ 
+****************************************
+Report : timing
+        -path full
+        -delay max
+        -max_paths 1
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 14:36:25 2026
+****************************************
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+  Startpoint: in_valid (input port clocked by clk)
+  Endpoint: g_fold_u_trig/cnt_reg_1_
+            (rising edge-triggered flip-flop clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Des/Clust/Port     Wire Load Model       Library
+  ------------------------------------------------
+  park_core          ForQA                 saed32rvt_ss0p95v125c
+
+  Point                                                   Incr       Path
+  --------------------------------------------------------------------------
+  clock clk (rise edge)                                  0.000      0.000
+  clock network delay (ideal)                            0.000      0.000
+  input external delay                                   0.380      0.380 f
+  in_valid (in)                                          0.004      0.384 f
+  g_fold_u_trig/in_valid (trig_cordic_folded_14_1_0)     0.000      0.384 f
+  g_fold_u_trig/U171/Y (INVX1_RVT)                       0.020      0.404 r
+  g_fold_u_trig/U164/Y (OR2X1_RVT)                       0.054      0.458 r
+  g_fold_u_trig/U160/Y (OR2X4_RVT)                       0.110      0.568 r
+  g_fold_u_trig/U182/Y (AND2X4_RVT)                      0.128      0.696 r
+  g_fold_u_trig/U181/Y (INVX8_RVT)                       0.077      0.772 f
+  g_fold_u_trig/U600/Y (OAI22X1_RVT)                     0.108      0.880 r
+  g_fold_u_trig/cnt_reg_1_/D (DFFSSRX1_RVT)              0.000      0.880 r
+  data arrival time                                                 0.880
+
+  clock clk (rise edge)                                  1.900      1.900
+  clock network delay (ideal)                            0.000      1.900
+  clock uncertainty                                     -0.050      1.850
+  g_fold_u_trig/cnt_reg_1_/CLK (DFFSSRX1_RVT)            0.000      1.850 r
+  library setup time                                    -0.146      1.704
+  data required time                                                1.704
+  --------------------------------------------------------------------------
+  data required time                                                1.704
+  data arrival time                                                -0.880
+  --------------------------------------------------------------------------
+  slack (MET)                                                       0.824
+
+
+1
