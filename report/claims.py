@@ -416,7 +416,9 @@ def _target(ctx):
             f"float64 oracle, every tested vector of norm <= 1), {len(fail)} of the {len(rows)} configurations fail: "
             + names(f"{r['config']} ({pu(ctx.v(r['config'], 'acc_peak_err_pu'))})" for r in fail)
             + f". The other {len(rows) - len(fail)} meet it, every rotator configuration among them.")
-    return holds, text, {"failing": [r["config"] for r in fail]}
+    return holds, text, {"failing": [r["config"] for r in fail], "target": target,
+                         "n_fail": Val(len(fail), {(DESIGNS, "acc_meets_target")}),
+                         "n_all": Val(len(rows), {(DESIGNS, "config")})}
 
 
 EXPECT_CHEAPEST = {"lut": ("lut256", True), "fold": (None, False), "pipe": ("pipe8", True),
@@ -485,7 +487,10 @@ def _brief_order(ctx):
             f"more above {ch['lut']['cheapest']}) and the pipelined CORDIC is the largest ({ch['pipe']['cheapest']}, "
             f"{area(pipe)}, {pct(rel_diff_pct(fmax, pipe))} above the largest folded one); each step exceeds "
             f"the {thr_area(ctx)} area variation.")
-    return holds, text, {}
+    return holds, text, {"lut": lut, "fold_min": fmin, "fold_max": fmax, "pipe": pipe,
+                         "lut_to_fold_pct": rel_diff_pct(lut, fmin), "fold_to_pipe_pct": rel_diff_pct(fmax, pipe),
+                         "area_thr": ctx.area_thr, "lut_name": ch["lut"]["cheapest"],
+                         "pipe_name": ch["pipe"]["cheapest"]}
 
 
 @claim("rq1.rotators", "rq1", MEASURED, "syn",
@@ -504,7 +509,8 @@ def _rotators(ctx):
             f"and the cheapest pipelined rotator, {ch['rpipe']['cheapest']} ({area(rp)}, II "
             f"{ctx.s(ch['rpipe']['cheapest'], 'cyc_ii_cycles')}), differs from {ch['lut']['cheapest']} by "
             f"{pct(rel_diff_pct(rp, lut))}, inside the {thr_area(ctx)} area variation: a tie.")
-    return holds, text, {}
+    return holds, text, {"rfold_min": rf, "rfold_max": rf_max, "rfold_over_lut": rf_max / lut, "rpipe": rp,
+                         "rpipe_vs_lut_pct": rel_diff_pct(rp, lut), "area_thr": ctx.area_thr}
 
 
 @claim("rq1.defaults_accuracy", "rq1", MEASURED, "rtl_accuracy",
@@ -518,7 +524,7 @@ def _defaults_accuracy(ctx):
             f"against {pu(fold)} for fold14 and pipe14 (bit-identical outputs) and {pu(rfold)} for rfold14 and "
             f"rpipe14, so lut256's error is {times(lut / fold, 0)} times the CORDIC's. Comparing them at their "
             f"defaults compares different accuracies; the cheapest qualifying points above compare equal targets.")
-    return holds, text, {}
+    return holds, text, {"lut": lut, "fold": fold, "rfold": rfold, "lut_over_fold": lut / fold}
 
 
 def _front_claim(cid: str, tname: str, xcol: str, ycol: str, xname: str, yname: str, expect_open: set,
@@ -603,7 +609,8 @@ def _loop(ctx):
             "transform that needs the controller's result, so only latency counts: " + "; ".join(out)
             + ", and each pair's runs are identical in every value and every cycle stamp (results/robot/"
             "core_pairs.csv). The initiation interval never shows in this loop.")
-    return holds, text, {}
+    return holds, text, {"tick_fold14": ctx.v("fold14", "robot_cycles_per_tick"),
+                         "tick_rfold14": ctx.v("rfold14", "robot_cycles_per_tick")}
 
 
 def _workload(ctx, config, kind):
@@ -625,7 +632,7 @@ def _stream(ctx):
                      f"periods {ns(ctx.v(p, 'syn_ach_period_ns'))} and {ns(ctx.v(f, 'syn_ach_period_ns'))})")
     text = ("For a stream of independent vectors the rate is 1 / (II x clock period). At each core's achieved "
             "post-synthesis clock, " + "; ".join(parts) + ".")
-    return holds, text, {}
+    return holds, text, {c: ctx.v(c, "throughput_mtps") for c in ("fold14", "pipe14", "rfold14", "rpipe14")}
 
 
 @claim("rq2.tick", "rq2", DERIVED, "rtl_cycles",
@@ -655,7 +662,12 @@ def _tick(ctx):
             f"the same number, but {j(p, 'joints_per_tick_streamed')} against "
             f"{j(f, 'joints_per_tick_streamed')} when the forward transforms of all joints are streamed (an "
             f"upper bound that counts no controller time).")
-    return holds, text, {}
+    return holds, text, {"tick_us": tick_us, "share": share, "clock_mhz": ctx.cv(WORKLOAD, a, "clock_mhz"),
+                         "update_cycles": ctx.cv(WORKLOAD, cyc_row, "joint_update_cycles"),
+                         "seq_pipe": ctx.cv(WORKLOAD, p, "joints_per_tick_sequential"),
+                         "seq_fold": ctx.cv(WORKLOAD, f, "joints_per_tick_sequential"),
+                         "stream_pipe": ctx.cv(WORKLOAD, p, "joints_per_tick_streamed"),
+                         "stream_fold": ctx.cv(WORKLOAD, f, "joints_per_tick_streamed")}
 
 
 @claim("rq2.answer", "rq2", DERIVED, "derived_syn",
@@ -673,7 +685,9 @@ def _answer(ctx):
             f"{ns(lat[best], 1)} at its achieved clock, against {ns(min(others, key=float), 1)} to "
             f"{ns(max(others, key=float), 1)} for the other default designs; at the robot's tick rate even the "
             f"slowest of them leaves the core idle almost all the time (rq2.tick).")
-    return holds, text, {}
+    return holds, text, {"best": best, "best_cycles": ctx.v(best, "cyc_latency_cycles"), "best_ns": lat[best],
+                         "others_min": min(others, key=float), "others_max": max(others, key=float),
+                         **{f"lat_{c}": lat[c] for c in DEFAULTS_ORDER}}
 
 
 # ============================================================================
@@ -709,7 +723,21 @@ def _folding(ctx):
     text = ("Folding reuses one micro-rotation stage for all N iterations of the iterated datapath. " + "; ".join(parts)
             + ". A folded core pays its clock, registers and leakage for II cycles per transform: it is smaller but "
             "spends more energy per transform, and at the robot duty, where the core idles, it draws less power.")
-    return holds, text, {}
+    vals = {}
+    for f, p in PAIRS_SCHEDULE:
+        k = f.rstrip("0123456789")
+        vals.update({f"{k}_area_ratio": ratio_val(ctx, f, p, "syn_common_area_um2"),
+                     f"{k}_ff_ratio": ratio_val(ctx, f, p, "syn_common_ff"),
+                     f"{k}_ff": ctx.v(f, "syn_common_ff"), f"{k}_ff_pipe": ctx.v(p, "syn_common_ff"),
+                     f"{k}_ii": ctx.v(f, "cyc_ii_cycles"), f"{k}_ii_pipe": ctx.v(p, "cyc_ii_cycles"),
+                     f"{k}_ii_ratio": ratio_val(ctx, f, p, "cyc_ii_cycles"),
+                     f"{k}_latency": ctx.v(f, "cyc_latency_cycles"),
+                     f"{k}_latency_ratio": ratio_val(ctx, f, p, "cyc_latency_cycles"),
+                     f"{k}_energy_pre": ratio_val(ctx, f, p, "gls_energy_per_transform_pj"),
+                     f"{k}_energy_post": ratio_val(ctx, f, p, "pnr_energy_per_transform_pj"),
+                     f"{k}_duty_power": ratio_val(ctx, f, p, "gls_duty_power_uw"),
+                     f"{k}_area": ctx.v(f, "syn_common_area_um2"), f"{k}_area_pipe": ctx.v(p, "syn_common_area_um2")})
+    return holds, text, vals
 
 
 def _fit(xs, ys):
@@ -757,7 +785,7 @@ def _unroll_rows(ctx, arch):
        "unfolding the folded cores shortens the time per transform beyond the variation, with a plateau of tied "
        "UNROLL values, at a larger area")
 def _unfold_folded(ctx):
-    parts, holds = [], True
+    parts, holds, vals = [], True, {"period_thr": ctx.period_thr}
     for arch in ("fold", "rfold"):
         rows = _unroll_rows(ctx, arch)
         u1 = rows[0]
@@ -768,6 +796,9 @@ def _unfold_folded(ctx):
                 and is_tie(float(r["time_per_transform_ns"]), tb, ctx.th.period_pct)]
         holds &= (best is not u1 and not is_tie(tb, t1, ctx.th.period_pct)
                   and float(best["syn_ach_area_um2"]) > float(u1["syn_ach_area_um2"]))
+        vals.update({f"{arch}_t1": t1, f"{arch}_best": tb, f"{arch}_best_unroll": Val(float(best["unroll"]),
+                     {(DESIGNS, "unroll")}), f"{arch}_change_pct": 100 * (tb / t1 - 1),
+                     f"{arch}_tied": tied})
         parts.append(f"{u1['config']}: {ns(t1)} per transform at UNROLL 1, shortest "
                      f"{ns(tb)} at UNROLL {best['unroll']} ({pct(100 * (tb / t1 - 1))}), "
                      f"tied within the {thr_period(ctx)} period variation with UNROLL {names(tied)}; area "
@@ -775,7 +806,7 @@ def _unfold_folded(ctx):
     text = ("Unfolding (UNROLL micro-rotations per clock) divides a folded core's II by about UNROLL while the chained "
             "micro-rotations lengthen the period. At each row's achieved clock: " + "; ".join(parts)
             + ". The time per transform reaches a plateau, not a single optimum.")
-    return holds, text, {}
+    return holds, text, vals
 
 
 @claim("tech.unfold_pipelined", "tech", DERIVED, "derived_syn",
@@ -812,7 +843,7 @@ def _unfold_pipelined(ctx):
        "energy per transform and no less accurate at N = 14; the rotators' clock ties with the multiplier cores' "
        "and is limited by the input path")
 def _rotator(ctx):
-    parts, holds = [], True
+    parts, holds, vals = [], True, {}
     for r, m in (("rfold14", "fold14"), ("rpipe14", "pipe14")):
         da = 100 * (ctx.v(r, "syn_common_area_um2") / ctx.v(m, "syn_common_area_um2") - 1)
         e1, e2 = ratio_val(ctx, r, m, "gls_energy_per_transform_pj"), ratio_val(ctx, r, m, "pnr_energy_per_transform_pj")
@@ -821,6 +852,8 @@ def _rotator(ctx):
                   and e1 < 1 and e2 < 1 and dl > 0 and ctx.v(r, "acc_peak_err_pu") <= ctx.v(m, "acc_peak_err_pu")
                   and is_tie(ctx.v(r, "syn_ach_period_ns"), ctx.v(m, "syn_ach_period_ns"), ctx.th.period_pct)
                   and "in2reg" in ctx.row(r)["syn_ach_limiting_class"])
+        vals.update({f"{r}_area_pct": da, f"{r}_latency_less": dl, f"{r}_energy_pre": e1, f"{r}_energy_post": e2,
+                     f"{r}_period": ctx.v(r, "syn_ach_period_ns"), f"{m}_period": ctx.v(m, "syn_ach_period_ns")})
         parts.append(f"{r} against {m}: area {pct(da)}, latency {cnt(dl, 'cycles')} shorter, energy per transform "
                      f"x{times(e1)} before and x{times(e2)} after layout (estimates), clock "
                      f"{ns(ctx.v(r, 'syn_ach_period_ns'))} against {ns(ctx.v(m, 'syn_ach_period_ns'))}, a tie")
@@ -830,7 +863,8 @@ def _rotator(ctx):
             "gain compensation: with every input path untimed, another constraint set, "
             + names(f"{a['base_config']} closes at {ns(ctx.v(a['config'], 'syn_ach_period_ns'))}" for a in abl)
             + ".")
-    return holds, text, {}
+    vals.update({f"{a['base_config']}_untimed": ctx.v(a["config"], "syn_ach_period_ns") for a in abl})
+    return holds, text, vals
 
 
 @claim("tech.depth", "tech", MEASURED, "syn",
@@ -849,7 +883,8 @@ def _depth(ctx):
             f"{times(min(ratios, key=float))} to {times(max(ratios, key=float))} (phase truncation to the table grid "
             f"dominates), while the two table copies grow from {area(roms[0])} to {area(roms[-1])} and the core from "
             f"{area(cores[0])} to {area(cores[-1])} at the common clock.")
-    return holds, text, {}
+    return holds, text, {"factor_min": min(ratios, key=float), "factor_max": max(ratios, key=float),
+                         "rom_min": roms[0], "rom_max": roms[-1], "core_min": cores[0], "core_max": cores[-1]}
 
 
 @claim("tech.iterations", "tech", MEASURED, "rtl_accuracy",
@@ -857,20 +892,22 @@ def _depth(ctx):
        "each two added micro-rotations lower the CORDIC and rotator peak error, by a factor that shrinks as the "
        "error approaches the output rounding")
 def _iterations(ctx):
-    out, holds = [], True
+    out, holds, vals = [], True, {}
     for arch in ("fold", "rfold"):
         rows = sorted((r for r in ctx.manifest() if r["arch"] == arch and r["unroll"] == "1"),
                       key=lambda r: int(r["precision"]))
         errs = [ctx.v(r["config"], "acc_peak_err_pu") for r in rows]
         ratios = [a / b for a, b in zip(errs, errs[1:])]
         holds &= all(x > 1 for x in ratios) and ratios[-1] < ratios[0]
+        vals.update({f"{arch}_first": ratios[0], f"{arch}_last": ratios[-1]})
         out.append(f"{arch} N = {rows[0]['precision']} to {rows[-1]['precision']}: factors "
                    f"{', '.join(times(x) for x in ratios)}")
     lsb = ctx.v("fold16", "acc_peak_err_pu") / ctx.v("fold16", "acc_peak_err_lsb")
     text = ("Iteration count, the precision of the angle path: each two more micro-rotations divide the peak error by "
             + "; ".join(out) + f" (the pipelined forms are bit-identical). The factor shrinks because the residual "
             f"angle falls towards the single output rounding, half an output LSB ({pu(lsb / 2)}).")
-    return holds, text, {}
+    vals["half_lsb"] = lsb / 2
+    return holds, text, vals
 
 
 WORDLENGTH = "results/accuracy/word_length_sweep.csv"
@@ -910,7 +947,8 @@ def _ties(ctx):
             f"the cheapest qualifying {names(unresolved)} configuration{'s are' if len(unresolved) > 1 else ' is'} "
             f"not resolved, and the front status of {names(by_tie)} rests on a tie. A smaller threshold resolves some "
             f"of these ties, and the build stops at every claim whose statement then changes.")
-    return bool(unresolved or by_tie), text, {"unresolved": unresolved, "tie_statuses": by_tie}
+    return bool(unresolved or by_tie), text, {"unresolved": unresolved, "tie_statuses": by_tie,
+                                              "area_thr": ctx.area_thr, "period_thr": ctx.period_thr}
 
 
 @claim("lim.ladder", "lim", MEASURED, "pnr",
@@ -934,7 +972,11 @@ def _ladder(ctx):
             f"After layout, allowing for the tool noise results/pnr measured, {len(resolved)} of the {pairs} pairs of "
             f"the five designs are ordered ({names(resolved)}), and results/pnr calls even these weak because the "
             f"noise is a lower bound.")
-    return len(resolved) < pairs, text, {"resolved_pairs": resolved}
+    return len(resolved) < pairs, text, {"resolved_pairs": resolved,
+                                         "n_ordered": Val(len(resolved), {(DESIGNS, "pnr_achieved_range_min_ns"),
+                                                                          (DESIGNS, "pnr_achieved_range_max_ns")}),
+                                         "n_pairs": Val(pairs, {(DESIGNS, "config")}),
+                                         "bracket_min": min(br, key=float), "bracket_max": max(br, key=float)}
 
 
 @claim("lim.input_path", "lim", MEASURED, "syn",
@@ -990,7 +1032,7 @@ def _scope(ctx):
             f"largest inverse input code {cnt(inv)} of {full:,} ({pct(100 * fwd / full)} and {pct(100 * inv / full)} "
             f"of the signed 16-bit range), so the finding that the choice of core does not change the tracking holds "
             f"for this load only.")
-    return fwd < full / 2, text, {}
+    return fwd < full / 2, text, {"fwd_pct": 100 * fwd / full, "inv_pct": 100 * inv / full}
 
 
 def stale_inputs_claim(rows: list[dict]) -> str:
