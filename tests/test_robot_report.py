@@ -14,7 +14,9 @@ import getpass
 import json
 import math
 import re
+import shutil
 import socket
+import subprocess
 import warnings
 from dataclasses import replace
 from pathlib import Path
@@ -480,6 +482,38 @@ def test_report_of_a_single_core(recorded, tmp_path, monkeypatch):
     assert tuple(report.read_csv_rows(recorded / "core_pairs.csv")[0]) == report.PAIR_COLUMNS
     with pytest.raises(ValueError, match="differ from the columns"):
         report.write_csv(tmp_path / "x.csv", [{"config_a": "a"}], report.PAIR_COLUMNS)
+
+
+def test_model_runs_never_write_results_robot(monkeypatch):
+    """results/robot holds the RTL-in-the-loop evidence: a run on the integer
+    model there would delete the RTL traces and animations as stale outputs."""
+    def no_simulation(*_args, **_kwargs):
+        raise AssertionError("the refused run simulated")
+    monkeypatch.setattr(run_demo, "simulate", no_simulation)
+    for argv in (["--out", str(run_demo.DEFAULT_OUT)],
+                 ["--backend", "model", "--out", str(run_demo.DEFAULT_OUT) + "/"]):
+        with pytest.raises(SystemExit) as refused:
+            run_demo.main(argv)
+        assert refused.value.code == 2
+    assert run_demo.default_out("model") == REPO_ROOT / "build" / "robot-model"
+    assert run_demo.default_out("rtl") == run_demo.DEFAULT_OUT
+    assert run_demo.out_refusal("rtl", run_demo.DEFAULT_OUT) is None
+    assert run_demo.out_refusal("model", REPO_ROOT / "build" / "robot-model") is None
+
+
+def test_make_targets_keep_results_robot_for_the_rtl():
+    make = shutil.which("make")
+    if make is None:
+        pytest.skip("make is not installed")
+
+    def dry_run(target: str) -> str:
+        return subprocess.run([make, "-n", target], cwd=REPO_ROOT, capture_output=True, text=True,
+                              check=True).stdout
+    model = dry_run("demo-model")
+    assert "robot.run_demo" in model and "--out build/robot-model" in model
+    assert "results/robot" not in model
+    demo = dry_run("demo")
+    assert "robot.run_demo --backend rtl" in demo and "--out" not in demo
 
 
 def test_outputs_name_no_site(recorded):

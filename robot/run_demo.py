@@ -1,7 +1,9 @@
 """Robot demonstration, simulation step: closed-loop runs, then the report step.
 
-    python -m robot.run_demo                       float reference + params demo.default_configs on ModelPark
-    python -m robot.run_demo --backend rtl         the same configurations on the live RTL simulator
+    python -m robot.run_demo                       float reference + params demo.default_configs on
+                                                   ModelPark, written to build/robot-model
+    python -m robot.run_demo --backend rtl         the same configurations on the live RTL simulator,
+                                                   written to results/robot
     python -m robot.run_demo --backend rtl --configs lut256 fold14 pipe14 rfold14 rpipe14 \\
                              --animate lut256 rfold14                    (what `make demo` runs)
     python -m robot.run_demo --configs fold10 pipe16 --no-render --out build/robot
@@ -31,7 +33,10 @@ robot.report`` repeats it without simulating.  Finally every ``trace_*.csv``,
 that this invocation did not write is deleted, so the directory never mixes
 runs.
 
-Outputs go to ``--out`` (default ``results/robot``).  The exit status is 0 only
+Outputs go to ``--out``: by default ``results/robot`` for ``--backend rtl`` and
+``build/robot-<backend>`` otherwise.  ``results/robot`` holds the committed runs
+with the RTL in the loop, so a run on another backend is refused there (it
+would replace the RTL traces and animations).  The exit status is 0 only
 when every check passed, every fault run failed the lift as intended and, for
 ``--backend rtl``, every RTL trace matched its ModelPark trace.
 """
@@ -61,17 +66,31 @@ CONVERGENCE_SUBSTEPS = (1, 2, 5, 10)
 # and simulation_record.json are rewritten by every invocation.
 RUN_OUTPUT_PATTERNS = ("trace_*.csv", "arm_*.mp4", "arm_*.gif", "summary.png", "cores.png")
 DEFAULT_OUT = REPO_ROOT / "results" / "robot"
+# Only runs with the RTL in the loop may write DEFAULT_OUT.
+RESULTS_BACKEND = "rtl"
+_display_path = report.display_path
 MODEL_SOURCES = REPO_ROOT / "model" / "parkfx"
 TESTBENCH = Path("tb") / "tb_park_core.sv"
+
+
+def default_out(backend: str) -> Path:
+    """Output directory of a run without ``--out``."""
+    return DEFAULT_OUT if backend == RESULTS_BACKEND else REPO_ROOT / "build" / f"robot-{backend}"
+
+
+def out_refusal(backend: str, out: Path) -> str | None:
+    """Why ``out`` may not receive a run on ``backend`` (None when it may)."""
+    if backend != RESULTS_BACKEND and out.resolve() == DEFAULT_OUT.resolve():
+        return (f"{_display_path(DEFAULT_OUT)} holds the runs with the RTL in the loop; a run on the "
+                f"{backend} backend would replace their traces and animations. Write it elsewhere "
+                f"(default {_display_path(default_out(backend))}).")
+    return None
 
 
 def remove_stale_outputs(out: Path, written: set[str]) -> list[str]:
     """Delete the files in ``out`` that match :data:`RUN_OUTPUT_PATTERNS` but are
     not named in ``written``; return their names."""
     return report.remove_stale(out, RUN_OUTPUT_PATTERNS, written)
-
-
-_display_path = report.display_path
 
 
 def _quantised_backend(params: RobotParams, kind: str, config: str):
@@ -235,10 +254,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="core configurations to run (default: params/robot.json demo.default_configs)")
     parser.add_argument("--backend", choices=BACKEND_KINDS, default="model",
                         help="transform backend for the non-float runs (default: model)")
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT,
-                        help="output directory (default: results/robot); trace_*.csv, arm_*.mp4, "
-                             "arm_*.gif, summary.png and cores.png files in it that this run does "
-                             "not write are deleted")
+    parser.add_argument("--out", type=Path, default=None,
+                        help="output directory (default: results/robot for --backend rtl, "
+                             "build/robot-<backend> otherwise; results/robot accepts only rtl runs); "
+                             "trace_*.csv, arm_*.mp4, arm_*.gif, summary.png and cores.png files in "
+                             "it that this run does not write are deleted")
     parser.add_argument("--render", action=argparse.BooleanOptionalAction, default=True,
                         help="render the figures and the animations (default: on)")
     parser.add_argument("--animate", nargs="+", metavar="NAME",
@@ -246,6 +266,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fault-configs", nargs="+", metavar="NAME",
                         help="configurations of the fault-injection runs (default: every --configs entry)")
     args = parser.parse_args(argv)
+    args.out = default_out(args.backend) if args.out is None else args.out
+    refusal = out_refusal(args.backend, args.out)
+    if refusal:
+        parser.error(refusal)
 
     params = load_params()
     args.configs = list(dict.fromkeys(args.configs or params.default_configs))

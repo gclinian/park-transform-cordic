@@ -145,8 +145,8 @@ demo: ## robot joint with the RTL of every default core in the loop, then demo-r
 demo-report: ## rebuild results/robot's metrics, tables, figures and animations from its traces and results/synth (no simulator)
 	$(ENV) python -m robot.report
 
-demo-model: ## the same closed loop with the integer model instead of a simulator
-	$(ENV) python -m robot.run_demo --configs $(DEMO_CONFIGS) --animate $(DEMO_ANIMATE)
+demo-model: ## the same closed loop with the integer model instead of a simulator; writes build/robot-model, never results/robot
+	$(ENV) python -m robot.run_demo --backend model --configs $(DEMO_CONFIGS) --animate $(DEMO_ANIMATE) --out build/robot-model
 
 clean: ## remove build/ (simulator and synthesis scratch) and Python caches
 	rm -rf build .pytest_cache
