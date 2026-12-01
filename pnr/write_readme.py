@@ -1126,8 +1126,8 @@ def main() -> None:
               + "The flow therefore "
               "lets IC Compiler optimise to the SDC's 0.05 ns setup uncertainty plus a declared margin "
               "(`impl_margin_ns`, column `icc_setup_uncertainty_ns`); PrimeTime signs off with the SDC's 0.05 ns. "
-              "This is common practice (implementation tools are over-constrained against sign-off), and it is "
-              "the only difference between the two campaigns.")
+              "This is common practice (implementation tools are over-constrained against sign-off), and the "
+              "margin is the only difference between campaigns `ladder`, `ladder_nomargin` and `perturb_*`.")
             w("")
         if closure:
             w(table(["Probe", "Period (ns)", "PrimeTime setup WNS (ns)", "Hold WNS slow / fast (ns)",
@@ -1247,10 +1247,12 @@ def main() -> None:
               f"RC alone {c['crit_net_rc_delay_share_pct']} %.")
         w("")
         met_syn = [float(r["syn_worst_slack_ns"]) for r in current if r.get("syn_met") == "yes"]
+        near_zero = sum(1 for s in met_syn if s < 0.005)
         w("Design Compiler optimises a netlist until its own worst slack reaches zero at the period it is "
-          f"given and then stops: every netlist that met timing in synthesis did so with {min(met_syn):.3f} to "
-          f"{max(met_syn):.3f} ns of slack (`syn_worst_slack_ns`, {len(met_syn)} runs), so post-synthesis slack "
-          "says nothing about which design is faster, and its worst path at a period it meets is one of many "
+          f"given and then stops: of the {len(met_syn)} netlists that met timing in synthesis, {near_zero} did so "
+          f"with less than 5 ps of slack (all with {min(met_syn):.3f} to {max(met_syn):.3f} ns, "
+          "`syn_worst_slack_ns`), so post-synthesis slack says nothing about which design is faster, and its "
+          "worst path at a period it meets is one of many "
           "paths at that slack, not the one that limits the clock (see What gives way first and the table "
           "under Clock ladder); the clock ranking comes from the ladders. The post-route "
           "timing differs from the synthesis view in three measured ways: extracted wires instead of a "
