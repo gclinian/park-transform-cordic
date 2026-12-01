@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Do the SDF-annotated simulations use the delays Design Compiler wrote?
 
-    python syn/gls/sdf_check.py [CONFIG ...] [--requests N]
+    python syn/gls/sdf_check.py [CONFIG ...] [--requests N] [--jobs N]
 
 VCS reports how many SDF entries it annotated, not which delay a cell then
 uses for which transition.  This script measures it.  For each configuration
@@ -142,12 +142,13 @@ def check_config(cfg: Config, period_ps: int, requests: int) -> list[dict]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("configs", nargs="*", help="configuration names (default: manifest defaults)")
+    parser.add_argument("configs", nargs="*", help="configuration names (default: glslib.TRACK_CONFIGS)")
     parser.add_argument("--requests", type=int, default=REQUESTS)
+    parser.add_argument("--jobs", type=int, default=8, help="concurrent simulator runs")
     args = parser.parse_args()
     configs = sorted(glslib.select_configs(args.configs), key=glslib.config_order)
     period_ps = glslib.common_period_ps()
-    with ThreadPoolExecutor(len(configs)) as pool:
+    with ThreadPoolExecutor(min(args.jobs, len(configs))) as pool:
         rows = [r for rs in pool.map(lambda c: check_config(c, period_ps, args.requests), configs) for r in rs]
     out = glslib.RESULTS / "sdf_delay_check.csv"
     glslib.write_csv(out, rows)
