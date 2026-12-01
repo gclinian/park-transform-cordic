@@ -352,6 +352,49 @@ def rerun_check(runs: dict[str, list[dict]], manifest: dict) -> tuple[list[dict]
     return out, ok
 
 
+def ff_detail(ff_rows: list[dict]) -> str:
+    """What the passing flip-flop check established, from its rows."""
+    silent = [r for r in ff_rows if r["removed_without_message"]]
+    by_reason: dict[str, list[str]] = {}
+    for r in silent:
+        for reason in r["removed_without_message_reason"].split("; "):
+            by_reason.setdefault(reason, []).append(r["config"])
+    parts = [f"{reason}: {len(cs)} rows" + ("" if len(cs) > 6 else f" ({', '.join(cs)})")
+             for reason, cs in sorted(by_reason.items())]
+    return (f"every elaborated bit of the {len(ff_rows)} rows followed by name to the mapped netlist or to the "
+            f"OPT-1206/1207/1215 message that removed it; {len(silent)} rows lose bits without a message, all of "
+            "them predicted: " + "; ".join(parts))
+
+
+def scaling_detail(sc_rows: list[dict]) -> str:
+    parts = []
+    for r in sc_rows:
+        if r["pass"] != "yes" or r["metric"] != "area_total_cell_um2":
+            continue
+        if r["criterion"].startswith("straight"):
+            parts.append(f"{r['family']} grows linearly with N (R^2 {r['r2']}, {r['slope_um2_per_iteration']} "
+                         "um^2 per iteration)")
+        else:
+            parts.append(f"{r['family']} stays flat ((max - min) / mean {r['spread_pct']} %)")
+    return "; ".join(parts)
+
+
+def structure_detail(every: list[dict]) -> str:
+    dp = [r for r in every if r["family"] != "rotator"]
+    rot = [r for r in every if r["family"] == "rotator"]
+    return (f"0 latch bits in all {len(every)} runs; 4 DesignWare multipliers (DW_mult) in each of the {len(dp)} "
+            f"runs of a core with the datapath and 0 in each of the {len(rot)} rotator runs; the rotators' gain "
+            "compensation is 2 multiplications by a constant inside DP_OP blocks in every rotator run, and no "
+            "core with the datapath has one")
+
+
+def rerun_detail(rr_rows: list[dict]) -> str:
+    both = sum(r["netlist_without_date_line"] == "equal" for r in rr_rows)
+    return (f"area, cells, flip-flops, worst slack, critical path, sequential area and power estimate equal in all "
+            f"{len(rr_rows)} pairs; {both} pairs both wrote a netlist, and the two netlists of each are identical "
+            "apart from DC's date line")
+
+
 def main() -> None:
     manifest = load_manifest()
     runs = collect_runs(manifest)
@@ -374,18 +417,25 @@ def main() -> None:
         bad = {k: v for k, v in found.items() if v}
         return "; ".join(f"{k}: {', '.join(v)}" for k, v in sorted(bad.items())[:10])
 
-    silent = [r for r in ff_rows if r["removed_without_message"]]
     checks = [
-        ("flip-flops", f"{len(ff_rows)} configurations and variants (common clock; UNROLL > 1 at achieved)",
-         ff_ok, f"{len(silent)} with bits removed without a message, every one predicted"
-         if ff_ok else "; ".join(f"{r['config']}: {r['unexplained_bits'] or 'count'}" for r in ff_rows
-                                 if r["elaboration_explained"] != "yes" or r["compile_explained"] != "yes")),
+        ("flip-flops", f"{len(ff_rows)} configurations and variants (UNROLL = 1 rows and the HOLD_COEF = 0 "
+         "variants at the common clock, UNROLL > 1 rows at their achieved period)", ff_ok,
+         ff_detail(ff_rows) if ff_ok else "; ".join(
+             f"{r['config']}: {r['unexplained_bits'] or 'count'}" for r in ff_rows
+             if r["elaboration_explained"] != "yes" or r["compile_explained"] != "yes")),
         ("scaling", f"{len(common)} UNROLL = 1 rows at the common clock", sc_ok,
+         scaling_detail(sc_rows) if sc_ok else
          "; ".join(f"{r['family']} {r['metric']}: {r['criterion']}" for r in sc_rows if r["pass"] == "no")),
-        ("library analysis", f"{len(every)} runs, every campaign", not placeholder, " ".join(placeholder)),
-        ("structure", f"{len(every)} runs, every campaign", not any(structure.values()), failing(structure)),
-        ("path-class split", f"{len(every)} runs, every campaign", not any(split.values()), failing(split)),
+        ("library analysis", f"{len(every)} runs, every campaign", not placeholder,
+         f"no run printed {PLACEHOLDER_ALIB}: every compile used the library analysis of its own run "
+         "(alib_analyze_libs), none a placeholder" if not placeholder else " ".join(placeholder)),
+        ("structure", f"{len(every)} runs, every campaign", not any(structure.values()),
+         structure_detail(every) if not any(structure.values()) else failing(structure)),
+        ("path-class split", f"{len(every)} runs, every campaign", not any(split.values()),
+         f"in all {len(every)} runs the worst slack equals the smallest of the reg2reg, in2reg, reg2out and "
+         "in2out worst slacks" if not any(split.values()) else failing(split)),
         ("reruns", f"{len(rr_rows)} pairs of runs of one configuration and period in two campaigns", rr_ok,
+         rerun_detail(rr_rows) if rr_ok else
          "; ".join(f"{r['config']} {r['period_constraint_ns']}: {r['differing']} {r['netlist_without_date_line']}"
                    for r in rr_rows if r["same"] == "no")),
     ]
