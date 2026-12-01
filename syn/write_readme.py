@@ -355,8 +355,8 @@ def main() -> None:
     attempts = campaigns["common"]["period_attempts"]
     w(f"- **common**: every UNROLL = 1 row (27) at one period, with netlists. Rule: {campaigns['common']['period_rule']}. "
       f"Attempts: {attempts.replace(';', '; ')}. **The common clock is {float(period):.3f} ns.**")
-    w("- **xinit**: fold14u4's netlist at its achieved period, for the gate-level check of section 7 "
-      "(not handed to the regression).")
+    w("- **xinit**: fold14u4's netlist at its achieved period, for the gate-level check of section 7, "
+      "handed to the regression with a start from registers at 0.")
     w("- **netlists**: the gate-level netlists of the regression (section 7).")
     w()
     w("\"Achieved period\" is the smallest ladder period with non-negative worst slack; the true limit lies "
@@ -988,14 +988,15 @@ def main() -> None:
           "--configs fold14-hold0 rfold14-hold0` builds them by name, and `run_synth.config_row` resolves "
           "such a name for the gate-level track's own runner.")
     w()
-    w("**fold14u4 is not among the regression's netlists.** It was asked for, and its netlist meets timing at "
-      "its achieved period, but the regression cannot simulate it: DC maps part of the rotation register's load "
-      "path onto `MUX21X1_RVT` cells whose select comes from that register's own data, which starts unknown (the "
-      "data registers have no reset, docs/DESIGN.md 4.1), and the library's simulation primitive `s_mux21x1` has "
-      "no table row for an unknown select with equal data inputs, so such a multiplexer whose two inputs are both "
-      "0 still drives X. `python syn/run_synth.py netlists --configs fold14u4` builds and collects it for a "
-      "harness that starts gate-level runs from defined register values; collected as things are, "
-      "`tests/test_gls.py` fails on it.")
+    w("**fold14u4 starts the regression from registers at 0.** Its netlist meets timing at its achieved period, "
+      "but from the testbench's unknown start its outputs stay unknown: DC maps part of the rotation register's "
+      "load path onto `MUX21X1_RVT` cells whose select comes from that register's own data, which starts unknown "
+      "(the data registers have no reset, docs/DESIGN.md 4.1), and the library's simulation primitive "
+      "`s_mux21x1` has no table row for an unknown select with equal data inputs, so such a multiplexer whose two "
+      "inputs are both 0 still drives X. The xinit campaign therefore hands it to `build/syn/gls/` marked "
+      "`register_start` 0, and `tests/test_gls.py` simulates it with every register bit of the netlist and the "
+      "cell models at 0 (`rtlsim.INITIAL_ZERO`); every other netlist of the regression starts unknown "
+      "(docs/DESIGN.md 8).")
     if xinit:
         w()
         w(f"`syn/check_xinit.py` records both behaviours ({cite('xinit_check.csv')}): the xinit campaign's netlist "
