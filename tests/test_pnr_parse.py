@@ -533,3 +533,19 @@ def test_a_tool_run_past_its_time_limit_is_stopped_with_its_children(tmp_path, m
     import time
     time.sleep(3.5)
     assert not marker.exists()
+
+
+def test_an_unfinished_ic_compiler_run_says_how_far_it_got(tmp_path):
+    """pipe14 at 2.6 ns without margin: the router did not converge (lines of the real log)."""
+    run = tmp_path / "pipe14_2600ps"
+    (run / "icc").mkdir(parents=True)
+    (run / "icc" / parse_pnr.ICC_PROGRESS_FILE).write_text(
+        (FIX / "icc_progress_pipe14_2600ps_nomargin.txt").read_text())
+    prog = parse_pnr.icc_progress(run)
+    assert prog["last_step"] == "finish"
+    # counted from the route step: the clock-net routing of step cts (under 110 violations) is left out
+    assert prog["dr_iterations"] == 21 and prog["violations_min"] > 10000 and prog["violations_last"] > 13000
+    log = "PARK-STEP: begin route\nStart DR iteration 0: uniform partition\n\t@@@@@@@ TOTAL VIOLATIONS =\t15326\n"
+    assert parse_pnr.icc_progress_text(log) == ("PARK-STEP: begin route\nStart DR iteration 0: uniform partition\n"
+                                                "TOTAL VIOLATIONS = 15326\n")
+    assert parse_pnr.icc_progress(tmp_path / "nothing") is None

@@ -1090,6 +1090,20 @@ def main() -> None:
               "upwards from the slowest achieved period until all configurations close at the same period "
               "(`raw/<campaign>/campaign.json`, `common_attempts`).")
         w("")
+        unfinished = [r for r in current if r["outcome"].startswith("failed (icc)")]
+        if unfinished:
+            w("")
+            w("IC Compiler did not finish " + "; ".join(
+                f"{r['config']} at {r['period_constraint_ns']} ns (campaign `{r['campaign']}`): {r['outcome_reason']}"
+                + (f", in step `{r['icc_last_step']}` after {r['icc_dr_iterations']} detail-routing iterations of the "
+                   f"signal nets with {int(r['icc_route_violations_last']):,} routing violations left (never fewer than "
+                   f"{int(r['icc_route_violations_min']):,} after any of them"
+                   if r.get("icc_last_step") and r.get("icc_route_violations_last") != "" else "")
+                + ")" * bool(r.get("icc_last_step") and r.get("icc_route_violations_last") != "")
+                for r in unfinished)
+              + " (`icc_last_step`, `icc_route_violations_last`; `raw/<campaign>/<run>/icc/progress.txt`). Such a run "
+                "counts as not met; it is a router that did not converge on that netlist, not a timing result.")
+        w("")
         # ------------------------------------------------------------ margin
         closure = [p for p in probes if p["probe"].startswith("timing closure")]
         w("## Implementation margin")

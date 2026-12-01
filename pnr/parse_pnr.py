@@ -831,6 +831,44 @@ def run_outcome(run_dir: Path) -> dict:
     return {"met": False, "outcome": kind, "reason": "; ".join(problems)}
 
 
+ICC_PROGRESS_FILE = "progress.txt"
+
+
+def icc_progress_text(log_text: str) -> str:
+    """The lines of an IC Compiler log that say how far an unfinished run
+    got: the flow steps begun and ended, and the total routing violations
+    after each detail-route iteration."""
+    out = []
+    for line in log_text.splitlines():
+        if line.startswith("PARK-STEP:") or line.startswith("Start DR iteration"):
+            out.append(line.strip())
+        elif "TOTAL VIOLATIONS =" in line:
+            out.append("TOTAL VIOLATIONS = " + line.split("=")[-1].strip())
+    return "\n".join(out) + "\n"
+
+
+def icc_progress(run_dir: Path) -> dict | None:
+    """last_step, and from the route step on: dr_iterations, violations_last
+    and violations_min of an IC Compiler run, from icc/progress.txt
+    (committed under raw/) or, in build/, from its log; None when neither
+    exists."""
+    path = run_dir / "icc" / ICC_PROGRESS_FILE
+    if path.exists():
+        text = read(path)
+    elif (run_dir / "icc" / "icc.log").exists():
+        text = icc_progress_text(read(run_dir / "icc" / "icc.log"))
+    else:
+        return None
+    lines = text.splitlines()
+    begun = [ln.split("begin ", 1)[1] for ln in lines if ln.startswith("PARK-STEP: begin")]
+    # signal routing starts with the route step; earlier totals are the clock nets' (step cts)
+    start = next((i for i, ln in enumerate(lines) if ln == "PARK-STEP: begin route"), len(lines))
+    totals = [int(ln.split("=")[1]) for ln in lines[start:] if ln.startswith("TOTAL VIOLATIONS")]
+    return {"last_step": begun[-1] if begun else "", "text": text,
+            "dr_iterations": sum(1 for ln in lines[start:] if ln.startswith("Start DR iteration")),
+            "violations_last": totals[-1] if totals else "", "violations_min": min(totals) if totals else ""}
+
+
 def failing_stage_columns(path: Path) -> tuple[str, str]:
     """Setup-violating endpoints of a report_constraint -all_violators report
     (Design Compiler's or PrimeTime's), grouped by pipeline stage with the
@@ -952,6 +990,12 @@ def summarize(run_dir: Path, campaign: str, manifest: dict) -> dict:
                     "pt_wall_s": stage_wall.get("pt", ""), "run_wall_s": runner.get("wall_s", "")})
         row.update(added)
         row.update(late)
+        # where an unfinished IC Compiler run was (icc/progress.txt, from its log)
+        prog = icc_progress(run_dir)
+        if prog:
+            row.update({"icc_last_step": prog["last_step"], "icc_dr_iterations": prog["dr_iterations"],
+                        "icc_route_violations_last": prog["violations_last"],
+                        "icc_route_violations_min": prog["violations_min"]})
         row["_run_dir"] = run_dir
         return row
 
@@ -1688,6 +1732,13 @@ def copy_raw(rows: list[dict], scrub) -> list[Path]:
                 dst = dst_syn / NETLIST_HASH_FILE
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 dst.write_text(r["syn_netlist_sha256"] + "\n")
+                written.append(dst)
+        if not stage_done(run_dir / "icc"):
+            prog = icc_progress(run_dir)
+            if prog:
+                dst = dst_run / "icc" / ICC_PROGRESS_FILE
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_text(prog["text"])
                 written.append(dst)
         sdc = run_dir / "constraints.sdc"
         if sdc.exists():
