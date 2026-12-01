@@ -200,3 +200,16 @@ def test_each_drawn_number_carries_its_own_kind(built):
         if r["claim"] == "ans.throughput" and r["key"] == "ratio":
             assert r["kind"] == "derived from measured values", r
         assert r["kind"] != "per number (stated with each value)", r
+
+
+def test_a_style_set_by_the_slide_figures_does_not_change_the_images():
+    """The slide build sets its own matplotlib style; in one process the media must still draw the committed
+    images (each builder draws inside its own rc_context)."""
+    import matplotlib
+
+    from slides import figures as SFIG
+    with matplotlib.rc_context():
+        SFIG.setup_style()                       # what an earlier slide build in this process leaves behind
+        images = M.Build(ROOT).images()
+    for f, data in images.items():
+        assert data == (ROOT / f).read_bytes(), f

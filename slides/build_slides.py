@@ -139,6 +139,11 @@ class Build:
         return out
 
     def figure(self, name: str, box) -> str:
+        import matplotlib
+        with matplotlib.rc_context():       # the slide style stays inside this figure
+            return self._figure(name, box)
+
+    def _figure(self, name: str, box) -> str:
         F.setup_style()
         fx = F.FigCtx(self.ctx, self.R)
         size = (box[2], box[3])

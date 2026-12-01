@@ -33,8 +33,8 @@ TEXT, TEXT_MUTED, GRID, AXIS, SURFACE, BOX = "#191919", "#666666", "#e6e6e6", "#
 COLOR = dict(zip(ARCH_ORDER, SERIES))
 MARKER = {"lut": "s", "fold": "o", "pipe": "^", "rfold": "D", "rpipe": "v"}
 NAME = {"lut": "lut: quarter-wave table + 4 multipliers", "fold": "fold: folded CORDIC + 4 multipliers",
-        "pipe": "pipe: pipelined CORDIC + 4 multipliers", "rfold": "rfold: folded rotator, no multiplier",
-        "rpipe": "rpipe: pipelined rotator, no multiplier"}
+        "pipe": "pipe: pipelined CORDIC + 4 multipliers", "rfold": "rfold: folded rotator, constant gain correction",
+        "rpipe": "rpipe: pipelined rotator, constant gain correction"}
 DPI = 200
 PNG_METADATA = {"Software": None}
 
@@ -116,11 +116,135 @@ def _legend_handles(style: Style, ring_label: str, archs=ARCH_ORDER, unroll=Fals
     return h
 
 
-def _label(ax, x, y, text, offset, style: Style, bold=False):
+def _label(ax, x, y, text, offset, style: Style, bold=False, leader=False):
     dx, dy = offset
-    ax.annotate(text, (x, y), xytext=(dx * style.font / 8, dy * style.font / 8), textcoords="offset points",
-                fontsize=style.small, color=TEXT, fontweight="bold" if bold else "normal",
-                ha="center" if dx == 0 else ("left" if dx > 0 else "right"), va="center", zorder=6)
+    arrow = dict(arrowstyle="-", color=TEXT_MUTED, lw=style.edge * 0.6, shrinkA=1, shrinkB=style.marker * 0.6)
+    return ax.annotate(text, (x, y), xytext=(dx * style.font / 8, dy * style.font / 8), textcoords="offset points",
+                       fontsize=style.small, color=TEXT, fontweight="bold" if bold else "normal",
+                       ha="center" if dx == 0 else ("left" if dx > 0 else "right"), va="center", zorder=6,
+                       arrowprops=arrow if leader else None)
+
+
+class LabelError(RuntimeError):
+    """A point label overlaps another or sits nearer to another point than to its own."""
+
+
+# Where a label may go around its point, in points at 8 pt type: right, left, above, below, then the diagonals.
+CANDIDATES = [(9, 0), (-9, 0), (0, 11), (0, -11), (8, 8), (-8, 8), (8, -8), (-8, -8), (14, 0), (-14, 0),
+              (0, 16), (0, -16), (12, 12), (-12, 12), (12, -12), (-12, -12)]
+# Farther away a label gets a leader line to its point, which then says whose label it is.
+LEADER_CANDIDATES = [(22, 0), (-22, 0), (0, 22), (0, -22), (20, 16), (-20, 16), (20, -16), (-20, -16)] + [
+    (dx, dy) for dx in (30, -30, 40, -40, 52, -52, 64, -64) for dy in (0, 8, -8, 16, -16, 24, -24, 32, -32)]
+LEADER_FROM = 18
+# Without a leader line, every other point must be this much farther from the label than its own point.
+NEAR_MARGIN = 1.4
+
+
+def _text_box(t, rend):
+    """The extent of a label's text alone (an annotation's own extent includes its leader line)."""
+    from matplotlib.text import Text
+    t.update_positions(rend) if hasattr(t, "update_positions") else None
+    return Text.get_window_extent(t, rend)
+
+
+def _same_spot(q, own, clear: float) -> bool:
+    """A point drawn on top of the labelled one (closer than ``clear``): no label can tell them apart, so it is
+    not counted against the label."""
+    return ((q[0] - own[0]) ** 2 + (q[1] - own[1]) ** 2) ** 0.5 <= max(clear, 0.5)
+
+
+def _leader_crosses(bb, own, pts, clear: float) -> bool:
+    """Whether the leader line from ``own`` to the label box ``bb`` passes within ``clear`` of another point."""
+    tx = min(max(own[0], bb.x0), bb.x1)
+    ty = min(max(own[1], bb.y0), bb.y1)
+    vx, vy = tx - own[0], ty - own[1]
+    n2 = vx * vx + vy * vy or 1.0
+    for q in pts:
+        if _same_spot(q, own, clear):
+            continue
+        u = max(0.0, min(1.0, ((q[0] - own[0]) * vx + (q[1] - own[1]) * vy) / n2))
+        px, py = own[0] + u * vx - q[0], own[1] + u * vy - q[1]
+        if (px * px + py * py) ** 0.5 < clear:
+            return True
+    return False
+
+
+def _covers(bb, q, clear: float) -> bool:
+    return bb.x0 - clear <= q[0] <= bb.x1 + clear and bb.y0 - clear <= q[1] <= bb.y1 + clear
+
+
+def place_labels(fig, ax, items, points, make, scale: float = 1.0, clear: float = 0.0) -> list:
+    """Place each label of ``items`` ((text, (x, y), preferred offset, bold)) at the first offset, the preferred
+    one first, where the point nearest to it is its own, it overlaps no label already placed and it stays inside
+    the axes; ``make(text, xy, (dx, dy), bold)`` draws one label. Returns (artist, xy) pairs for
+    :func:`label_problems`. Placing by rule instead of by a hand-tuned table keeps the labels readable when the
+    points move."""
+    fig.canvas.draw()
+    rend = fig.canvas.get_renderer()
+    to_px = ax.transData.transform
+    pts = [tuple(to_px(p)) for p in points]
+    frame = ax.get_window_extent(rend)
+    placed, boxes = [], []
+    for text, xy, pref, bold in items:
+        own = tuple(to_px(xy))
+        chosen = None
+        # first pass: leader lines must also pass clear of other points; second pass: they may cross them
+        for strict in (True, False):
+            for dx, dy in [pref] + [c for c in CANDIDATES + LEADER_CANDIDATES if c != pref]:
+                leader = max(abs(dx), abs(dy)) >= LEADER_FROM
+                if not strict and not leader:
+                    continue
+                t = make(text, xy, (dx * scale, dy * scale), bold, leader)
+                bb = _text_box(t, rend)
+
+                def dist(q, bb=bb):
+                    ex = max(bb.x0 - q[0], 0.0, q[0] - bb.x1)
+                    ey = max(bb.y0 - q[1], 0.0, q[1] - bb.y1)
+                    return (ex * ex + ey * ey) ** 0.5
+                ok = ((leader or not any(dist(q) < NEAR_MARGIN * dist(own) + 2 for q in pts
+                                         if not _same_spot(q, own, clear)))
+                      and not any(_covers(bb, q, clear) for q in pts)
+                      and not (strict and leader and _leader_crosses(bb, own, pts, clear))
+                      and not any(bb.overlaps(b) for b in boxes)
+                      and bb.x0 >= frame.x0 and bb.x1 <= frame.x1 and bb.y0 >= frame.y0 and bb.y1 <= frame.y1)
+                if ok:
+                    chosen = t
+                    break
+                t.remove()
+            if chosen is not None:
+                break
+        if chosen is None:
+            chosen = make(text, xy, (pref[0] * scale, pref[1] * scale), bold, False)
+        boxes.append(_text_box(chosen, rend))
+        placed.append((chosen, xy))
+    return placed
+
+
+def label_problems(fig, ax, labels, points, clear: float = 0.0) -> list[str]:
+    """``labels``: (text artist, (x, y) of its point) in data coordinates; ``points``: every plotted point.
+    A label must not overlap another label, and the plotted point nearest to its text must be its own, so
+    that a reader never takes it for a neighbour's."""
+    fig.canvas.draw()
+    rend = fig.canvas.get_renderer()
+    to_px = ax.transData.transform
+    pts = [tuple(to_px(p)) for p in points]
+    boxes = [(_text_box(t, rend), tuple(to_px(p)), t.get_text()) for t, p in labels]
+    out = []
+    for i, (bb, own, name) in enumerate(boxes):
+        def dist(q, bb=bb):
+            dx = max(bb.x0 - q[0], 0.0, q[0] - bb.x1)
+            dy = max(bb.y0 - q[1], 0.0, q[1] - bb.y1)
+            return (dx * dx + dy * dy) ** 0.5
+        d_own = dist(own)
+        leader = getattr(labels[i][0], "arrowprops", None) is not None
+        if not leader and any(dist(q) < NEAR_MARGIN * d_own + 2 for q in pts if not _same_spot(q, own, clear)):
+            out.append(f"label {name}: another point lies about as near to it as its own")
+        if any(_covers(bb, q, clear) for q in pts):
+            out.append(f"label {name}: covers a point")
+        for bb2, _, name2 in boxes[i + 1:]:
+            if bb.overlaps(bb2):
+                out.append(f"labels {name} and {name2} overlap")
+    return out
 
 
 # Label offsets in points at 8 pt type (scaled with the font).
@@ -143,10 +267,9 @@ def design_space(rows: list[dict], th: Thresholds, path: Path, style: Style, tit
         _marker(ax, float(r["time_per_transform_ns"]), float(r["syn_ach_area_um2"]), r["arch"],
                 r["acc_meets_target"] == "pass", style, ring=r["not_excluded"] == "yes",
                 scale=0.72 if r["unroll"] not in ("", "1") else 1.0)
-    for r in pts:
-        if r["default_design"] == "yes" or r["not_excluded"] == "yes" or r["status"] == "front by a tie":
-            _label(ax, float(r["time_per_transform_ns"]), float(r["syn_ach_area_um2"]), r["config"],
-                   OFFSETS.get(r["config"], (7, 0)), style, bold=r["default_design"] == "yes")
+    items = [(r["config"], (float(r["time_per_transform_ns"]), float(r["syn_ach_area_um2"])),
+              OFFSETS.get(r["config"], (9, 0)), r["default_design"] == "yes") for r in pts
+             if r["default_design"] == "yes" or r["not_excluded"] == "yes" or r["status"] == "front by a tie"]
     xs = [float(r["time_per_transform_ns"]) for r in pts]
     ys = [float(r["syn_ach_area_um2"]) for r in pts]
     ax.set_xlim(min(xs) / 1.35, max(xs) * 1.35)
@@ -158,6 +281,14 @@ def design_space(rows: list[dict], th: Thresholds, path: Path, style: Style, tit
     ax.set_title(title, loc="left", fontsize=style.font * 1.1, color=TEXT)
     _legend(ax, _legend_handles(style, f"ringed: {RING_RULE_SHORT}", unroll=True), style)
     fig.tight_layout()
+    clear = style.marker * DPI / 72 / 2
+    labels = place_labels(fig, ax, items, list(zip(xs, ys)),
+                          lambda text, xy, off, bold, leader: _label(ax, *xy, text, off, style, bold=bold,
+                                                                     leader=leader), clear=clear)
+    bad = label_problems(fig, ax, labels, list(zip(xs, ys)), clear)
+    if bad:
+        plt.close(fig)
+        raise LabelError(f"{path.name}: " + "; ".join(bad))
     fig.savefig(path, dpi=DPI, facecolor=SURFACE, metadata=PNG_METADATA)
     plt.close(fig)
 
@@ -179,12 +310,11 @@ def cost_ii(rows: list[dict], th: Thresholds, path: Path, style: Style = REPORT)
         _marker(ax, float(r["cyc_ii_cycles"]), float(r["syn_common_area_um2"]), r["arch"],
                 r["acc_meets_target"] == "pass", style, ring=r["not_excluded"] == "yes",
                 scale=0.72 if r["unroll"] not in ("", "1") else 1.0)
-    for r in pts:
-        if r["default_design"] == "yes" or r["not_excluded"] == "yes" or r["status"] == "front by a tie":
-            off = {"lut256": (-9, -3), "rpipe8": (9, 3), "pipe14": (9, 0), "rpipe14": (9, 0), "fold14": (8, 4),
-                   "rfold14": (8, 4), "rfold8": (-8, -6), "rfold10": (0, -11), "rfold12": (0, -11)}
-            _label(ax, float(r["cyc_ii_cycles"]), float(r["syn_common_area_um2"]), r["config"],
-                   off.get(r["config"], (7, 0)), style, bold=r["default_design"] == "yes")
+    off = {"lut256": (-9, -3), "rpipe8": (9, 3), "pipe14": (9, 0), "rpipe14": (9, 0), "fold14": (8, 4),
+           "rfold14": (8, 4), "rfold8": (-8, -6), "rfold10": (0, -11), "rfold12": (0, -11)}
+    items = [(r["config"], (float(r["cyc_ii_cycles"]), float(r["syn_common_area_um2"])), off.get(r["config"], (9, 0)),
+              r["default_design"] == "yes") for r in pts
+             if r["default_design"] == "yes" or r["not_excluded"] == "yes" or r["status"] == "front by a tie"]
     ys = [float(r["syn_common_area_um2"]) for r in pts]
     ax.set_ylim(min(ys) / 1.15, max(ys) * 1.12)
     ax.set_xlim(-0.5, max(float(r["cyc_ii_cycles"]) for r in pts) + 1.5)
@@ -195,6 +325,15 @@ def cost_ii(rows: list[dict], th: Thresholds, path: Path, style: Style = REPORT)
     ax.set_title("Area against II at one common clock constraint", loc="left", fontsize=style.font * 1.1, color=TEXT)
     _legend(ax, _legend_handles(style, f"ringed: {RING_RULE_SHORT}", unroll=True), style)
     fig.tight_layout()
+    xy = [(float(r["cyc_ii_cycles"]), float(r["syn_common_area_um2"])) for r in pts]
+    clear = style.marker * DPI / 72 / 2
+    labels = place_labels(fig, ax, items, xy, lambda text, p, o, bold, leader: _label(ax, *p, text, o, style,
+                                                                                    bold=bold, leader=leader),
+                          clear=clear)
+    bad = label_problems(fig, ax, labels, xy, clear)
+    if bad:
+        plt.close(fig)
+        raise LabelError(f"{path.name}: " + "; ".join(bad))
     fig.savefig(path, dpi=DPI, facecolor=SURFACE, metadata=PNG_METADATA)
     plt.close(fig)
 

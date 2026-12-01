@@ -79,9 +79,12 @@ def build(root: Path = ROOT, out: Path | None = None, strict: bool = True) -> li
                                                                   float(designs[0]["acc_target_pu"]), p)),
             ("cost_ii.png", lambda p: figures.cost_ii(tabs["pareto_ii"], th, p)),
             ("defaults_energy.png", lambda p: figures.defaults_energy(tabs["defaults"], p))]
-    for name, draw in figs:
-        draw(out / name)
-        written.append(out / name)
+    import matplotlib
+    with matplotlib.rc_context():
+        matplotlib.rcdefaults()             # a style another builder set in this process must not leak in
+        for name, draw in figs:
+            draw(out / name)
+            written.append(out / name)
 
     text = render(ctx, results, cov, rtl_rows, cross, dict(src.read))
     csv_out("sources.csv", [{"file": k, "sha256": v} for k, v in sorted(src.read.items())])

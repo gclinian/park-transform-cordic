@@ -47,6 +47,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from matplotlib.patches import Polygon, Rectangle  # noqa: E402
+from matplotlib.text import Annotation, Text  # noqa: E402
 from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter  # noqa: E402
 from PIL import Image  # noqa: E402
 
@@ -201,7 +202,9 @@ class Canvas:
         self.fig.canvas.draw()
         r = self.fig.canvas.get_renderer()
         for it in self.items:
-            bb = it.artist.get_window_extent(r)
+            # an annotation's own extent includes its leader line; the text is what must stay legible
+            bb = Text.get_window_extent(it.artist, r) if isinstance(it.artist, Annotation) else \
+                it.artist.get_window_extent(r)
             it.bbox = (bb.x0, self.h - bb.y1, bb.x1, self.h - bb.y0)
         rgba = np.asarray(self.fig.canvas.buffer_rgba())
         plt.close(self.fig)
@@ -378,7 +381,7 @@ class Build:
         c.ax.plot([40, 1560], [598, 598], color=GRID, lw=2)
         tiles = [
             ("{tech.rotator:rfold14_area_pct|spct1}", "cell area, folded", "rotator vs CORDIC"),
-            ("{ans.throughput:ratio|x1}", "stream rate, pipelined", "vs folded CORDIC"),
+            ("{ans.throughput:ratio|x1}", "stream rate vs folded;", "loop: identical"),
             ("{ver.regression:vcs_tx|big}", "RTL transactions,", "{ver.regression:mismatches|int} mismatches"),
             ("{robot.tracking:rms|deg4}", "RMS tracking error,", "same with every core"),
         ]
@@ -470,19 +473,29 @@ class Build:
         yl = "cell area (µm²)"
         c.record(ax.set_xlabel(xl, fontsize=30 * 72 / DPI, color=INK, family=FONT, labelpad=8), xl, 30)
         c.record(ax.set_ylabel(yl, fontsize=30 * 72 / DPI, color=INK, family=FONT, labelpad=10), yl, 30)
-        # labels: the five default designs (bold) and the ringed points; offsets in px (right, down)
-        offsets = {"lut256": (44, 26, "left"), "rpipe8": (44, -22, "left"), "pipe14": (24, 0, "left"),
-                   "rpipe14": (24, 2, "left"), "fold14": (0, -40, "center"), "rfold14": (0, 44, "center"),
-                   "rfold8": (-44, 30, "right")}
-        for r in rows:
-            cfg = r["config"]
-            if r["default_design"] == "yes" or cfg in front:
-                dx, dy, ha = offsets.get(cfg, (24, 0, "left"))
-                t = ax.annotate(cfg, (float(r["time_per_transform_ns"]), float(r["syn_ach_area_um2"])),
-                                xytext=(dx * 72 / DPI, -dy * 72 / DPI), textcoords="offset points",
-                                fontsize=30 * 72 / DPI, family=FONT, color=INK, ha=ha, va="center",
-                                fontweight="bold" if r["default_design"] == "yes" else "normal", zorder=6)
-                c.record(t, cfg, 30)
+        # labels: the five default designs (bold) and the ringed points, placed by rule (analysis/figures.py
+        # place_labels): the point nearest to a label is its own, or a leader line joins them
+        k = 3.3                                         # candidate offsets (points at 8 pt type) to px
+        pref = {"lut256": (12, 0), "rpipe8": (8, 8), "pipe14": (9, 0), "rpipe14": (9, 0), "fold14": (0, 12),
+                "rfold14": (0, -12), "rfold8": (-12, 0)}
+        items = [(r["config"], (float(r["time_per_transform_ns"]), float(r["syn_ach_area_um2"])),
+                  pref.get(r["config"], (9, 0)), r["default_design"] == "yes") for r in rows
+                 if r["default_design"] == "yes" or r["config"] in front]
+
+        def make(text, xy, off, bold, leader):
+            return ax.annotate(text, xy, xytext=(off[0] * 72 / DPI, off[1] * 72 / DPI), textcoords="offset points",
+                               fontsize=30 * 72 / DPI, family=FONT, color=INK, va="center",
+                               ha="center" if off[0] == 0 else ("left" if off[0] > 0 else "right"),
+                               fontweight="bold" if bold else "normal", zorder=6,
+                               arrowprops=dict(arrowstyle="-", color=INK_2, lw=1.5, shrinkA=2, shrinkB=12)
+                               if leader else None)
+        allxy = list(zip(xs, ys))
+        placed = SF.place_labels(c.fig, ax, items, allxy, make, scale=k, clear=10)
+        bad = SF.label_problems(c.fig, ax, placed, allxy, 10)
+        if bad:
+            raise RuleBroken(f"{DESIGN}: " + "; ".join(bad))
+        for t, _ in placed:
+            c.record(t, t.get_text(), 30)
         # key, right of the plot
         names = {"lut": "sine table", "fold": "folded CORDIC", "pipe": "pipelined CORDIC",
                  "rfold": "folded rotator", "rpipe": "pipelined rotator"}
@@ -507,7 +520,7 @@ class Build:
         c.ax.plot([kx], [ky - 10], marker="o", markersize=11, mfc=MULT_GREY, mec=INK, mew=2, linestyle="none")
         c.text(kx + 34, ky, "small: UNROLL > 1", 30, va="baseline")
         c.text(40, 836, "After synthesis, each at its own achieved clock (SAED 32 nm, slow corner). Target "
-                        "{rq1.target:target|pu}.", 30, color=INK_2, va="baseline")
+                        "{rq1.target:target|pu}", 30, color=INK_2, va="baseline")
         c.text(40, 872, "Tie: within {ans.conditions:area_thr|pct1} in area or {ans.conditions:period_thr|pct1} in "
                         "time, the spread of configurations expected equal.", 30, color=INK_2, va="baseline")
         tick_items(c, ax)
@@ -635,13 +648,22 @@ class Build:
         return gif, mp4
 
     # ------------------------------------------------------------- write
-    def build(self) -> dict[str, bytes]:
-        self.files[HERO] = self.hero()
-        self.files[DESIGN] = self.design_space()
-        self.files[ROTATOR] = self.rotator()
+    def images(self) -> dict[str, bytes]:
+        """The three still images, drawn in matplotlib's default style whatever style the process holds."""
+        with matplotlib.rc_context():
+            matplotlib.rcdefaults()         # a style another builder set in this process must not leak in
+            self.files[HERO] = self.hero()
+            self.files[DESIGN] = self.design_space()
+            self.files[ROTATOR] = self.rotator()
         for f in (HERO, DESIGN, ROTATOR):
             self.sizes[f] = (W, H)
-        self.files[GIF], self.files[MP4] = self.animation()
+        return {f: self.files[f] for f in (HERO, DESIGN, ROTATOR)}
+
+    def build(self) -> dict[str, bytes]:
+        self.images()
+        with matplotlib.rc_context():
+            matplotlib.rcdefaults()
+            self.files[GIF], self.files[MP4] = self.animation()
         problems = self.problems()
         if problems:
             raise RuleBroken("\n".join(problems))
