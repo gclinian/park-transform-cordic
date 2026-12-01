@@ -14,7 +14,7 @@ from analysis.thresholds import Thresholds, variation_thresholds
 from report import claims
 from report.claims import REGISTRY, ClaimFailure, Context, evaluate
 
-KINDS = {claims.MEASURED, claims.ESTIMATED, claims.PREDICTED, claims.DERIVED, claims.DESIGN}
+KINDS = set(claims.KINDS)
 
 
 def _context(designs=None, th=None):
@@ -38,9 +38,11 @@ def test_claims_are_declared_completely():
     assert len(ids) == len(set(ids))
     for c in REGISTRY:
         assert c.kind in KINDS, c.id
-        assert c.reads and c.statement and c.section in ("rq1", "rq2", "tech", "lim"), c.id
+        assert c.reads and c.section in claims.SECTIONS, c.id
+        if c.section in claims.SUMMARY_SECTIONS:
+            assert c.statement, c.id
         # a statement says what must hold, not a measured value
-        assert not re.search(r"\d+\.\d+", c.statement), c.id
+        assert not re.search(r"\d+\.\d+", c.statement or ""), c.id
 
 
 def test_a_claim_that_no_longer_holds_stops_the_build():
@@ -67,7 +69,8 @@ def test_a_smaller_tie_threshold_names_the_claims_that_rest_on_ties():
 def test_readme_carries_every_claim_and_no_failed_one():
     text = (ROOT / "results/summary/README.md").read_text()
     for r in evaluate(_context()):
-        assert r.text in text, r.claim.id
+        if r.claim.section in claims.SUMMARY_SECTIONS:
+            assert r.text in text, r.claim.id
 
 
 def test_committed_summary_is_what_the_build_produces():

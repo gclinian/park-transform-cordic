@@ -115,7 +115,7 @@ def render(ctx, results, cov, rtl_rows, cross, files_read: dict[str, str]) -> st
       "from one to the other. (b) Area against average power at the robot duty, post-synthesis only: no "
       "post-route analysis of that workload exists. All power figures are estimates. Table: `defaults.csv`.*\n")
     w("## 3. What the measurements cannot decide\n")
-    for cid in ("lim.ties", "lim.ladder", "lim.input_path", "lim.estimates", "lim.scope"):
+    for cid in ("lim.ties", "lim.ladder", "lim.input_path", "lim.estimates", "lim.scope", "lim.xinit"):
         w(f"- {cite(R[cid])}")
     w(f"- Provenance. Every results directory recorded the RTL it measured; all {len(rtl_rows)} records equal the "
       f"RTL of this checkout (section 5), so the joined table describes one revision. {stale_inputs_claim(cross)}")

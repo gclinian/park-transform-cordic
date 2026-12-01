@@ -1,41 +1,141 @@
 """The registry of claims.
 
-A claim is one sentence of a deliverable. It declares
+A claim is one sentence (or one table) of a deliverable. It declares
 
-* ``id``: a stable name that report, README, slides and narration cite;
+* ``id``: a stable name that the report, the README, the slides and the
+  narration cite;
 * ``reads``: the files and columns its numbers come from (mostly the joined
   table ``results/summary/designs.csv``, whose column dictionary names the
   original file and column of every value);
-* ``kind``: measured, estimated, predicted, derived from measured values, or
-  design value; ``stage``: where in the flow the numbers were taken;
+* ``kind``: measured, estimated, predicted, derived from measured values,
+  design value or provenance (a table states the kind of each column);
+  ``stage``: where in the flow the numbers were taken;
 * ``statement``: the qualitative statement the sentence makes (a ranking, a
-  "smaller than", a tie), without numbers;
+  "smaller than", a tie), without numbers, or ``None`` for a claim that only
+  reports values;
 * a function that computes the numbers, renders the sentence and returns
   whether the statement still holds.
+
+Every number a claim prints is formatted from a :class:`~report.provenance.Val`
+and so carries its source file and column; ``Result.marked`` keeps those
+markers (the report turns them into links), ``Result.text`` drops them.
 
 ``evaluate`` renders every claim; a claim whose statement no longer holds
 stops the build (``ClaimFailure``) instead of printing a sentence that has
 become false. Fix the claim (its statement and wording), not the check.
 Nothing in this file is a measured number: every number is computed from the
-results when the claims are evaluated.
+results when the claims are evaluated. Numeric literals below are acceptance
+criteria (for example 1.8 to 2.2 for "roughly halves"), not results.
+
+``python -m report claims`` lists every claim with its values, kind, stage
+and sources; ``python -m report claims --check`` evaluates every assertion.
 """
 from __future__ import annotations
 
+import json
+import re
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable
 
 import numpy as np
 
-from analysis.sources import Sources
-from analysis.thresholds import Thresholds, is_tie, rel_diff_pct
+from analysis import tables as _tables
+from analysis.join import COLUMNS
+from analysis.sources import ROOT, Sources
+from analysis.thresholds import Thresholds, is_tie, rel_diff_pct, variation_thresholds
+from report.provenance import Val, fmt, plain, recording, sources_of, tag
 
 DESIGNS = "results/summary/designs.csv"
-MEASURED, ESTIMATED, PREDICTED, DERIVED, DESIGN = (
-    "measured", "estimated", "predicted", "derived from measured values", "design value")
+DESIGN_COLUMNS = "results/summary/designs_columns.csv"
+MEASURED, ESTIMATED, PREDICTED, DERIVED, DESIGN, PROVENANCE, MIXED = (
+    "measured", "estimated", "predicted", "derived from measured values", "design value",
+    "provenance (recorded by the runs)", "per column (stated in the table)")
+KINDS = (MEASURED, ESTIMATED, PREDICTED, DERIVED, DESIGN, PROVENANCE, MIXED)
+
+# Sections: the summary README prints rq1, rq2, tech and lim; the report
+# prints every section.
+SECTIONS = {
+    "ans": "the answer", "arch": "architectures", "ver": "verification", "acc": "accuracy",
+    "cyc": "cycle behaviour", "cost": "cost", "pnr": "layout", "robot": "robot loop",
+    "rw": "existing architectures", "repro": "reproduction", "table": "tables",
+    "rq1": "research question, first half", "rq2": "research question, second half",
+    "tech": "class techniques", "lim": "limits",
+}
+SUMMARY_SECTIONS = ("rq1", "rq2", "tech", "lim")
+
+# Stage texts that the joined table's column dictionary does not define.
+EXTRA_STAGES = {
+    "acc_model": "integer model of the RTL (results/accuracy/word_length_sweep.csv), not RTL simulation",
+    "acc_bounds": "bounds computed from the design constants (docs/related_work.md 3.2 and 3.3, results/accuracy "
+                  "rotator bounds) against RTL simulation (VCS) of every output",
+    "acc_decomp": "error terms computed from the integer model and the design constants; the output term is the RTL "
+                  "output minus that computed value",
+    "rtl_gaps": "RTL simulation (VCS), zero delay: event log of a stream with random idle gaps and resets, "
+                "always-ready sink",
+    "rtl_waveform": "RTL simulation (Xcelium, cross-checked on VCS) with a VCD dump of the internal control signals",
+    "gls_sim": "gate-level simulation (VCS) of the synthesised netlists with SAED32 cell models, from unknown register "
+               "values; the timing runs with the synthesis SDF delays",
+    "pnr_sim": "SDF-annotated simulation (VCS) of the routed netlists with slow- and fast-corner delays, from unknown "
+               "register values",
+    "pnr_noise": "post-route timing of the same netlists with the layout tool's implementation margin moved by 1 ps "
+                 "(results/pnr/sensitivity.csv)",
+    "syn_constraints": "post-synthesis cell area at every clock constraint at which all five default designs close "
+                       "(docs/figures/area_constraints.csv, from results/synth)",
+    "figures": "declared register bits counted from the RTL (docs/figures/register_bits.csv); design counts before "
+               "synthesis",
+    "records": "tool versions and run times as the flows recorded them",
+    "mixed": "per column, stated in the table",
+}
 
 
 class ClaimFailure(RuntimeError):
     """A claim's qualitative statement no longer holds for the current results."""
+
+
+# ----------------------------------------------------------- where values live
+
+COLUMN_SOURCE = {c.name: c.source for c in COLUMNS}
+_PATH_RE = re.compile(r"(?:results|params|docs)/[\w./-]*\.\w+")
+
+
+def origin(col: str, row: dict | None = None) -> str:
+    """The file a column of the joined table was read from (for one row: the
+    variant or extension file where the column names one); the joined table
+    itself for a column derived there."""
+    paths = _PATH_RE.findall(COLUMN_SOURCE.get(col, ""))
+    if not paths:
+        return DESIGNS
+    if row is not None:
+        if row.get("variant"):
+            alt = [p for p in paths if "ablation" in p]
+            if alt:
+                return alt[0]
+        if row.get("role") == "arch-extension":
+            alt = [p for p in paths if "extension" in p]
+            if alt:
+                return alt[0]
+    return paths[0]
+
+
+# Representative column of the joined table for each stage key, to read the
+# stage texts back from the committed column dictionary.
+STAGE_COLUMN = {"contract": "config", "rtl_accuracy": "acc_peak_err_pu", "rtl_cycles": "cyc_latency_cycles",
+                "rtl_regression": "reg_ok", "robot": "robot_cycles_per_tick", "syn": "syn_common_area_um2",
+                "gls": "gls_energy_per_transform_pj", "pnr": "pnr_achieved_period_ns",
+                "pnr_power": "pnr_energy_per_transform_pj", "derived_syn": "time_per_transform_ns",
+                "derived_pnr": "pnr_time_per_transform_ns"}
+
+
+def stages_from_columns(rows: list[dict]) -> dict[str, str]:
+    by = {r["column"]: r["stage"] for r in rows}
+    return {k: by[c] for k, c in STAGE_COLUMN.items()}
+
+
+def derived_tables(designs: list[dict], th: Thresholds) -> dict[str, list[dict]]:
+    return {"pareto_time": _tables.pareto_time(designs, th), "pareto_latency": _tables.pareto_latency(designs, th),
+            "pareto_ii": _tables.pareto_ii(designs, th), "cheapest": _tables.cheapest(designs, th),
+            "cost_accuracy": _tables.cost_accuracy(designs, th), "defaults": _tables.defaults(designs)}
 
 
 @dataclass
@@ -45,25 +145,92 @@ class Context:
     th: Thresholds
     tables: dict[str, list[dict]]
     stages: dict[str, str]
-    _files: dict[str, list[dict]] = field(default_factory=dict)
+    _files: dict = field(default_factory=dict)
 
+    # joined table
     def row(self, config: str) -> dict:
         for r in self.designs:
             if r["config"] == config:
                 return r
         raise KeyError(config)
 
-    def v(self, config: str, col: str) -> float:
-        return float(self.row(config)[col])
+    def v(self, config: str, col: str) -> Val:
+        r = self.row(config)
+        return Val(float(r[col]), {(origin(col, r), col)})
 
+    def s(self, config: str, col: str, unit: str = "") -> str:
+        """A cell of the joined table as written, tagged with its source."""
+        r = self.row(config)
+        return tag(r[col] + (f" {unit}" if unit else ""), {(origin(col, r), col)})
+
+    def tv(self, trow: dict, col: str, dcol: str | None = None) -> Val:
+        """A number of a derived table row, sourced like the joined table's column ``dcol`` (default ``col``)."""
+        d = dcol or col
+        config = trow.get("config") or trow["cheapest"]
+        return Val(float(trow[col]), {(origin(d, self.row(config)), d)})
+
+    def manifest(self) -> list[dict]:
+        return [r for r in self.designs if not r["variant"]]
+
+    # other files
     def csv(self, rel: str) -> list[dict]:
         if rel not in self._files:
             self._files[rel] = self.src.csv(rel)
         return self._files[rel]
 
-    def manifest(self) -> list[dict]:
-        return [r for r in self.designs if not r["variant"]]
+    def json(self, rel: str):
+        key = ("json", rel)
+        if key not in self._files:
+            self._files[key] = self.src.json(rel)
+        return self._files[key]
 
+    def text(self, rel: str) -> str:
+        key = ("text", rel)
+        if key not in self._files:
+            self._files[key] = self.src.text(rel)
+        return self._files[key]
+
+    def cv(self, rel: str, r: dict, col: str) -> Val:
+        return Val(float(r[col]), {(rel, col)})
+
+    def cs(self, rel: str, r: dict, col: str, unit: str = "") -> str:
+        return tag(str(r[col]) + (f" {unit}" if unit else ""), {(rel, col)})
+
+    def jv(self, rel: str, path: str) -> Val:
+        d = self.json(rel)
+        for k in path.split("."):
+            d = d[k]
+        return Val(float(d), {(rel, path)})
+
+    def js(self, rel: str, path: str) -> str:
+        d = self.json(rel)
+        for k in path.split("."):
+            d = d[k]
+        return tag(str(d), {(rel, path)})
+
+    # thresholds
+    @property
+    def area_thr(self) -> Val:
+        return Val(self.th.area_pct, {(self.th.source, "area set: min, max")})
+
+    @property
+    def period_thr(self) -> Val:
+        return Val(self.th.period_pct, {(self.th.source, "period set: min, max")})
+
+
+def context_from_files(root: Path = ROOT) -> Context:
+    """The context the report evaluates: the committed results/summary tables
+    (``make summary`` writes them, ``make summary-check`` checks them), the
+    thresholds of results/synth/variation.csv, and the other results files the
+    claims read."""
+    src = Sources(root)
+    designs = src.csv(DESIGNS)
+    th = variation_thresholds(src)
+    stages = stages_from_columns(src.csv(DESIGN_COLUMNS))
+    return Context(src, designs, th, derived_tables(designs, th), stages)
+
+
+# ------------------------------------------------------------------- registry
 
 @dataclass(frozen=True)
 class Claim:
@@ -72,7 +239,7 @@ class Claim:
     kind: str
     stage: str
     reads: tuple[str, ...]
-    statement: str
+    statement: str | None
     fn: Callable[[Context], tuple[bool, str, dict]]
 
 
@@ -80,15 +247,34 @@ class Claim:
 class Result:
     claim: Claim
     holds: bool
-    text: str
+    marked: str
     values: dict
     stage: str
+    numbers: list[tuple[str, frozenset]]
+
+    @property
+    def text(self) -> str:
+        return plain(self.marked)
+
+    def number_texts(self) -> list[str]:
+        return [plain(t) for t, _ in self.numbers]
+
+    def sources(self) -> list[tuple[str, str]]:
+        out: list[tuple[str, str]] = []
+        for _, src in self.numbers:
+            for s in sorted(src):
+                if s not in out:
+                    out.append(s)
+        return out
 
 
 REGISTRY: list[Claim] = []
 
 
-def claim(id: str, section: str, kind: str, stage: str, reads: list[str], statement: str):
+def claim(id: str, section: str, kind: str, stage: str, reads: list[str], statement: str | None):
+    if section not in SECTIONS:
+        raise ValueError(f"{id}: unknown section {section}")
+
     def deco(fn):
         if any(c.id == id for c in REGISTRY):
             raise ValueError(f"duplicate claim id {id}")
@@ -97,11 +283,18 @@ def claim(id: str, section: str, kind: str, stage: str, reads: list[str], statem
     return deco
 
 
-def evaluate(ctx: Context, strict: bool = True) -> list[Result]:
-    out = []
-    for c in REGISTRY:
+def stage_text(ctx: Context, key: str) -> str:
+    return ctx.stages.get(key) or EXTRA_STAGES.get(key) or key
+
+
+def evaluate_one(ctx: Context, c: Claim) -> Result:
+    with recording(c.id) as rec:
         holds, text, values = c.fn(ctx)
-        out.append(Result(c, bool(holds), text, values, ctx.stages.get(c.stage, c.stage)))
+    return Result(c, bool(holds), text, values, stage_text(ctx, c.stage), list(rec.numbers))
+
+
+def evaluate(ctx: Context, strict: bool = True, ids=None) -> list[Result]:
+    out = [evaluate_one(ctx, c) for c in REGISTRY if ids is None or c.id in ids]
     bad = [r for r in out if not r.holds]
     if strict and bad:
         raise ClaimFailure("claims whose statement no longer holds:\n" + "\n".join(
@@ -115,24 +308,32 @@ def by_id(results: list[Result]) -> dict[str, Result]:
 
 # ---------------------------------------------------------------- formatting
 
-def area(x: float) -> str:
-    return f"{x:,.0f} um^2"
+def num(x, spec: str = "", unit: str = "") -> str:
+    return fmt(x, format(x, spec) + (f" {unit}" if unit else ""))
 
 
-def pct(x: float, d: int = 1) -> str:
-    return f"{x:.{d}f} %"
+def area(x) -> str:
+    return num(x, ",.0f", "um^2")
 
 
-def times(x: float, d: int = 2) -> str:
-    return f"{x:.{d}f}"
+def pct(x, d: int = 1) -> str:
+    return num(x, f".{d}f", "%")
 
 
-def pu(x: float) -> str:
-    return f"{x:.3e} p.u."
+def times(x, d: int = 2) -> str:
+    return num(x, f".{d}f")
 
 
-def ns(x: float, d: int = 3) -> str:
-    return f"{x:.{d}f} ns"
+def pu(x) -> str:
+    return num(x, ".3e", "p.u.")
+
+
+def ns(x, d: int = 3) -> str:
+    return num(x, f".{d}f", "ns")
+
+
+def cnt(x, unit: str = "") -> str:
+    return num(x, ",.0f", unit)
 
 
 def names(items) -> str:
@@ -145,11 +346,11 @@ def names(items) -> str:
 
 
 def thr_area(ctx: Context) -> str:
-    return pct(ctx.th.area_pct)
+    return pct(ctx.area_thr)
 
 
 def thr_period(ctx: Context) -> str:
-    return pct(ctx.th.period_pct)
+    return pct(ctx.period_thr)
 
 
 def table(ctx: Context, name: str) -> list[dict]:
@@ -160,13 +361,30 @@ def status_set(rows: list[dict], *statuses: str) -> list[str]:
     return [r["config"] for r in rows if r["status"] in statuses]
 
 
+def ratio_val(ctx: Context, a: str, b: str, col: str) -> Val:
+    return ctx.v(a, col) / ctx.v(b, col)
+
+
+def md_table(header: list[str], rows: list[list[str]], align: list[str] | None = None) -> str:
+    align = align or ["---"] * len(header)
+    out = ["| " + " | ".join(header) + " |", "|" + "|".join(align) + "|"]
+    out += ["| " + " | ".join(r) + " |" for r in rows]
+    return "\n".join(out)
+
+
 DEFAULTS_ORDER = ("lut256", "fold14", "pipe14", "rfold14", "rpipe14")
-
-# ---------------------------------------------- research question, first half
-
+PAIRS_SCHEDULE = (("fold14", "pipe14"), ("rfold14", "rpipe14"))
 ARCH_LABEL = {"lut": "quarter-wave table", "fold": "folded CORDIC", "pipe": "pipelined CORDIC",
               "rfold": "folded rotator", "rpipe": "pipelined rotator"}
 
+
+def _u1(r: dict) -> bool:
+    return r["arch"] == "lut" or r["unroll"] == "1"
+
+
+# ============================================================================
+# Research question, first half: cost at comparable accuracy
+# ============================================================================
 
 @claim("rq1.target", "rq1", MEASURED, "rtl_accuracy",
        [DESIGNS + ": config, arch, default_design, acc_peak_err_pu, acc_meets_target, acc_target_pu"],
@@ -174,13 +392,13 @@ ARCH_LABEL = {"lut": "quarter-wave table", "fold": "folded CORDIC", "pipe": "pip
        "and every rotator configuration meets it")
 def _target(ctx):
     rows = ctx.manifest()
-    target = float(rows[0]["acc_target_pu"])
+    target = ctx.v(rows[0]["config"], "acc_target_pu")
     fail = [r for r in rows if r["acc_meets_target"] != "pass"]
     holds = (all(r["family"] in ("lut", "cordic") for r in fail)
              and all(r["acc_meets_target"] == "pass" for r in rows if r["default_design"] == "yes"))
-    text = (f"Against the common target of {target:g} p.u. peak component error (RTL outputs against the float64 "
-            f"oracle, every tested vector of norm <= 1), {len(fail)} of the {len(rows)} configurations fail: "
-            + names(f"{r['config']} ({pu(float(r['acc_peak_err_pu']))})" for r in fail)
+    text = (f"Against the common target of {num(target, 'g', 'p.u.')} peak component error (RTL outputs against the "
+            f"float64 oracle, every tested vector of norm <= 1), {len(fail)} of the {len(rows)} configurations fail: "
+            + names(f"{r['config']} ({pu(ctx.v(r['config'], 'acc_peak_err_pu'))})" for r in fail)
             + f". The other {len(rows) - len(fail)} meet it, every rotator configuration among them.")
     return holds, text, {"failing": [r["config"] for r in fail]}
 
@@ -201,19 +419,21 @@ def _cheapest_claim(arch: str):
            statement)
     def fn(ctx):
         c = next(x for x in table(ctx, "cheapest") if x["arch"] == arch)
-        best = ctx.row(c["cheapest"])
+        best = c["cheapest"]
         lead = (f"{arch} ({ARCH_LABEL[arch]}): the smallest configuration that meets the target at the common "
-                f"clock is {c['cheapest']}, {area(float(c['syn_common_area_um2']))} (peak "
-                f"{pu(float(best['acc_peak_err_pu']))}, latency {best['cyc_latency_cycles']} cycles, "
-                f"II {best['cyc_ii_cycles']})")
+                f"clock is {best}, {area(ctx.tv(c, 'syn_common_area_um2'))} (peak "
+                f"{pu(ctx.v(best, 'acc_peak_err_pu'))}, latency {ctx.s(best, 'cyc_latency_cycles', 'cycles')}, "
+                f"II {ctx.s(best, 'cyc_ii_cycles')})")
         qual = c["qualifying"].split()
         if c["resolved"] == "yes":
-            text = (f"{lead}; the next one, {c['runner_up']}, costs {pct(float(c['margin_pct']))} more, beyond the "
+            text = (f"{lead}; the next one, {c['runner_up']}, costs "
+                    f"{pct(ctx.tv(c, 'margin_pct', 'syn_common_area_um2'))} more, beyond the "
                     f"{thr_area(ctx)} area variation.")
-            holds = expect_resolved and c["cheapest"] == expect_name
+            holds = expect_resolved and best == expect_name
         else:
             tied = c["tied_with"].split()
-            spread = max(rel_diff_pct(ctx.v(k, "syn_common_area_um2"), float(c["syn_common_area_um2"])) for k in tied)
+            spread = max((rel_diff_pct(ctx.v(k, "syn_common_area_um2"), ctx.tv(c, "syn_common_area_um2"))
+                          for k in tied), key=float)
             text = (f"{lead}, but {names(tied)} lie within the {thr_area(ctx)} area variation of it (largest "
                     f"difference {pct(spread)}): "
                     + (f"every qualifying {arch} configuration costs the same within the variation"
@@ -223,7 +443,7 @@ def _cheapest_claim(arch: str):
                 text += (" The area variation is this architecture's own spread over N, so it cannot separate two of "
                          "its members by construction.")
             holds = (not expect_resolved) and len(tied) == len(qual) - 1
-        return holds, text, {"cheapest": c["cheapest"], "resolved": c["resolved"], "tied_with": c["tied_with"]}
+        return holds, text, {"cheapest": best, "resolved": c["resolved"], "tied_with": c["tied_with"]}
     return fn
 
 
@@ -237,18 +457,19 @@ for _a in ("lut", "fold", "pipe", "rfold", "rpipe"):
        "beyond the area variation")
 def _brief_order(ctx):
     ch = {c["arch"]: c for c in table(ctx, "cheapest")}
-    lut = float(ch["lut"]["syn_common_area_um2"])
+    lut = ctx.tv(ch["lut"], "syn_common_area_um2")
     fold = [ctx.v(k, "syn_common_area_um2") for k in ch["fold"]["qualifying"].split()]
-    pipe = float(ch["pipe"]["syn_common_area_um2"])
-    holds = (lut < min(fold) and not is_tie(lut, min(fold), ctx.th.area_pct)
-             and max(fold) < pipe and not is_tie(max(fold), pipe, ctx.th.area_pct))
+    fmin, fmax = min(fold, key=float), max(fold, key=float)
+    pipe = ctx.tv(ch["pipe"], "syn_common_area_um2")
+    holds = (lut < fmin and not is_tie(lut, fmin, ctx.th.area_pct)
+             and fmax < pipe and not is_tie(fmax, pipe, ctx.th.area_pct))
     text = (f"Of the three architectures of the brief, at the common clock and each meeting the target, the "
             f"quarter-wave table is the smallest ({ch['lut']['cheapest']}, {area(lut)}), the folded CORDIC follows "
-            f"({area(min(fold))} to {area(max(fold))} for every qualifying N, {pct(rel_diff_pct(lut, min(fold)))} or "
+            f"({area(fmin)} to {area(fmax)} for every qualifying N, {pct(rel_diff_pct(lut, fmin))} or "
             f"more above {ch['lut']['cheapest']}) and the pipelined CORDIC is the largest ({ch['pipe']['cheapest']}, "
-            f"{area(pipe)}, {pct(rel_diff_pct(max(fold), pipe))} above the largest folded one); each step exceeds "
+            f"{area(pipe)}, {pct(rel_diff_pct(fmax, pipe))} above the largest folded one); each step exceeds "
             f"the {thr_area(ctx)} area variation.")
-    return holds, text, {"lut": lut, "fold_min": min(fold), "fold_max": max(fold), "pipe": pipe}
+    return holds, text, {}
 
 
 @claim("rq1.rotators", "rq1", MEASURED, "syn",
@@ -257,17 +478,17 @@ def _brief_order(ctx):
        "beyond the variation, and the cheapest pipelined rotator ties with the cheapest table core")
 def _rotators(ctx):
     ch = {c["arch"]: c for c in table(ctx, "cheapest")}
-    rf = float(ch["rfold"]["syn_common_area_um2"])
-    rf_max = max(ctx.v(k, "syn_common_area_um2") for k in ch["rfold"]["qualifying"].split())
-    lut = float(ch["lut"]["syn_common_area_um2"])
-    rp = float(ch["rpipe"]["syn_common_area_um2"])
+    rf = ctx.tv(ch["rfold"], "syn_common_area_um2")
+    rf_max = max((ctx.v(k, "syn_common_area_um2") for k in ch["rfold"]["qualifying"].split()), key=float)
+    lut = ctx.tv(ch["lut"], "syn_common_area_um2")
+    rp = ctx.tv(ch["rpipe"], "syn_common_area_um2")
     holds = rf_max < lut and not is_tie(rf_max, lut, ctx.th.area_pct) and is_tie(rp, lut, ctx.th.area_pct)
     text = (f"Beyond the brief, the rotators remove the four multipliers: every qualifying folded rotator "
             f"({area(rf)} to {area(rf_max)}) needs {times(rf_max / lut)} or less of {ch['lut']['cheapest']}'s area, "
             f"and the cheapest pipelined rotator, {ch['rpipe']['cheapest']} ({area(rp)}, II "
-            f"{ctx.row(ch['rpipe']['cheapest'])['cyc_ii_cycles']}), differs from {ch['lut']['cheapest']} by "
+            f"{ctx.s(ch['rpipe']['cheapest'], 'cyc_ii_cycles')}), differs from {ch['lut']['cheapest']} by "
             f"{pct(rel_diff_pct(rp, lut))}, inside the {thr_area(ctx)} area variation: a tie.")
-    return holds, text, {"rfold_max": rf_max, "lut": lut, "rpipe": rp}
+    return holds, text, {}
 
 
 @claim("rq1.defaults_accuracy", "rq1", MEASURED, "rtl_accuracy",
@@ -281,7 +502,7 @@ def _defaults_accuracy(ctx):
             f"against {pu(fold)} for fold14 and pipe14 (bit-identical outputs) and {pu(rfold)} for rfold14 and "
             f"rpipe14, so lut256's error is {times(lut / fold, 0)} times the CORDIC's. Comparing them at their "
             f"defaults compares different accuracies; the cheapest qualifying points above compare equal targets.")
-    return holds, text, {"lut256": lut, "fold14": fold, "rfold14": rfold}
+    return holds, text, {}
 
 
 def _front_claim(cid: str, tname: str, xcol: str, ycol: str, xname: str, yname: str, expect_open: set,
@@ -298,24 +519,24 @@ def _front_claim(cid: str, tname: str, xcol: str, ycol: str, xname: str, yname: 
         by_tie = status_set(t, "front by a tie")
         holds = set(open_) == expect_open and set(by_tie) == expect_by_tie
 
+        def find(c):
+            return next(x for x in t if x["config"] == c)
+
         def pt(c):
-            r = next(x for x in t if x["config"] == c)
-            return f"{c} ({xfmt(r[xcol])}, {area(float(r[ycol]))})"
+            r = find(c)
+            return f"{c} ({xfmt(ctx, r)}, {area(ctx.tv(r, ycol))})"
         parts = [f"{intro}, among the {len(q)} configurations that meet the target, no configuration is better "
                  f"beyond the variation in both {xname} and {yname} than {names(pt(c) for c in status_set(t, 'front'))}"]
-        tied = status_set(t, "tied with the front")
-        for c in tied:
-            r = next(x for x in t if x["config"] == c)
-            parts.append(f"; {pt(c)} is tied with {names(r['tied_in_both_with'].split())} in both")
+        for c in status_set(t, "tied with the front"):
+            parts.append(f"; {pt(c)} is tied with {names(find(c)['tied_in_both_with'].split())} in both")
         sentence = "".join(parts) + "."
         for c in by_tie:
-            r = next(x for x in t if x["config"] == c)
-            dom = r["dominated_beyond_variation_by"].split()[0]
-            d = next(x for x in t if x["config"] == dom)
+            r = find(c)
+            d = find(r["dominated_beyond_variation_by"].split()[0])
             sentence += (f" {c} lies on the exact front only because its area is "
-                         f"{pct(rel_diff_pct(float(r[ycol]), float(d[ycol])))} below {dom}'s, inside the "
-                         f"{thr_area(ctx)} area variation, while {dom} is better beyond the variation in {xname} "
-                         f"({xfmt(d[xcol])} against {xfmt(r[xcol])}).")
+                         f"{pct(rel_diff_pct(ctx.tv(r, ycol), ctx.tv(d, ycol)))} below {d['config']}'s, inside the "
+                         f"{thr_area(ctx)} area variation, while {d['config']} is better beyond the variation in "
+                         f"{xname} ({xfmt(ctx, d)} against {xfmt(ctx, r)}).")
         others = len(q) - len(open_) - len(by_tie)
         sentence += f" The other {others} are dominated beyond the variation."
         return holds, sentence, {"not_excluded": open_, "front_by_tie": by_tie}
@@ -324,17 +545,28 @@ def _front_claim(cid: str, tname: str, xcol: str, ycol: str, xname: str, yname: 
 
 _front_claim("rq1.front_time", "pareto_time", "time_per_transform_ns", "syn_ach_area_um2", "time per transform",
              "area", {"lut256", "rfold8", "rpipe8"}, {"rfold12"},
-             "At each configuration's own achieved post-synthesis clock", lambda v: ns(float(v)))
+             "At each configuration's own achieved post-synthesis clock",
+             lambda ctx, r: ns(ctx.tv(r, "time_per_transform_ns")))
 _front_claim("rq1.front_ii", "pareto_ii", "cyc_ii_cycles", "syn_common_area_um2", "II", "area",
              {"lut256", "rfold8", "rpipe8"}, {"rfold10", "rfold12"},
-             "At the common clock, with II in cycles (exact)", lambda v: f"II {v}")
+             "At the common clock, with II in cycles (exact)", lambda ctx, r: f"II {r['cyc_ii_cycles']}")
 _front_claim("rq1.front_latency", "pareto_latency", "latency_ns", "syn_ach_area_um2", "latency", "area",
              {"lut256", "rfold8"}, {"rfold12"},
              "For one isolated transform (latency in ns at each configuration's own achieved clock)",
-             lambda v: f"latency {ns(float(v), 1)}")
+             lambda ctx, r: f"latency {ns(ctx.tv(r, 'latency_ns'), 1)}")
 
 
-# --------------------------------------------- research question, second half
+# ============================================================================
+# Research question, second half: who benefits from a lower II
+# ============================================================================
+
+PAIRS_FILE = "results/robot/core_pairs.csv"
+WORKLOAD = "results/cycle/workload.csv"
+
+
+def _pair(ctx, a, b):
+    return next(r for r in ctx.csv(PAIRS_FILE) if (r["config_a"], r["config_b"]) == (a, b))
+
 
 @claim("rq2.loop", "rq2", MEASURED, "robot",
        [DESIGNS + ": robot_cycles_per_tick, cyc_ii_cycles",
@@ -342,16 +574,15 @@ _front_claim("rq1.front_latency", "pareto_latency", "latency_ns", "syn_ach_area_
        "in the closed loop the folded and pipelined member of each pair take the same cycles per tick and give "
        "identical traces, although their II differs")
 def _loop(ctx):
-    pairs = {(r["config_a"], r["config_b"]): r for r in ctx.csv("results/robot/core_pairs.csv")}
     out, holds = [], True
-    for a, b in (("fold14", "pipe14"), ("rfold14", "rpipe14")):
-        p = pairs[(a, b)]
+    for a, b in PAIRS_SCHEDULE:
+        p = _pair(ctx, a, b)
         same = (ctx.row(a)["robot_cycles_per_tick"] == ctx.row(b)["robot_cycles_per_tick"]
                 and p["closed_loop_values_identical"] == "yes" and p["closed_loop_stamps_identical"] == "yes"
                 and ctx.row(a)["cyc_ii_cycles"] != ctx.row(b)["cyc_ii_cycles"])
         holds &= same
-        out.append(f"{a} (II {ctx.row(a)['cyc_ii_cycles']}) and {b} (II {ctx.row(b)['cyc_ii_cycles']}) both take "
-                   f"{ctx.row(a)['robot_cycles_per_tick']} cycles per tick")
+        out.append(f"{a} (II {ctx.s(a, 'cyc_ii_cycles')}) and {b} (II {ctx.s(b, 'cyc_ii_cycles')}) both take "
+                   f"{ctx.s(a, 'robot_cycles_per_tick', 'cycles')} per tick")
     text = ("In the closed robot loop each control tick is a forward transform, the controller, and an inverse "
             "transform that needs the controller's result, so only latency counts: " + "; ".join(out)
             + ", and each pair's runs are identical in every value and every cycle stamp (results/robot/"
@@ -360,7 +591,7 @@ def _loop(ctx):
 
 
 def _workload(ctx, config, kind):
-    return next(r for r in ctx.csv("results/cycle/workload.csv") if r["config"] == config and r["clock_kind"] == kind)
+    return next(r for r in ctx.csv(WORKLOAD) if r["config"] == config and r["clock_kind"] == kind)
 
 
 @claim("rq2.stream", "rq2", DERIVED, "derived_syn",
@@ -369,12 +600,12 @@ def _workload(ctx, config, kind):
        "rate, in proportion to the II ratio, at achieved clocks that tie")
 def _stream(ctx):
     parts, holds = [], True
-    for f, p in (("fold14", "pipe14"), ("rfold14", "rpipe14")):
+    for f, p in PAIRS_SCHEDULE:
         tf, tp = ctx.v(f, "throughput_mtps"), ctx.v(p, "throughput_mtps")
         tie = is_tie(ctx.v(f, "syn_ach_period_ns"), ctx.v(p, "syn_ach_period_ns"), ctx.th.period_pct)
         holds &= tie and tp / tf > 10
         parts.append(f"{p} sustains {times(tp)} M transforms/s against {times(tf)} for {f}, {times(tp / tf, 1)} times "
-                     f"as many (II {ctx.row(p)['cyc_ii_cycles']} against {ctx.row(f)['cyc_ii_cycles']}, achieved "
+                     f"as many (II {ctx.s(p, 'cyc_ii_cycles')} against {ctx.s(f, 'cyc_ii_cycles')}, achieved "
                      f"periods {ns(ctx.v(p, 'syn_ach_period_ns'))} and {ns(ctx.v(f, 'syn_ach_period_ns'))})")
     text = ("For a stream of independent vectors the rate is 1 / (II x clock period). At each core's achieved "
             "post-synthesis clock, " + "; ".join(parts) + ".")
@@ -388,23 +619,27 @@ def _stream(ctx):
        "number of joints one core can serve only when their transforms are streamed")
 def _tick(ctx):
     rows = [_workload(ctx, c, "assumed") for c in DEFAULTS_ORDER]
-    share = max(float(r["tick_share_pct"]) for r in rows)
+    share = max((ctx.cv(WORKLOAD, r, "tick_share_pct") for r in rows), key=float)
     worst = [r["config"] for r in rows if float(r["tick_share_pct"]) == share]
     f, p = _workload(ctx, "fold14", "achieved"), _workload(ctx, "pipe14", "achieved")
     a = rows[0]
-    tick_us = float(a["tick_budget_cycles"]) / float(a["clock_mhz"])
+    tick_us = ctx.cv(WORKLOAD, a, "tick_budget_cycles") / ctx.cv(WORKLOAD, a, "clock_mhz")
     holds = (share < 1.0 and f["joints_per_tick_sequential"] == p["joints_per_tick_sequential"]
              and float(p["joints_per_tick_streamed"]) > 10 * float(f["joints_per_tick_streamed"]))
-    cycles = next(r["joint_update_cycles"] for r in rows if r["config"] == worst[0])
-    text = (f"With one forward and one inverse transform per {tick_us:g} us control tick, the slowest default "
-            f"designs ({names(worst)}, {cycles} cycles per update) keep the core busy for {pct(share, 2)} of the "
-            f"tick at an assumed {float(a['clock_mhz']):g} MHz clock (results/cycle/workload.csv). Serving many "
-            f"joints, one core could finish {int(p['joints_per_tick_sequential']):,} joints per tick one after "
-            f"another with pipe14 and {int(f['joints_per_tick_sequential']):,} with fold14 at their achieved clocks, "
-            f"the same number, but {int(p['joints_per_tick_streamed']):,} against "
-            f"{int(f['joints_per_tick_streamed']):,} when the forward transforms of all joints are streamed (an "
+    cyc_row = next(r for r in rows if r["config"] == worst[0])
+
+    def j(r, col):
+        return cnt(ctx.cv(WORKLOAD, r, col))
+    text = (f"With one forward and one inverse transform per {num(tick_us, 'g', 'us')} control tick, the slowest "
+            f"default designs ({names(worst)}, {ctx.cs(WORKLOAD, cyc_row, 'joint_update_cycles', 'cycles')} per "
+            f"update) keep the core busy for {pct(share, 2)} of the tick at an assumed "
+            f"{num(ctx.cv(WORKLOAD, a, 'clock_mhz'), 'g', 'MHz')} clock (results/cycle/workload.csv). Serving many "
+            f"joints, one core could finish {j(p, 'joints_per_tick_sequential')} joints per tick one after "
+            f"another with pipe14 and {j(f, 'joints_per_tick_sequential')} with fold14 at their achieved clocks, "
+            f"the same number, but {j(p, 'joints_per_tick_streamed')} against "
+            f"{j(f, 'joints_per_tick_streamed')} when the forward transforms of all joints are streamed (an "
             f"upper bound that counts no controller time).")
-    return holds, text, {"share_pct": share}
+    return holds, text, {}
 
 
 @claim("rq2.answer", "rq2", DERIVED, "derived_syn",
@@ -413,23 +648,21 @@ def _tick(ctx):
        "the loop gains from lower latency, which lut256 has among the default designs beyond the period variation")
 def _answer(ctx):
     lat = {c: ctx.v(c, "latency_ns") for c in DEFAULTS_ORDER}
-    best = min(lat, key=lat.get)
+    best = min(lat, key=lambda c: float(lat[c]))
     others = [lat[c] for c in DEFAULTS_ORDER if c != best]
     holds = best == "lut256" and all(not is_tie(lat[best], o, ctx.th.period_pct) for o in others)
     text = (f"So a lower II (faster sustained throughput) benefits a stream of independent vectors and does not "
             f"benefit a single feedback loop, which pays two latencies per update. Lower latency is what the loop "
-            f"can use: lut256 needs {ctx.row(best)['cyc_latency_cycles']} cycles per transform, "
-            f"{ns(lat[best], 1)} at its achieved clock, against {ns(min(others), 1)} to {ns(max(others), 1)} for "
-            f"the other default designs; at the robot's tick rate even the slowest of them leaves the core idle "
-            f"almost all the time (rq2.tick).")
-    return holds, text, {"latency_ns": lat}
+            f"can use: lut256 needs {ctx.s(best, 'cyc_latency_cycles', 'cycles')} per transform, "
+            f"{ns(lat[best], 1)} at its achieved clock, against {ns(min(others, key=float), 1)} to "
+            f"{ns(max(others, key=float), 1)} for the other default designs; at the robot's tick rate even the "
+            f"slowest of them leaves the core idle almost all the time (rq2.tick).")
+    return holds, text, {}
 
 
-# ------------------------------------------------------------------ techniques
-
-def _ratio_line(ctx, a, b, col):
-    return ctx.v(a, col) / ctx.v(b, col)
-
+# ============================================================================
+# Class techniques
+# ============================================================================
 
 @claim("tech.folding", "tech", DERIVED, "syn",
        [DESIGNS + ": syn_common_area_um2, syn_common_ff, cyc_ii_cycles, cyc_latency_cycles, "
@@ -439,32 +672,37 @@ def _ratio_line(ctx, a, b, col):
        "energy per transform, post-synthesis and post-route; at the robot duty the folded core draws less power")
 def _folding(ctx):
     parts, holds = [], True
-    for f, p in (("fold14", "pipe14"), ("rfold14", "rpipe14")):
-        ar = _ratio_line(ctx, f, p, "syn_common_area_um2")
-        e1, e2 = _ratio_line(ctx, f, p, "gls_energy_per_transform_pj"), _ratio_line(ctx, f, p, "pnr_energy_per_transform_pj")
-        dp = _ratio_line(ctx, f, p, "gls_duty_power_uw")
+    for f, p in PAIRS_SCHEDULE:
+        ar = ratio_val(ctx, f, p, "syn_common_area_um2")
+        e1, e2 = ratio_val(ctx, f, p, "gls_energy_per_transform_pj"), ratio_val(ctx, f, p, "pnr_energy_per_transform_pj")
+        dp = ratio_val(ctx, f, p, "gls_duty_power_uw")
         holds &= (ar < 1 and not is_tie(ctx.v(f, "syn_common_area_um2"), ctx.v(p, "syn_common_area_um2"), ctx.th.area_pct)
                   and e1 > 1 and e2 > 1 and dp < 1
                   and ctx.row(f)["cyc_latency_cycles"] == ctx.row(p)["cyc_latency_cycles"])
-        parts.append(f"{f} against {p}: area x{times(ar)} ({area(ctx.v(f, 'syn_common_area_um2'))} against "
-                     f"{area(ctx.v(p, 'syn_common_area_um2'))}), flip-flops {ctx.row(f)['syn_common_ff']} against "
-                     f"{ctx.row(p)['syn_common_ff']}, II {ctx.row(f)['cyc_ii_cycles']} against "
-                     f"{ctx.row(p)['cyc_ii_cycles']} at the same latency of {ctx.row(f)['cyc_latency_cycles']} cycles; "
-                     f"energy per transform x{times(e1)} post-synthesis and x{times(e2)} post-route, robot-duty power "
-                     f"x{times(dp)} (estimates)")
-    text = ("Folding, the class technique of resource sharing in time, reuses one micro-rotation stage for all N "
-            "iterations of the iterated datapath. " + "; ".join(parts) + ". The folded core pays its clock, "
-            "registers and leakage for II cycles per transform, so it is the smaller core and the larger energy "
-            "per transform; at the robot duty, where the core idles, the smaller core draws less.")
+        if not parts:
+            parts.append(f"{f} against {p}: area x{times(ar)} ({area(ctx.v(f, 'syn_common_area_um2'))} against "
+                         f"{area(ctx.v(p, 'syn_common_area_um2'))}), {ctx.s(f, 'syn_common_ff')} against "
+                         f"{ctx.s(p, 'syn_common_ff')} flip-flops, II {ctx.s(f, 'cyc_ii_cycles')} against "
+                         f"{ctx.s(p, 'cyc_ii_cycles')} at the same latency of "
+                         f"{ctx.s(f, 'cyc_latency_cycles', 'cycles')}; energy per transform x{times(e1)} before and "
+                         f"x{times(e2)} after layout, robot-duty power x{times(dp)} (estimates)")
+        else:
+            parts.append(f"{f} against {p}: area x{times(ar)}, {ctx.s(f, 'syn_common_ff')} against "
+                         f"{ctx.s(p, 'syn_common_ff')} flip-flops, energy x{times(e1)} and x{times(e2)}, duty power "
+                         f"x{times(dp)}")
+    text = ("Folding reuses one micro-rotation stage for all N iterations of the iterated datapath. " + "; ".join(parts)
+            + ". A folded core pays its clock, registers and leakage for II cycles per transform: it is smaller but "
+            "spends more energy per transform, and at the robot duty, where the core idles, it draws less power.")
     return holds, text, {}
 
 
 def _fit(xs, ys):
-    slope, icpt = np.polyfit(xs, ys, 1)
+    slope, icpt = np.polyfit(xs, [float(y) for y in ys], 1)
     pred = slope * np.asarray(xs) + icpt
-    ss = float(np.sum((np.asarray(ys) - pred) ** 2))
-    tot = float(np.sum((np.asarray(ys) - np.mean(ys)) ** 2))
-    return float(slope), 1 - ss / tot
+    ss = float(np.sum((np.asarray([float(y) for y in ys]) - pred) ** 2))
+    tot = float(np.sum((np.asarray([float(y) for y in ys]) - np.mean([float(y) for y in ys])) ** 2))
+    src = sources_of(*ys)
+    return Val(float(slope), src), Val(1 - ss / tot, src)
 
 
 @claim("tech.scaling", "tech", DERIVED, "syn",
@@ -475,18 +713,19 @@ def _scaling(ctx):
     rows = [r for r in ctx.manifest() if r["unroll"] == "1" and r["syn_common_met"] == "yes"]
     out, holds = [], True
     for arch in ("fold", "rfold"):
-        a = [float(r["syn_common_area_um2"]) for r in rows if r["arch"] == arch]
-        spread = 100 * (max(a) - min(a)) / min(a)
+        a = [ctx.v(r["config"], "syn_common_area_um2") for r in rows if r["arch"] == arch]
+        lo, hi = min(a, key=float), max(a, key=float)
+        spread = 100 * (hi - lo) / lo
         holds &= spread <= ctx.th.area_pct + 1e-9
         out.append(f"the {arch} configurations span {pct(spread)} over N = "
                    f"{min(int(r['precision']) for r in rows if r['arch'] == arch)} to "
                    f"{max(int(r['precision']) for r in rows if r['arch'] == arch)}")
     for arch in ("pipe", "rpipe"):
         mine = [r for r in rows if r["arch"] == arch]
-        slope, r2 = _fit([int(r["precision"]) for r in mine], [float(r["syn_common_area_um2"]) for r in mine])
+        slope, r2 = _fit([int(r["precision"]) for r in mine], [ctx.v(r["config"], "syn_common_area_um2") for r in mine])
         holds &= slope > 0 and r2 >= 0.98
-        out.append(f"the {arch} configurations grow by {slope:,.0f} um^2 per micro-rotation (straight-line fit, "
-                   f"R^2 {r2:.4f})")
+        out.append(f"the {arch} configurations grow by {num(slope, ',.0f', 'um^2')} per micro-rotation (straight-line "
+                   f"fit, R^2 {num(r2, '.4f')})")
     text = ("At the common clock, " + names(out) + f": a folded core's area does not change with N beyond the "
             f"{thr_area(ctx)} area variation, while each pipeline stage adds its registers and adders.")
     return holds, text, {}
@@ -507,17 +746,19 @@ def _unfold_folded(ctx):
         rows = _unroll_rows(ctx, arch)
         u1 = rows[0]
         best = min(rows, key=lambda r: float(r["time_per_transform_ns"]))
-        tb = float(best["time_per_transform_ns"])
-        tied = [r["unroll"] for r in rows if r is not best and is_tie(float(r["time_per_transform_ns"]), tb, ctx.th.period_pct)]
-        holds &= best is not u1 and not is_tie(tb, float(u1["time_per_transform_ns"]), ctx.th.period_pct) \
-            and float(best["syn_ach_area_um2"]) > float(u1["syn_ach_area_um2"])
-        parts.append(f"{u1['config']}: {ns(float(u1['time_per_transform_ns']))} per transform at UNROLL 1, shortest "
-                     f"{ns(tb)} at UNROLL {best['unroll']} ({pct(100 * (tb / float(u1['time_per_transform_ns']) - 1))}), "
+        tb = ctx.v(best["config"], "time_per_transform_ns")
+        t1 = ctx.v(u1["config"], "time_per_transform_ns")
+        tied = [r["unroll"] for r in rows if r is not best
+                and is_tie(float(r["time_per_transform_ns"]), tb, ctx.th.period_pct)]
+        holds &= (best is not u1 and not is_tie(tb, t1, ctx.th.period_pct)
+                  and float(best["syn_ach_area_um2"]) > float(u1["syn_ach_area_um2"]))
+        parts.append(f"{u1['config']}: {ns(t1)} per transform at UNROLL 1, shortest "
+                     f"{ns(tb)} at UNROLL {best['unroll']} ({pct(100 * (tb / t1 - 1))}), "
                      f"tied within the {thr_period(ctx)} period variation with UNROLL {names(tied)}; area "
-                     f"{area(float(u1['syn_ach_area_um2']))} -> {area(float(best['syn_ach_area_um2']))}")
-    text = ("Unfolding (UNROLL micro-rotations per clock) divides a folded core's II by about UNROLL while the "
-            "chained micro-rotations lengthen the clock period. At each row's achieved clock: " + "; ".join(parts)
-            + ". The time per transform reaches a plateau rather than a single optimum.")
+                     f"{area(ctx.v(u1['config'], 'syn_ach_area_um2'))} -> {area(ctx.v(best['config'], 'syn_ach_area_um2'))}")
+    text = ("Unfolding (UNROLL micro-rotations per clock) divides a folded core's II by about UNROLL while the chained "
+            "micro-rotations lengthen the period. At each row's achieved clock: " + "; ".join(parts)
+            + ". The time per transform reaches a plateau, not a single optimum.")
     return holds, text, {}
 
 
@@ -531,14 +772,16 @@ def _unfold_pipelined(ctx):
         rows = _unroll_rows(ctx, arch)
         u1, u2 = rows[0], rows[1]
         rest = rows[2:]
-        p1, p2 = float(u1["syn_ach_period_ns"]), float(u2["syn_ach_period_ns"])
-        l1, l2 = float(u1["latency_ns"]), float(u2["latency_ns"])
+        p1, p2 = ctx.v(u1["config"], "syn_ach_period_ns"), ctx.v(u2["config"], "syn_ach_period_ns")
+        l1, l2 = ctx.v(u1["config"], "latency_ns"), ctx.v(u2["config"], "latency_ns")
         holds &= (is_tie(p1, p2, ctx.th.period_pct) and l2 < l1 and not is_tie(l1, l2, ctx.th.period_pct)
                   and int(u2["syn_ach_ff"]) < int(u1["syn_ach_ff"])
-                  and all(float(r["time_per_transform_ns"]) > p1 and not is_tie(float(r["time_per_transform_ns"]), p1, ctx.th.period_pct) for r in rest))
+                  and all(float(r["time_per_transform_ns"]) > p1
+                          and not is_tie(float(r["time_per_transform_ns"]), p1, ctx.th.period_pct) for r in rest))
         parts.append(f"{u2['config']} closes at {ns(p2)} against {ns(p1)} for {u1['config']} (a tie), latency "
-                     f"{ns(l1, 1)} -> {ns(l2, 1)}, flip-flops {u1['syn_ach_ff']} -> {u2['syn_ach_ff']}; UNROLL "
-                     f"{names(r['unroll'] for r in rest)} close at {names(ns(float(r['syn_ach_period_ns'])) for r in rest)}")
+                     f"{ns(l1, 1)} -> {ns(l2, 1)}, flip-flops {ctx.s(u1['config'], 'syn_ach_ff')} -> "
+                     f"{ctx.s(u2['config'], 'syn_ach_ff')}; UNROLL {names(r['unroll'] for r in rest)} close at "
+                     f"{names(ns(ctx.v(r['config'], 'syn_ach_period_ns')) for r in rest)}")
     text = ("For the pipelined cores UNROLL is coarser pipelining: II stays 1, and only the stage count and the "
             "clock change. " + "; ".join(parts) + ". A second micro-rotation per stage fits in the period the "
             "multiplier stage or the input path already sets; more do not.")
@@ -556,23 +799,21 @@ def _rotator(ctx):
     parts, holds = [], True
     for r, m in (("rfold14", "fold14"), ("rpipe14", "pipe14")):
         da = 100 * (ctx.v(r, "syn_common_area_um2") / ctx.v(m, "syn_common_area_um2") - 1)
-        e1, e2 = _ratio_line(ctx, r, m, "gls_energy_per_transform_pj"), _ratio_line(ctx, r, m, "pnr_energy_per_transform_pj")
-        dl = int(ctx.row(m)["cyc_latency_cycles"]) - int(ctx.row(r)["cyc_latency_cycles"])
+        e1, e2 = ratio_val(ctx, r, m, "gls_energy_per_transform_pj"), ratio_val(ctx, r, m, "pnr_energy_per_transform_pj")
+        dl = ctx.v(m, "cyc_latency_cycles") - ctx.v(r, "cyc_latency_cycles")
         holds &= (da < 0 and not is_tie(ctx.v(r, "syn_common_area_um2"), ctx.v(m, "syn_common_area_um2"), ctx.th.area_pct)
                   and e1 < 1 and e2 < 1 and dl > 0 and ctx.v(r, "acc_peak_err_pu") <= ctx.v(m, "acc_peak_err_pu")
                   and is_tie(ctx.v(r, "syn_ach_period_ns"), ctx.v(m, "syn_ach_period_ns"), ctx.th.period_pct)
                   and "in2reg" in ctx.row(r)["syn_ach_limiting_class"])
-        parts.append(f"{r} against {m}: area {pct(da)}, latency {dl} cycles shorter, energy per transform x{times(e1)} "
-                     f"post-synthesis and x{times(e2)} post-route (estimates), achieved clock {ns(ctx.v(r, 'syn_ach_period_ns'))} "
-                     f"against {ns(ctx.v(m, 'syn_ach_period_ns'))} (a tie)")
+        parts.append(f"{r} against {m}: area {pct(da)}, latency {cnt(dl, 'cycles')} shorter, energy per transform "
+                     f"x{times(e1)} before and x{times(e2)} after layout (estimates), clock "
+                     f"{ns(ctx.v(r, 'syn_ach_period_ns'))} against {ns(ctx.v(m, 'syn_ach_period_ns'))}, a tie")
     abl = [ctx.row(c) for c in ("rfold14-inputs0", "rpipe14-inputs0")]
     text = ("Rotating the input vector itself instead of a unit vector removes the coefficient datapath and its "
-            "four multipliers. " + "; ".join(parts) + f". At N = 14 the rotator's peak error is no larger than the "
-            f"CORDIC's ({pu(ctx.v('rfold14', 'acc_peak_err_pu'))} against {pu(ctx.v('fold14', 'acc_peak_err_pu'))}). "
-            f"The rotators' clock is limited by the input path through the "
-            f"gain compensation in front of the first register: with every input path declared false, "
-            + names(f"{a['base_config']} closes at {ns(float(a['syn_ach_period_ns']))}" for a in abl)
-            + "; that is another constraint set, not a clock these designs meet with their inputs timed.")
+            "four multipliers. " + "; ".join(parts) + ". The rotators' clock is set by the input path through the "
+            "gain compensation: with every input path untimed, another constraint set, "
+            + names(f"{a['base_config']} closes at {ns(ctx.v(a['config'], 'syn_ach_period_ns'))}" for a in abl)
+            + ".")
     return holds, text, {}
 
 
@@ -581,17 +822,18 @@ def _rotator(ctx):
        "each doubling of the table depth roughly halves the LUT's peak error and grows its table and core area")
 def _depth(ctx):
     rows = sorted((r for r in ctx.manifest() if r["arch"] == "lut"), key=lambda r: int(r["precision"]))
-    errs = [float(r["acc_peak_err_pu"]) for r in rows]
+    errs = [ctx.v(r["config"], "acc_peak_err_pu") for r in rows]
     ratios = [a / b for a, b in zip(errs, errs[1:])]
-    roms = [float(r["syn_common_area_rom_um2"]) for r in rows]
-    cores = [float(r["syn_common_area_um2"]) for r in rows]
-    holds = all(1.8 <= x <= 2.2 for x in ratios) and roms == sorted(roms) and cores == sorted(cores)
+    roms = [ctx.v(r["config"], "syn_common_area_rom_um2") for r in rows]
+    cores = [ctx.v(r["config"], "syn_common_area_um2") for r in rows]
+    holds = (all(1.8 <= x <= 2.2 for x in ratios) and [float(x) for x in roms] == sorted(float(x) for x in roms)
+             and [float(x) for x in cores] == sorted(float(x) for x in cores))
     text = (f"Table depth sets the LUT's error: each doubling of the quarter-wave intervals, from "
             f"{rows[0]['rom_intervals']} to {rows[-1]['rom_intervals']}, divides the peak error by "
-            f"{times(min(ratios))} to {times(max(ratios))} (phase truncation to the table grid dominates), while the "
-            f"two table copies grow from {area(roms[0])} to {area(roms[-1])} and the core from {area(cores[0])} to "
-            f"{area(cores[-1])} at the common clock.")
-    return holds, text, {"ratios": ratios}
+            f"{times(min(ratios, key=float))} to {times(max(ratios, key=float))} (phase truncation to the table grid "
+            f"dominates), while the two table copies grow from {area(roms[0])} to {area(roms[-1])} and the core from "
+            f"{area(cores[0])} to {area(cores[-1])} at the common clock.")
+    return holds, text, {}
 
 
 @claim("tech.iterations", "tech", MEASURED, "rtl_accuracy",
@@ -601,33 +843,41 @@ def _depth(ctx):
 def _iterations(ctx):
     out, holds = [], True
     for arch in ("fold", "rfold"):
-        rows = sorted((r for r in ctx.manifest() if r["arch"] == arch and r["unroll"] == "1"), key=lambda r: int(r["precision"]))
-        errs = [float(r["acc_peak_err_pu"]) for r in rows]
+        rows = sorted((r for r in ctx.manifest() if r["arch"] == arch and r["unroll"] == "1"),
+                      key=lambda r: int(r["precision"]))
+        errs = [ctx.v(r["config"], "acc_peak_err_pu") for r in rows]
         ratios = [a / b for a, b in zip(errs, errs[1:])]
         holds &= all(x > 1 for x in ratios) and ratios[-1] < ratios[0]
-        out.append(f"{arch} N = {rows[0]['precision']} to {rows[-1]['precision']}: factors {', '.join(times(x) for x in ratios)}")
-    lsb = float(ctx.row("fold16")["acc_peak_err_pu"]) / float(ctx.row("fold16")["acc_peak_err_lsb"])
+        out.append(f"{arch} N = {rows[0]['precision']} to {rows[-1]['precision']}: factors "
+                   f"{', '.join(times(x) for x in ratios)}")
+    lsb = ctx.v("fold16", "acc_peak_err_pu") / ctx.v("fold16", "acc_peak_err_lsb")
     text = ("Iteration count, the precision of the angle path: each two more micro-rotations divide the peak error by "
             + "; ".join(out) + f" (the pipelined forms are bit-identical). The factor shrinks because the residual "
             f"angle falls towards the single output rounding, half an output LSB ({pu(lsb / 2)}).")
     return holds, text, {}
 
 
-@claim("tech.wordlength", "tech", PREDICTED, "integer model of the RTL (results/accuracy/word_length_sweep.csv), not RTL simulation",
-       ["results/accuracy/word_length_sweep.csv: config, parameter, title, bits, knee_bits, contract_bits_beyond_knee, is_contract"],
+WORDLENGTH = "results/accuracy/word_length_sweep.csv"
+
+
+@claim("tech.wordlength", "tech", PREDICTED, "acc_model",
+       [WORDLENGTH + ": config, parameter, title, bits, knee_bits, contract_bits_beyond_knee, is_contract"],
        "every contract word length lies at or beyond its knee, so no internal word dominates the error")
 def _wordlength(ctx):
-    rows = [r for r in ctx.csv("results/accuracy/word_length_sweep.csv") if r["is_contract"] == "yes"]
+    rows = [r for r in ctx.csv(WORDLENGTH) if r["is_contract"] == "yes"]
     holds = all(int(r["contract_bits_beyond_knee"]) >= 0 for r in rows)
     text = ("Internal word lengths, from a one-parameter-at-a-time study of the integer model (a prediction, not "
             "an RTL measurement): " + "; ".join(
-                f"{r['config']} {r['title']} {r['bits']} bits, {r['contract_bits_beyond_knee']} beyond the knee at "
-                f"{r['knee_bits']}" for r in rows)
+                f"{r['config']} {r['title']} {ctx.cs(WORDLENGTH, r, 'bits', 'bits')}, "
+                f"{ctx.cs(WORDLENGTH, r, 'contract_bits_beyond_knee')} beyond the knee at "
+                f"{ctx.cs(WORDLENGTH, r, 'knee_bits')}" for r in rows)
             + ". The contract widths do not limit the error; the precision parameters above do.")
     return holds, text, {}
 
 
-# ------------------------------------------------------------ what is not decided
+# ============================================================================
+# What the measurements cannot decide
+# ============================================================================
 
 @claim("lim.ties", "lim", DERIVED, "syn",
        ["results/synth/variation.csv (analysis/thresholds.py)", "results/summary/pareto_*.csv: status",
@@ -639,11 +889,11 @@ def _ties(ctx):
     by_tie = sorted({r["config"] for t in ("pareto_time", "pareto_ii", "pareto_latency") for r in table(ctx, t)
                      if r["status"] in ("front by a tie", "tied with the front")})
     text = (f"Ties. A difference is a tie when it is no larger than the synthesis variation of results/synth/"
-            f"variation.csv: {pct(th.area_pct, 2)} in area ({th.describe('area')}) and {pct(th.period_pct, 2)} in "
-            f"achieved period ({th.describe('period')}). At these thresholds the cheapest qualifying {names(unresolved)} "
-            f"configuration{'s are' if len(unresolved) > 1 else ' is'} not resolved, and the front status of {names(by_tie)} rests on a tie. The thresholds "
-            f"come from few runs; a smaller one would resolve some of these ties, and the build then stops at every "
-            f"claim whose statement changes.")
+            f"variation.csv: {pct(ctx.area_thr, 2)} in area (the spread of the set {th.area_set}) and "
+            f"{pct(ctx.period_thr, 2)} in achieved period (the spread of the {th.period_set}). At these thresholds "
+            f"the cheapest qualifying {names(unresolved)} configuration{'s are' if len(unresolved) > 1 else ' is'} "
+            f"not resolved, and the front status of {names(by_tie)} rests on a tie. A smaller threshold resolves some "
+            f"of these ties, and the build stops at every claim whose statement then changes.")
     return bool(unresolved or by_tie), text, {"unresolved": unresolved, "tie_statuses": by_tie}
 
 
@@ -653,7 +903,7 @@ def _ties(ctx):
        "the measured tool noise")
 def _ladder(ctx):
     rows = ctx.manifest()
-    br = [float(r["syn_ach_bracket_pct"]) for r in rows]
+    br = [ctx.v(r["config"], "syn_ach_bracket_pct") for r in rows]
     five = [ctx.row(c) for c in DEFAULTS_ORDER]
     resolved = []
     for i, a in enumerate(five):
@@ -664,10 +914,10 @@ def _ladder(ctx):
                 resolved.append(f"{b['config']} faster than {a['config']}")
     pairs = len(five) * (len(five) - 1) // 2
     text = (f"Clock resolution. A post-synthesis achieved period is the smallest passing point of a ladder; the "
-            f"true limit lies within a bracket of {pct(min(br))} to {pct(max(br))} below it. After layout the "
-            f"five designs close at {names(f'{r['config']} {ns(float(r['pnr_achieved_period_ns']))}' for r in five)}; "
-            f"allowing for the tool noise results/pnr measured, {len(resolved)} of the {pairs} pairs are ordered "
-            f"({names(resolved)}), and results/pnr calls even these weak because the noise is a lower bound.")
+            f"true limit lies within a bracket of {pct(min(br, key=float))} to {pct(max(br, key=float))} below it. "
+            f"After layout, allowing for the tool noise results/pnr measured, {len(resolved)} of the {pairs} pairs of "
+            f"the five designs are ordered ({names(resolved)}), and results/pnr calls even these weak because the "
+            f"noise is a lower bound.")
     return len(resolved) < pairs, text, {"resolved_pairs": resolved}
 
 
@@ -678,8 +928,11 @@ def _input_path(ctx):
     rows = ctx.manifest()
     dep = [r["config"] for r in rows if float(r["syn_ach_in2reg_slack_at_first_fail_ns"]) <= 0]
     holds = "lut256" in dep and 0 < len(dep) < len(rows)
+    rot1 = [r["config"] for r in rows if r["has_multipliers"] == "no" and r["unroll"] == "1"]
+    shown = ([c for c in dep if c not in rot1] + [f"all {len(rot1)} rotators with UNROLL = 1"]
+             if rot1 and set(rot1) <= set(dep) else dep)
     text = (f"Input timing. In {len(dep)} of the {len(rows)} configurations the input-to-register path fails or "
-            f"has zero slack one ladder step below the achieved period ({names(dep)}), so their achieved clocks, "
+            f"has zero slack one ladder step below the achieved period ({names(shown)}), so their achieved clocks, "
             f"and every time derived from them here, may depend on the input delay the synthesis flow assumes "
             f"(a fixed share of the period). lut256's latency lead in a single loop is among them.")
     return holds, text, {"input_dependent": dep}
@@ -692,17 +945,19 @@ def _input_path(ctx):
 def _estimates(ctx):
     pre = {c: ctx.v(c, "gls_energy_per_transform_pj") for c in DEFAULTS_ORDER}
     post = {c: ctx.v(c, "pnr_energy_per_transform_pj") for c in DEFAULTS_ORDER}
-    order_pre = sorted(pre, key=pre.get)
-    order_post = sorted(post, key=post.get)
+    order_pre = sorted(pre, key=lambda c: float(pre[c]))
+    order_post = sorted(post, key=lambda c: float(post[c]))
     r = [post[c] / pre[c] for c in DEFAULTS_ORDER]
     float_trace = [c for c in DEFAULTS_ORDER if ctx.row(c)["gls_duty_trace"].endswith("trace_float.csv")]
     text = (f"Estimates. Every power and energy number is a tool estimate from simulated switching activity: "
             f"Design Compiler on the pre-layout netlist at the synthesis common clock (results/gls) and PrimePower on "
             f"the routed netlist at the place-and-route common period (results/pnr), both at the slow corner. The "
-            f"post-route energy per transform is {times(min(r))} to {times(max(r))} times the pre-layout one, and both "
-            f"order the five designs {' < '.join(order_post)}. Neither analysis was repeated, so its own variation is "
-            f"not known. The robot-duty inputs of {names(float_trace)} came from the float64 loop, not from their own "
-            f"RTL loop (results/gls).")
+            f"post-route energy per transform is {times(min(r, key=float))} to {times(max(r, key=float))} times the "
+            f"pre-layout one, and both order the five designs {' < '.join(order_post)}. Neither analysis was "
+            f"repeated, so its own variation is not known.")
+    if float_trace:
+        text += (f" The robot-duty inputs of {names(float_trace)} came from the float64 loop, not from their own "
+                 f"RTL loop (results/gls).")
     return order_pre == order_post, text, {"order": order_post}
 
 
@@ -711,13 +966,14 @@ def _estimates(ctx):
        "the robot loop exercises a small part of the input word")
 def _scope(ctx):
     c = ctx.csv("results/robot/cores.csv")
-    fwd = max(int(r["fwd_input_peak_code"]) for r in c)
-    inv = max(int(r["inv_input_peak_code"]) for r in c)
+    fwd = max((ctx.cv("results/robot/cores.csv", r, "fwd_input_peak_code") for r in c), key=float)
+    inv = max((ctx.cv("results/robot/cores.csv", r, "inv_input_peak_code") for r in c), key=float)
     full = 2 ** 15
     text = (f"Scope. One library corner (the slow corner named in every stage above), one educational standard-cell "
-            f"library, one robot trajectory and one load: the largest forward input code was {fwd:,} and the largest inverse input code {inv:,} of "
-            f"{full:,} ({pct(100 * fwd / full)} and {pct(100 * inv / full)} of the signed 16-bit range), so the "
-            f"finding that the choice of core does not change the tracking holds for this load only.")
+            f"library, one robot trajectory and one load: the largest forward input code was {cnt(fwd)} and the "
+            f"largest inverse input code {cnt(inv)} of {full:,} ({pct(100 * fwd / full)} and {pct(100 * inv / full)} "
+            f"of the signed 16-bit range), so the finding that the choice of core does not change the tracking holds "
+            f"for this load only.")
     return fwd < full / 2, text, {}
 
 
@@ -732,3 +988,9 @@ def stale_inputs_claim(rows: list[dict]) -> str:
     return ("Some tracks recorded other tracks' files with hashes that differ from the files as they are now, so "
             "their own reports were built from older inputs (the joined values are not affected: every track "
             "measured the same RTL): " + "; ".join(f"{k}: {names(sorted(v))}" for k, v in sorted(by.items())) + ".")
+
+
+# The report's own claims (answer, architecture, verification, accuracy,
+# cycles, cost, layout, robot, related work, reproduction, tables) are in
+# report/claims_report.py; importing it registers them here.
+from report import claims_report  # noqa: E402,F401
