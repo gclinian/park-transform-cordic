@@ -58,7 +58,7 @@ ROTATOR_PAIRS = (("fold14", "rfold14"), ("pipe14", "rpipe14"))
 PART_ORDER = ("multipliers", "datapath_sums", "result_logic", "input_logic", "rotation_logic", "other_logic",
               "datapath_registers", "result_register", "rotation_registers", "other_registers", "clock_net")
 # Synthesis tables whose rows describe the configurations this track measures.
-SYNTH_TABLES = ("performance.csv", "achieved_clock_ablation.csv", "rtl_sources.csv")
+SYNTH_TABLES = ("performance.csv", "achieved_clock_ablation.csv", "rtl_sources.csv", "variation.csv")
 
 
 def fnum(text: str | float | None, digits: int = 2) -> str:
@@ -383,6 +383,14 @@ def synth_clocks(revision_ok: bool) -> dict[str, dict]:
     return out
 
 
+def synth_variation(revision_ok: bool) -> dict[str, str]:
+    """The tie thresholds of results/synth/variation.csv (largest spread
+    between synthesis runs that should be equal), per quantity, in %."""
+    if not revision_ok:
+        return {}
+    return {r["quantity"]: r["threshold_pct"] for r in glslib.read_csv(glslib.SYNTH_RESULTS / "variation.csv")}
+
+
 def energy_area_time_rows(res: Results, clocks: dict[str, dict]) -> list[dict]:
     rows = []
     for config in res.configs:
@@ -446,6 +454,7 @@ def main() -> None:
             "every campaign of results/synth synthesised the RTL of the measured netlists"
             if revision["same_rtl"] else
             "results/synth describes other RTL; its achieved clocks are left out of energy_area_time.csv")},
+        "synth_variation_threshold_pct": synth_variation(revision["same_rtl"]),
         "current_rtl_equals_measured": glslib.current_rtl() == measured,
         "earlier_revision": {"commit": EARLIER_REVISION, "read": earlier is not None,
                              "files": "results/gls/power.csv, block_energy.csv, datapath_inputs.csv"},

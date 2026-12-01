@@ -53,6 +53,11 @@ def number(text: str | float, digits: int = 1) -> str:
     return f"{float(text):,.{digits}f}"
 
 
+def signed(text: str, digits: int = 1) -> str:
+    """A percentage from a table with its sign: "2.5" -> "+2.5"."""
+    return f"{float(text):+.{digits}f}"
+
+
 def pct(new: float, old: float, digits: int = 1) -> str:
     return f"{100 * (new - old) / old:+.{digits}f} %"
 
@@ -410,7 +415,10 @@ def timing_section(period_ns: float) -> str:
 the unchanged testbench, netlist and cell models plus `syn/gls/gls_clock.sv`,
 a second top-level module that forces `tb_park_core.clk` to a clock of
 `+period_ps`, with `vcs -sdf max:tb_park_core.dut:park_core.sdf +neg_tchk
--negdelay`. Command protocol, event stream, edge convention, scoreboard and
+-negdelay`. It also holds the testbench's in_ready probe off: the probe
+inverts `in_valid` for 1 ns from every falling edge, which under a clock
+shorter than 2 ns spans the next rising edge (the functional runs of
+section 2 keep it). Command protocol, event stream, edge convention, scoreboard and
 the RTL comparison are those of section 2; the stimulus is the protocol
 scenario followed by both random parts in one run. A run passes when the
 scoreboard finds nothing wrong, its events equal the RTL run's, and no timing
@@ -848,6 +856,17 @@ def mechanism_notes(archs: list[str], hold: dict[tuple[str, str], dict], measure
 # Hold, rotators, energy against area and time
 # --------------------------------------------------------------------------
 
+def variation_note() -> str:
+    """The synthesis area variation the area costs must be read against."""
+    record = json.loads((R / "compare_record.json").read_text())
+    area = record.get("synth_variation_threshold_pct", {}).get("area_um2")
+    if not area:
+        return ""
+    return (f"; each setting is one synthesis run, and runs that should be equal differ by up to {area} % in "
+            "area (`results/synth/variation.csv`), so the area and leakage differences are single samples, "
+            "while the added cells per held bit are structural")
+
+
 def above_idle_text(config: str, reference: str) -> str:
     """Where the datapath's dynamic energy per transform above its duty level
     (the rule's data-dependent part) differs between ``config`` and
@@ -897,7 +916,7 @@ def hold_section() -> str:
         rate = rates.get("fold14")
         duty_text = (f"At the robot duty the hold makes the average power {'higher' if v('fold14', 'duty_uw', 'hold1_minus_hold0') > 0 else 'lower'}: "
                      f"{v('fold14', 'duty_uw', 'hold_coef_1'):,.1f} against {v('fold14', 'duty_uw', 'hold_coef_0'):,.1f} uW "
-                     f"({hold['fold14', 'duty_uw']['change_pct']} %). Two transforms per 100 us tick save about "
+                     f"({signed(hold['fold14', 'duty_uw']['change_pct'])} %). Two transforms per 100 us tick save about "
                      f"{2 * -v('fold14', 'dynamic_pj', 'hold1_minus_hold0') / 100:.2f} uW, while the added cells "
                      f"leak {v('fold14', 'duty_leakage_uw', 'hold1_minus_hold0'):+.1f} uW and the dynamic power at the "
                      f"duty changes by {v('fold14', 'duty_dynamic_uw', 'hold1_minus_hold0'):+.1f} uW. ")
@@ -909,22 +928,22 @@ def hold_section() -> str:
         findings.append(
             f"* **fold14, measured.** The hold cuts the coefficient-input toggles from "
             f"{v('fold14', 'coef_toggles', 'hold_coef_0'):.1f} to {v('fold14', 'coef_toggles', 'hold_coef_1'):.1f} "
-            f"per transform ({hold['fold14', 'coef_toggles']['change_pct']} %), the datapath's energy from "
+            f"per transform ({signed(hold['fold14', 'coef_toggles']['change_pct'])} %), the datapath's energy from "
             f"{v('fold14', 'datapath_pj', 'hold_coef_0'):.2f} to {v('fold14', 'datapath_pj', 'hold_coef_1'):.2f} pJ "
-            f"per transform ({dp_saved:.2f} pJ less, {hold['fold14', 'datapath_pj']['change_pct']} %; the "
+            f"per transform ({dp_saved:.2f} pJ less, {signed(hold['fold14', 'datapath_pj']['change_pct'])} %; the "
             f"multipliers alone {-v('fold14', 'multipliers_pj', 'hold1_minus_hold0'):.2f} pJ less) and the core's "
             f"total from {v('fold14', 'total_pj', 'hold_coef_0'):.2f} to {v('fold14', 'total_pj', 'hold_coef_1'):.2f} pJ "
-            f"({saved:.2f} pJ less, {hold['fold14', 'total_pj']['change_pct']} %). The register itself "
+            f"({saved:.2f} pJ less, {signed(hold['fold14', 'total_pj']['change_pct'])} %). The register itself "
             f"costs about the same either way ({v('fold14', 'result_register_pj', 'hold_coef_0'):.2f} against "
             f"{v('fold14', 'result_register_pj', 'hold_coef_1'):.2f} pJ); the saving is downstream of it. Without "
             f"the hold the core's own outputs `u`, `v` also follow the intermediate states, because the "
             f"datapath's output register loads its sums on every edge "
             f"({v('fold14', 'output_toggles', 'hold_coef_0'):.1f} toggles per transform against "
             f"{v('fold14', 'output_toggles', 'hold_coef_1'):.1f}). The hold costs {area:+.2f} um^2 of cell area at "
-            f"the common clock ({hold['fold14', 'area_um2']['change_pct']} %, "
+            f"the common clock ({signed(hold['fold14', 'area_um2']['change_pct'])} %, "
             f"{v('fold14', 'cells', 'hold1_minus_hold0'):+.0f} cells, the same "
             f"{v('fold14', 'ff', 'hold_coef_1'):.0f} flip-flops: the library has no enable flip-flop, so each held "
-            "bit gets a recirculating multiplexer, `results/synth/hold.csv`). " + duty_text)
+            "bit gets a recirculating multiplexer, `results/synth/hold.csv`)" + variation_note() + ". " + duty_text)
         this = {r["key"]: r for r in prediction if r["revision"] == "this"}
         earlier = {r["key"]: r for r in prediction if r["revision"] != "this"}
         if this:
@@ -966,12 +985,12 @@ def hold_section() -> str:
             f"{v('rfold14', 'output_toggles', 'hold_coef_0'):.1f} to "
             f"{v('rfold14', 'output_toggles', 'hold_coef_1'):.1f} per transform and the energy per transform "
             f"from {v('rfold14', 'total_pj', 'hold_coef_0'):.2f} to {v('rfold14', 'total_pj', 'hold_coef_1'):.2f} pJ "
-            f"({saved:.2f} pJ less, {hold['rfold14', 'total_pj']['change_pct']} %) for "
-            f"{v('rfold14', 'area_um2', 'hold1_minus_hold0'):+.2f} um^2 ({hold['rfold14', 'area_um2']['change_pct']} %). "
+            f"({saved:.2f} pJ less, {signed(hold['rfold14', 'total_pj']['change_pct'])} %) for "
+            f"{v('rfold14', 'area_um2', 'hold1_minus_hold0'):+.2f} um^2 ({signed(hold['rfold14', 'area_um2']['change_pct'])} %). "
             f"Within the core it {worth} ({energy_pct:.1f} % against {area_pct:.1f} %), and at the robot duty "
             f"the average power is {'lower' if duty_change < 0 else 'higher'} with it "
             f"({v('rfold14', 'duty_uw', 'hold_coef_1'):,.1f} against {v('rfold14', 'duty_uw', 'hold_coef_0'):,.1f} uW, "
-            f"{hold['rfold14', 'duty_uw']['change_pct']} %), so "
+            f"{signed(hold['rfold14', 'duty_uw']['change_pct'])} %), so "
             + ("it costs no power at either rate measured: here the hold is worth its 0.3 % of area, but its "
                "benefit inside the core is small, because nothing in the core multiplies the held values. "
                if duty_change <= 0 else
