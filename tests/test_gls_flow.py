@@ -564,6 +564,18 @@ def test_the_library_forward_saif_reaches_the_simulator_only_with_a_saif_window(
     assert 'if ($value$plusargs("lib_saif=%s", lib_saif_path))' in body
 
 
+def test_the_rotation_loop_is_taken_before_the_input_logic():
+    """A folded core's rotation registers load either a new request or the
+    next rotation state; the multiplexers that choose are in the fan-out of
+    the pins as well, and must count as rotation logic in every architecture."""
+    tcl = (ROOT / "syn" / "gls" / "dc_power.tcl").read_text()
+    order = [line.split()[1] for line in tcl.splitlines() if line.startswith("take_part ")]
+    assert order[:6] == ["multipliers", "datapath_sums", "result_logic", "rotation_logic", "input_logic",
+                         "rotation_logic"]
+    assert "set rotation_loop [remove_from_collection -intersect $rotation_fanin $rotation_fanout]" in tcl
+    assert "lset PARTS $index" in tcl       # a second take adds to the same part
+
+
 WIRE_LOAD = """Wire load model:   ForQA
 Slope          :   30.2854
 

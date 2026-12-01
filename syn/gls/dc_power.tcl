@@ -24,10 +24,19 @@
 #   result_logic     fan-in of the register after the rotation (out_cos,
 #                    out_sin and their aligned copies; a rotator's u, v):
 #                    post-rotation and, where it holds, its multiplexers
-#   input_logic      fan-out of the x, y and theta pins: ROMs, z0 and
-#                    quadrant, a rotator's gain multipliers and quarter turn,
-#                    the load multiplexers of the first registers
-#   rotation_logic   fan-in of the rotation registers: the micro-rotation chain
+#   rotation_logic   first the rotation loop: the fan-in of the rotation
+#                    registers that is also in their fan-out, i.e. the
+#                    micro-rotation chain and, in a folded core, the
+#                    multiplexers that load either the next rotation state or
+#                    a new request (they are in the fan-out of the pins too,
+#                    and would otherwise count as input logic in a folded
+#                    rotator, whose rotation registers load the scaled input,
+#                    but as rotation logic in a folded engine)
+#   input_logic      fan-out of the x, y and theta pins up to the first
+#                    registers: ROMs, z0 and quadrant, a rotator's gain
+#                    multipliers and quarter turn
+#   rotation_logic   then the rest of the rotation registers' fan-in (a
+#                    pipelined core's stage logic fed by other registers)
 #   other_logic      the rest (control)
 # and the flip-flops by name: datapath_registers (u_dp), result_register,
 # rotation_registers, other_registers (control, held and pipeline copies of
@@ -149,7 +158,8 @@ set leaf_cells [get_cells -hierarchical -filter "is_hierarchical==false"]
 set flops_left [filter_collection $leaf_cells "is_sequential==true"]
 set logic_left [filter_collection $leaf_cells "is_sequential!=true"]
 set PARTS {}
-# Take the cells of $cells that no earlier part took, as part $label.
+# Take the cells of $cells that no earlier part took, as part $label (added
+# to that part when an earlier call created it).
 proc take_part {label kind cells} {
     global PARTS flops_left logic_left
     set pool [expr {$kind eq "flip-flops" ? "flops_left" : "logic_left"}]
@@ -159,18 +169,35 @@ proc take_part {label kind cells} {
         set mine [remove_from_collection -intersect $left $cells]
         set left [remove_from_collection $left $mine]
     }
-    lappend PARTS [list $label $kind $mine]
+    set index [lsearch -index 0 -exact $PARTS $label]
+    if {$index < 0} {
+        lappend PARTS [list $label $kind $mine]
+    } else {
+        set earlier [lindex $PARTS $index 2]
+        set merged [expr {[sizeof_collection $earlier] == 0 ? $mine :
+                          [add_to_collection -unique $earlier $mine]}]
+        lset PARTS $index [list $label $kind $merged]
+    }
 }
 set dp_products [flops_matching {u_dp/p_*_reg*}]
 set dp_outputs  [flops_matching {u_dp/u_reg* u_dp/v_reg*}]
 set result_regs [flops_matching {*u_trig/out_cos_reg* *u_trig/out_sin_reg* *u_trig/out_mode_reg*
                                  *u_trig/out_x_reg* *u_trig/out_y_reg* *u_rot/u_reg* *u_rot/v_reg*}]
 set rotation_regs [flops_matching {*u_*/rot*_reg*}]
+set rotation_fanin [fanin_logic [data_pins $rotation_regs]]
+set rotation_loop {}
+if {[sizeof_collection $rotation_fanin] > 0} {
+    set rotation_fanout [fanout_logic [get_pins -of_objects $rotation_regs -filter "pin_direction==out"]]
+    if {[sizeof_collection $rotation_fanout] > 0} {
+        set rotation_loop [remove_from_collection -intersect $rotation_fanin $rotation_fanout]
+    }
+}
 take_part multipliers    logic [fanin_logic [data_pins $dp_products] u_dp/]
 take_part datapath_sums  logic [fanin_logic [data_pins $dp_outputs]]
 take_part result_logic   logic [fanin_logic [data_pins $result_regs]]
+take_part rotation_logic logic $rotation_loop
 take_part input_logic    logic [fanout_logic [get_ports -quiet {x[*] y[*] theta[*]}]]
-take_part rotation_logic logic [fanin_logic [data_pins $rotation_regs]]
+take_part rotation_logic logic $rotation_fanin
 take_part other_logic    logic $logic_left
 take_part datapath_registers flip-flops [flops_matching {u_dp/*}]
 take_part result_register    flip-flops $result_regs
