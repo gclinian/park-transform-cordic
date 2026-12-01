@@ -73,8 +73,8 @@ RAW_REPORTS = {
            "global_timing_fast.rpt", "timing_min_fast.rpt", "annotation_fast.rpt", "timing_groups.rpt",
            "run_info.txt"],
     # PrimePower on the routed netlist with the stream's switching activity (pnr/power_pnr.py)
-    "power": ["power.rpt", "power_hier.rpt", "activity.rpt", "units.rpt", "licenses.rpt", "run_info.txt",
-              "window.json"],
+    "power": ["power.rpt", "power_hier.rpt", "activity.rpt", "units.rpt", "licenses.rpt", "port_nets.rpt",
+              "run_info.txt", "window.json"],
 }
 # Long reports of which only the summary at the end is committed.
 # Block names of the synthesis parser -> the names used here (layout.block_of).
@@ -1107,10 +1107,19 @@ def summarize(run_dir: Path, campaign: str, manifest: dict) -> dict:
     stages, limit = failing_stage_columns(report(run_dir, "pt", "constraints.rpt"))
     row.update({"failing_stages": stages, "limiting_stage": limit})
     # added with the verification of the five-design round: verify_lvs's
-    # minimum-area errors and the I/O pin shape
+    # minimum-area errors, the I/O pin shape, and the clock root (the net from
+    # the ideal clk port to the first clock-tree buffers or flip-flops)
     row.update({
         "lvs_area_errors": lvs["area_errors"] if lvs["area_errors"] is not None else "",
         "pin_width_um": icc_info.get("pin_width_um", ""), "pin_depth_um": icc_info.get("pin_depth_um", ""),
+        "clock_root_net_cap_ff": opt(float(pt_info["clock_root_net_cap_ff"]), "{:.1f}")
+        if "clock_root_net_cap_ff" in pt_info else "",
+        "clock_root_net_wire_cap_ff": opt(float(pt_info["clock_root_net_wire_cap_ff"]), "{:.1f}")
+        if "clock_root_net_wire_cap_ff" in pt_info else "",
+        "clock_root_net_loads": pt_info.get("clock_root_net_loads", ""),
+        "clock_root_net_flip_flops": pt_info.get("clock_root_net_flip_flops", ""),
+        "clock_port_driving_cell": (pt_info["clock_port_driving_cell"] or "none (ideal source)")
+        if "clock_port_driving_cell" in pt_info else "",
     })
     return row
 
