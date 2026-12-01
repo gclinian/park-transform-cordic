@@ -149,7 +149,7 @@ def draw_unroll():
              f"C = {cfg.rotation_cycles} rotation stages, latency C+4 = {cfg.latency}, "
              f"II {cfg.ii}; between two registers: {longest}.\nRegisters declared: "
              f"{bits['rotation']} b rotation state and coefficients + {bits['alignment']} b "
-             "alignment (tag and valid)",
+             f"alignment (q, mode, x, y) + {bits['valid']} b valid",
              ha="left", va="top", color=sc.NOTE_INK)
         rows.append(y)
 

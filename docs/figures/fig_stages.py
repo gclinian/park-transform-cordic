@@ -164,21 +164,24 @@ def pipe_register_bits(cfg: Config) -> dict[str, int]:
     """Flip-flop bits declared by trig_cordic_pipe, grouped by role.
 
     rotation   z in P0, x/y/z in P1 .. P(C-1), x/y in PC, cos/sin in P(C+1)
-    alignment  tag (q, mode, x, y) + vld in P0 .. PC, mode/x/y + valid in P(C+1)
+    alignment  tag (q, mode, x, y) in P0 .. PC, mode/x/y in P(C+1)
+    valid      vld in P0 .. PC, out_valid in P(C+1)
 
     These are design counts from the register declarations; synthesis may
     remove bits that turn out constant (for example P1's x after step 0).
+    Alignment and valid are counted apart, as in register_bits.
     """
     c = cfg.rotation_cycles
     rotation = ZW + (c - 1) * (2 * XW + ZW) + 2 * XW + 2 * CW
-    alignment = (c + 1) * (TAG_BITS + 1) + (TAG_BITS - 2) + 1
-    return {"rotation": rotation, "alignment": alignment}
+    alignment = (c + 1) * TAG_BITS + (TAG_BITS - 2)
+    return {"rotation": rotation, "alignment": alignment, "valid": c + 2}
 
 
 def folded_alignment_bits() -> dict[str, int]:
     """Alignment bits declared by trig_cordic_folded: the held copy of the tag
-    (q, mode, x, y) and, in the coefficient register, mode/x/y + out_valid."""
-    return {"held": TAG_BITS, "output": (TAG_BITS - 2) + 1}
+    (q, mode, x, y) and, in the coefficient register, mode/x/y (its out_valid
+    is a valid flag, counted apart)."""
+    return {"held": TAG_BITS, "output": TAG_BITS - 2}
 
 
 def rot_pipe_register_bits(cfg: Config) -> dict[str, int]:
@@ -235,9 +238,7 @@ def register_bits(cfg: Config) -> dict[str, int]:
     elif cfg.arch == "pipe":
         p = pipe_register_bits(cfg)
         bits = {"state_b": p["rotation"] - 2 * CW, "result_b": 2 * CW,
-                "alignment_b": (c + 1) * TAG_BITS + TAG_BITS - 2, "control_b": 0,
-                "valid_b": c + 2}
-        assert bits["alignment_b"] + bits["valid_b"] == p["alignment"], cfg
+                "alignment_b": p["alignment"], "control_b": 0, "valid_b": p["valid"]}
     else:
         r = rot_pipe_register_bits(cfg)
         bits = {"state_b": r["rotation"], "result_b": r["output"], "alignment_b": 0,

@@ -4,7 +4,9 @@ multiplier-free Park cores, drawn for rfold14 and rpipe14.
 
 A rotation-mode CORDIC turns the input vector (x, y) itself by +theta
 (inverse) or -theta (forward); the CORDIC gain is removed in pre by the
-constant X0[N].  Blocks, register names and word formats follow
+constant X0[N].  rot_scale adds the rounding bias of that product inside the
+same sum (its sign term taken from the input), so pre draws one block per
+component: x * X0[N] + bias, shifted once to Q3.22.  Blocks, register names and word formats follow
 rtl/rot_common.sv, rtl/park_rot_folded.sv and rtl/park_rot_pipe.sv; widths
 come from parkfx.fixed, stage names and load edges from fig_stages.
 """
@@ -25,6 +27,8 @@ from schematic import (PIN_X, bus_width, dot, input_pin, net_label, register, sc
 RFOLD_CFG = Config("rfold", n_iter=14)
 RPIPE_CFG = Config("rpipe", n_iter=14)
 GAIN_PRODUCT_BITS = W + XW          # x * X0[N] at full width (rot_common GPW)
+GAIN_SUM_BITS = GAIN_PRODUCT_BITS + 1   # rot_scale's biased sum, one bit wider
+GAIN_SHIFT = F + XF - RF            # its arithmetic shift to Q3.22
 
 
 def gain_note(cfg: Config) -> str:
@@ -32,14 +36,15 @@ def gain_note(cfg: Config) -> str:
     x0 = cordic_x0(n)
     return (f"X0[{n}] = {x0} = round(2$^{{{XF}}}$ / K$_{{{n}}}$) "
             f"≈ {x0 / 2 ** XF:.4f} · 2$^{{{XF}}}$; "
-            "each × X0[N] multiplies by this constant (shifts and adds after synthesis),")
+            "each × X0[N] multiplies by this constant (shifts and adds after synthesis);")
 
 
 def rot_pre(ax, *, y_theta=86.5, y_mode=83.0, y_x=76.5, y_y=70.5, y_out=78.0):
     """pre of rot_common (rot_init), combinational, between the input pins and
     the first register: rotation angle, quadrant and residual phase, the two
-    gain-constant multiplications with one rounding each, and the quarter
-    turn.  Returns the x at which the 74-bit start state (x0, y0, z0) leaves
+    gain-constant multiplications (rot_scale: the product and the rounding
+    bias 2^(shift-1) - sign in one sum, then one arithmetic shift), and the
+    quarter turn.  Returns the x at which the 74-bit start state (x0, y0, z0) leaves
     the merge bar, at height y_out."""
     region = sc.block(ax, 8.2, 66.8, 27.7, 24.2, rounded=False, dashed=True, zorder=1)
     text(ax, region.l + 0.6, region.t - 0.5, "pre (rot_init), combinational", ha="left",
@@ -57,15 +62,15 @@ def rot_pre(ax, *, y_theta=86.5, y_mode=83.0, y_x=76.5, y_y=70.5, y_out=78.0):
     wire(ax, [ang.right(), split.left()])
     bus_width(ax, 18.65, ang.cy, A_BITS)
 
-    # Gain: both components times the constant X0[N], full product, one rounding.
+    # Gain: both components times the constant X0[N]; the rounding bias joins
+    # the same sum (rot_scale), so product and rounding are one block.
     rounded = {}
     for name, yy in (("x", y_x), ("y", y_y)):
-        mul = sc.block(ax, 8.8, yy - 2.0, 6.2, 4.0, "× X0[N]")
-        wire(ax, [(PIN_X, yy), mul.left()])
-        rnd = sc.block(ax, 17.6, yy - 2.0, 6.0, 4.0, f"rha(·, {F + XF - RF})\n→ Q{RW - RF}.{RF}")
-        wire(ax, [mul.right(), rnd.left()])
-        bus_width(ax, 15.85, yy, GAIN_PRODUCT_BITS, side=1 if name == "x" else -1)
-        rounded[name] = rnd
+        rounded[name] = sc.block(
+            ax, 8.8, yy - 2.0, 14.8, 4.0,
+            f"{name} · X0[N] + 2$^{{{GAIN_SHIFT - 1}}}$ − {name}[{W - 1}]\n"
+            f"{GAIN_SUM_BITS} b, >>> {GAIN_SHIFT} → Q{RW - RF}.{RF}")
+        wire(ax, [(PIN_X, yy), rounded[name].left()])
 
     turn = sc.block(ax, 26.0, 67.6, 8.8, 10.8,
                     "q · 90° turn\nq=0 ( xs,  ys)\nq=1 (−ys,  xs)\nq=2 (−xs, −ys)\nq=3 ( ys, −xs)")
@@ -220,14 +225,14 @@ def draw_rot_folded_core():
     last = sc.legend(ax, 0.8, 19.0, ("reg", "reset", "comb", "shared", "stage"))
     sc.notes(ax, 0.8, last - 1.8, [
         gain_note(cfg),
-        f"with the full {GAIN_PRODUCT_BITS}-bit product rounded once.  Nothing travels beside the "
-        "rotation: x, y are the data being rotated and mode",
-        "only steers pre, so there is no held copy and no alignment register.  park_core still "
-        "instantiates u_dp with constant",
+        f"the rounding bias joins the same {GAIN_SUM_BITS}-bit sum (its sign term from x, not from "
+        "the product), then one shift.  x, y are the data",
+        "being rotated and mode only steers pre: no held copy, no alignment register.  park_core "
+        "still instantiates u_dp with constant",
         "inputs; it idles and synthesis removes it.  HOLD_COEF = 1 (drawn): done enables u and v, "
-        "which hold the result between",
-        f"results; HOLD_COEF = 0 loads them on every edge.  Rotation x, y signed Q{RW - RF}.{RF} "
-        f"({RW} b): the rotated vector reaches norm 2√2."])
+        "which hold the result between results;",
+        f"HOLD_COEF = 0 loads them on every edge.  Rotation x, y signed Q{RW - RF}.{RF} ({RW} b): "
+        "the rotated vector reaches norm 2√2."])
     return fig
 
 
@@ -323,17 +328,19 @@ def draw_rot_pipe_core():
          f"x, y, z in R0 … R({k}−1), x, y in R{k}: {bits['rotation']} b\n"
          f"u, v in R({k}+1): {bits['output']} b;  vld, valid: {bits['valid']} b\n"
          f"alignment registers: none;  total {total} b\n"
-         f"(pipe{n}: {sum(pipe_bits.values())} b, {pipe_bits['alignment']} b of them alignment)",
+         f"(pipe{n}'s engine: {sum(pipe_bits.values())} b, of them\n"
+         f"{pipe_bits['alignment']} b alignment and {pipe_bits['valid']} b valid)",
          ha="left", va="top", color=sc.NOTE_INK)
 
     last = sc.legend(ax, 0.8, 23.0, ("reg", "reset", "comb", "stage"))
     sc.notes(ax, 0.8, last - 1.8, [
         gain_note(cfg),
-        f"with the full {GAIN_PRODUCT_BITS}-bit product rounded once.  R0 stores x, y and z: the "
-        "start vector is the scaled input (P0 of the",
-        f"pipelined CORDIC stores only z, its start vector being constant).  R{k} drops z, "
-        "which post does not read.  Every stage carries",
-        "vld and nothing else: x, y are the data being rotated and mode only steers pre.  "
-        "park_core still instantiates u_dp with",
-        "constant inputs; it idles and synthesis removes it."])
+        f"the rounding bias joins the same {GAIN_SUM_BITS}-bit sum (its sign term from x, not from "
+        "the product), then one shift.  R0 stores x, y",
+        "and z: the start vector is the scaled input (P0 of the pipelined CORDIC stores only z, its "
+        "start vector being constant).",
+        f"R{k} drops z, which post does not read.  Every stage carries vld and nothing else: x, y "
+        "are the data being rotated and mode",
+        "only steers pre.  park_core still instantiates u_dp with constant inputs; it idles and "
+        "synthesis removes it."])
     return fig

@@ -481,6 +481,48 @@ def test_overview_without_numbers_says_why(tmp_path, variant):
         plt.close(fig)
 
 
+def test_alignment_and_valid_are_counted_apart_in_every_figure():
+    """The register split of register_bits.csv (alignment_b, valid_b) is what the
+    pipelined CORDIC, rotator and UNROLL figures print."""
+    from fig_cores import draw_pipe_core
+    from fig_rotators import draw_rot_pipe_core
+    from fig_unroll import draw_unroll
+    pipe, pipe2 = register_bits(Config.from_name("pipe14")), register_bits(
+        Config.from_name("pipe14u2"))
+    for draw, wanted in ((draw_pipe_core, [f"= {pipe['alignment_b']} b",
+                                           f"= {pipe['valid_b']} b"]),
+                         (draw_rot_pipe_core, [f"{pipe['alignment_b']} b alignment and "
+                                               f"{pipe['valid_b']} b valid"]),
+                         (draw_unroll, [f"{pipe['alignment_b']} b alignment (q, mode, x, y) + "
+                                        f"{pipe['valid_b']} b valid",
+                                        f"{pipe2['alignment_b']} b alignment (q, mode, x, y) + "
+                                        f"{pipe2['valid_b']} b valid"])):
+        fig = draw()
+        try:
+            flat = " ".join(_texts(fig).split())
+            for w in wanted:
+                assert w in flat, (draw.__name__, w)
+            total = pipe["alignment_b"] + pipe["valid_b"]
+            assert f"{total} b" not in flat, draw.__name__          # the old mixed count
+        finally:
+            plt.close(fig)
+
+
+def test_rotator_pre_draws_the_bias_inside_the_constant_multiplication():
+    """rtl/rot_common.sv rot_scale: v * X0[N] + 2^13 - v[15] in one 41-bit sum,
+    then >>> 14; no separate rounding block after a finished product."""
+    from fig_rotators import draw_rot_folded_core, draw_rot_pipe_core
+    for draw in (draw_rot_folded_core, draw_rot_pipe_core):
+        fig = draw()
+        try:
+            texts = _texts(fig)
+            assert "x · X0[N] + 2$^{13}$ − x[15]" in texts and "y · X0[N] + 2$^{13}$ − y[15]" in texts
+            assert "41 b, >>> 14 → Q3.22" in texts
+            assert "rha(·, 14)" not in texts and "× X0[N]" not in texts.replace("each × X0[N]", "")
+        finally:
+            plt.close(fig)
+
+
 def test_structural_figures_pass_the_layout_check_and_are_committed_current(tmp_path):
     """Every figure that depends only on the RTL contract renders without a
     layout problem and byte-identical to its committed SVG; the overview,

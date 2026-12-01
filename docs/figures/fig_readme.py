@@ -10,7 +10,7 @@ from pathlib import Path
 
 from fig_measured import (AREA_PAIRS, CURRENT, OVERVIEW_CONFIGS, PNR_ACHIEVED, SYNTH_RTL,
                           SYNTH_SUMMARY, TESTS_VERSIONS)
-from fig_rotators import GAIN_PRODUCT_BITS
+from fig_rotators import GAIN_SHIFT, GAIN_SUM_BITS
 from fig_stages import DATAPATH_BITS, REGISTER_FIELDS, register_bits
 from layout_check import ARROW_CLEARANCE_IN, MIN_PRINTED_PT, PAGE_WIDTH_IN
 from parkfx.config import Config
@@ -78,8 +78,9 @@ def figure_rows(names: list[str]) -> list[dict]:
         "rot_folded_core": (
             "Folded rotator (ARCH 3, park_rot_folded) at rfold14: pre between the pins and rot "
             "(rotation angle +theta or -theta by mode, quadrant and residual phase, x and y each "
-            f"times the constant X0[14] with the {GAIN_PRODUCT_BITS}-bit product rounded once to "
-            "Q3.22, the quarter turn), the shared 25-bit micro-rotation fed back into rot (x, y, "
+            "times the constant X0[14] with the rounding bias in the same "
+            f"{GAIN_SUM_BITS}-bit sum and one shift by {GAIN_SHIFT} to Q3.22 (rot_scale), the "
+            "quarter turn), the shared 25-bit micro-rotation fed back into rot (x, y, "
             "z), cnt/busy/done, post (one rounding to Q2.14 and saturation) and the u, v output "
             "register with done as its load enable; no multiplier datapath and no alignment "
             f"register (latency N+2 = {rfold.latency}, II N+1 = {rfold.ii})."),
@@ -87,7 +88,8 @@ def figure_rows(names: list[str]) -> list[dict]:
             "Pipelined rotator (ARCH 4, park_rot_pipe) at rpipe14: the same pre into R0 (x, y, z), "
             "micro-rotations with constant shifts between R0 ... RN, RN without z, post into "
             f"R(N+1) (u, v); valid flags only. {rpipe_bits} declared register bits against "
-            f"{pipe_bits} for pipe14's engine (latency N+2 = {rpipe.latency}, II {rpipe.ii})."),
+            f"{pipe_bits} for pipe14's engine, alignment and valid counted apart as in "
+            f"register_bits.csv (latency N+2 = {rpipe.latency}, II {rpipe.ii})."),
         "cordic_unroll": (
             "UNROLL = 2 against 1 at N = 14. Folded: two chained step copies in one clock, the "
             "rotation-cycle counter (4 b, 0..13 against 3 b, 0..6) and the index table "
@@ -280,7 +282,9 @@ def write_readme(outdir: Path, notes: list[str]) -> Path:
         "(C = N at U = 1); *latency* = output transfer edge minus input transfer edge; *II* "
         "(initiation interval) = edges between two accepted requests when one is offered on "
         "every cycle. *Alignment registers* carry operands (q, mode, x, y) beside the angle "
-        "path so that they reach the datapath together with the coefficients they belong to.",
+        "path so that they reach the datapath together with the coefficients they belong to; "
+        "valid flags travel with them but are counted apart, in every figure as in "
+        "`register_bits.csv`.",
         "",
         "## Figures",
         "",

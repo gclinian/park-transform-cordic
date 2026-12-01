@@ -570,17 +570,19 @@ def draw_pipe_core():
     ax.plot([br_l, br_l, br_r, br_r], [br_y + 0.8, br_y, br_y, br_y + 0.8], color=sc.INK,
             linewidth=0.9)
     text(ax, (br_l + br_r) / 2, br_y - 0.5,
-         f"alignment (hatched) + vld in each of the N+1 stages P0 … PN:  "
-         f"{TAG_BITS} + 1 = {TAG_BITS + 1} b per stage", va="top", weight="bold")
+         f"alignment (hatched) {TAG_BITS} b + vld 1 b in each of the N+1 stages P0 … PN",
+         va="top", weight="bold")
     bits, fold = pipe_register_bits(cfg), folded_alignment_bits()
-    carried = (n + 1) * (TAG_BITS + 1)
+    carried = (n + 1) * TAG_BITS
     sc.notes(ax, 0.8, 12.6, [
-        f"Register bits declared in the RTL at N = {n} (design counts before synthesis): "
-        f"alignment {carried} + {bits['alignment'] - carried} = {bits['alignment']} b,",
-        f"rotation state and coefficients {bits['rotation']} b.  The folded core aligns with "
-        f"{fold['held']} + {fold['output']} = {sum(fold.values())} b: one held "
-        f"{fold['held']}-b copy instead of P0 … PN, then",
-        f"the same {fold['output']}-b output tag and valid.  P0 stores only z (the start vector "
-        f"is constant); PN drops z, which post does not use."])
+        f"Register bits declared in the RTL at N = {n} (design counts before synthesis, as in "
+        f"register_bits.csv): alignment {carried} + {bits['alignment'] - carried} = "
+        f"{bits['alignment']} b,",
+        f"valid {n + 1} + 1 = {bits['valid']} b, rotation state and coefficients "
+        f"{bits['rotation']} b.  The folded core aligns with {fold['held']} + {fold['output']} = "
+        f"{sum(fold.values())} b (and one",
+        f"valid bit): one held {fold['held']}-b copy instead of P0 … PN, then the same "
+        f"{fold['output']}-b mode, x, y in its coefficient register.  P0 stores only z (the start",
+        "vector is constant); PN drops z, which post does not use."])
     sc.legend(ax, 0.8, 5.0, ("reg", "align", "reset", "comb", "stage"))
     return fig
