@@ -26,13 +26,13 @@ SPEC.md section 3, experiments *Cycle behavior* and *Workload interpretation*, f
 
 ## Findings: unfolding in cycles
 
-- **Unfolding shortens the schedule by C, nothing else.** For UNROLL in 1, 2, 4, 7, 14 at N = 14, 20 of 20 configurations measure the latency and II of table 9.3 with C = ceil(N / UNROLL): fold14 to fold14u14 latency 18 to 5, II 15 to 2; pipe14 to pipe14u14 latency 18 to 5, II 1 to 1; rfold14 to rfold14u14 latency 16 to 3, II 15 to 2; rpipe14 to rpipe14u14 latency 16 to 3, II 1 to 1 (`unroll.csv`). Only the C rotation cycles shrink; the fixed stages stay, so the latency falls from C + 4 (or C + 2) towards 5 (or 3) and not in proportion to UNROLL. For the folded cores the II falls with it (C + 1); for the pipelined cores it is 1 at every UNROLL, and unrolling only removes pipeline registers and latency. Whether the shorter schedule is faster in time depends on how much the longer combinational chain stretches the clock period, which this experiment does not measure; no achieved clock of the current RTL was available when this file was generated (`unroll.csv`: `clock_source`).
+- **Unfolding shortens the schedule by C, nothing else.** For UNROLL in 1, 2, 4, 7, 14 at N = 14, 20 of 20 configurations measure the latency and II of table 9.3 with C = ceil(N / UNROLL): fold14 to fold14u14 latency 18 to 5, II 15 to 2; pipe14 to pipe14u14 latency 18 to 5, II 1 to 1; rfold14 to rfold14u14 latency 16 to 3, II 15 to 2; rpipe14 to rpipe14u14 latency 16 to 3, II 1 to 1 (`unroll.csv`). Only the C rotation cycles shrink; the fixed stages stay, so the latency falls from C + 4 (or C + 2) towards 5 (or 3) and not in proportion to UNROLL. For the folded cores the II falls with it (C + 1); for the pipelined cores it is 1 at every UNROLL, and unrolling only removes pipeline registers and latency. In time, at each configuration's achieved post-synthesis clock of the current RTL (from UNROLL 1 to the largest UNROLL): fold14 to fold14u14 period 1.800 to 9.380 ns, latency 32.40 to 46.90 ns (longer), result interval 27.00 to 18.76 ns (shorter); pipe14 to pipe14u14 period 1.800 to 8.910 ns, latency 32.40 to 44.55 ns (longer), result interval 1.80 to 8.91 ns (longer); rfold14 to rfold14u14 period 1.850 to 9.850 ns, latency 29.60 to 29.55 ns (shorter), result interval 27.75 to 19.70 ns (shorter); rpipe14 to rpipe14u14 period 1.850 to 9.380 ns, latency 29.60 to 28.14 ns (shorter), result interval 1.85 to 9.38 ns (longer) (`latency_ns`, `ii_ns`, `achieved_period_ns`; the clock side is measured by the synthesis track, pre-layout).
 
 ## Findings: workload
 
-- **Single joint update (forward + inverse latency):** lut256 8, fold14 36, pipe14 36, rfold14 32 and rpipe14 32 cycles, that is 80.0 / 360.0 / 360.0 / 320.0 / 320.0 ns at the assumed 100 MHz clock. Among the five designs the largest share of the 10,000-cycle tick budget at assumed 100 MHz is 0.36 % (fold14 and pipe14); over all 43 configurations it is 0.4 % (fold16 and pipe16). If the transforms were the only cost, even the slowest of the five for one loop (fold14 and pipe14) could close one joint's loop at 2,777.8 kHz. Software controller time and processor-core transfers are not included. (`workload.csv`: `joint_update_cycles`, `joint_update_ns`, `tick_share_pct`, `max_control_rate_khz`)
-- **At the 10 kHz control tick every design is idle almost all the time.** With one forward and one inverse transform per joint per tick, the core has work in flight for at most 0.4 % of the tick (fold16 and pipe16 at the assumed 100 MHz clock); it is idle for at least 99.6 % of it in every one of the 43 rows with a clock (`tick_idle_pct`). The tick budget is 10,000 cycles at that clock. Neither the latency nor the II of any configuration measured here comes close to limiting one joint's current loop.
-- **Closed-loop latencies equal the stream latencies.** With the RTL in the robot demo's closed loop, every forward and inverse transaction of lut256, fold14 and pipe14 took the latency measured here (3 of 3; `check_robot_latencies`). **The excluded turnaround is not zero:** in that loop each request that depends on a result transfers 1 edge after it, so one joint update spans lut256 9, fold14 37 and pipe14 37 edges from forward input to inverse output, and back-to-back ticks start 10 / 38 / 38 edges apart (`robot_handoff_edges`, `robot_span_edges`, `robot_period_edges`, from the traces named in `results/robot/metrics.json`). The one-edge hand-off model predicts all of them (3 of 3, `check_robot_handoff`). The hand-offs cost most where the latency is shortest: at the assumed 100 MHz clock, joints per tick one after another fall lut256 from 1,250 to 1,000, fold14 from 277 to 263, pipe14 from 277 to 263, rfold14 from 312 to 294 and rpipe14 from 312 to 294, while the streamed bound is unchanged in 43 of 43 rows with a clock (`joints_per_tick_sequential_handoff`, `joints_per_tick_streamed_handoff`).
+- **Single joint update (forward + inverse latency):** lut256 8, fold14 36, pipe14 36, rfold14 32 and rpipe14 32 cycles, that is 80.0 / 360.0 / 360.0 / 320.0 / 320.0 ns at the assumed 100 MHz clock, 14.0 / 64.8 / 64.8 / 59.2 / 59.2 ns at the achieved post-synthesis clock (571.4 / 555.6 / 555.6 / 540.5 / 540.5 MHz) and 15.2 / 68.4 / 68.4 / 60.8 / 60.8 ns at the common post-synthesis 526.3 MHz clock. Among the five designs the largest share of the 10,000-cycle tick budget at assumed 100 MHz is 0.36 % (fold14 and pipe14); over all 43 configurations it is 0.4 % (fold16 and pipe16). If the transforms were the only cost, even the slowest of the five for one loop (fold14 and pipe14) could close one joint's loop at 2,777.8 kHz. Software controller time and processor-core transfers are not included. (`workload.csv`: `joint_update_cycles`, `joint_update_ns`, `tick_share_pct`, `max_control_rate_khz`)
+- **At the 10 kHz control tick every design is idle almost all the time.** With one forward and one inverse transform per joint per tick, the core has work in flight for at most 0.4 % of the tick (fold16 and pipe16 at the assumed 100 MHz clock); it is idle for at least 99.6 % of it in every one of the 113 rows with a clock (`tick_idle_pct`). The tick budget is 10,000 cycles at that clock. Neither the latency nor the II of any configuration measured here comes close to limiting one joint's current loop.
+- **Closed-loop latencies equal the stream latencies.** With the RTL in the robot demo's closed loop, every forward and inverse transaction of lut256, fold14 and pipe14 took the latency measured here (3 of 3; `check_robot_latencies`). **The excluded turnaround is not zero:** in that loop each request that depends on a result transfers 1 edge after it, so one joint update spans lut256 9, fold14 37 and pipe14 37 edges from forward input to inverse output, and back-to-back ticks start 10 / 38 / 38 edges apart (`robot_handoff_edges`, `robot_span_edges`, `robot_period_edges`, from the traces named in `results/robot/metrics.json`). The one-edge hand-off model predicts all of them (3 of 3, `check_robot_handoff`). The hand-offs cost most where the latency is shortest: at the assumed 100 MHz clock, joints per tick one after another fall lut256 from 1,250 to 1,000, fold14 from 277 to 263, pipe14 from 277 to 263, rfold14 from 312 to 294 and rpipe14 from 312 to 294, while the streamed bound is unchanged in 113 of 113 rows with a clock (`joints_per_tick_sequential_handoff`, `joints_per_tick_streamed_handoff`).
 - **Stream of independent transforms:** throughput = f / II, at the assumed 100 MHz clock lut256 100.00, fold14 6.67, pipe14 100.00, rfold14 6.67 and rpipe14 100.00 million transforms per second (`workload.csv`: `stream_throughput_mtps`). pipe14 and fold14 have the same latency, so the same 36-cycle joint update, but II 1 against 15: 15 times the stream throughput. At the same clock one core could serve at most 4,991 joints per tick with pipe14 against 333 with fold14 when the forward transforms of all joints are streamed and each inverse follows as soon as possible, but 277 against 277 when each joint is finished before the next starts. rpipe14 and rfold14 have the same latency, so the same 32-cycle joint update, but II 1 against 15: 15 times the stream throughput. At the same clock one core could serve at most 4,992 joints per tick with rpipe14 against 333 with rfold14 when the forward transforms of all joints are streamed and each inverse follows as soon as possible, but 312 against 312 when each joint is finished before the next starts. (`joints_per_tick_streamed`, an upper bound for any schedule, and `joints_per_tick_sequential`; transforms only)
 - **Answer to the research question: which property matters for which workload.** The initiation interval sets the throughput of a stream of independent vectors and the number of joints one core can serve per tick when their transforms are streamed; it does not enter a single feedback loop, where the forward and inverse transforms are serialised by the controller between them, so the loop pays two latencies. The measurements show it directly: in 13 groups of configurations the joint update is the same while the II differs: rfold14u14 = rpipe14u14 (6 cycles; II 2 and 1), lut64 = lut256 = lut1024 = lut128 = lut512 = rfold14u7 = rpipe14u7 (8 cycles; II 1, 1, 1, 1, 1, 3 and 1), fold14u14 = pipe14u14 (10 cycles; II 2 and 1), fold14u7 = pipe14u7 = rfold14u4 = rpipe14u4 (12 cycles; II 3, 1, 5 and 1), fold14u4 = pipe14u4 (16 cycles; II 5 and 1), rfold14u2 = rpipe14u2 (18 cycles; II 8 and 1), fold6 = pipe6 = rfold8 = rpipe8 (20 cycles; II 7, 1, 9 and 1), fold14u2 = pipe14u2 (22 cycles; II 8 and 1), fold8 = pipe8 = rfold10 = rpipe10 (24 cycles; II 9, 1, 11 and 1), fold10 = pipe10 = rfold12 = rpipe12 (28 cycles; II 11, 1, 13 and 1), fold12 = pipe12 = rfold14 = rpipe14 (32 cycles; II 13, 1, 15 and 1), fold14 = pipe14 = rfold16 = rpipe16 (36 cycles; II 15, 1, 17 and 1) and fold16 = pipe16 (40 cycles; II 17 and 1). For one loop the lowest latency wins: among the five designs lut256 (8 cycles). At the robot's control tick the slowest of the five for one loop, fold14 and pipe14, use 0.36 % of the transform budget at the assumed 100 MHz clock, and the slowest of all configurations, fold16 and pipe16, 0.4 % (`tick_share_pct`), so for a single joint the choice between the architectures rests on their area and accuracy, not on their cycle behaviour.
 
@@ -68,29 +68,28 @@ All configurations and the cross-check runs: [`gaps.md`](gaps.md).
 
 | Config | UNROLL | C | Latency, measured (design) | II, measured (design) | Latency saved vs UNROLL 1 (cycles) | II speed-up vs UNROLL 1 | Burst of 1,024 (cycles) | Achieved period (ns) | Latency (ns) | Result interval (ns) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| fold14 | 1 | 14 | 18 (C + 4 = 18) | 15 (C + 1 = 15) | 0 | 1.00 | 15,363 | n/a | n/a | n/a |
-| fold14u2 | 2 | 7 | 11 (C + 4 = 11) | 8 (C + 1 = 8) | 7 | 1.88 | 8,195 | n/a | n/a | n/a |
-| fold14u4 | 4 | 4 | 8 (C + 4 = 8) | 5 (C + 1 = 5) | 10 | 3.00 | 5,123 | n/a | n/a | n/a |
-| fold14u7 | 7 | 2 | 6 (C + 4 = 6) | 3 (C + 1 = 3) | 12 | 5.00 | 3,075 | n/a | n/a | n/a |
-| fold14u14 | 14 | 1 | 5 (C + 4 = 5) | 2 (C + 1 = 2) | 13 | 7.50 | 2,051 | n/a | n/a | n/a |
-| pipe14 | 1 | 14 | 18 (C + 4 = 18) | 1 (1 = 1) | 0 | 1.00 | 1,041 | n/a | n/a | n/a |
-| pipe14u2 | 2 | 7 | 11 (C + 4 = 11) | 1 (1 = 1) | 7 | 1.00 | 1,034 | n/a | n/a | n/a |
-| pipe14u4 | 4 | 4 | 8 (C + 4 = 8) | 1 (1 = 1) | 10 | 1.00 | 1,031 | n/a | n/a | n/a |
-| pipe14u7 | 7 | 2 | 6 (C + 4 = 6) | 1 (1 = 1) | 12 | 1.00 | 1,029 | n/a | n/a | n/a |
-| pipe14u14 | 14 | 1 | 5 (C + 4 = 5) | 1 (1 = 1) | 13 | 1.00 | 1,028 | n/a | n/a | n/a |
-| rfold14 | 1 | 14 | 16 (C + 2 = 16) | 15 (C + 1 = 15) | 0 | 1.00 | 15,361 | n/a | n/a | n/a |
-| rfold14u2 | 2 | 7 | 9 (C + 2 = 9) | 8 (C + 1 = 8) | 7 | 1.88 | 8,193 | n/a | n/a | n/a |
-| rfold14u4 | 4 | 4 | 6 (C + 2 = 6) | 5 (C + 1 = 5) | 10 | 3.00 | 5,121 | n/a | n/a | n/a |
-| rfold14u7 | 7 | 2 | 4 (C + 2 = 4) | 3 (C + 1 = 3) | 12 | 5.00 | 3,073 | n/a | n/a | n/a |
-| rfold14u14 | 14 | 1 | 3 (C + 2 = 3) | 2 (C + 1 = 2) | 13 | 7.50 | 2,049 | n/a | n/a | n/a |
-| rpipe14 | 1 | 14 | 16 (C + 2 = 16) | 1 (1 = 1) | 0 | 1.00 | 1,039 | n/a | n/a | n/a |
-| rpipe14u2 | 2 | 7 | 9 (C + 2 = 9) | 1 (1 = 1) | 7 | 1.00 | 1,032 | n/a | n/a | n/a |
-| rpipe14u4 | 4 | 4 | 6 (C + 2 = 6) | 1 (1 = 1) | 10 | 1.00 | 1,029 | n/a | n/a | n/a |
-| rpipe14u7 | 7 | 2 | 4 (C + 2 = 4) | 1 (1 = 1) | 12 | 1.00 | 1,027 | n/a | n/a | n/a |
-| rpipe14u14 | 14 | 1 | 3 (C + 2 = 3) | 1 (1 = 1) | 13 | 1.00 | 1,026 | n/a | n/a | n/a |
+| fold14 | 1 | 14 | 18 (C + 4 = 18) | 15 (C + 1 = 15) | 0 | 1.00 | 15,363 | 1.800 | 32.40 | 27.00 |
+| fold14u2 | 2 | 7 | 11 (C + 4 = 11) | 8 (C + 1 = 8) | 7 | 1.88 | 8,195 | 2.500 | 27.50 | 20.00 |
+| fold14u4 | 4 | 4 | 8 (C + 4 = 8) | 5 (C + 1 = 5) | 10 | 3.00 | 5,123 | 4.000 | 32.00 | 20.00 |
+| fold14u7 | 7 | 2 | 6 (C + 4 = 6) | 3 (C + 1 = 3) | 12 | 5.00 | 3,075 | 5.940 | 35.64 | 17.82 |
+| fold14u14 | 14 | 1 | 5 (C + 4 = 5) | 2 (C + 1 = 2) | 13 | 7.50 | 2,051 | 9.380 | 46.90 | 18.76 |
+| pipe14 | 1 | 14 | 18 (C + 4 = 18) | 1 (1 = 1) | 0 | 1.00 | 1,041 | 1.800 | 32.40 | 1.80 |
+| pipe14u2 | 2 | 7 | 11 (C + 4 = 11) | 1 (1 = 1) | 7 | 1.00 | 1,034 | 1.800 | 19.80 | 1.80 |
+| pipe14u4 | 4 | 4 | 8 (C + 4 = 8) | 1 (1 = 1) | 10 | 1.00 | 1,031 | 3.120 | 24.96 | 3.12 |
+| pipe14u7 | 7 | 2 | 6 (C + 4 = 6) | 1 (1 = 1) | 12 | 1.00 | 1,029 | 5.000 | 30.00 | 5.00 |
+| pipe14u14 | 14 | 1 | 5 (C + 4 = 5) | 1 (1 = 1) | 13 | 1.00 | 1,028 | 8.910 | 44.55 | 8.91 |
+| rfold14 | 1 | 14 | 16 (C + 2 = 16) | 15 (C + 1 = 15) | 0 | 1.00 | 15,361 | 1.850 | 29.60 | 27.75 |
+| rfold14u2 | 2 | 7 | 9 (C + 2 = 9) | 8 (C + 1 = 8) | 7 | 1.88 | 8,193 | 2.420 | 21.78 | 19.36 |
+| rfold14u4 | 4 | 4 | 6 (C + 2 = 6) | 5 (C + 1 = 5) | 10 | 3.00 | 5,121 | 4.000 | 24.00 | 20.00 |
+| rfold14u7 | 7 | 2 | 4 (C + 2 = 4) | 3 (C + 1 = 3) | 12 | 5.00 | 3,073 | 6.250 | 25.00 | 18.75 |
+| rfold14u14 | 14 | 1 | 3 (C + 2 = 3) | 2 (C + 1 = 2) | 13 | 7.50 | 2,049 | 9.850 | 29.55 | 19.70 |
+| rpipe14 | 1 | 14 | 16 (C + 2 = 16) | 1 (1 = 1) | 0 | 1.00 | 1,039 | 1.850 | 29.60 | 1.85 |
+| rpipe14u2 | 2 | 7 | 9 (C + 2 = 9) | 1 (1 = 1) | 7 | 1.00 | 1,032 | 1.900 | 17.10 | 1.90 |
+| rpipe14u4 | 4 | 4 | 6 (C + 2 = 6) | 1 (1 = 1) | 10 | 1.00 | 1,029 | 3.250 | 19.50 | 3.25 |
+| rpipe14u7 | 7 | 2 | 4 (C + 2 = 4) | 1 (1 = 1) | 12 | 1.00 | 1,027 | 5.160 | 20.64 | 5.16 |
+| rpipe14u14 | 14 | 1 | 3 (C + 2 = 3) | 1 (1 = 1) | 13 | 1.00 | 1,026 | 9.380 | 28.14 | 9.38 |
 
-- No time for fold14, pipe14: results/synth/achieved_clock.csv left out: campaign sweep of results/synth/rtl_sources.csv synthesised another RTL revision: 11 files differ (rtl/cordic_common.sv, rtl/files.f, rtl/park_core.sv, rtl/park_datapath.sv, rtl/park_rot_folded.sv, rtl/park_rot_pipe.sv, rtl/rot_common.sv, rtl/sin_rom.sv, rtl/trig_cordic_folded.sv, rtl/trig_cordic_pipe.sv, rtl/trig_lut.sv).
-- No time for fold14u2, fold14u4, fold14u7, fold14u14, pipe14u2, pipe14u4, pipe14u7, pipe14u14, rfold14, rfold14u2, rfold14u4, rfold14u7, rfold14u14, rpipe14, rpipe14u2, rpipe14u4, rpipe14u7, rpipe14u14: no achieved clock in results/synth/achieved_clock.csv or results/synth/achieved_clock_extension.csv.
+Times use each configuration's achieved post-synthesis clock (post-synthesis (DC compile_ultra), pre-layout STA, NLDM slow corner ss0p95v125c, ideal clock, wire-load model ForQA (top mode), best_case_tree interconnect: net capacitance only, no wire RC delay).
 
 ## Waveforms
 
@@ -137,77 +136,73 @@ Cycles measured (`workload.csv`); times at the achieved post-synthesis clock of 
 
 | Config | Latency fwd + inv (cycles) | II (cycles) | Clock | f (MHz) | Joint update (ns) | Joints per tick, one after another | Joints per tick, streamed (upper bound) | Stream (M transforms/s) | Tick idle (%) |
 | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| lut256 | 8 | 1 | assumed 100 MHz | 100.0 | 80.0 | 1,250 | 4,998 | 100.00 | 99.92 |
-| fold14 | 36 | 15 | assumed 100 MHz | 100.0 | 360.0 | 277 | 333 | 6.67 | 99.64 |
-| pipe14 | 36 | 1 | assumed 100 MHz | 100.0 | 360.0 | 277 | 4,991 | 100.00 | 99.64 |
-| rfold14 | 32 | 15 | assumed 100 MHz | 100.0 | 320.0 | 312 | 333 | 6.67 | 99.68 |
-| rpipe14 | 32 | 1 | assumed 100 MHz | 100.0 | 320.0 | 312 | 4,992 | 100.00 | 99.68 |
-| fold14u2 | 22 | 8 | assumed 100 MHz | 100.0 | 220.0 | 454 | 624 | 12.50 | 99.78 |
-| fold14u4 | 16 | 5 | assumed 100 MHz | 100.0 | 160.0 | 625 | 999 | 20.00 | 99.84 |
-| fold14u7 | 12 | 3 | assumed 100 MHz | 100.0 | 120.0 | 833 | 1,666 | 33.33 | 99.88 |
-| fold14u14 | 10 | 2 | assumed 100 MHz | 100.0 | 100.0 | 1,000 | 2,499 | 50.00 | 99.90 |
-| pipe14u2 | 22 | 1 | assumed 100 MHz | 100.0 | 220.0 | 454 | 4,995 | 100.00 | 99.78 |
-| pipe14u4 | 16 | 1 | assumed 100 MHz | 100.0 | 160.0 | 625 | 4,996 | 100.00 | 99.84 |
-| pipe14u7 | 12 | 1 | assumed 100 MHz | 100.0 | 120.0 | 833 | 4,997 | 100.00 | 99.88 |
-| pipe14u14 | 10 | 1 | assumed 100 MHz | 100.0 | 100.0 | 1,000 | 4,998 | 100.00 | 99.90 |
-| rfold14u2 | 18 | 8 | assumed 100 MHz | 100.0 | 180.0 | 555 | 624 | 12.50 | 99.82 |
-| rfold14u4 | 12 | 5 | assumed 100 MHz | 100.0 | 120.0 | 833 | 999 | 20.00 | 99.88 |
-| rfold14u7 | 8 | 3 | assumed 100 MHz | 100.0 | 80.0 | 1,250 | 1,666 | 33.33 | 99.92 |
-| rfold14u14 | 6 | 2 | assumed 100 MHz | 100.0 | 60.0 | 1,666 | 2,499 | 50.00 | 99.94 |
-| rpipe14u2 | 18 | 1 | assumed 100 MHz | 100.0 | 180.0 | 555 | 4,996 | 100.00 | 99.82 |
-| rpipe14u4 | 12 | 1 | assumed 100 MHz | 100.0 | 120.0 | 833 | 4,997 | 100.00 | 99.88 |
-| rpipe14u7 | 8 | 1 | assumed 100 MHz | 100.0 | 80.0 | 1,250 | 4,998 | 100.00 | 99.92 |
-| rpipe14u14 | 6 | 1 | assumed 100 MHz | 100.0 | 60.0 | 1,666 | 4,999 | 100.00 | 99.94 |
+| lut256 | 8 | 1 | achieved post-synthesis | 571.4 | 14.0 | 7,142 | 28,569 | 571.43 | 99.99 |
+| fold14 | 36 | 15 | achieved post-synthesis | 555.6 | 64.8 | 1,543 | 1,851 | 37.04 | 99.94 |
+| pipe14 | 36 | 1 | achieved post-synthesis | 555.6 | 64.8 | 1,543 | 27,769 | 555.56 | 99.94 |
+| rfold14 | 32 | 15 | achieved post-synthesis | 540.5 | 59.2 | 1,689 | 1,801 | 36.04 | 99.94 |
+| rpipe14 | 32 | 1 | achieved post-synthesis | 540.5 | 59.2 | 1,689 | 27,019 | 540.54 | 99.94 |
+| fold14u2 | 22 | 8 | achieved post-synthesis | 400.0 | 55.0 | 1,818 | 2,499 | 50.00 | 99.94 |
+| fold14u4 | 16 | 5 | achieved post-synthesis | 250.0 | 64.0 | 1,562 | 2,499 | 50.00 | 99.94 |
+| fold14u7 | 12 | 3 | achieved post-synthesis | 168.4 | 71.3 | 1,402 | 2,805 | 56.12 | 99.93 |
+| fold14u14 | 10 | 2 | achieved post-synthesis | 106.6 | 93.8 | 1,066 | 2,664 | 53.30 | 99.91 |
+| pipe14u2 | 22 | 1 | achieved post-synthesis | 555.6 | 39.6 | 2,525 | 27,772 | 555.56 | 99.96 |
+| pipe14u4 | 16 | 1 | achieved post-synthesis | 320.5 | 49.9 | 2,003 | 16,022 | 320.51 | 99.95 |
+| pipe14u7 | 12 | 1 | achieved post-synthesis | 200.0 | 60.0 | 1,666 | 9,997 | 200.00 | 99.94 |
+| pipe14u14 | 10 | 1 | achieved post-synthesis | 112.2 | 89.1 | 1,122 | 5,609 | 112.23 | 99.91 |
+| rfold14u2 | 18 | 8 | achieved post-synthesis | 413.2 | 43.6 | 2,295 | 2,582 | 51.65 | 99.96 |
+| rfold14u4 | 12 | 5 | achieved post-synthesis | 250.0 | 48.0 | 2,083 | 2,499 | 50.00 | 99.95 |
+| rfold14u7 | 8 | 3 | achieved post-synthesis | 160.0 | 50.0 | 2,000 | 2,666 | 53.33 | 99.95 |
+| rfold14u14 | 6 | 2 | achieved post-synthesis | 101.5 | 59.1 | 1,692 | 2,537 | 50.76 | 99.94 |
+| rpipe14u2 | 18 | 1 | achieved post-synthesis | 526.3 | 34.2 | 2,923 | 26,311 | 526.32 | 99.97 |
+| rpipe14u4 | 12 | 1 | achieved post-synthesis | 307.7 | 39.0 | 2,564 | 15,382 | 307.69 | 99.96 |
+| rpipe14u7 | 8 | 1 | achieved post-synthesis | 193.8 | 41.3 | 2,422 | 9,688 | 193.80 | 99.96 |
+| rpipe14u14 | 6 | 1 | achieved post-synthesis | 106.6 | 56.3 | 1,776 | 5,329 | 106.61 | 99.94 |
 
 ## Workload of the five designs at every clock
 
 - *assumed 100 MHz*: an assumption, declared in `params/robot.json` (`clocks`), the same one the robot demo uses.
 - *achieved post-synthesis*: f = 1 / `achieved_period_ns` of `results/synth/achieved_clock.csv` (baseline rows) or `achieved_clock_extension.csv` (section 9 rows), the smallest period of the synthesis timing sweep with non-negative worst slack, per configuration, used only when that sweep read the current RTL (`workload_record.json`). Stage: post-synthesis (DC compile_ultra), pre-layout STA, NLDM slow corner ss0p95v125c, ideal clock, wire-load model ForQA (top mode), best_case_tree interconnect: net capacitance only, no wire RC delay.
-  - No clock (columns n/a) for lut256, fold14, pipe14: results/synth/achieved_clock.csv left out: campaign sweep of results/synth/rtl_sources.csv synthesised another RTL revision: 11 files differ (rtl/cordic_common.sv, rtl/files.f, rtl/park_core.sv, rtl/park_datapath.sv, rtl/park_rot_folded.sv, rtl/park_rot_pipe.sv, rtl/rot_common.sv, rtl/sin_rom.sv, rtl/trig_cordic_folded.sv, rtl/trig_cordic_pipe.sv, rtl/trig_lut.sv).
-  - No clock (columns n/a) for rfold14, rpipe14: no achieved clock in results/synth/achieved_clock.csv or results/synth/achieved_clock_extension.csv.
 - *common post-synthesis 526.3 MHz*: f = 1 / `common_period_ns` of the `common` campaign in `results/synth/campaigns.csv`, the period at which the synthesis track compared all configurations (the shortest of its grid that every configuration met, `results/synth/README.md`); a configuration has it when its `common` row in `synth_summary.csv` met timing. Stage: post-synthesis (DC compile_ultra), pre-layout STA, NLDM slow corner ss0p95v125c, ideal clock, wire-load model ForQA (top mode), best_case_tree interconnect: net capacitance only, no wire RC delay.
-  - No clock (columns n/a) for lut256, fold14, pipe14: results/synth/campaigns.csv: campaign common, 1 / common_period_ns = 1 / 1.900 ns left out: campaign common of results/synth/rtl_sources.csv synthesised another RTL revision: 11 files differ (rtl/cordic_common.sv, rtl/files.f, rtl/park_core.sv, rtl/park_datapath.sv, rtl/park_rot_folded.sv, rtl/park_rot_pipe.sv, rtl/rot_common.sv, rtl/sin_rom.sv, rtl/trig_cordic_folded.sv, rtl/trig_cordic_pipe.sv, rtl/trig_lut.sv).
-  - No clock (columns n/a) for rfold14, rpipe14: results/synth/campaigns.csv: campaign common, 1 / common_period_ns = 1 / 1.900 ns; not run in that campaign (results/synth/synth_summary.csv).
 
 ### (a) Single feedback loop: isolated joint update
 
 | Config | Clock | f (MHz) | Forward + inverse latency (cycles, measured) | Joint update (ns) | Share of tick budget (%) | Fastest control rate, transforms only (kHz) | Loop period with hand-offs (cycles, estimate) | Fastest control rate with hand-offs (kHz, estimate) | Joints per tick one after another, transforms only | Joints per tick one after another, with hand-offs (estimate) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | lut256 | assumed 100 MHz | 100.0 | 8 | 80.0 | 0.0800 | 12,500.0 | 10 | 10,000.0 | 1,250 | 1,000 |
-| lut256 | achieved post-synthesis | n/a | 8 | n/a | n/a | n/a | 10 | n/a | n/a | n/a |
-| lut256 | common post-synthesis 526.3 MHz | n/a | 8 | n/a | n/a | n/a | 10 | n/a | n/a | n/a |
+| lut256 | achieved post-synthesis | 571.4 | 8 | 14.0 | 0.0140 | 71,428.6 | 10 | 57,142.9 | 7,142 | 5,714 |
+| lut256 | common post-synthesis 526.3 MHz | 526.3 | 8 | 15.2 | 0.0152 | 65,789.5 | 10 | 52,631.6 | 6,578 | 5,263 |
 | fold14 | assumed 100 MHz | 100.0 | 36 | 360.0 | 0.3600 | 2,777.8 | 38 | 2,631.6 | 277 | 263 |
-| fold14 | achieved post-synthesis | n/a | 36 | n/a | n/a | n/a | 38 | n/a | n/a | n/a |
-| fold14 | common post-synthesis 526.3 MHz | n/a | 36 | n/a | n/a | n/a | 38 | n/a | n/a | n/a |
+| fold14 | achieved post-synthesis | 555.6 | 36 | 64.8 | 0.0648 | 15,432.1 | 38 | 14,619.9 | 1,543 | 1,462 |
+| fold14 | common post-synthesis 526.3 MHz | 526.3 | 36 | 68.4 | 0.0684 | 14,619.9 | 38 | 13,850.4 | 1,461 | 1,385 |
 | pipe14 | assumed 100 MHz | 100.0 | 36 | 360.0 | 0.3600 | 2,777.8 | 38 | 2,631.6 | 277 | 263 |
-| pipe14 | achieved post-synthesis | n/a | 36 | n/a | n/a | n/a | 38 | n/a | n/a | n/a |
-| pipe14 | common post-synthesis 526.3 MHz | n/a | 36 | n/a | n/a | n/a | 38 | n/a | n/a | n/a |
+| pipe14 | achieved post-synthesis | 555.6 | 36 | 64.8 | 0.0648 | 15,432.1 | 38 | 14,619.9 | 1,543 | 1,462 |
+| pipe14 | common post-synthesis 526.3 MHz | 526.3 | 36 | 68.4 | 0.0684 | 14,619.9 | 38 | 13,850.4 | 1,461 | 1,385 |
 | rfold14 | assumed 100 MHz | 100.0 | 32 | 320.0 | 0.3200 | 3,125.0 | 34 | 2,941.2 | 312 | 294 |
-| rfold14 | achieved post-synthesis | n/a | 32 | n/a | n/a | n/a | 34 | n/a | n/a | n/a |
-| rfold14 | common post-synthesis 526.3 MHz | n/a | 32 | n/a | n/a | n/a | 34 | n/a | n/a | n/a |
+| rfold14 | achieved post-synthesis | 540.5 | 32 | 59.2 | 0.0592 | 16,891.9 | 34 | 15,898.3 | 1,689 | 1,589 |
+| rfold14 | common post-synthesis 526.3 MHz | 526.3 | 32 | 60.8 | 0.0608 | 16,447.4 | 34 | 15,479.9 | 1,644 | 1,548 |
 | rpipe14 | assumed 100 MHz | 100.0 | 32 | 320.0 | 0.3200 | 3,125.0 | 34 | 2,941.2 | 312 | 294 |
-| rpipe14 | achieved post-synthesis | n/a | 32 | n/a | n/a | n/a | 34 | n/a | n/a | n/a |
-| rpipe14 | common post-synthesis 526.3 MHz | n/a | 32 | n/a | n/a | n/a | 34 | n/a | n/a | n/a |
+| rpipe14 | achieved post-synthesis | 540.5 | 32 | 59.2 | 0.0592 | 16,891.9 | 34 | 15,898.3 | 1,689 | 1,589 |
+| rpipe14 | common post-synthesis 526.3 MHz | 526.3 | 32 | 60.8 | 0.0608 | 16,447.4 | 34 | 15,479.9 | 1,644 | 1,548 |
 
 ### (b) Stream of independent transforms
 
 | Config | Clock | f (MHz) | II (cycles, measured) | Stream throughput (M transforms/s) | Result interval (ns) | Independent transforms per tick | Joints per tick streamed, transforms only (upper bound) | Joints per tick streamed, with hand-offs (estimate) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | lut256 | assumed 100 MHz | 100.0 | 1 | 100.00 | 10.00 | 9,997 | 4,998 | 4,998 |
-| lut256 | achieved post-synthesis | n/a | 1 | n/a | n/a | n/a | n/a | n/a |
-| lut256 | common post-synthesis 526.3 MHz | n/a | 1 | n/a | n/a | n/a | n/a | n/a |
+| lut256 | achieved post-synthesis | 571.4 | 1 | 571.43 | 1.75 | 57,139 | 28,569 | 28,569 |
+| lut256 | common post-synthesis 526.3 MHz | 526.3 | 1 | 526.32 | 1.90 | 52,628 | 26,314 | 26,314 |
 | fold14 | assumed 100 MHz | 100.0 | 15 | 6.67 | 150.00 | 666 | 333 | 333 |
-| fold14 | achieved post-synthesis | n/a | 15 | n/a | n/a | n/a | n/a | n/a |
-| fold14 | common post-synthesis 526.3 MHz | n/a | 15 | n/a | n/a | n/a | n/a | n/a |
+| fold14 | achieved post-synthesis | 555.6 | 15 | 37.04 | 27.00 | 3,703 | 1,851 | 1,851 |
+| fold14 | common post-synthesis 526.3 MHz | 526.3 | 15 | 35.09 | 28.50 | 3,508 | 1,754 | 1,754 |
 | pipe14 | assumed 100 MHz | 100.0 | 1 | 100.00 | 10.00 | 9,983 | 4,991 | 4,991 |
-| pipe14 | achieved post-synthesis | n/a | 1 | n/a | n/a | n/a | n/a | n/a |
-| pipe14 | common post-synthesis 526.3 MHz | n/a | 1 | n/a | n/a | n/a | n/a | n/a |
+| pipe14 | achieved post-synthesis | 555.6 | 1 | 555.56 | 1.80 | 55,538 | 27,769 | 27,769 |
+| pipe14 | common post-synthesis 526.3 MHz | 526.3 | 1 | 526.32 | 1.90 | 52,614 | 26,307 | 26,307 |
 | rfold14 | assumed 100 MHz | 100.0 | 15 | 6.67 | 150.00 | 666 | 333 | 333 |
-| rfold14 | achieved post-synthesis | n/a | 15 | n/a | n/a | n/a | n/a | n/a |
-| rfold14 | common post-synthesis 526.3 MHz | n/a | 15 | n/a | n/a | n/a | n/a | n/a |
+| rfold14 | achieved post-synthesis | 540.5 | 15 | 36.04 | 27.75 | 3,603 | 1,801 | 1,801 |
+| rfold14 | common post-synthesis 526.3 MHz | 526.3 | 15 | 35.09 | 28.50 | 3,508 | 1,754 | 1,754 |
 | rpipe14 | assumed 100 MHz | 100.0 | 1 | 100.00 | 10.00 | 9,985 | 4,992 | 4,992 |
-| rpipe14 | achieved post-synthesis | n/a | 1 | n/a | n/a | n/a | n/a | n/a |
-| rpipe14 | common post-synthesis 526.3 MHz | n/a | 1 | n/a | n/a | n/a | n/a | n/a |
+| rpipe14 | achieved post-synthesis | 540.5 | 1 | 540.54 | 1.85 | 54,039 | 27,019 | 27,019 |
+| rpipe14 | common post-synthesis 526.3 MHz | 526.3 | 1 | 526.32 | 1.90 | 52,616 | 26,308 | 26,308 |
 
 ### Turnaround between the two transactions: model and robot loop
 
@@ -262,7 +257,7 @@ iterate over `params/manifest.json` otherwise. Rerun `make cycle-report` wheneve
 ## Limitations
 
 - Cycle numbers come from zero-delay RTL simulation; this experiment runs no gate-level simulation.
-- **Post-synthesis clocks left out.** When this file was generated, campaign `sweep` synthesised another RTL revision (11 files differ), campaign `extension` has no RTL record or no result and campaign `common` synthesised another RTL revision (11 files differ) (`workload_record.json`, `results/synth/rtl_sources.csv`), so the times at the achieved and common clocks of those campaigns are left out rather than mixing the cycles of this RTL with the clock of another; the assumed clock still converts every cycle count. They appear when `make cycle-report` runs on a `results/synth` of the current RTL.
+- The post-synthesis clocks come from synthesis campaigns that read exactly the current RTL (`workload_record.json`).
 - The joint-update time is the hardware contribution only: software controller time and processor-core transfers are excluded. The *with hand-offs* columns add only the minimum one-edge turnaround of the registered interface, which the robot loop confirms for the configurations it ran.
 - The transforms-only joints-per-tick figures count no controller time and no turnaround; the streamed bound (an upper bound for any schedule on one core) also assumes that the controllers of all joints cost nothing.
 - The post-synthesis clocks (achieved and common) are pre-layout static timing (stage quoted in `workload.md`), not post-layout frequencies. A rotator's clock under the synthesis I/O constraint can be set by its input-to-R0 path rather than a rotation stage (docs/DESIGN.md 9.2); `results/synth` reports that split, this experiment does not.
