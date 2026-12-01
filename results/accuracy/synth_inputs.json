@@ -1,62 +1,247 @@
 {
  "campaigns": {
   "common": {
-   "files_differing_from_checkout": [
-    "rtl/cordic_common.sv",
-    "rtl/park_core.sv",
-    "rtl/park_datapath.sv",
-    "rtl/park_rot_folded.sv",
-    "rtl/park_rot_pipe.sv",
-    "rtl/rot_common.sv",
-    "rtl/sin_rom.sv",
-    "rtl/trig_cordic_folded.sv",
-    "rtl/trig_cordic_pipe.sv",
-    "rtl/trig_lut.sv"
-   ],
-   "files_differing_from_measured": [
-    "rtl/cordic_common.sv",
-    "rtl/park_core.sv",
-    "rtl/park_datapath.sv",
-    "rtl/park_rot_folded.sv",
-    "rtl/park_rot_pipe.sv",
-    "rtl/rot_common.sv",
-    "rtl/sin_rom.sv",
-    "rtl/trig_cordic_folded.sv",
-    "rtl/trig_cordic_pipe.sv",
-    "rtl/trig_lut.sv"
-   ],
-   "rtl_matches_checkout": "no",
-   "rtl_matches_measured": "no"
+   "files_differing_from_checkout": [],
+   "files_differing_from_measured": [],
+   "rtl_matches_checkout": "yes",
+   "rtl_matches_measured": "yes"
+  },
+  "extension": {
+   "files_differing_from_checkout": [],
+   "files_differing_from_measured": [],
+   "rtl_matches_checkout": "yes",
+   "rtl_matches_measured": "yes"
   }
  },
  "common_period_ns": "1.900",
  "directory": "results/synth",
  "files_differing_measured_vs_checkout": [],
  "files_sha256": {
-  "campaigns.csv": "dc034a2cd6407c0606f6fd6be437ad6370a4c5a7ebaad7de489fd3491aca354e",
-  "rtl_sources.csv": "d9e502a10161af4a306dd8069498eddc8ddbeb0a92f5c5f530fecf48c2aff1a6",
-  "synth_summary.csv": "9faff2820fba56dbc3b584b928c1245106e27cb0320ee3daf8eadc38b75df4d7"
+  "campaigns.csv": "6130f9a9db86fe8b99b1f15f101e4343cf92e95fd0d25e48565a6d7c81e139da",
+  "rtl_sources.csv": "87fe8875d8c54c30fa5884a610b2359a13710cd6c1e7b5101bc5d4e64523b4fc",
+  "synth_summary.csv": "61a94c1170a904183096f08e39e71e5ee653363d4339d887957a85acf78c07df"
  },
  "measured_rtl": "run_record.json, sources_sha256",
  "measured_rtl_matches_checkout": "yes",
- "rows_of_other_revisions": [
-  "fold10",
-  "fold12",
-  "fold14",
-  "fold16",
-  "fold6",
-  "fold8",
-  "lut1024",
-  "lut128",
-  "lut256",
-  "lut512",
-  "lut64",
-  "pipe10",
-  "pipe12",
-  "pipe14",
-  "pipe16",
-  "pipe6",
-  "pipe8"
- ],
- "rows_used": []
+ "only_at_other_periods": {
+  "fold14u14": [
+   "3.000",
+   "4.000",
+   "5.000",
+   "7.500",
+   "8.440",
+   "8.910",
+   "9.140",
+   "9.380",
+   "11.250"
+  ],
+  "fold14u2": [
+   "2.000",
+   "2.200",
+   "2.350",
+   "2.420",
+   "2.500",
+   "3.000",
+   "4.000",
+   "5.000"
+  ],
+  "fold14u4": [
+   "2.500",
+   "3.000",
+   "3.500",
+   "3.750",
+   "3.880",
+   "4.000",
+   "5.000"
+  ],
+  "fold14u7": [
+   "3.000",
+   "4.000",
+   "5.000",
+   "5.620",
+   "5.780",
+   "5.940",
+   "6.250",
+   "7.500"
+  ],
+  "pipe14u14": [
+   "3.000",
+   "4.000",
+   "5.000",
+   "7.500",
+   "8.440",
+   "8.680",
+   "8.910",
+   "9.380",
+   "11.250"
+  ],
+  "pipe14u4": [
+   "2.500",
+   "3.000",
+   "3.120",
+   "3.250",
+   "3.500",
+   "4.000",
+   "5.000"
+  ],
+  "pipe14u7": [
+   "3.000",
+   "4.000",
+   "4.500",
+   "4.750",
+   "5.000"
+  ],
+  "rfold14u14": [
+   "3.000",
+   "4.000",
+   "5.000",
+   "7.500",
+   "9.380",
+   "9.850",
+   "10.320",
+   "11.250"
+  ],
+  "rfold14u2": [
+   "2.000",
+   "2.200",
+   "2.350",
+   "2.420",
+   "2.500",
+   "3.000",
+   "4.000",
+   "5.000"
+  ],
+  "rfold14u4": [
+   "2.500",
+   "3.000",
+   "3.500",
+   "3.750",
+   "3.880",
+   "4.000",
+   "5.000"
+  ],
+  "rfold14u7": [
+   "3.000",
+   "4.000",
+   "5.000",
+   "5.620",
+   "5.940",
+   "6.250",
+   "7.500"
+  ],
+  "rpipe14u14": [
+   "3.000",
+   "4.000",
+   "5.000",
+   "7.500",
+   "8.440",
+   "8.910",
+   "9.140",
+   "9.380",
+   "11.250"
+  ],
+  "rpipe14u4": [
+   "2.500",
+   "3.000",
+   "3.120",
+   "3.250",
+   "3.500",
+   "4.000",
+   "5.000"
+  ],
+  "rpipe14u7": [
+   "3.000",
+   "4.000",
+   "5.000",
+   "5.160",
+   "5.310",
+   "5.620",
+   "6.250",
+   "7.500"
+  ]
+ },
+ "repeated_runs": {
+  "rfold10": {
+   "not_used": "extension",
+   "same_result": "yes",
+   "used": "common"
+  },
+  "rfold12": {
+   "not_used": "extension",
+   "same_result": "yes",
+   "used": "common"
+  },
+  "rfold14": {
+   "not_used": "extension",
+   "same_result": "yes",
+   "used": "common"
+  },
+  "rfold16": {
+   "not_used": "extension",
+   "same_result": "yes",
+   "used": "common"
+  },
+  "rfold8": {
+   "not_used": "extension",
+   "same_result": "yes",
+   "used": "common"
+  },
+  "rpipe10": {
+   "not_used": "extension",
+   "same_result": "yes",
+   "used": "common"
+  },
+  "rpipe12": {
+   "not_used": "extension",
+   "same_result": "yes",
+   "used": "common"
+  },
+  "rpipe14": {
+   "not_used": "extension",
+   "same_result": "yes",
+   "used": "common"
+  },
+  "rpipe16": {
+   "not_used": "extension",
+   "same_result": "yes",
+   "used": "common"
+  },
+  "rpipe8": {
+   "not_used": "extension",
+   "same_result": "yes",
+   "used": "common"
+  }
+ },
+ "rows_of_other_revisions": [],
+ "rows_used": {
+  "fold10": "common",
+  "fold12": "common",
+  "fold14": "common",
+  "fold16": "common",
+  "fold6": "common",
+  "fold8": "common",
+  "lut1024": "common",
+  "lut128": "common",
+  "lut256": "common",
+  "lut512": "common",
+  "lut64": "common",
+  "pipe10": "common",
+  "pipe12": "common",
+  "pipe14": "common",
+  "pipe14u2": "extension",
+  "pipe16": "common",
+  "pipe6": "common",
+  "pipe8": "common",
+  "rfold10": "common",
+  "rfold12": "common",
+  "rfold14": "common",
+  "rfold16": "common",
+  "rfold8": "common",
+  "rpipe10": "common",
+  "rpipe12": "common",
+  "rpipe14": "common",
+  "rpipe14u2": "extension",
+  "rpipe16": "common",
+  "rpipe8": "common"
+ }
 }
