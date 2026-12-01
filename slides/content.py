@@ -127,7 +127,7 @@ SLIDES = [
                  "也沒有遺失、重複或過時的結果；閘級、佈局後和機器人迴路的模擬也一樣。",
     ),
     SlideText(
-        "accuracy", 35, "wide", "Table depth and iteration count set the error, not the internal word lengths",
+        "accuracy", 35, "wide", "Table depth and iteration count set the error",
         lines=["Each doubling of the table divides the peak error by {tech.depth:factor_min|f2} to "
                "{tech.depth:factor_max|f2}",
                "Two more micro-rotations divide it by {tech.iterations:fold_first|f2}, falling to "
@@ -180,8 +180,8 @@ SLIDES = [
         "{tech.folding:fold_ii_pipe|int} to {tech.folding:fold_ii|int}",
         lines=["Same latency, {tech.folding:fold_latency|int} cycles; {tech.folding:fold_ff|int} flip-flops instead "
                "of {tech.folding:fold_ff_pipe|int}",
-               "Energy per transform {tech.folding:fold_energy_pre|x2} (estimate): its registers are clocked for all "
-               "{tech.folding:fold_ii|int} cycles",
+               "Energy per transform {tech.folding:fold_energy_pre|x2} (estimate): it pays clock, registers and "
+               "leakage for {tech.folding:fold_ii|int} cycles",
                "At the robot's duty the folded core draws {tech.folding:fold_duty_power|x2} the power (estimate)"],
         figure="folding",
         basis={"tech.folding": "makes the core smaller beyond the variation at equal latency and raises the energy "
@@ -189,13 +189,13 @@ SLIDES = [
         notes_en="Folding against pipelining at N = 14: the folded core keeps {tech.folding:fold_area_ratio|x2} "
                  "the area and {tech.folding:fold_ff|int} instead of {tech.folding:fold_ff_pipe|int} flip-flops at "
                  "the same latency, but accepts a request only every {tech.folding:fold_ii|int} cycles. Per transform "
-                 "it spends {tech.folding:fold_energy_pre|x2} the energy, because its registers and clock run for all "
+                 "it spends {tech.folding:fold_energy_pre|x2} the energy: it pays clock, registers and leakage for "
                  "{tech.folding:fold_ii|int} cycles; a gate-level estimate. In the robot, where the core is almost "
                  "always idle, it draws {tech.folding:fold_duty_power|x2} the power.",
         notes_zh="N = 14 時比較摺疊和管線化。摺疊式核心只用 {tech.folding:fold_area_ratio|x2}的面積，正反器從 "
                  "{tech.folding:fold_ff_pipe|int} 個降到 {tech.folding:fold_ff|int} 個，延遲相同，但每 "
                  "{tech.folding:fold_ii|int} 個週期才收一筆請求。每次轉換的能量是 "
-                 "{tech.folding:fold_energy_pre|x2}，因為暫存器和時脈在這 {tech.folding:fold_ii|int} 個週期都在動；"
+                 "{tech.folding:fold_energy_pre|x2}，因為時脈、暫存器和漏電都要付 {tech.folding:fold_ii|int} 個週期；"
                  "這是閘級估計值。在幾乎一直閒置的機器人裡，它的功耗只有 {tech.folding:fold_duty_power|x2}。",
     ),
     SlideText(

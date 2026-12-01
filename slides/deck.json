@@ -806,7 +806,7 @@
        "space_before": 0.0,
        "runs": [
         {
-         "text": "Table depth and iteration count set the error, not the internal word lengths",
+         "text": "Table depth and iteration count set the error",
          "size": 28,
          "bold": true,
          "color": "191919"
@@ -1113,8 +1113,8 @@
    "basis": {
     "tech.folding": "makes the core smaller beyond the variation at equal latency and raises the energy per transform"
    },
-   "notes_en": "Folding against pipelining at N = 14: the folded core keeps ⟦0.52 times‖tech.folding:fold_area_ratio|x2⟧ the area and ⟦354‖tech.folding:fold_ff|int⟧ instead of ⟦1,619‖tech.folding:fold_ff_pipe|int⟧ flip-flops at the same latency, but accepts a request only every ⟦15‖tech.folding:fold_ii|int⟧ cycles. Per transform it spends ⟦3.21 times‖tech.folding:fold_energy_pre|x2⟧ the energy, because its registers and clock run for all ⟦15‖tech.folding:fold_ii|int⟧ cycles; a gate-level estimate. In the robot, where the core is almost always idle, it draws ⟦0.29 times‖tech.folding:fold_duty_power|x2⟧ the power.",
-   "notes_zh": "N = 14 時比較摺疊和管線化。摺疊式核心只用 ⟦0.52 倍‖tech.folding:fold_area_ratio|x2⟧的面積，正反器從 ⟦1,619‖tech.folding:fold_ff_pipe|int⟧ 個降到 ⟦354‖tech.folding:fold_ff|int⟧ 個，延遲相同，但每 ⟦15‖tech.folding:fold_ii|int⟧ 個週期才收一筆請求。每次轉換的能量是 ⟦3.21 倍‖tech.folding:fold_energy_pre|x2⟧，因為暫存器和時脈在這 ⟦15‖tech.folding:fold_ii|int⟧ 個週期都在動；這是閘級估計值。在幾乎一直閒置的機器人裡，它的功耗只有 ⟦0.29 倍‖tech.folding:fold_duty_power|x2⟧。",
+   "notes_en": "Folding against pipelining at N = 14: the folded core keeps ⟦0.52 times‖tech.folding:fold_area_ratio|x2⟧ the area and ⟦354‖tech.folding:fold_ff|int⟧ instead of ⟦1,619‖tech.folding:fold_ff_pipe|int⟧ flip-flops at the same latency, but accepts a request only every ⟦15‖tech.folding:fold_ii|int⟧ cycles. Per transform it spends ⟦3.21 times‖tech.folding:fold_energy_pre|x2⟧ the energy: it pays clock, registers and leakage for ⟦15‖tech.folding:fold_ii|int⟧ cycles; a gate-level estimate. In the robot, where the core is almost always idle, it draws ⟦0.29 times‖tech.folding:fold_duty_power|x2⟧ the power.",
+   "notes_zh": "N = 14 時比較摺疊和管線化。摺疊式核心只用 ⟦0.52 倍‖tech.folding:fold_area_ratio|x2⟧的面積，正反器從 ⟦1,619‖tech.folding:fold_ff_pipe|int⟧ 個降到 ⟦354‖tech.folding:fold_ff|int⟧ 個，延遲相同，但每 ⟦15‖tech.folding:fold_ii|int⟧ 個週期才收一筆請求。每次轉換的能量是 ⟦3.21 倍‖tech.folding:fold_energy_pre|x2⟧，因為時脈、暫存器和漏電都要付 ⟦15‖tech.folding:fold_ii|int⟧ 個週期；這是閘級估計值。在幾乎一直閒置的機器人裡，它的功耗只有 ⟦0.29 倍‖tech.folding:fold_duty_power|x2⟧。",
    "shapes": [
     {
      "kind": "title",
@@ -1187,7 +1187,7 @@
        "space_before": 6,
        "runs": [
         {
-         "text": "Energy per transform ⟦×3.21‖tech.folding:fold_energy_pre|x2⟧ (estimate): its registers are clocked for all ⟦15‖tech.folding:fold_ii|int⟧ cycles",
+         "text": "Energy per transform ⟦×3.21‖tech.folding:fold_energy_pre|x2⟧ (estimate): it pays clock, registers and leakage for ⟦15‖tech.folding:fold_ii|int⟧ cycles",
          "size": 20,
          "bold": false,
          "color": "191919"

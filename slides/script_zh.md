@@ -32,7 +32,7 @@ Park 轉換把靜止座標的電流向量轉到轉子座標，也就是把向量
 
 我們用兩個參考模型：精度和 float64 的旋轉比，位元正確性則和每個架構的整數模型逐位元比對。回歸測試在 VCS 上跑了 580 萬筆交易，在 Xcelium 上跑了 92 萬筆，精度掃描又跑了 3,225 萬筆。沒有一筆不符，也沒有遺失、重複或過時的結果；閘級、佈局後和機器人迴路的模擬也一樣。
 
-## 第 6 頁：Table depth and iteration count set the error, not the internal word lengths
+## 第 6 頁：Table depth and iteration count set the error
 
 *時間預算 35 秒；本段約 34 秒。數字來源：conn.precision, rq1.target, tech.depth, tech.iterations。*
 
@@ -48,7 +48,7 @@ Park 轉換把靜止座標的電流向量轉到轉子座標，也就是把向量
 
 *時間預算 35 秒；本段約 34 秒。數字來源：tech.folding。*
 
-N = 14 時比較摺疊和管線化。摺疊式核心只用 0.52 倍的面積，正反器從 1,619 個降到 354 個，延遲相同，但每 15 個週期才收一筆請求。每次轉換的能量是 3.21 倍，因為暫存器和時脈在這 15 個週期都在動；這是閘級估計值。在幾乎一直閒置的機器人裡，它的功耗只有 0.29 倍。
+N = 14 時比較摺疊和管線化。摺疊式核心只用 0.52 倍的面積，正反器從 1,619 個降到 354 個，延遲相同，但每 15 個週期才收一筆請求。每次轉換的能量是 3.21 倍，因為時脈、暫存器和漏電都要付 15 個週期；這是閘級估計值。在幾乎一直閒置的機器人裡，它的功耗只有 0.29 倍。
 
 ## 第 9 頁：Without the four multipliers, the folded rotator needs 52.3 % less area than fold14
 
