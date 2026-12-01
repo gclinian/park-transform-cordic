@@ -401,6 +401,35 @@ def test_family_trend_reproduces_the_synthesis_scaling_check():
         assert trend["family_fit_r2"] == row["r2"]
 
 
+def test_datapath_spread_reproduces_the_synthesis_variation_row():
+    """The noise estimate of the cost join is the synthesis track's datapath set."""
+    _, synth = common_clock(SYNTH)
+    rows = [r for r in read_csv(SYNTH / "variation.csv") if r["set"].startswith("datapath u_dp")] \
+        if (SYNTH / "variation.csv").is_file() else []
+    if not rows:
+        pytest.skip("results/synth has no datapath variation row")
+    (row,) = rows
+    assert int(row["members"]) == sum(Config.from_name(n).has_datapath for n in synth)
+    assert datapath_spread_um2(synth) == pytest.approx(float(row["max"]) - float(row["min"]),
+                                                       abs=0.005)
+
+
+def test_cost_labels_stay_inside_the_axes():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from experiments.accuracy_plots import place_labels
+    fig, ax = plt.subplots(figsize=(4, 3))
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    place_labels(fig, ax, [("a corner label", 0.02, 0.02)], [], [])
+    renderer = fig.canvas.get_renderer()
+    frame, (note,) = ax.get_window_extent(renderer), ax.texts
+    box = note.get_window_extent(renderer)
+    assert box.x0 >= frame.x0 and box.y0 >= frame.y0 and box.x1 <= frame.x1
+    plt.close(fig)
+
+
 def test_common_clock_reads_the_committed_synthesis_campaign():
     period, rows = common_clock(SYNTH)
     assert float(period) > 0

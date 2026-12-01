@@ -17,11 +17,21 @@ differ, and its areas are left out, so that one comparison never mixes RTL
 revisions.
 
 Cost rows come from two campaigns at one clock period: ``common`` (every
-baseline configuration at the common period of ``campaigns.csv``) and
+UNROLL = 1 configuration at the common period of ``campaigns.csv``) and
 ``extension`` (the section 9.4 rows over a ladder of periods, from which the
 run at that same period is taken).  Both use the same script, library and
-constraints; ``HOLD_COEF`` ablation runs (``hold_coef`` 0) are not cost
-points of a configuration and are skipped.
+constraints.  Ablation runs are not cost points of a configuration and are
+skipped: ``HOLD_COEF`` = 0 (``hold_coef`` 0, ``variant`` hold0) and the
+unconstrained input paths (``constrain_inputs`` 0, ``variant`` inputs0).
+
+A configuration run at the common period in both campaigns (the rotators,
+which the extension ladder also passes through) takes the run of the
+measured RTL from ``common`` first, then from ``extension``; the other run is
+recorded in ``repeated_runs`` with whether the two give the same total area,
+flip-flops, worst slack and timing verdict.  A configuration that a cost
+campaign synthesised only at other periods (an UNROLL row whose ladder stops
+above the common period) is recorded in ``other_periods``, so that the cost
+table can say it was not run at the common clock rather than not synthesised.
 """
 from __future__ import annotations
 
@@ -36,6 +46,8 @@ COMMON = "common"
 COST_CAMPAIGNS = (COMMON, "extension")
 FILE_LIST = "rtl/files.f"
 MEASURED = "measured RTL"
+# Fields two runs of one configuration at one period must share to count as the same result.
+REPEAT_FIELDS = ("area_total_cell_um2", "ff_count", "worst_slack_ns", "met")
 
 
 def sha256_file(path: Path) -> str:
@@ -61,6 +73,8 @@ class SynthInputs:
     campaigns: dict[str, dict] = field(default_factory=dict)  # campaign -> RTL check
     rows: dict[str, dict] = field(default_factory=dict)       # config -> usable row
     stale: dict[str, dict] = field(default_factory=dict)      # config -> row of another revision
+    repeats: dict[str, dict] = field(default_factory=dict)    # config -> the run not used
+    other_periods: dict[str, list[str]] = field(default_factory=dict)  # config -> periods (ns)
 
     def status(self, campaign: str) -> str:
         """``measured RTL``, or why the campaign's areas are not used."""
@@ -77,7 +91,11 @@ class SynthInputs:
         """The provenance written next to the cost tables (``synth_inputs.json``)."""
         return {"directory": self.directory, "files_sha256": self.files,
                 "common_period_ns": self.period, "campaigns": self.campaigns,
-                "rows_used": sorted(self.rows), "rows_of_other_revisions": sorted(self.stale)}
+                "rows_used": {k: self.rows[k]["campaign"] for k in sorted(self.rows)},
+                "rows_of_other_revisions": sorted(self.stale),
+                "repeated_runs": {k: self.repeats[k] for k in sorted(self.repeats)},
+                "only_at_other_periods": {k: self.other_periods[k]
+                                          for k in sorted(self.other_periods)}}
 
 
 def campaign_rtl(rows: list[dict]) -> dict[str, dict[str, str]]:
@@ -92,6 +110,18 @@ def is_default_hold(row: dict) -> bool:
     """True unless the row is a HOLD_COEF = 0 ablation run (blank: not applicable or
     a summary written before the column existed)."""
     return row.get("hold_coef", "") in ("", "1")
+
+
+def is_ablation(row: dict) -> bool:
+    """True for an ablation run (HOLD_COEF = 0, unconstrained inputs, or any named
+    variant); blank columns are summaries written before the column existed."""
+    return (not is_default_hold(row) or row.get("variant", "") != ""
+            or row.get("constrain_inputs", "") == "0")
+
+
+def same_result(a: dict, b: dict) -> str:
+    """``yes`` when two runs agree in every field of ``REPEAT_FIELDS``."""
+    return "yes" if all(a.get(k) == b.get(k) for k in REPEAT_FIELDS) else "no"
 
 
 def read_synth(synth_dir: Path, measured_rtl: dict[str, str], checkout_rtl: dict[str, str],
@@ -126,12 +156,24 @@ def read_synth(synth_dir: Path, measured_rtl: dict[str, str], checkout_rtl: dict
                                "files_differing_from_checkout": vs_checkout}
     if not out.period:
         return out
+    runs: dict[str, dict[str, dict]] = {}       # config -> campaign -> run at the period
+    elsewhere: dict[str, set[str]] = {}         # config -> periods of the cost campaigns
     for r in read_csv(synth_dir / "synth_summary.csv"):
-        if (r["campaign"] not in out.campaigns or r["period_constraint_ns"] != out.period
-                or not is_default_hold(r)):
+        if r["campaign"] not in out.campaigns or is_ablation(r):
             continue
-        target = out.rows if out.status(r["campaign"]) == MEASURED else out.stale
-        if r["config"] in out.rows or r["config"] in out.stale:
-            raise ValueError(f"{synth_dir}: two runs of {r['config']} at {out.period} ns")
-        target[r["config"]] = r
+        if r["period_constraint_ns"] != out.period:
+            elsewhere.setdefault(r["config"], set()).add(r["period_constraint_ns"])
+            continue
+        if r["campaign"] in runs.setdefault(r["config"], {}):
+            raise ValueError(f"{synth_dir}: two runs of {r['config']} at {out.period} ns "
+                             f"in campaign {r['campaign']}")
+        runs[r["config"]][r["campaign"]] = r
+    for config, by_campaign in runs.items():
+        chosen, *others = sorted(by_campaign.values(), key=lambda r: (
+            out.status(r["campaign"]) != MEASURED, COST_CAMPAIGNS.index(r["campaign"])))
+        (out.rows if out.status(chosen["campaign"]) == MEASURED else out.stale)[config] = chosen
+        for other in others:
+            out.repeats[config] = {"used": chosen["campaign"], "not_used": other["campaign"],
+                                   "same_result": same_result(chosen, other)}
+    out.other_periods = {k: sorted(v, key=float) for k, v in elsewhere.items() if k not in runs}
     return out

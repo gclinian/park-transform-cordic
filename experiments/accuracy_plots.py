@@ -500,10 +500,13 @@ def _segment_samples(xy: np.ndarray, per_segment: int = 24) -> np.ndarray:
 
 
 def _is_clear(box, taken: list, samples: list[np.ndarray],
-              markers: list[tuple[np.ndarray, float]]) -> bool:
-    """True when a text box overlaps no earlier label, line sample or marker disc."""
+              markers: list[tuple[np.ndarray, float]], inside=None) -> bool:
+    """True when a text box overlaps no earlier label, line sample or marker disc,
+    and lies within ``inside`` (the axes box) when one is given."""
     cx, cy = (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2
-    return (not any(box.overlaps(other) for other in taken)
+    within = inside is None or (box.x0 >= inside.x0 and box.x1 <= inside.x1
+                                and box.y0 >= inside.y0 and box.y1 <= inside.y1)
+    return (within and not any(box.overlaps(other) for other in taken)
             and not any(np.any((s[:, 0] >= box.x0) & (s[:, 0] <= box.x1)
                                & (s[:, 1] >= box.y0) & (s[:, 1] <= box.y1)) for s in samples)
             and not any(abs(cx - c[0]) < box.width / 2 + r and abs(cy - c[1]) < box.height / 2 + r
@@ -513,9 +516,10 @@ def _is_clear(box, taken: list, samples: list[np.ndarray],
 def place_labels(fig, ax, labels: list[tuple[str, float, float]], lines: list[np.ndarray],
                  rings: list[tuple[float, float]]) -> None:
     """Annotate each (text, x, y) at the first candidate position whose text box
-    overlaps no marker, ring, line or earlier label; at the first candidate when
-    none is clear."""
+    stays inside the axes and overlaps no marker, ring, line or earlier label; at
+    the first candidate inside the axes when none is clear, else the first."""
     renderer = fig.canvas.get_renderer()
+    frame = ax.get_window_extent(renderer)
     points_px = fig.dpi / 72
     to_px = ax.transData.transform
     samples = [_segment_samples(to_px(xy)) for xy in lines]
@@ -530,13 +534,16 @@ def place_labels(fig, ax, labels: list[tuple[str, float, float]], lines: list[np
         return note, note.get_window_extent(renderer).padded(2)
 
     for text, x, y in labels:
+        fallback = None
         for candidate in LABEL_CANDIDATES:
             note, box = annotate(text, x, y, candidate)
-            if _is_clear(box, taken, samples, markers):
+            if _is_clear(box, taken, samples, markers, frame):
                 break
+            if fallback is None and _is_clear(box, [], [], [], frame):
+                fallback = candidate
             note.remove()
         else:
-            note, box = annotate(text, x, y, LABEL_CANDIDATES[0])
+            note, box = annotate(text, x, y, fallback or LABEL_CANDIDATES[0])
         taken.append(box)
 
 
@@ -579,12 +586,19 @@ def plot_cost_vs_accuracy(out: Path, costs: list[dict], lowest: list[dict],
             unrolled = True
             labels.append((r["config"], x, y))
     by_name = {r["config"]: r for r in rows}
-    best = [(float(by_name[r["cheapest_qualifying"]]["measured_peak_pu"]),
-             float(by_name[r["cheapest_qualifying"]]["area_total_cell_um2"]))
-            for r in lowest if r.get("cheapest_qualifying")]
-    ax.scatter([x for x, _ in best], [y for _, y in best], s=260, facecolor="none",
-               edgecolor=TEXT, linewidth=1.4, zorder=4,
-               label="ring: lowest-area configuration meeting the target, per family")
+    best = []
+    for resolved, style, text in (
+            ("yes", "-", "ring: lowest-area configuration meeting the target, per family"),
+            ("no", "--", "dashed ring: lowest by single-run area only (not resolved from the "
+                         "runner-up)")):
+        ring = [(float(by_name[r["cheapest_qualifying"]]["measured_peak_pu"]),
+                 float(by_name[r["cheapest_qualifying"]]["area_total_cell_um2"]))
+                for r in lowest if r.get("cheapest_qualifying")
+                and (r.get("cheapest_resolved") or "no") == resolved]
+        if ring:
+            ax.scatter([x for x, _ in ring], [y for _, y in ring], s=260, facecolor="none",
+                       edgecolor=TEXT, linewidth=1.4, linestyle=style, zorder=4, label=text)
+        best += ring
     ax.set_xscale("log")
     left, right = cost_error_range([float(r["measured_peak_pu"]) for r in rows])
     ax.axvspan(right, target, color="#f4f4f4", zorder=0)
@@ -593,12 +607,15 @@ def plot_cost_vs_accuracy(out: Path, costs: list[dict], lowest: list[dict],
                   color=TEXT, fontsize=10)
     ax.set_ylabel("Total cell area (um$^2$)", color=TEXT, fontsize=10)
     ax.yaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
-    period = rows[0]["common_period_ns"]
-    ax.set_title(f"Cost against accuracy: cell area at the common {period} ns clock (DC, SAED32 "
-                 "RVT ss0p95v125c, post-synthesis)\nagainst the measured RTL peak error over the "
-                 "tested norm <= 1 vectors; shaded = meets the target", loc="left", color=TEXT,
+    period, library = rows[0]["common_period_ns"], rows[0].get("library") or "library unknown"
+    areas = [float(r["area_total_cell_um2"]) for r in rows]
+    pad = 0.08 * (max(areas) - min(areas) or max(areas))
+    ax.set_ylim(min(areas) - pad, max(areas) + pad)
+    ax.set_title(f"Cost against accuracy: cell area at the common {period} ns clock (Design "
+                 f"Compiler, {library}, post-synthesis)\nagainst the measured RTL peak error over "
+                 "the tested norm <= 1 vectors; shaded = meets the target", loc="left", color=TEXT,
                  fontsize=10.5)
-    _legend(ax, loc="upper center", bbox_to_anchor=(0.5, -0.13), ncol=4)
+    _legend(ax, loc="upper center", bbox_to_anchor=(0.5, -0.13), ncol=3)
     fig.tight_layout()
     ylim = ax.get_ylim()
     place_labels(fig, ax, labels, [*lines, np.array([(target, ylim[0]), (target, ylim[1])])], best)

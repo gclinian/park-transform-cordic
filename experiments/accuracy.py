@@ -121,7 +121,8 @@ LOWEST_COST_COLUMNS = [
     "margin_to_runner_up_pct", "datapath_spread_um2", "margin_exceeds_datapath_spread",
     "family_points", "family_slope_um2_per_unit", "family_slope_stderr_um2", "family_fit_r2",
     "family_slope_p_value", "family_area_tracks_precision", "cheapest_resolved",
-    "qualifying_by_area", "non_qualifying", "not_synthesised", "synth_campaign"]
+    "qualifying_by_area", "non_qualifying", "not_synthesised", "synth_campaign",
+    "not_run_at_common_clock"]
 
 
 # --------------------------------------------------------------------------

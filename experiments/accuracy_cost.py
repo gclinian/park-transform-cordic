@@ -10,6 +10,11 @@ over the tested vectors of norm <= 1 meets the target, its synthesis met
 timing, and that synthesis is of the measured RTL.  A family is an
 architecture code (``Config.arch``).
 
+Ablation runs (``HOLD_COEF`` = 0, unconstrained inputs) are never cost
+points.  A configuration that the cost campaigns synthesised only at other
+periods (an UNROLL row whose ladder stops above the common period) has no
+cost point and is listed as not run at the common clock.
+
 A row with UNROLL > 1 has no accuracy row of its own: its outputs are those
 of its UNROLL = 1 row, which ``schedule_equivalence.csv`` shows on the RTL
 (every output of every stimulus set identical).  It takes that row's
@@ -21,7 +26,8 @@ um^2 so that nothing is compared across different bases:
 
 * single-run noise: synthesis alone varies the area of identical RTL near the
   timing limit.  The datapath RTL is the same in every configuration that has
-  one, so the spread (max - min) of its area estimates that noise.  The
+  one, so the spread (max - min) of its area over the UNROLL = 1 rows at the
+  common clock estimates that noise.  The
   rotator cores have no datapath; the same spread is the noise estimate for
   them too;
 * the family trend: a least-squares line of total area against the precision
@@ -59,11 +65,16 @@ def common_clock(synth_dir: Path) -> tuple[str, dict[str, dict]]:
     return inputs.period, {k: r for k, r in rows.items() if r["campaign"] == "common"}
 
 
+NO_COMMON_RUN = "no run at the common clock"
+NO_SYNTHESIS = "no synthesis row"
+
+
 def datapath_spread_um2(synth: dict[str, dict]) -> float | None:
-    """max - min of the datapath area over the configurations that have one (its RTL
-    is identical in all of them); None when fewer than two have one."""
+    """max - min of the datapath area over the UNROLL = 1 configurations that have
+    one (its RTL is identical in all of them); None when fewer than two have one."""
     areas = [float(r["area_datapath_um2"]) for name, r in synth.items()
-             if Config.from_name(name).has_datapath and r.get("area_datapath_um2")]
+             if (cfg := Config.from_name(name)).has_datapath and cfg.unroll == 1
+             and r.get("area_datapath_um2")]
     return max(areas) - min(areas) if len(areas) > 1 else None
 
 
@@ -79,7 +90,7 @@ def cost_row(cfg: Config, summary: dict, synth: dict | None, period: str,
            "common_period_ns": period, "unroll": cfg.unroll if cfg.family != "lut" else "",
            "accuracy_from": accuracy_from}
     if synth is None:
-        return {**row, "timing_met": "no synthesis row", "qualifies": "no",
+        return {**row, "timing_met": synth_status, "qualifies": "no",
                 "synth_rtl": synth_status}
     if synth_status != MEASURED:
         return {**row, "timing_met": "not used", "qualifies": "no", "synth_rtl": synth_status,
@@ -107,7 +118,8 @@ def cost_rows(configs: list[tuple[Config, dict, str]], inputs: SynthInputs) -> l
             out.append(cost_row(cfg, summary, stale, inputs.period,
                                 inputs.status(stale["campaign"]), source))
         else:
-            out.append(cost_row(cfg, summary, None, inputs.period, "no synthesis row", source))
+            missing = NO_COMMON_RUN if cfg.name in inputs.other_periods else NO_SYNTHESIS
+            out.append(cost_row(cfg, summary, None, inputs.period, missing, source))
     return out
 
 
@@ -165,7 +177,10 @@ def lowest_cost_rows(rows: list[dict], synth: dict[str, dict]) -> list[dict]:
         trend = family_trend(synth, family)
         row = {"family": family, "qualifying_by_area": " ".join(r["config"] for r in passing),
                "non_qualifying": " ".join(r["config"] for r in members if r["qualifies"] != "yes"),
-               "not_synthesised": " ".join(r["config"] for r in members if not r.get(AREA)),
+               "not_synthesised": " ".join(r["config"] for r in members if not r.get(AREA)
+                                           and r.get("timing_met") != NO_COMMON_RUN),
+               "not_run_at_common_clock": " ".join(r["config"] for r in members
+                                                   if r.get("timing_met") == NO_COMMON_RUN),
                "datapath_spread_um2": "" if spread_um2 is None else f"{spread_um2:.2f}", **trend}
         if passing:
             best = passing[0]

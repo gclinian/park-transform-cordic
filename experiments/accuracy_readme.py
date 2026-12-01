@@ -15,6 +15,7 @@ import numpy as np
 from parkfx import Config
 
 from experiments.accuracy_bounds import E_COEF, E_OUT, atan_halving_violations, engine_of
+from experiments.accuracy_cost import NO_COMMON_RUN
 from experiments.accuracy_diagnosis import term_labels
 from experiments.accuracy_metrics import TIE_TOLERANCE, precision
 from experiments.accuracy_stimulus import ONE
@@ -298,6 +299,46 @@ def _unresolved(r: dict) -> str:
     return f"{r['family']}: {base}, so the two are not resolved."
 
 
+def _resolved(r: dict) -> str:
+    """The trade-off a resolved cheapest point stands for: the next qualifying step
+    and the family's area per unit of precision."""
+    unit = PRECISION_UNIT.get(engine_of(Config.from_name(r["cheapest_qualifying"])),
+                              "unit of the precision number")
+    trend = (f", and the family's area grows {r['family_slope_um2_per_unit']} +/- "
+             f"{r['family_slope_stderr_um2']} um^2 per {unit} (R^2 = {r['family_fit_r2']}, "
+             f"{r['family_points']} configurations)" if r.get("family_slope_um2_per_unit")
+             else " (too few synthesised configurations for a family trend)")
+    return (f"{r['family']}: {r['cheapest_qualifying']} is resolved as the cheapest: the next "
+            f"qualifying configuration, {r['runner_up']} (peak {short(r['runner_up_peak_pu'])} "
+            f"p.u.), costs {float(r['margin_to_runner_up_um2']):,.0f} um^2 "
+            f"({r['margin_to_runner_up_pct']} %) more, above the "
+            f"{float(r['datapath_spread_um2']):,.0f} um^2 datapath spread{trend}.")
+
+
+def _not_at_common_clock(costs: list[dict]) -> list[str]:
+    """UNROLL rows: which have a cost point at the common clock, and which were
+    synthesised only at other periods."""
+    unrolled = [r for r in costs if r.get("accuracy_from")]
+    if not unrolled:
+        return []
+    with_area = [r for r in unrolled if r.get("area_total_cell_um2")]
+    missing = [r["config"] for r in unrolled if r.get("timing_met") == NO_COMMON_RUN]
+    by_name = {r["config"]: r for r in costs}
+    parts = [f"{r['config']} {float(r['area_total_cell_um2']):,.2f} um^2 against "
+             f"{float(by_name[r['accuracy_from']]['area_total_cell_um2']):,.2f} for "
+             f"{r['accuracy_from']}" for r in with_area
+             if by_name.get(r["accuracy_from"], {}).get("area_total_cell_um2")]
+    text = (f"UNROLL > 1 rows take the accuracy of their UNROLL = 1 row; of the {len(unrolled)}, "
+            f"{len(with_area)} were synthesised at the common clock"
+            + (f" ({'; '.join(parts)})" if parts else "") + ".")
+    if missing:
+        text += (f" The other {len(missing)} ({listing(missing)}) were synthesised only at "
+                 "longer periods, so they have no cost point here (`synth_inputs.json`, "
+                 "`only_at_other_periods`; their areas at their own clock are in "
+                 "`results/synth`).")
+    return [text]
+
+
 def _unsynthesised(r: dict) -> bool:
     """True when no member of the family has a synthesis of the measured RTL."""
     members = [*r["qualifying_by_area"].split(), *r["non_qualifying"].split()]
@@ -313,7 +354,7 @@ def _no_cost_point(r: dict) -> str:
     return text + (f"; not synthesised: {listing(missing)}." if missing else ".")
 
 
-def finding_cost(lowest: list[dict], target: str) -> list[str]:
+def finding_cost(lowest: list[dict], target: str, costs: list[dict] = ()) -> list[str]:
     out = []
     best = [r for r in lowest if r.get("cheapest_qualifying")]
     if best:
@@ -327,8 +368,11 @@ def finding_cost(lowest: list[dict], target: str) -> list[str]:
                    f"{best[0]['common_period_ns']} ns clock (post-synthesis, "
                    "`results/synth`): " + "; ".join(parts) + ".")
     for r in lowest:
-        if r.get("cheapest_resolved") == "no":
+        if r.get("cheapest_resolved") == "yes":
+            out.append(_resolved(r))
+        elif r.get("cheapest_resolved") == "no":
             out.append(_unresolved(r))
+    out += _not_at_common_clock(list(costs))
     none = [r for r in lowest if not r.get("cheapest_qualifying")]
     if len(none) > 1 and len(none) == len(lowest) and all(map(_unsynthesised, none)):
         out.append(f"No family ({listing([r['family'] for r in none])}) has a synthesis of the "
@@ -784,6 +828,28 @@ signed terms add up to the measured error:
 """
 
 
+def campaign_use(costs: list[dict]) -> str:
+    """Which synthesis campaign each cost point comes from, from ``cost_accuracy.csv``."""
+    used: dict[str, list[str]] = {}
+    for r in costs:
+        if r.get("area_total_cell_um2"):
+            used.setdefault(r["synth_campaign"], []).append(r["config"])
+    if not used:
+        return "no run of the measured RTL is used"
+    return " and ".join(
+        f"campaign `{c}` for {len(names)} configuration{'s' if len(names) > 1 else ''}"
+        + (f" ({listing(names)})" if len(names) <= 4 else "")
+        for c, names in sorted(used.items(), key=lambda kv: -len(kv[1])))
+
+
+def not_run_text(costs: list[dict]) -> str:
+    missing = [r["config"] for r in costs if r.get("timing_met") == NO_COMMON_RUN]
+    if not missing:
+        return ""
+    return (f"{len(missing)} UNROLL rows ({listing(missing)}) were synthesised only at longer "
+            "periods and have no cost point. ")
+
+
 def section_cost(lowest: list[dict], costs: list[dict], figures: dict[str, str | None],
                  target: str, provenance: dict | None = None) -> str:
     best = table(lowest, [
@@ -824,14 +890,13 @@ def section_cost(lowest: list[dict], costs: list[dict], figures: dict[str, str |
 
 Conditions of the comparison: cost is the total cell area in
 `results/synth/synth_summary.csv` at the common clock period of
-`campaigns.csv` ({first['common_period_ns'] or 'none recorded'} ns): campaign `common` for the
-baseline rows and campaign `extension` for the rotators and the UNROLL rows,
-the run at that same period. In both, the whole `park_core`, registers and
+`campaigns.csv` ({first['common_period_ns'] or 'none recorded'} ns): {campaign_use(costs)},
+the run at that same period. {not_run_text(costs)}In every run used, the whole `park_core`, registers and
 alignment buffering included, is synthesised {tool}, with the same script and
-constraints; post-synthesis, no layout (see `results/synth/README.md`). A
-rotator's clock is limited by its input-to-register path, not a rotation
-stage (docs/DESIGN.md 9.2); "timing met" here is the whole core at the common
-period. Accuracy is the
+constraints; post-synthesis, no layout (see `results/synth/README.md`). In a
+rotator, the input scaling between the x/y pins and the first register can set
+the clock (docs/DESIGN.md 9.2); "timing met" here is the whole core at the
+common period, input paths included. Accuracy is the
 measured peak over all tested norm <= 1 vectors against the same {target} p.u.
 target for every family, at the same input scale (vectors of norm <= 1) and the
 same Q2.14 output word; an UNROLL row takes the measured peak of its UNROLL = 1
@@ -843,7 +908,7 @@ synthesis is of the measured RTL.
 
 Is the cheapest point really cheaper than the next one? Two pieces of
 evidence from the same synthesis results, both in um^2: the **datapath spread**
-(max - min of the datapath area over the configurations that have one; its
+(max - min of the datapath area over the UNROLL = 1 configurations that have one; its
 RTL is identical in all of them, so the spread is what synthesis alone varies
 near the timing limit; the rotators have no datapath and are judged with the
 same spread), and the **family trend**, a least-squares line of total area
@@ -1145,12 +1210,23 @@ def section_provenance(provenance: dict | None) -> str:
         ("RTL = checkout", col("rtl_matches_checkout")),
         ("Files differing from the measured RTL",
          lambda r: ", ".join(f"`{f}`" for f in r["files_differing_from_measured"]) or "none")])
+    repeats = provenance.get("repeated_runs", {})
+    same = [k for k, v in repeats.items() if v["same_result"] == "yes"]
+    pairs = sorted({(v["used"], v["not_used"]) for v in repeats.values()})
+    names = sorted(repeats, key=lambda n: (Config.from_name(n).arch_code,
+                                           precision(Config.from_name(n))))
+    repeated = (f" {len(repeats)} configurations ({listing(names)}) were synthesised at "
+                "the common clock in two campaigns; "
+                + "; ".join(f"the run of `{a}` is used, not that of `{b}`" for a, b in pairs)
+                + ", and the two runs give the same total area, flip-flop count, worst "
+                f"slack and timing verdict in {len(same)} of {len(repeats)} "
+                "(`repeated_runs`)." if repeats else "")
     return f"""Provenance of the synthesis numbers (`synth_inputs.json`): the files read
 when this report was generated, and whether each synthesis campaign used for
 cost describes the RTL that the accuracy run measured (`run_record.json`)
 and the RTL of the checkout. Areas are used only from a campaign of the
 measured RTL. The RTL the accuracy run measured equals the checkout:
-**{provenance['measured_rtl_matches_checkout']}**.
+**{provenance['measured_rtl_matches_checkout']}**.{repeated}
 
 {files}
 
@@ -1244,7 +1320,7 @@ def write(out: Path, record: dict, target: float, summary: list[dict], saturatio
                 + finding_identical(same_as) + finding_rotator_vs_cordic(list(comparison))
                 + finding_schedule(list(schedule)) + finding_dominant(decomposition, same_as)
                 + finding_wordlength(list(wordlength)) + finding_synth(provenance)
-                + finding_cost(lowest, goal) + finding_clipping(combined, saturation))
+                + finding_cost(lowest, goal, costs) + finding_clipping(combined, saturation))
     text = "\n".join([
         "# Accuracy and precision of park_core",
         "",

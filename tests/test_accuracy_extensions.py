@@ -42,6 +42,7 @@ from experiments.accuracy_schedule import (HOLD_COEF, UNROLL, Variant, equivalen
 from experiments.accuracy_stimulus import (ONE, Stimulus, axis_sweep, describe, saturation_set,
                                            unit_disk)
 from experiments.accuracy_synth import MEASURED, compare_rtl, read_synth, rtl_only
+from experiments.accuracy_readme import finding_cost
 from experiments import accuracy_wordlength as wl
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -293,7 +294,7 @@ def test_sweep_rows_mark_the_contract_and_the_knee():
 SUMMARY_COLUMNS = ["config", "arch", "campaign", "period_constraint_ns", "hold_coef", "met",
                    "area_total_cell_um2", "area_trig_engine_um2", "area_rom_um2",
                    "area_datapath_um2", "area_rotator_um2", "ff_count", "dc_version", "library",
-                   "worst_slack_ns"]
+                   "worst_slack_ns", "variant", "constrain_inputs"]
 RTL = {"rtl/a.sv": "1" * 64, "rtl/b.sv": "2" * 64}
 
 
@@ -340,6 +341,85 @@ def test_read_synth_uses_only_campaigns_of_the_measured_rtl(tmp_path):
     assert inputs.stale["rfold14"]["area_total_cell_um2"] == "90.00"    # the common period
     assert all(len(h) == 64 for h in inputs.files.values())
     assert inputs.record()["directory"] == "results/synth"
+
+
+def test_read_synth_prefers_common_skips_ablations_and_records_repeats(tmp_path):
+    rotator = {"area_datapath_um2": "0.00"}
+    rows = [_row("rfold14", area=90, **rotator), _row("rfold14", "extension", 90, **rotator),
+            _row("rpipe14", area=150, **rotator), _row("rpipe14", "extension", 151, **rotator),
+            _row("fold14", area=120), _row("pipe14u2", "extension", 140),
+            _row("fold14u4", "extension", 160, period_constraint_ns="4.000"),
+            _row("fold14u4", "extension", 150, period_constraint_ns="5.000"),
+            # Ablations at the common period: never cost points, never duplicates.
+            _row("rfold14", "extension", 70, variant="inputs0", constrain_inputs="0", **rotator),
+            _row("fold14", area=115, hold_coef="0", variant="hold0")]
+    inputs = read_synth(synth_dir(tmp_path, rows, {"common": RTL, "extension": RTL}), RTL, RTL)
+    assert inputs.rows["rfold14"]["campaign"] == "common"
+    assert inputs.rows["rfold14"]["area_total_cell_um2"] == "90.00"
+    assert inputs.rows["fold14"]["area_total_cell_um2"] == "120.00"
+    assert inputs.rows["pipe14u2"]["campaign"] == "extension"
+    assert inputs.repeats == {
+        "rfold14": {"used": "common", "not_used": "extension", "same_result": "yes"},
+        "rpipe14": {"used": "common", "not_used": "extension", "same_result": "no"}}
+    assert inputs.other_periods == {"fold14u4": ["4.000", "5.000"]}
+    record = inputs.record()
+    assert record["rows_used"]["pipe14u2"] == "extension"
+    assert record["only_at_other_periods"] == {"fold14u4": ["4.000", "5.000"]}
+    # A configuration twice in one campaign at one period is an error of the summary.
+    second = tmp_path / "second"
+    second.mkdir()
+    with pytest.raises(ValueError, match="two runs of fold14 at 1.900 ns in campaign common"):
+        read_synth(synth_dir(second, [_row("fold14"), _row("fold14", area=101)], {"common": RTL}),
+                   RTL, RTL)
+
+
+def test_read_synth_takes_the_run_of_the_measured_rtl_first(tmp_path):
+    rows = [_row("rfold14", area=95, area_datapath_um2="0.00"),
+            _row("rfold14", "extension", 90, area_datapath_um2="0.00")]
+    other = {**RTL, "rtl/a.sv": "9" * 64}
+    inputs = read_synth(synth_dir(tmp_path, rows, {"common": other, "extension": RTL}), RTL, RTL)
+    assert inputs.rows["rfold14"]["campaign"] == "extension" and not inputs.stale
+    assert inputs.repeats["rfold14"] == {"used": "extension", "not_used": "common",
+                                         "same_result": "no"}
+
+
+def test_cost_rows_separate_rows_run_only_at_other_periods(tmp_path):
+    rows = [_row("fold14", area=120), _row("fold8", area=119),
+            _row("fold14u4", "extension", 160, period_constraint_ns="4.000")]
+    inputs = read_synth(synth_dir(tmp_path, rows, {"common": RTL, "extension": RTL}), RTL, RTL)
+    configs = [(Config.from_name(n), _combined(), "") for n in ("fold14", "fold8", "fold6")]
+    configs.append((Config.from_name("fold14u4"), _combined(), "fold14"))
+    by = {r["config"]: r for r in cost_rows(configs, inputs)}
+    assert by["fold14u4"]["timing_met"] == "no run at the common clock"
+    assert by["fold6"]["timing_met"] == "no synthesis row"
+    (fold,) = lowest_cost_rows(list(by.values()), inputs.rows)
+    assert fold["not_run_at_common_clock"] == "fold14u4" and fold["not_synthesised"] == "fold6"
+    texts = finding_cost([fold], "0.01", list(by.values()))
+    (unroll,) = [t for t in texts if t.startswith("UNROLL > 1 rows")]
+    assert "of the 1, 0 were synthesised at the common clock" in unroll
+    assert "The other 1 (fold14u4) were synthesised only at longer periods" in unroll
+
+
+def test_datapath_spread_counts_unroll_one_rows_only():
+    synth = {"pipe14": {"area_datapath_um2": "100.00"}, "fold14": {"area_datapath_um2": "104.00"},
+             "pipe14u2": {"area_datapath_um2": "200.00"}, "rfold14": {"area_datapath_um2": "0.00"}}
+    assert datapath_spread_um2(synth) == 4.0
+
+
+def test_finding_cost_states_the_step_and_slope_of_a_resolved_family():
+    row = {"family": "pipe", "cheapest_qualifying": "pipe8", "area_total_cell_um2": "25572.73",
+           "area_vs_cheapest_family_pct": "0.0", "ii_contract": "1", "latency_contract": "12",
+           "common_period_ns": "1.900", "runner_up": "pipe10", "runner_up_peak_pu": "1.98e-03",
+           "margin_to_runner_up_um2": "3706.95", "margin_to_runner_up_pct": "14.5",
+           "datapath_spread_um2": "258.47", "family_slope_um2_per_unit": "1851.6",
+           "family_slope_stderr_um2": "17.8", "family_fit_r2": "0.9996", "family_points": "6",
+           "cheapest_resolved": "yes", "qualifying_by_area": "pipe8 pipe10",
+           "non_qualifying": "", "not_synthesised": ""}
+    texts = finding_cost([row], "0.01")
+    assert ("pipe: pipe8 is resolved as the cheapest: the next qualifying configuration, pipe10 "
+            "(peak 1.980e-03 p.u.), costs 3,707 um^2 (14.5 %) more, above the 258 um^2 datapath "
+            "spread, and the family's area grows 1851.6 +/- 17.8 um^2 per iteration "
+            "(R^2 = 0.9996, 6 configurations).") in texts
 
 
 def test_read_synth_without_rtl_record_or_files(tmp_path):
@@ -425,9 +505,11 @@ def test_report_covers_the_extensions_and_writes_no_site_paths(tmp_path):
     # A synthesis stand-in of the checkout's RTL, outside the repository.
     rtl = {f: h for f, h in accuracy.rtl_hashes().items() if f.startswith("rtl/")}
     rows = [_row("fold14", area=120), _row("lut256", area=110),
+            _row("rfold14", area=90, area_datapath_um2="0.00"),
             _row("rfold14", "extension", 90, area_datapath_um2="0.00"),
             _row("rpipe14", "extension", 150, area_datapath_um2="0.00"),
-            _row("fold14u2", "extension", 125)]
+            _row("fold14u2", "extension", 125),
+            _row("rfold14u4", "extension", 140, period_constraint_ns="3.000")]
     synth = synth_dir(tmp_path, rows, {"common": rtl, "extension": rtl})
     accuracy.report(out, synth)
 
@@ -446,6 +528,14 @@ def test_report_covers_the_extensions_and_writes_no_site_paths(tmp_path):
     costs = {r["config"]: r for r in read_csv(out / "cost_accuracy.csv")}
     assert costs["fold14u2"]["accuracy_from"] == "fold14"
     assert costs["rfold14"]["synth_rtl"] == MEASURED
+    assert costs["rfold14"]["synth_campaign"] == "common"
+    assert costs["rfold14u4"]["timing_met"] == "no run at the common clock"
+    for text in ("the run of `common` is used, not that of `extension`",
+                 "same total area, flip-flop count, worst slack and timing verdict in 1 of 1",
+                 "1 UNROLL rows (rfold14u4) were synthesised only at longer periods",
+                 "campaign `common` for 2 configurations (fold14 and rfold14) and campaign "
+                 "`extension` for 2 configurations (rpipe14 and fold14u2)"):
+        assert text in readme, text
     provenance = json.loads((out / "synth_inputs.json").read_text())
     assert provenance["directory"] == "<outside the repository>/synth"
     assert provenance["measured_rtl_matches_checkout"] == "yes"
