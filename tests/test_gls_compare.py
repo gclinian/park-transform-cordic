@@ -250,8 +250,11 @@ class FakeResults(compare.Results):
         self.parts = {}
         for config in ("fold14", "fold14-hold0", "pipe14", "rfold14", "rfold14-hold0", "rpipe14"):
             for part in compare.PART_ORDER:
-                self.parts[config, "stream", part] = {"est_energy_per_transform_pj": "1.000", "est_total_uw": "1.0",
-                                                      "est_internal_uw": "0.5", "est_switching_uw": "0.2"}
+                for workload in ("stream", "duty"):
+                    self.parts[config, workload, part] = {
+                        "est_energy_per_transform_pj": "1.000" if workload == "stream" else "",
+                        "est_total_uw": "1.0", "est_internal_uw": "0.5", "est_switching_uw": "0.2",
+                        "est_leakage_uw": "0.3", "area_um2": "100.00" if part != "clock_net" else "0.00"}
         self.netlist = {}
         for config, area in (("fold14", 18972.1), ("fold14-hold0", 18514.64), ("pipe14", 36454.16),
                              ("lut256", 17568.47), ("rfold14", 9057.44), ("rfold14-hold0", 9026.69),
@@ -374,8 +377,9 @@ def test_break_even_rate_extrapolates_the_duty_power_with_the_stream_saving():
     saved = (160.0 - 20) - (100.0 - 20)                     # dynamic pJ per transform, hold0 - hold1
     idle = 31.2 + rate * saved * 1e-6
     assert fold["duty_rate_per_s"] == f"{rate:.0f}" and fold["duty_difference_uw"] == "31.2"
-    assert fold["break_even_rate_per_s"] == f"{idle / (saved * 1e-6):.0f}"
-    assert float(fold["break_even_interval_us"]) == pytest.approx(1e6 * saved * 1e-6 / idle, abs=0.01)
+    # A linear extrapolation between two workloads: two significant figures.
+    assert fold["break_even_rate_per_s"] == f"{compare.sig2(idle / (saved * 1e-6)):.0f}"
+    assert float(fold["break_even_interval_us"]) == pytest.approx(1e6 * saved * 1e-6 / idle, rel=0.05)
     # rfold14: the hold is cheaper at the duty already and saves energy per transform: no break-even.
     assert rows["rfold14"]["break_even_rate_per_s"] == "" and rows["rfold14"]["duty_difference_uw"] == "-0.9"
 
@@ -392,3 +396,87 @@ def test_prediction_is_also_checked_at_the_multipliers():
     assert row["every_edge_measured"] == f"{2000 * 1.9 * 15 / 1000:.2f}"
     assert row["predicted_with_hold"] == f"{4000 * 1.9 / 1000:.2f}"
     assert row["measured_with_hold"] == f"{280 * 1.9 * 15 / 1000:.2f}"
+
+
+def set_part(res: FakeResults, config: str, workload: str, part: str, dynamic: float, leakage: float,
+             area: float = 100.0) -> None:
+    energy = (dynamic + leakage) * 1.9 * glslib.design(config).ii / 1000 if workload == "stream" else None
+    res.parts[config, workload, part] = {"est_internal_uw": f"{dynamic:.3f}", "est_switching_uw": "0.000",
+                                         "est_leakage_uw": f"{leakage:.3f}", "area_um2": f"{area:.2f}",
+                                         "est_total_uw": f"{dynamic + leakage:.3f}",
+                                         "est_energy_per_transform_pj": f"{energy:.3f}" if energy else ""}
+
+
+def test_the_hold_is_judged_on_the_parts_it_changes():
+    """rfold14: the hold adds multiplexers (area, leakage) to the logic in front
+    of the output register and changes the activity of that register and its
+    logic; every other part has the same RTL and activity, so what differs
+    there is the variation between two synthesis runs."""
+    res = FakeResults()
+    pj = 1.9 * 15 / 1000
+    set_part(res, "rfold14-hold0", "stream", "result_logic", 60.0, 20.0, 450.0)
+    set_part(res, "rfold14", "stream", "result_logic", 55.0, 24.0, 545.0)
+    set_part(res, "rfold14-hold0", "stream", "result_register", 150.0, 17.0)
+    set_part(res, "rfold14", "stream", "result_register", 130.0, 17.0)
+    set_part(res, "rfold14-hold0", "duty", "result_logic", 0.1, 20.0, 450.0)
+    set_part(res, "rfold14", "duty", "result_logic", 0.1, 24.0, 545.0)
+    # Noise elsewhere: the input logic leaks 7 uW less in the held netlist.
+    set_part(res, "rfold14-hold0", "duty", "input_logic", 0.1, 240.0)
+    set_part(res, "rfold14", "duty", "input_logic", 0.1, 233.0)
+    rows = {r["key"]: r for r in compare.hold_rows(res) if r["pair"] == "rfold14"}
+    assert rows["area_hold_um2"]["hold1_minus_hold0"] == "95.00"
+    assert rows["area_hold_um2"]["part_set"] == "result_logic"
+    assert rows["duty_leakage_hold_uw"]["hold1_minus_hold0"] == "4.00"
+    assert rows["dynamic_hold_pj"]["hold1_minus_hold0"] == f"{(185.0 - 210.0) * pj:.2f}"
+    assert rows["dynamic_hold_pj"]["part_set"] == "result_register + result_logic"
+    assert rows["total_hold_pj"]["hold1_minus_hold0"] == f"{(185.0 + 24.0 - 210.0 - 20.0) * pj:.2f}"
+    # Whole core minus the hold parts: the rest of the core.
+    whole = float(rows["duty_uw"]["hold1_minus_hold0"])
+    assert float(rows["duty_hold_uw"]["hold1_minus_hold0"]) + float(rows["duty_elsewhere_uw"]["hold1_minus_hold0"]) \
+        == pytest.approx(whole, abs=0.02)
+    assert rows["area_hold_um2"]["change_pct_of_core"] == f"{100 * 95.0 / 9026.69:.2f}"
+    assert float(rows["area_hold_um2"]["hold1_minus_hold0"]) + float(rows["area_elsewhere_um2"]["hold1_minus_hold0"]) \
+        == pytest.approx(float(rows["area_um2"]["hold1_minus_hold0"]), abs=0.02)
+    # The part of the rest that differs most shows the variation part by part.
+    largest = rows["duty_elsewhere_largest_part_uw"]
+    assert (largest["part_set"], largest["hold1_minus_hold0"]) == ("input_logic", "-7.00")
+    fold = {r["key"]: r for r in compare.hold_rows(res) if r["pair"] == "fold14"}
+    assert fold["dynamic_hold_pj"]["part_set"] == ("result_register + result_logic + multipliers + datapath_sums + "
+                                                   "datapath_registers")
+
+
+def test_break_even_of_the_parts_the_hold_changes():
+    res = FakeResults()
+    for config, leak in (("rfold14-hold0", 20.0), ("rfold14", 23.6)):
+        set_part(res, config, "duty", "result_logic", 0.0, leak)
+    set_part(res, "rfold14-hold0", "stream", "result_register", 150.0, 17.0)
+    set_part(res, "rfold14", "stream", "result_register", 125.0, 17.0)     # 25 uW x 28.5 ns = 0.7125 pJ saved
+    for config in ("rfold14", "rfold14-hold0"):
+        res.power[config, "duty"].update({"transforms_in_window": "16", "window_cycles": "421056"})
+    row = next(r for r in compare.hold_rate_rows(res) if r["pair"] == "rfold14")
+    saved = 25.0 * 1.9 * 15 / 1000
+    rate = 16 / (421056 * 1900e-12)
+    idle = 3.6 + rate * saved * 1e-6
+    assert row["hold_parts_dynamic_energy_saved_per_transform_pj"] == f"{saved:.2f}"
+    assert row["hold_parts_duty_difference_uw"] == "3.60"
+    assert row["hold_parts_break_even_rate_per_s"] == f"{float(f'{idle / (saved * 1e-6):.2g}'):.0f}"
+    assert row["full_rate_per_s"] == f"{1e12 / (1900 * 15):.0f}"
+    assert float(row["hold_parts_break_even_busy_pct"]) == pytest.approx(
+        float(f"{100 * idle / (saved * 1e-6) / (1e12 / (1900 * 15)):.2g}"))
+
+
+def test_rates_are_rounded_to_two_significant_figures():
+    assert compare.sig2(559139.0) == 560000.0 and compare.sig2(1.7884) == 1.8 and compare.sig2(27.95) == 28.0
+    cols = compare.break_even_columns("", 20000.0, 35e6, 559139.0)
+    assert (cols["break_even_rate_per_s"], cols["break_even_interval_us"], cols["break_even_over_duty_rate"]) == \
+        ("560000", "1.8", "28")
+    assert compare.break_even_columns("x_", 1.0, 1.0, None)["x_break_even_rate_per_s"] == ""
+
+
+def test_rotator_rows_group_the_rotation_loop_and_split_the_input_logic():
+    res = FakeResults()
+    rows = {(r["comparison"], r["key"]): r for r in compare.rotator_rows(res)}
+    loop = rows["rfold14 vs fold14", "group_rotation_loop_pj"]
+    assert loop["rotator_value"] == "2.000" and loop["quantity"].endswith("rotation_logic + rotation_registers")
+    leak = rows["rfold14 vs fold14", "input_logic_leakage_pj"]
+    assert leak["rotator_value"] == f"{0.3 * 1.9 * 15 / 1000:.3f}"

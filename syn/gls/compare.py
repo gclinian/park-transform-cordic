@@ -13,10 +13,17 @@ Writes:
                       fold14 and rfold14: toggles of that register's outputs,
                       energy per transform of the parts it drives, total energy
                       per transform, robot-duty power and cell area, each for
-                      both settings and their difference
+                      both settings and their difference; and the same
+                      differences split into the parts the hold changes (its
+                      logic for area and leakage; the register, its logic and
+                      what it drives for dynamic power, HOLD_PARTS) and the
+                      rest of the core, whose RTL and activity are the same in
+                      both settings, so that its difference is the variation
+                      between two synthesis runs of the same RTL
   hold_rate.csv       the transform rate above which the hold lowers average
                       power: the robot-duty measurement of both settings
-                      extrapolated with the stream's dynamic energy saving
+                      extrapolated with the stream's dynamic energy saving,
+                      for the whole core and for the parts the hold changes
   hold_prediction.csv the earlier prediction of the hold's saving against the
                       measurement: the rule of the earlier report (datapath
                       energy with the hold = the datapath's leakage and idle
@@ -54,6 +61,19 @@ R = glslib.RESULTS
 # single-adder recoding and before HOLD_COEF existed).
 EARLIER_REVISION = "a61cf54"
 HOLD_PAIRS = (("fold14", "fold14-hold0"), ("rfold14", "rfold14-hold0"))
+# What the hold changes (docs/DESIGN.md 3.5, 9.2).  Its structure: the logic
+# in front of the register after the rotation, where it adds a recirculating
+# multiplexer per held bit (the post-rotation logic there is the same RTL,
+# synthesised again).  Its activity: that register, its logic, and in a core
+# with the datapath the datapath it feeds.  Every other part has the same RTL
+# and the same inputs in both settings.
+HOLD_STRUCTURE_PARTS = ("result_logic",)
+HOLD_ACTIVITY_PARTS = ("result_register", "result_logic")
+DATAPATH_PARTS = ("multipliers", "datapath_sums", "datapath_registers")
+# Groups of parts for the rotator comparison.
+PART_GROUPS = {"rotation_loop": ("rotation_logic", "rotation_registers"),
+               "datapath": DATAPATH_PARTS,
+               "result": ("result_register", "result_logic")}
 ROTATOR_PAIRS = (("fold14", "rfold14"), ("pipe14", "rpipe14"))
 PART_ORDER = ("multipliers", "datapath_sums", "result_logic", "input_logic", "rotation_logic", "other_logic",
               "datapath_registers", "result_register", "rotation_registers", "other_registers", "clock_net")
@@ -105,6 +125,29 @@ class Results:
         if row is None:
             return 0.0
         return float(row["est_energy_per_transform_pj" if workload == "stream" else "est_total_uw"])
+
+    def to_pj(self, config: str) -> float:
+        """pJ per transform for 1 uW in the stream (clock period x II)."""
+        return int(self.power[config, "stream"]["clock_period_ps"]) / 1000 * glslib.design(config).ii / 1000
+
+    def part_value(self, config: str, part: str, quantity: str, workload: str = "stream") -> float:
+        """One quantity of a part (energy_parts.csv): area_um2, or the
+        dynamic, leakage or total power (uW) in ``workload``; 0 for a part
+        the core does not have."""
+        row = self.parts.get((config, workload, part))
+        if row is None:
+            return 0.0
+        if quantity == "area_um2":
+            return float(row.get("area_um2") or 0.0)
+        dynamic = float(row["est_internal_uw"]) + float(row["est_switching_uw"])
+        leakage = float(row.get("est_leakage_uw") or 0.0)
+        return {"dynamic_uw": dynamic, "leakage_uw": leakage, "total_uw": dynamic + leakage}[quantity]
+
+    def parts_sum(self, config: str, parts: tuple[str, ...], quantity: str, workload: str = "stream") -> float:
+        return sum(self.part_value(config, p, quantity, workload) for p in parts)
+
+    def all_parts(self, config: str) -> tuple[str, ...]:
+        return tuple(p for c, w, p in self.parts if c == config and w == "stream")
 
     def part_dynamic(self, config: str, part: str) -> float:
         """Dynamic (internal + switching) energy per transform of a part in the stream (pJ)."""
@@ -162,13 +205,50 @@ def synth_revision(measured: dict[str, str]) -> dict[str, object]:
 # --------------------------------------------------------------------------
 
 def diff_row(pair: str, register: str, key: str, quantity: str, unit: str, kind: str, hold0: float | None,
-             hold1: float | None, source: str, digits: int = 2) -> dict:
+             hold1: float | None, source: str, digits: int = 2, core: float | None = None,
+             part_set: str = "") -> dict:
+    """One row of hold.csv.  ``core`` is the whole core's value of the same
+    quantity without the hold, against which change_pct_of_core is taken;
+    ``part_set`` names the parts a part-level row sums."""
     change = None if hold0 is None or hold1 is None else hold1 - hold0
     return {"pair": pair, "register": register, "key": key, "quantity": quantity, "unit": unit, "kind": kind,
             "hold_coef_0": fnum(hold0, digits), "hold_coef_1": fnum(hold1, digits),
             "hold1_minus_hold0": fnum(change, digits),
             "change_pct": fnum(100 * change / hold0, 1) if change is not None and hold0 else "",
-            "source": source}
+            "source": source,
+            "change_pct_of_core": fnum(100 * change / core, 2) if change is not None and core else "",
+            "part_set": part_set}
+
+
+def hold_activity_parts(config: str) -> tuple[str, ...]:
+    """Parts whose activity the hold changes: the register after the
+    rotation, its logic and, in a core with the datapath, the datapath."""
+    return HOLD_ACTIVITY_PARTS + (DATAPATH_PARTS if glslib.design(config).has_datapath else ())
+
+
+def hold_split(res: "Results", config: str) -> dict[str, float]:
+    """The quantities of ``config`` that the hold changes and the rest of the
+    core: area and robot-duty leakage of HOLD_STRUCTURE_PARTS, dynamic energy
+    per transform and robot-duty dynamic power of the activity parts, their
+    sums, and each against the whole core (rest = whole - hold parts; the
+    clock net is in the rest)."""
+    structure, activity = HOLD_STRUCTURE_PARTS, hold_activity_parts(config)
+    pj = res.to_pj(config)
+    out = {
+        "area_hold": res.parts_sum(config, structure, "area_um2"),
+        "area_core": res.area(config),
+        "leakage_hold_uw": res.parts_sum(config, structure, "leakage_uw", "duty"),
+        "leakage_core_uw": float(res.power[config, "duty"]["est_leakage_uw"]),
+        "dynamic_hold_pj": res.parts_sum(config, activity, "dynamic_uw") * pj,
+        "dynamic_core_pj": res.energy(config, "est_dynamic_energy_per_transform_pj"),
+        "total_hold_pj": (res.parts_sum(config, activity, "dynamic_uw")
+                          + res.parts_sum(config, structure, "leakage_uw")) * pj,
+        "total_core_pj": res.energy(config),
+        "duty_hold_uw": (res.parts_sum(config, activity, "dynamic_uw", "duty")
+                         + res.parts_sum(config, structure, "leakage_uw", "duty")),
+        "duty_core_uw": res.duty_uw(config),
+    }
+    return out
 
 
 def hold_rows(res: Results) -> list[dict]:
@@ -180,8 +260,9 @@ def hold_rows(res: Results) -> list[dict]:
         register = ("coefficient register (out_cos, out_sin and aligned copies)" if cfg.has_datapath
                     else "output register (u, v)")
 
-        def add(key, quantity, unit, kind, hold0, hold1, source, digits=2):
-            rows.append(diff_row(held, register, key, quantity, unit, kind, hold0, hold1, source, digits))
+        def add(key, quantity, unit, kind, hold0, hold1, source, digits=2, core=None, part_set=""):
+            rows.append(diff_row(held, register, key, quantity, unit, kind, hold0, hold1, source, digits,
+                                 core, part_set))
 
         if cfg.has_datapath:
             add("coef_toggles", "datapath coefficient-input toggles per transform (in_cos + in_sin)", "toggles",
@@ -217,6 +298,47 @@ def hold_rows(res: Results) -> list[dict]:
         for key, quantity, column in (("cells", "cells", "total_cells"), ("ff", "flip-flops", "ff_count")):
             add(key, quantity, "count", "synthesis", float(res.netlist[every, column]),
                 float(res.netlist[held, column]), "netlist_check.csv", digits=0)
+        # The same differences, split into the parts the hold changes and the rest of the core.
+        h0, h1 = hold_split(res, every), hold_split(res, held)
+        structure = " + ".join(HOLD_STRUCTURE_PARTS)
+        activity = " + ".join(hold_activity_parts(held))
+        what = "the register, its logic" + (" and the datapath" if cfg.has_datapath else "")
+        for key, quantity, unit, kind, name, digits, parts in (
+                ("area", "cell area of the logic in front of the register (post-rotation; with the hold, "
+                 "its multiplexers)", "um^2", "synthesis", "area", 2, structure),
+                ("duty_leakage", "leakage power of that logic at the robot duty", "uW", "estimate", "leakage",
+                 2, structure),
+                ("dynamic", f"dynamic energy per transform of {what}", "pJ", "estimate", "dynamic", 2, activity),
+                ("total", f"energy per transform the hold changes: dynamic energy of {what}, leakage of the "
+                 "logic in front of the register", "pJ", "estimate", "total", 2,
+                 f"dynamic: {activity}; leakage: {structure}"),
+                ("duty", f"robot-duty power the hold changes: dynamic power of {what}, leakage of the logic "
+                 "in front of the register", "uW", "estimate", "duty", 2,
+                 f"dynamic: {activity}; leakage: {structure}")):
+            suffix = {"area": "", "leakage": "_uw", "dynamic": "_pj", "total": "_pj", "duty": "_uw"}[name]
+            hold_key, core_key = f"{name}_hold{suffix}", f"{name}_core{suffix}"
+            add(f"{key}_hold_{unit.replace('^2', '2').lower()}", quantity, unit, kind, h0[hold_key], h1[hold_key],
+                "energy_parts.csv", digits, core=h0[core_key], part_set=parts)
+            add(f"{key}_elsewhere_{unit.replace('^2', '2').lower()}",
+                "the same, rest of the core (same RTL and activity in both settings)", unit, kind,
+                h0[core_key] - h0[hold_key], h1[core_key] - h1[hold_key], "energy_parts.csv, power.csv",
+                digits, core=h0[core_key], part_set="every other part" + ("" if name == "area" else
+                                                                         ", the clock net"))
+        # The largest difference of a single part of the rest: the size of the variation between
+        # two synthesis runs part by part, which the net difference of the rest can hide.
+        for key, quantity, unit, workload, digits in (
+                ("area", "area_um2", "um^2", "stream", 2), ("total", "total_uw", "pJ", "stream", 3),
+                ("duty", "total_uw", "uW", "duty", 2)):
+            changed = HOLD_STRUCTURE_PARTS if key == "area" else hold_activity_parts(held) + HOLD_STRUCTURE_PARTS
+            rest = [q for q in res.all_parts(held) if q not in changed]
+            scale = res.to_pj(held) if unit == "pJ" else 1.0
+            value = lambda c, q: res.part_value(c, q, quantity, workload) * scale  # noqa: E731
+            worst = max(rest, key=lambda q: abs(value(held, q) - value(every, q)))
+            add(f"{key}_elsewhere_largest_part_{unit.replace('^2', '2').lower()}",
+                "the same, the one part of the rest of the core that differs most", unit,
+                "synthesis" if key == "area" else "estimate", value(every, worst), value(held, worst),
+                "energy_parts.csv", digits, core=h0[f"{key}_core" + ("" if key == "area" else f"_{unit.lower()}")],
+                part_set=worst)
     return rows
 
 
@@ -288,33 +410,75 @@ def prediction_rows(res: Results, earlier: dict[str, list[dict]] | None) -> list
     return rows
 
 
+def sig2(value: float) -> float:
+    """``value`` rounded to two significant figures."""
+    return float(f"{value:.2g}")
+
+
+def break_even(duty_diff: float, saved: float, rate: float) -> tuple[float, float | None]:
+    """(difference at zero rate in uW, break-even rate per second or None).
+    ``duty_diff`` is hold - no hold at the duty (uW), ``saved`` the dynamic
+    energy per transform the hold saves (pJ); average power is taken as
+    linear in the rate.  None when the hold is lower at every rate (or
+    higher at every rate: it saves nothing per transform)."""
+    idle_diff = duty_diff + rate * saved * 1e-6
+    return idle_diff, (idle_diff / (saved * 1e-6) if saved > 0 and idle_diff > 0 else None)
+
+
+def break_even_columns(prefix: str, rate: float, full_rate: float, value: float | None) -> dict[str, str]:
+    """Break-even rate, interval and ratios, to two significant figures (a
+    linear extrapolation between two workloads; see hold_rate_rows)."""
+    if value is None:
+        return {f"{prefix}break_even_rate_per_s": "", f"{prefix}break_even_interval_us": "",
+                f"{prefix}break_even_over_duty_rate": "", f"{prefix}break_even_busy_pct": ""}
+    return {f"{prefix}break_even_rate_per_s": f"{sig2(value):.0f}",
+            f"{prefix}break_even_interval_us": f"{sig2(1e6 / value):g}",
+            f"{prefix}break_even_over_duty_rate": f"{sig2(value / rate):g}",
+            f"{prefix}break_even_busy_pct": f"{sig2(100 * value / full_rate):g}"}
+
+
 def hold_rate_rows(res: Results) -> list[dict]:
     """At which transform rate the hold starts to lower average power: the
     duty measurement (both settings at the robot's rate) extrapolated with the
     dynamic energy per transform the hold saves in the stream.  ESTIMATE,
-    linear in the rate between the two workloads."""
+    linear in the rate between the two workloads.  Once for the whole core
+    and once for the parts the hold changes (hold_split); the difference
+    between the two is the rest of the core, which the hold does not change."""
     rows = []
     for held, every in HOLD_PAIRS:
         if not (res.has(held) and res.has(every)):
             continue
         rate = res.duty_rate(held)
+        cfg = glslib.design(held)
+        full_rate = 1e12 / (int(res.power[held, "stream"]["clock_period_ps"]) * cfg.ii)
         duty_diff = res.duty_uw(held) - res.duty_uw(every)                       # uW, hold - no hold
         saved = (res.energy(every, "est_dynamic_energy_per_transform_pj")
                  - res.energy(held, "est_dynamic_energy_per_transform_pj"))     # pJ per transform
-        idle_diff = duty_diff + rate * saved * 1e-6                               # uW at zero rate
-        break_even = idle_diff / (saved * 1e-6) if saved > 0 and idle_diff > 0 else None
+        idle_diff, whole = break_even(duty_diff, saved, rate)
+        h0, h1 = hold_split(res, every), hold_split(res, held)
+        part_duty = h1["duty_hold_uw"] - h0["duty_hold_uw"]
+        part_saved = h0["dynamic_hold_pj"] - h1["dynamic_hold_pj"]
+        part_idle, part = break_even(part_duty, part_saved, rate)
+        elsewhere = duty_diff - part_duty
         rows.append({
             "pair": held, "duty_rate_per_s": f"{rate:.0f}",
             "duty_power_hold0_uw": f"{res.duty_uw(every):.1f}", "duty_power_hold1_uw": f"{res.duty_uw(held):.1f}",
             "duty_difference_uw": f"{duty_diff:.1f}",
             "dynamic_energy_saved_per_transform_pj": f"{saved:.2f}",
             "idle_difference_uw": f"{idle_diff:.1f}",
-            "break_even_rate_per_s": f"{break_even:.0f}" if break_even else "",
-            "break_even_interval_us": f"{1e6 / break_even:.2f}" if break_even else "",
-            "break_even_over_duty_rate": f"{break_even / rate:.1f}" if break_even else "",
+            **break_even_columns("", rate, full_rate, whole),
             "basis": "estimate: average power(rate) = duty power + (rate - duty rate) x (stream dynamic energy "
                      "per transform); the hold lowers average power above the rate where the two settings "
-                     "are equal; empty when it is lower at every rate",
+                     "are equal; empty when it is lower at every rate; rates to two significant figures. "
+                     "hold_parts_*: the same for the parts the hold changes (hold.csv part_set), "
+                     "elsewhere: the rest of the core, identical RTL and activity in both settings",
+            "full_rate_per_s": f"{full_rate:.0f}",
+            "hold_parts_duty_difference_uw": f"{part_duty:.2f}",
+            "hold_parts_dynamic_energy_saved_per_transform_pj": f"{part_saved:.2f}",
+            "hold_parts_idle_difference_uw": f"{part_idle:.2f}",
+            **break_even_columns("hold_parts_", rate, full_rate, part),
+            "elsewhere_duty_difference_uw": f"{elsewhere:.2f}",
+            "duty_difference_larger_in": "hold parts" if abs(part_duty) >= abs(elsewhere) else "rest of the core",
         })
     return rows
 
@@ -354,6 +518,13 @@ def rotator_rows(res: Results) -> list[dict]:
         for part in PART_ORDER:
             add(f"part_{part}_pj", f"energy per transform, part {part}", "pJ", "estimate", res.part(mult, part),
                 res.part(rot, part), "energy_parts.csv", 3)
+        for group, parts in PART_GROUPS.items():
+            add(f"group_{group}_pj", f"energy per transform, {' + '.join(parts)}", "pJ", "estimate",
+                sum(res.part(mult, p) for p in parts), sum(res.part(rot, p) for p in parts), "energy_parts.csv", 3)
+        for quantity in ("dynamic", "leakage"):
+            add(f"input_logic_{quantity}_pj", f"{quantity} energy per transform, part input_logic", "pJ",
+                "estimate", res.part_value(mult, "input_logic", f"{quantity}_uw") * res.to_pj(mult),
+                res.part_value(rot, "input_logic", f"{quantity}_uw") * res.to_pj(rot), "energy_parts.csv", 3)
         add("duty_uw", "average power at the robot duty (2 transforms per 100 us)", "uW", "estimate",
             res.duty_uw(mult), res.duty_uw(rot), "power.csv", 1)
         add("area_um2", "cell area at the common clock", "um^2", "synthesis", res.area(mult), res.area(rot),
