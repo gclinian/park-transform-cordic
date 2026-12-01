@@ -135,11 +135,15 @@ def _write_csv(path: Path, rows: list[dict]) -> None:
 
 
 def make_tree(root: Path, *, synth_rtl="current", pnr_rtl="current", tests_rtl="current",
-              breakdown_ok=True, observed=None) -> Path:
+              breakdown_ok=True, observed=None, critical_fail="1.900", mult_area=7000,
+              variation=True) -> Path:
     """A repository tree with a two-file RTL and results of round, synthetic
     numbers.  synth_rtl / pnr_rtl / tests_rtl: 'current', 'other' or None (no
     record); observed: {config: (latency, II)} the regression reports instead
-    of the designed values."""
+    of the designed values; critical_fail: the first failing period that
+    critical_paths.csv names (achieved_clock*.csv says 1.900); mult_area: the
+    multiplier cone of every datapath core (None: column absent); variation:
+    whether variation.csv exists."""
     (root / "rtl").mkdir(parents=True)
     (root / "rtl" / "files.f").write_text("# order\nrtl/a.sv\nrtl/b.sv\n")
     (root / "rtl" / "a.sv").write_text("module a; endmodule\n")
@@ -167,6 +171,8 @@ def make_tree(root: Path, *, synth_rtl="current", pnr_rtl="current", tests_rtl="
                "area_trig_engine_um2": f"{eng:.2f}", "area_rom_um2": f"{rom:.2f}" if rom else "",
                "area_rotator_um2": f"{rot:.2f}", "area_remainder_um2": f"{rest:.2f}",
                "dc_version": "V-test", "library": "test_library"}
+        if mult_area is not None:
+            row[fm.MULT_COLUMN] = f"{mult_area:.2f}" if dp else "0.00"
         rows.append(row)
         # The run one ladder step below the achieved period: rotators fail input to register.
         rows.append({**row, "campaign": "extension" if name.startswith("r") else "sweep",
@@ -179,6 +185,35 @@ def make_tree(root: Path, *, synth_rtl="current", pnr_rtl="current", tests_rtl="
                  "first_fail_below_ns": "1.900"} for n in OVERVIEW]
     _write_csv(root / fm.SYNTH_ACHIEVED, achieved[:3])
     _write_csv(root / fm.SYNTH_ACHIEVED_EXT, achieved[3:])
+    critical = []
+    for n in OVERVIEW:
+        rotator = n.startswith("r")
+        for clock, period in (("common", "2.000"), ("achieved", "2.000")):
+            achieved_row = clock == "achieved"
+            critical.append({
+                "config": n, "clock": clock, "period_constraint_ns": period,
+                "crit_end": "u_dp/p_xs_reg_30_",   # the zero-slack path: not what is drawn
+                "first_fail_below_ns": critical_fail if achieved_row else "",
+                "limiting_stage_at_first_fail": (("rot_rotation" if rotator else "mult")
+                                                 if achieved_row else ""),
+                "limiting_class_at_first_fail": (("in2reg" if rotator else "reg2reg")
+                                                  if achieved_row else ""),
+                "failing_stages_at_first_fail": (("rot_rotation:-0.030" if rotator else
+                                                  "mult:-0.010 dp_sum:-0.002")
+                                                 if achieved_row else "")})
+    _write_csv(root / fm.SYNTH_CRITICAL, critical)
+    if variation:
+        _write_csv(root / fm.SYNTH_VARIATION, [
+            {"quantity": "area_um2", "set": "test area set", "min": "10000.00",
+             "min_config": "fold8", "max": "10539.00", "max_config": "fold10",
+             "spread_pct": "5.4", "threshold_pct": "5.4", "sets_threshold": "yes"},
+            {"quantity": "area_um2", "set": "narrow set", "min": "10000.00",
+             "min_config": "lut64", "max": "10100.00", "max_config": "lut128",
+             "spread_pct": "1.0", "threshold_pct": "5.4", "sets_threshold": ""},
+            # Rounded spread_pct (5.7) is below the set's own (1.850 / 1.750 - 1) = 5.71 %.
+            {"quantity": "period_ns", "set": "test period set", "min": "1.750",
+             "min_config": "lut64", "max": "1.850", "max_config": "fold6",
+             "spread_pct": "5.7", "threshold_pct": "5.7", "sets_threshold": "yes"}])
     _write_csv(root / fm.PNR_ACHIEVED, [{"campaign": "ladder", "config": n,
                                          "stage": "post-route (test)",
                                          "achieved_period_ns": "2.500"} for n in OVERVIEW[:3]])
@@ -208,8 +243,21 @@ def test_results_of_this_revision_are_read_exactly(tmp_path):
             == "campaign extension, period_constraint_ns 2.000")
     assert {m.get(n, "period_constraint_ns").value for n in OVERVIEW} == {"2.000"}
     assert m.get("pipe14", "achieved_period_ns").value == "2.000"
-    assert m.get("pipe14", "failing_paths_below").value == "register to register"
-    assert m.get("rfold14", "failing_paths_below").value == "input to register"
+    assert m.get("pipe14", "limiting_stage_at_first_fail").value == "mult"
+    assert m.get("rfold14", "limiting_class_at_first_fail").value == "in2reg"
+    assert m.get("rfold14", "limiting_stage_at_first_fail").source == fm.SYNTH_CRITICAL
+    assert m.get("fold14", "failing_stages_at_first_fail").value == "mult:-0.010 dp_sum:-0.002"
+    assert m.get("lut256", fm.MULT_COLUMN).value == "7000.00"
+    assert m.get("rfold14", fm.MULT_COLUMN) is None                      # no u_dp
+    assert m.get("lut256", "multiplier_share_pct").value == "53.4"      # 7000 / 13100
+    assert m.get("rfold14 / fold14", "area_change_pct").value == "-42.6"  # 8100 / 14100
+    assert m.get("rpipe14 / rfold14", "area_change_pct").value == "+271.6"
+    assert m.get("-", "variation_area_pct").value == "5.39"
+    assert m.get("-", "variation_period_pct").value == "5.71"           # not the rounded 5.7
+    spread = next(v for v in m.values if v.quantity == "achieved_period_spread_pct")
+    assert spread.value == "0.00" and spread.kind == "derived"
+    closest = next(v for v in m.values if v.quantity == "closest_area_difference_pct")
+    assert (closest.config, closest.value) == ("pipe14 / rpipe14", "0.00")
     assert m.get("lut256", "postroute_period_ns").value == "2.500"
     assert m.get("rfold14", "postroute_period_ns") is None
     tput = m.get("fold14", "throughput_mtps")
@@ -273,7 +321,7 @@ def test_an_observed_latency_other_than_the_design_is_drawn(tmp_path):
         assert check_layout(fig) == []
         texts = _texts(fig)
         assert "RTL simulation observed latency 19, II 15" in texts
-        assert ("observed the designed latency and II for lut256, pipe14, rfold14, rpipe14 of "
+        assert ("observed them for lut256, pipe14, rfold14, rpipe14 of "
                 "lut256, fold14, pipe14, rfold14, rpipe14; a cell says where it observed others"
                 ) in " ".join(texts.split())
     finally:
@@ -285,6 +333,97 @@ def test_a_breakdown_that_does_not_add_up_is_not_drawn(tmp_path):
     assert m.get("fold14", "area_total_cell_um2") is not None
     assert m.get("fold14", "area_datapath_um2") is None
     assert any(n.startswith("No area breakdown of lut256") for n in m.notes)
+
+
+def test_the_clock_limiter_comes_from_critical_paths_only_when_it_matches(tmp_path):
+    m = fm.read_measured(make_tree(tmp_path / "a", critical_fail="1.850"))
+    assert m.get("pipe14", "limiting_stage_at_first_fail") is None
+    assert m.get("pipe14", "first_fail_below_ns").value == "1.900"
+    assert any(n.startswith("No clock limiter of lut256, fold14, pipe14, rfold14, rpipe14: no "
+                            "achieved row in results/synth/critical_paths.csv at 2.000 ns with "
+                            "first failing period 1.900 ns") for n in m.notes)
+    tree = make_tree(tmp_path / "b")
+    (tree / fm.SYNTH_CRITICAL).unlink()
+    m = fm.read_measured(tree)
+    assert ("No clock limiter of lut256, fold14, pipe14, rfold14, rpipe14: "
+            "results/synth/critical_paths.csv is absent.") in m.notes
+
+
+@pytest.mark.parametrize("stage, path_class, words", [
+    ("mult=lut_rom", "reg2reg=in2reg", "multipliers = θ → ROM read"),
+    ("mult=dp_sum", "reg2reg", "multipliers = datapath sums"),
+    ("rot_rotation", "in2reg", "inputs → pre → rotation reg."),
+    ("rot_rotation", "reg2reg=in2reg", "inputs → pre = rotation chain"),
+    ("rotation", "reg2reg", "rotation chain"),
+    ("rotation=mult", "reg2reg", "rotation chain = multipliers"),
+])
+def test_limiter_words(stage, path_class, words):
+    assert fig_overview.limiter_words(stage, path_class) == words
+
+
+def test_every_stage_of_the_synthesis_track_has_words():
+    import parse_reports
+    assert {key for key, _, _ in parse_reports.STAGES} <= (set(fig_overview.STAGE_WORDS)
+                                                          | set(fig_overview.ROTATION_STAGES))
+
+
+def test_variation_of_another_revision_or_absent_is_left_out(tmp_path):
+    m = fm.read_measured(make_tree(tmp_path / "a", variation=False))
+    assert m.get("-", "variation_period_pct") is None
+    assert any(n.startswith("No synthesis variation: results/synth/variation.csv is absent")
+               for n in m.notes)
+    tree = make_tree(tmp_path / "b")
+    rtl_rows = list(csv.DictReader(open(tree / fm.SYNTH_RTL)))
+    for r in rtl_rows:
+        if r["campaign"] == "common" and r["file"] == "rtl/a.sv":
+            r["sha256"] = "0" * 64
+    _write_csv(tree / fm.SYNTH_RTL, rtl_rows)
+    m = fm.read_measured(tree)
+    assert m.get("-", "variation_area_pct") is None
+    assert ("No synthesis variation: results/synth/variation.csv is derived from campaigns "
+            "common and sweep. Synthesis campaign common measured another revision of the RTL "
+            "(results/synth/rtl_sources.csv).") in m.notes
+
+
+def test_a_multiplier_area_outside_the_datapath_is_not_drawn(tmp_path):
+    m = fm.read_measured(make_tree(tmp_path / "a", mult_area=12000))
+    assert m.get("fold14", fm.MULT_COLUMN) is None
+    assert m.get("fold14", "multiplier_share_pct") is None
+    assert any(n.startswith("No multiplier area of fold14: area_dp_products_um2 12000.00 um^2 "
+                            "does not lie within u_dp's 10000.00 um^2") for n in m.notes)
+    m = fm.read_measured(make_tree(tmp_path / "b", mult_area=None))
+    assert any(n == "No multiplier area of lut256: results/synth/synth_summary.csv has no "
+               "area_dp_products_um2." for n in m.notes)
+    fig = fig_overview.draw_overview(m)
+    try:
+        assert check_layout(fig) == []
+        assert "multipliers 5" not in _texts(fig)
+    finally:
+        plt.close(fig)
+
+
+def test_readme_findings_come_from_the_values(tmp_path):
+    tree = make_tree(tmp_path / "repo")
+    out = tmp_path / "records"
+    out.mkdir()
+    m = fm.read_measured(tree)
+    fm.write_records(m, out)
+    make_figures.write_csv(out / "figures.csv", make_figures.FIGURE_FIELDS,
+                           make_figures.figure_rows([f.name for f in make_figures.FIGURES]))
+    make_figures.write_csv(out / "register_bits.csv",
+                           ("config", "arch") + make_figures.REGISTER_FIELDS,
+                           make_figures.register_rows())
+    text = make_figures.write_readme(out, m.notes).read_text()
+    assert "## What the overview's numbers show" in text
+    assert ("-42.6 % folded (rfold14 against fold14) and +0.0 % pipelined (rpipe14 against "
+            "pipe14)") in text
+    assert "**Not every area difference is resolved.**" in text
+    assert "fold14 at 1.900 ns: mult (reg2reg)" in text
+    # Without any number, no findings section.
+    m = fm.read_measured(make_tree(tmp_path / "other", synth_rtl="other", tests_rtl="other"))
+    fm.write_records(m, out)
+    assert "## What the overview's numbers show" not in make_figures.write_readme(
+        out, m.notes).read_text()
 
 
 # --------------------------------------------------------------------------
@@ -302,12 +441,24 @@ def test_overview_draws_every_measured_number_and_passes_the_layout_check(tmp_pa
         assert check_layout(fig) == []
         texts = _texts(fig)
         assert "area 14,100 µm² at 2.000 ns (post-synth.)" in texts                # fold14
-        assert "clock 2.000 ns post-synthesis, fails in→reg below" in texts       # rotators
+        assert "clock 2.000 ns post-synthesis" in texts
+        assert "fails first at 1.900 ns: inputs → pre → rotation reg." in texts  # rotators
+        assert "fails first at 1.900 ns: multipliers" in texts
+        assert "17,100 µm²   multipliers 49.6 %" not in texts                   # no such row
+        assert "14,100 µm²   multipliers 49.6 %" in texts                       # fold14
+        flat = " ".join(texts.split())
+        assert ("Rotator instead of CORDIC coefficients + 4 multipliers: −42.6 % folded "
+                "(rfold14 against fold14)") in flat
+        assert "Pipelined instead of folded (II 15 → 1): +113.5 % CORDIC + multipliers" in flat
+        assert "differs by 0.00 %, so not every area difference between them is resolved" in flat
+        assert ("a spread of 0.00 %, not larger than the largest spread among runs that should "
+                "be equal, 5.71 %") in flat
         assert "clock 2.500 ns post-route" in texts
         assert "33.3 M transforms/s, derived: 1 / (2.000 ns × II 15)" in texts
         assert "Cell area at the common clock constraint 2.000 ns" in texts
-        assert "designed latency and II for all 5 (lut256, fold14, pipe14, rfold14, rpipe14)" in (
-            " ".join(texts.split()))
+        assert "Latency and II: designed" in texts
+        assert ("The RTL regression of this revision observed them for all 5 (lut256, fold14, "
+                "pipe14, rfold14, rpipe14)") in flat
     finally:
         plt.close(fig)
 

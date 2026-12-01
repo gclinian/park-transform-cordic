@@ -4,6 +4,8 @@ the figure is drawn.
     results/synth/synth_summary.csv            cell areas (campaigns common, extension)
     results/synth/achieved_clock.csv           post-synthesis achieved period (campaign sweep)
     results/synth/achieved_clock_extension.csv the same for the arch-extension rows
+    results/synth/critical_paths.csv           what fails first one ladder step below it
+    results/synth/variation.csv                how far synthesis alone moves area and period
     results/synth/rtl_sources.csv              SHA-256 of the RTL each synthesis campaign read
     results/pnr/achieved_clock.csv             post-route achieved period (campaign ladder)
     results/pnr/raw/ladder/rtl_hashes.json     SHA-256 of the RTL that campaign implemented
@@ -16,7 +18,8 @@ campaign that produced it recorded the RTL of this revision: the SHA-256 of
 rtl/files.f and of every file it lists, as syn/run_synth.py records them.
 Numbers of another revision, of an unrecorded one, or of a file that is
 absent are left out, and `Measured.notes` says which and why.  The
-throughput is derived (achieved period and the designed II), and labelled so.
+throughput, the area comparisons and the spread of the clocks are derived
+(from measured and designed values), and labelled so.
 """
 from __future__ import annotations
 
@@ -38,14 +41,26 @@ SYNTH_SUMMARY = f"{SYNTH}/synth_summary.csv"
 SYNTH_ACHIEVED = f"{SYNTH}/achieved_clock.csv"
 SYNTH_ACHIEVED_EXT = f"{SYNTH}/achieved_clock_extension.csv"
 SYNTH_RTL = f"{SYNTH}/rtl_sources.csv"
+SYNTH_CRITICAL = f"{SYNTH}/critical_paths.csv"
+SYNTH_VARIATION = f"{SYNTH}/variation.csv"
 PNR_ACHIEVED = f"{PNR}/achieved_clock.csv"
 PNR_CAMPAIGN = "ladder"
 PNR_RTL = f"{PNR}/raw/{PNR_CAMPAIGN}/rtl_hashes.json"
 TESTS_SUMMARY = "results/tests/summary_vcs.csv"
 TESTS_VERSIONS = "results/tests/versions_vcs.json"
-INPUT_FILES = (SYNTH_SUMMARY, SYNTH_ACHIEVED, SYNTH_ACHIEVED_EXT, SYNTH_RTL, PNR_ACHIEVED, PNR_RTL,
-               TESTS_SUMMARY, TESTS_VERSIONS)
-
+INPUT_FILES = (SYNTH_SUMMARY, SYNTH_ACHIEVED, SYNTH_ACHIEVED_EXT, SYNTH_CRITICAL,
+               SYNTH_VARIATION, SYNTH_RTL, PNR_ACHIEVED, PNR_RTL, TESTS_SUMMARY, TESTS_VERSIONS)
+# variation.csv sets its thresholds from the areas at the common clock and the
+# achieved periods of the ladder sweep: both campaigns must be of this RTL.
+VARIATION_CAMPAIGNS = ("common", "sweep")
+# Area comparisons the overview states (derived from the areas at the common
+# constraint): (configuration, reference, what changes, what stays).
+AREA_PAIRS = (("rfold14", "fold14", "rotator", "folded"),
+              ("rpipe14", "pipe14", "rotator", "pipelined"),
+              ("pipe14", "fold14", "pipelined", "CORDIC + multipliers"),
+              ("rpipe14", "rfold14", "pipelined", "rotator"))
+AREA_CHANGES = {"rotator": "rotator instead of CORDIC coefficients + 4 multipliers",
+                "pipelined": "pipelined instead of folded"}
 CURRENT, OTHER, UNRECORDED, ABSENT = ("this revision", "another revision", "not recorded",
                                       "absent")
 
@@ -55,6 +70,8 @@ def _rtl_reason(who: str, status: str, record: str) -> str:
     if status == OTHER:
         return f"{who} measured another revision of the RTL ({record})."
     return f"{who} has no RTL record in {record}."
+
+
 # Area columns of synth_summary.csv whose sum is the total cell area.
 AREA_PARTS = (("area_datapath_um2", "multiplier datapath (u_dp)"),
               ("area_trig_engine_um2", "trig engine without ROM (u_trig)"),
@@ -62,6 +79,10 @@ AREA_PARTS = (("area_datapath_um2", "multiplier datapath (u_dp)"),
               ("area_rotator_um2", "rotator (u_rot)"),
               ("area_remainder_um2", "top level"))
 AREA_TOLERANCE_UM2 = 0.06   # the parts are rounded to 0.01 um^2 each
+# The four multipliers inside u_dp: combinational cells of u_dp in the fan-in of
+# the four product registers (the synthesis track's cone, filtered to u_dp, so
+# it is part of area_datapath_um2).
+MULT_COLUMN = "area_dp_products_um2"
 
 
 @dataclass(frozen=True)
@@ -226,15 +247,20 @@ def read_measured(root: Path = ROOT) -> Measured:
                 for col, value in parts.items():
                     m.values.append(Value(cfg.name, col, value, "um^2", "measured", cond,
                                           SYNTH_SUMMARY, where))
+                _multipliers(m, cfg.name, row, float(parts["area_datapath_um2"]), cond, where)
             else:
                 m.notes.append(f"No area breakdown of {cfg.name}: the parts in {SYNTH_SUMMARY} "
                                f"do not add up to its total {row['area_total_cell_um2']} um^2.")
             used[SYNTH_SUMMARY].append(f"{cfg.name} areas ({row['campaign']})")
 
-    # ---- achieved post-synthesis periods and the path class that limits them
+    # ---- achieved post-synthesis periods and the stage that limits them
     for rel, camp in ((SYNTH_ACHIEVED, "sweep"), (SYNTH_ACHIEVED_EXT, "extension")):
         if present[rel]:
             describes[rel] = f"campaign {camp}: {campaign_status(camp)}"
+    critical = read_csv(root / SYNTH_CRITICAL) if present[SYNTH_CRITICAL] else []
+    if present[SYNTH_CRITICAL]:
+        describes[SYNTH_CRITICAL] = "; ".join(
+            f"achieved rows of campaign {c}: {campaign_status(c)}" for c in ("sweep", "extension"))
     for cfg in OVERVIEW_CONFIGS:
         found = None
         for rel, camp in ((SYNTH_ACHIEVED, "sweep"), (SYNTH_ACHIEVED_EXT, "extension")):
@@ -264,12 +290,21 @@ def read_measured(root: Path = ROOT) -> Measured:
         if fail:
             m.values.append(Value(cfg.name, "first_fail_below_ns", fail, "ns", "measured", cond,
                                   rel, where))
-            limit = _limiting_paths(summary, cfg.name, camp, fail)
-            if limit:
-                m.values.append(Value(cfg.name, "failing_paths_below", limit, "", "measured",
-                                      f"{cond}; reg2reg/in2reg worst slack < 0 at {fail} ns",
-                                      SYNTH_SUMMARY,
-                                      f"campaign {camp}, period_constraint_ns {fail}"))
+            limiter = _limiter(critical, cfg.name, period, fail)
+            if limiter is None:
+                left_out.add("clock limiter", cfg.name,
+                             f"no achieved row in {SYNTH_CRITICAL} at {_fmt_period(period)} ns "
+                             f"with first failing period {_fmt_period(fail)} ns."
+                             if present[SYNTH_CRITICAL] else f"{SYNTH_CRITICAL} is absent.")
+            else:
+                for col in LIMITER_COLUMNS:
+                    m.values.append(Value(
+                        cfg.name, col, limiter[col], "", "measured",
+                        f"{cond}; endpoints that fail one ladder step below the achieved "
+                        f"period, at {_fmt_period(fail)} ns, grouped by pipeline stage, worst "
+                        "first; stages or path classes the synthesis track counts as tied are "
+                        "joined by '='", SYNTH_CRITICAL, f"config {cfg.name}, clock achieved"))
+                used[SYNTH_CRITICAL].append(f"{cfg.name} clock limiter")
         mtps = 1000.0 / (float(period) * cfg.ii)
         m.values.append(Value(cfg.name, "throughput_mtps", f"{mtps:.1f}", "M transforms/s",
                               "derived", f"1 / (achieved_period_ns x II), II = {cfg.ii} (design)",
@@ -298,7 +333,9 @@ def read_measured(root: Path = ROOT) -> Measured:
     else:
         m.notes.append(f"No post-route clock: {PNR_ACHIEVED} is absent.")
 
+    _read_variation(root, present, describes, used, campaign_status, m)
     _read_regression(root, rtl, present, describes, used, left_out, m)
+    _derive(m)
     m.notes += left_out.notes()
     for rel in INPUT_FILES:
         sha = sha256_file(root / rel) if present[rel] else ""
@@ -343,21 +380,117 @@ def _read_regression(root, rtl, present, describes, used, left_out, m) -> None:
         used[TESTS_SUMMARY].append(f"{cfg.name} latency and II")
 
 
-def _limiting_paths(summary: list[dict], config: str, campaign: str, period: str) -> str:
-    """Path classes (register to register, input to register) with negative
-    worst slack in the run at the first failing period below the achieved
-    one: what stops that configuration from closing faster."""
-    row = next((r for r in summary if r["config"] == config and r["campaign"] == campaign
-                and _default_hold(r) and r["period_constraint_ns"] == period), None)
-    if row is None:
-        return ""
-    classes = []
-    for col, name in (("reg2reg_worst_slack_ns", "register to register"),
-                      ("in2reg_worst_slack_ns", "input to register")):
-        value = row.get(col, "")
-        if value and float(value) < 0:
-            classes.append(name)
-    return " and ".join(classes)
+LIMITER_COLUMNS = ("limiting_stage_at_first_fail", "limiting_class_at_first_fail",
+                   "failing_stages_at_first_fail")
+
+
+def _limiter(critical: list[dict], config: str, period: str, fail: str) -> dict | None:
+    """What fails first one ladder step below the achieved period, from the
+    achieved row of critical_paths.csv, used only when that row names the
+    same achieved and first failing period as achieved_clock*.csv.  (At the
+    achieved period itself many paths sit at zero slack, so the worst path
+    reported there says little.)"""
+    row = next((r for r in critical if r["config"] == config and r["clock"] == "achieved"), None)
+    if row is None or not row.get("limiting_stage_at_first_fail"):
+        return None
+    try:
+        same = (abs(float(row["period_constraint_ns"]) - float(period)) < 5e-4
+                and abs(float(row["first_fail_below_ns"]) - float(fail)) < 5e-4)
+    except ValueError:
+        return None
+    return {col: row[col] for col in LIMITER_COLUMNS} if same else None
+
+
+def _multipliers(m: Measured, config: str, row: dict, datapath: float, cond: str,
+                 where: str) -> None:
+    """Area of the four multipliers inside u_dp, when the synthesis track
+    measured it and it lies within u_dp's area."""
+    if datapath <= 0:
+        return
+    text = row.get(MULT_COLUMN, "")
+    if not text:
+        m.notes.append(f"No multiplier area of {config}: {SYNTH_SUMMARY} has no {MULT_COLUMN}.")
+        return
+    if not 0 < float(text) <= datapath:
+        m.notes.append(f"No multiplier area of {config}: {MULT_COLUMN} {text} um^2 does not lie "
+                       f"within u_dp's {datapath:.2f} um^2.")
+        return
+    m.values.append(Value(config, MULT_COLUMN, text, "um^2", "measured",
+                          f"{cond}; combinational cells of u_dp in the fan-in of the four "
+                          "product registers", SYNTH_SUMMARY, where))
+
+
+def _read_variation(root, present, describes, used, campaign_status, m) -> None:
+    """The largest spread of area and of achieved period among runs that the
+    synthesis track says should be equal (variation.csv): differences below
+    it are not resolved.  The spread is recomputed from the set's min and max,
+    not taken from the rounded spread_pct."""
+    if not present[SYNTH_VARIATION]:
+        m.notes.append(f"No synthesis variation: {SYNTH_VARIATION} is absent, so no difference "
+                       "drawn here is marked as resolved or not.")
+        return
+    status = {c: campaign_status(c) for c in VARIATION_CAMPAIGNS}
+    describes[SYNTH_VARIATION] = "; ".join(f"campaign {c}: {s}" for c, s in status.items())
+    stale = [c for c, s in status.items() if s != CURRENT]
+    if stale:
+        m.notes.append(f"No synthesis variation: {SYNTH_VARIATION} is derived from campaigns "
+                       f"{' and '.join(VARIATION_CAMPAIGNS)}. "
+                       + _rtl_reason(f"Synthesis campaign {stale[0]}", status[stale[0]],
+                                     SYNTH_RTL))
+        return
+    rows = read_csv(root / SYNTH_VARIATION)
+    for quantity, name, fmt in (("area_um2", "variation_area_pct", "{:.2f}"),
+                                ("period_ns", "variation_period_pct", "{:.3f}")):
+        sets = [r for r in rows if r["quantity"] == quantity]
+        if not sets:
+            m.notes.append(f"No synthesis variation of {quantity}: no set in {SYNTH_VARIATION}.")
+            continue
+        widest = max(sets, key=lambda r: float(r["max"]) / float(r["min"]))
+        spread = 100 * (float(widest["max"]) / float(widest["min"]) - 1)
+        m.values.append(Value(
+            "-", name, f"{spread:.2f}", "%", "derived",
+            f"(max - min) / min of the widest set of runs that should be equal: "
+            f"{widest['set']}, {widest['min_config']} {widest['min']} to {widest['max_config']} "
+            f"{widest['max']}", SYNTH_VARIATION, f"quantity {quantity}, set '{widest['set']}'"))
+        used[SYNTH_VARIATION].append(f"largest {quantity} spread")
+
+
+def _derive(m: Measured) -> None:
+    """Comparisons the overview states, computed from the values read."""
+    names = [c.name for c in OVERVIEW_CONFIGS]
+    area = {n: m.number(n, "area_total_cell_um2") for n in names}
+    if all(v is not None for v in area.values()):
+        period = m.get(names[0], "period_constraint_ns").value
+        cond = (f"cell area at the common clock constraint {period} ns, post-synthesis, "
+                "the same script")
+        for a, b, change, same in AREA_PAIRS:
+            m.values.append(Value(f"{a} / {b}", "area_change_pct",
+                                  f"{100 * (area[a] / area[b] - 1):+.1f}", "%", "derived",
+                                  f"{AREA_CHANGES[change]}, {same}; {cond}", SYNTH_SUMMARY,
+                                  "area_total_cell_um2"))
+        pairs = [(a, b) for i, a in enumerate(names) for b in names[i + 1:]]
+        a, b = min(pairs, key=lambda p: max(area[p[0]], area[p[1]]) / min(area[p[0]],
+                                                                         area[p[1]]))
+        hi, lo = (a, b) if area[a] >= area[b] else (b, a)
+        m.values.append(Value(f"{hi} / {lo}", "closest_area_difference_pct",
+                              f"{100 * (area[hi] / area[lo] - 1):.2f}", "%", "derived",
+                              f"the closest pair of the {len(names)}; {cond}", SYNTH_SUMMARY,
+                              "area_total_cell_um2"))
+    for n in names:
+        mult, total = m.number(n, MULT_COLUMN), area.get(n)
+        if mult is not None and total:
+            m.values.append(Value(n, "multiplier_share_pct", f"{100 * mult / total:.1f}", "%",
+                                  "derived", "four multipliers in u_dp over the total cell area, "
+                                  "at the common clock constraint", SYNTH_SUMMARY,
+                                  f"{MULT_COLUMN} / area_total_cell_um2"))
+    clocks = {n: m.number(n, "achieved_period_ns") for n in names}
+    if all(v is not None for v in clocks.values()):
+        lo, hi = min(clocks.values()), max(clocks.values())
+        m.values.append(Value(" ".join(names), "achieved_period_spread_pct",
+                              f"{100 * (hi / lo - 1):.2f}", "%", "derived",
+                              f"(max - min) / min of the post-synthesis achieved periods, "
+                              f"{lo:.3f} to {hi:.3f} ns", f"{SYNTH_ACHIEVED}, {SYNTH_ACHIEVED_EXT}",
+                              "achieved_period_ns"))
 
 
 # --------------------------------------------------------------------------

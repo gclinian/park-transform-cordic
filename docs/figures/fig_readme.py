@@ -8,7 +8,8 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
-from fig_measured import CURRENT, PNR_ACHIEVED, SYNTH_RTL, SYNTH_SUMMARY, TESTS_VERSIONS
+from fig_measured import (AREA_PAIRS, CURRENT, OVERVIEW_CONFIGS, PNR_ACHIEVED, SYNTH_RTL,
+                          SYNTH_SUMMARY, TESTS_VERSIONS)
 from fig_rotators import GAIN_PRODUCT_BITS
 from fig_stages import REGISTER_FIELDS, register_bits
 from layout_check import ARROW_CLEARANCE_IN, MIN_PRINTED_PT, PAGE_WIDTH_IN
@@ -48,8 +49,10 @@ def figure_rows(names: list[str]) -> list[dict]:
             "multipliers of park_datapath; or a CORDIC that rotates (x, y) itself with no "
             "multiplier). Columns: one micro-rotation stage reused (II = C+1) or a new transform "
             f"every cycle (II = 1). Module names and designed cycles ({_cycles(overview)} for "
-            f"{', '.join(overview)}); measured cell area, achieved clocks and the derived "
-            "throughput only where results/synth and results/pnr describe this RTL (see below)."),
+            f"{', '.join(overview)}); measured cell area with the multipliers' part, achieved "
+            "clocks, the stage that fails first below them, the derived throughput and area "
+            "comparisons only where results/synth and results/pnr describe this RTL (see "
+            "below)."),
         "park_datapath": (
             "Common vector datapath of ARCH 0..2: four 16 x 18 -> 34-bit products in D1, "
             "mode-selected 35-bit add/subtract, one round-half-away and saturation to Q2.14 in "
@@ -153,6 +156,99 @@ def _register_findings(bits: dict[str, dict]) -> list[str]:
     ]
 
 
+def _overview_findings(values: list[dict]) -> list[str]:
+    """What the overview's numbers say about the architectures, every number
+    read from overview_values.csv; empty when the overview drew none."""
+    val = {(r["config"], r["quantity"]): r for r in values}
+
+    def v(config, quantity):
+        r = val.get((config, quantity))
+        return None if r is None else r["value"]
+
+    names = [c.name for c in OVERVIEW_CONFIGS]
+    out = []
+    if all(v(n, "area_total_cell_um2") for n in names):
+        period = v(names[0], "period_constraint_ns")
+        areas = ", ".join(f"{n} {float(v(n, 'area_total_cell_um2')):,.2f}" for n in names)
+        change = {r["config"]: r["value"] for r in values if r["quantity"] == "area_change_pct"}
+
+        def changes(kind):
+            return " and ".join(f"{change[f'{a} / {b}']} % {same} ({a} against {b})"
+                                for a, b, k, same in AREA_PAIRS
+                                if k == kind and f"{a} / {b}" in change)
+        line = (f"- **Area at the same constraint.** Post-synthesis cell area at {period} ns, "
+                f"all met: {areas} um^2. Replacing the coefficient engine and the four "
+                f"multipliers by the rotator changes the area by {changes('rotator')}; "
+                f"pipelining instead of folding (II {Config.from_name('fold14').ii} -> "
+                f"{Config.from_name('pipe14').ii}) changes it by {changes('pipelined')}.")
+        shares = [f"{n} {v(n, 'multiplier_share_pct')} %" for n in names
+                  if v(n, "multiplier_share_pct")]
+        if shares:
+            line += (" The four multipliers (combinational cells of u_dp feeding the product "
+                     f"registers) are {', '.join(shares)} of the core's area")
+            if v("pipe14", "area_trig_engine_um2"):
+                line += (f"; in pipe14 the pipelined engine u_trig is the larger part "
+                         f"({float(v('pipe14', 'area_trig_engine_um2')):,.2f} um^2)")
+            line += "."
+        out.append(line + " (`overview_values.csv`, from `results/synth/synth_summary.csv`.)")
+        closest = next((r for r in values if r["quantity"] == "closest_area_difference_pct"),
+                       None)
+        var = v("-", "variation_area_pct")
+        if closest and var:
+            word = "above" if float(closest["value"]) > float(var) else "not above"
+            out.append(f"- **These area differences are resolved.** The closest pair, "
+                       f"{closest['config'].replace(' / ', ' against ')}, differs by "
+                       f"{closest['value']} %, {word} the {var} % by which synthesis alone moves "
+                       "runs that should be equal (`results/synth/variation.csv`)."
+                       if word == "above" else
+                       f"- **Not every area difference is resolved.** The closest pair, "
+                       f"{closest['config'].replace(' / ', ' against ')}, differs by "
+                       f"{closest['value']} %, not above the {var} % by which synthesis alone "
+                       "moves runs that should be equal (`results/synth/variation.csv`).")
+    if all(v(n, "achieved_period_ns") for n in names):
+        clocks = ", ".join(f"{n} {v(n, 'achieved_period_ns')}" for n in names)
+        spread = next((r for r in values if r["quantity"] == "achieved_period_spread_pct"), None)
+        var = v("-", "variation_period_pct")
+        line = f"- **Clock.** Achieved post-synthesis periods: {clocks} ns."
+        if spread and var:
+            var_row = val[("-", "variation_period_pct")]
+            if float(spread["value"]) <= float(var):
+                line += (f" Their spread, {spread['value']} %, is not larger than the {var} % "
+                         "spread among runs that should be equal (set: "
+                         f"{var_row['conditions'].split(': ', 1)[1]}; "
+                         "`results/synth/variation.csv`), so the clock does not separate these "
+                         "five architectures, and their throughput differs by the II (derived: "
+                         + ", ".join(f"{n} {v(n, 'throughput_mtps')}" for n in names)
+                         + " M transforms/s). The rotators are limited by another stage than "
+                         "the datapath cores (next item), so this says that the differences are "
+                         "no larger than what synthesis alone produces, not that the limiting "
+                         "paths are equal.")
+            else:
+                line += (f" Their spread, {spread['value']} %, is larger than the {var} % "
+                         "spread among runs that should be equal (`results/synth/variation.csv`).")
+        out.append(line)
+        lim = [f"{n} at {v(n, 'first_fail_below_ns')} ns: {v(n, 'limiting_stage_at_first_fail')}"
+               f" ({v(n, 'limiting_class_at_first_fail')})"
+               for n in names if v(n, "limiting_stage_at_first_fail")]
+        if lim:
+            out.append("- **What fails first one ladder step below the achieved clock** (stage "
+                       "and path class as `results/synth/critical_paths.csv` names them; `=` "
+                       f"joins ties): {'; '.join(lim)}. `mult` is the multiplier stage of "
+                       "u_dp, `lut_rom` the ROM read into L1, `dp_sum` the datapath sum stage, "
+                       "and `rot_rotation` the rotator's rotation registers, which an `in2reg` "
+                       "path reaches from the inputs through pre (the two multiplications by "
+                       "X0[N] and the quadrant map).")
+    if out:
+        out += ["- **Limits.** Areas and clocks are post-synthesis (wire-load model, no "
+                "layout); no post-route number is drawn unless `results/pnr/` describes this "
+                "RTL. Areas are at one common constraint, not at each core's achieved clock. "
+                "Accuracy, power and latency in time are not part of the overview.", ""]
+        out = ["## What the overview's numbers show", "",
+               "Generated from `overview_values.csv`; the conditions of each number are in its "
+               "row.", ""] + out
+    return out
+
+
 def write_readme(outdir: Path, notes: list[str]) -> Path:
     """README.md from figures.csv, register_bits.csv, overview_inputs.csv and
     overview_values.csv in outdir; notes are fig_measured's reasons for every
@@ -253,6 +349,7 @@ def write_readme(outdir: Path, notes: list[str]) -> Path:
         lines += ["Some of these results describe another revision of the RTL. Once their "
                   "tracks have rerun on this one, `make figures` draws their numbers, and "
                   "`make figures-check` fails until it has.", ""]
+    lines += _overview_findings(values)
 
     printed_pt = FS_SMALL * PAGE_WIDTH_IN / (SHEET_W * UNIT_IN)
     lines += [
