@@ -366,23 +366,24 @@ SLIDES = [
     ),
     SlideText(
         "comparison", 33, "wide",
-        "Folding saves area at the cost of throughput, here as in the published architectures",
-        lines=["Table: the sine and cosine memory of [1]; CORDIC: word-serial and parallel forms of [2], [3]",
-               "Ours are measurements of our RTL in standard cells: directions compare, numbers do not",
-               "Without a RAM macro the table is logic, {rw.rom:rom_pct|pct1} of lut256; its lead is gone at "
-               "{rw.rom:p_hi|ns3}"],
-        figure="rom_lead",
+        "Each trade-off points the same way here as in the published architectures",
+        fig_h=3.95,
+        lines=["Mapping: table [1]; CORDIC word-serial and parallel [2], [3]; rotator [2], [16]",
+               "Ours: our RTL in standard cells; theirs: FPGA resources. Directions compare, numbers do not"],
+        figure="comparison",
         basis={"rw.folding": "folding saves area at the cost of throughput",
-               "rw.rom": "and not under the most relaxed one"},
-        notes_en="Our table maps to the sine and cosine memory in Microsemi's diagram, our CORDICs to the "
-                 "word-serial and parallel forms of Xilinx and Andraka. Their figures are FPGA resources, so we "
-                 "compare directions: folding trades area for throughput in both. On an FPGA the table "
-                 "sits in block RAM; in standard cells it is logic, and its {rw.rom:d_lo|pct2} lead over the folded "
-                 "CORDIC at {rw.rom:p_lo|ns3} is gone at {rw.rom:p_hi|ns3}.",
-        notes_zh="我們的查表對應到 Microsemi 方塊圖裡的正弦餘弦記憶體，CORDIC 對應到 Xilinx 和 Andraka 的逐字串列"
-                 "與平行架構。他們的數字是 FPGA 資源，所以只比趨勢、不比數字：兩邊都是摺疊用吞吐量換面積。FPGA "
-                 "把表放在區塊 RAM；在標準元件裡表是邏輯，它在 {rw.rom:p_lo|ns3}時 {rw.rom:d_lo|pct2} 的面積領先，"
-                 "到 {rw.rom:p_hi|ns3}就消失了。",
+               "rw.registers": "pipelining raises flip-flops and area beyond the variation",
+               "rw.rom": "and not under the most relaxed one",
+               "tech.rotator": "makes both schedules smaller beyond the variation"},
+        notes_en="How do we compare with published designs? Their figures count FPGA resources, so we compare "
+                 "directions only. Folding saves area at the cost of throughput, in Xilinx's word-serial CORDIC and "
+                 "Intel's folded controller as in fold14. Pipeline registers cost flip-flops, which FPGA logic cells "
+                 "hide. A table is cheap where block RAM is free; in standard cells it is logic. And rotating the "
+                 "vector removes the multipliers, as in Milik and Rudnicki's rotation units.",
+        notes_zh="和已發表的設計比較：他們的數字是 FPGA 資源，所以只比趨勢。摺疊用吞吐量換面積，Xilinx 的逐字串列 "
+                 "CORDIC、Intel 的摺疊式控制器和我們的 fold14 都一樣。管線暫存器要花正反器，只是 FPGA 的邏輯單元把它"
+                 "藏起來了。查表在有免費區塊 RAM 時很便宜，在標準元件裡卻是邏輯。直接旋轉向量能拿掉乘法器，Milik 和 "
+                 "Rudnicki 的旋轉單元也一樣。",
     ),
     SlideText(
         "limits", 31, "wide", "What these measurements cannot decide",
@@ -408,18 +409,19 @@ SLIDES = [
     ),
     SlideText(
         "ai", 26, "ai", "Use of AI tools",
-        notes_en="As the course allows, we used AI tools; this page says how. Claude Code wrote the design "
-                 "contract, the RTL, the scripts, the analysis and the drafts of these slides and this narration; "
-                 "independent AI reviewers checked each part. The measurements come from the EDA tools. [TEAM: say "
-                 "which papers each of us read and which results we re-derived.]",
-        notes_zh="課程允許使用 AI 工具，這一頁說明我們怎麼使用。Claude Code 撰寫了設計規格、RTL、各種腳本、分析，"
-                 "以及這份投影片和講稿的草稿，並由獨立的 AI 審查者逐一檢查。量測結果來自 EDA 工具。[TEAM：說明每位"
-                 "成員讀了哪些論文、自己重新推導了哪些結果。]",
+        notes_en="This page says how we used AI tools. Claude Code wrote the design "
+                 "contract, the RTL, the scripts, the literature search and comparison, the analysis and the drafts "
+                 "of these slides and this narration; independent AI reviewers checked each part. The measurements "
+                 "come from the EDA tools. [TEAM: say which papers each of us read and which results we re-derived.]",
+        notes_zh="這一頁說明我們怎麼使用 AI 工具。Claude Code 撰寫了設計規格、RTL、各種腳本、文獻搜尋"
+                 "與比較、分析，以及這份投影片和講稿的草稿，並由獨立的 AI 審查者逐一檢查。量測結果來自 EDA 工具。"
+                 "[TEAM：說明每位成員讀了哪些論文、自己重新推導了哪些結果。]",
     ),
     SlideText(
         "references", 10, "refs", "References",
-        notes_en="These are the sources we cite; the full list, with what we read of each, is in the repository.",
-        notes_zh="這些是我們引用的文獻；完整清單，以及我們讀了每一篇的哪些部分，都在專案的 repository 裡。",
+        notes_en="These are the sources we cite; the repository marks what the AI agents read, the previous page "
+                 "what we read.",
+        notes_zh="這些是我們引用的文獻；專案裡標出 AI 代理讀了什麼，我們讀了什麼寫在上一頁。",
     ),
 ]
 
@@ -427,13 +429,14 @@ SLIDES = [
 AI_BLOCKS = [
     ("Tool and models",
      "Claude Code, Anthropic's command-line coding agent. Claude Fable 5.2 directed and integrated the work; Claude "
-     "Opus 5.5 instances wrote and reviewed the individual parts. The Co-Authored-By line of each commit records "
-     "the model that wrote it."),
+     "Opus 5.5 instances wrote and reviewed the individual parts. The Co-Authored-By line of a commit records "
+     "the model that wrote it (a merge commit may lack it)."),
     ("Made by AI",
-     "The design contract (docs/DESIGN.md), the RTL, the integer and float models, the testbench and harness, the "
-     "tests, the experiment, synthesis, layout and power scripts, the robot simulation, the diagrams, the analysis, "
-     "the report, and the drafts of these slides and of the narration. Each part was built by one AI agent and "
-     "checked by independent AI reviewers instructed to refute it; findings and fixes are in the git history."),
+     "The design contract (docs/DESIGN.md), the RTL, the integer and float models, the testbench, harness and "
+     "tests, the experiment, synthesis, layout and power scripts, the robot simulation, the diagrams, the literature "
+     "search and comparison (the reading marks of docs/references.md are the AI agents'), the analysis, the report, "
+     "and the drafts of these slides and the narration. Each part was built by one AI agent and checked by "
+     "independent AI reviewers instructed to refute it; findings and fixes are in the git history."),
     ("Not made by AI",
      "The measurements: the EDA tools (Synopsys VCS, Design Compiler, IC Compiler, PrimeTime and PrimePower; "
      "Cadence Xcelium) running the committed scripts. The brief (SPEC.md) and the proposal were supplied by the "
@@ -446,4 +449,4 @@ AI_BLOCKS = [
 ]
 
 # References cited on the slides, by their number in docs/references.md.
-CITED = ("1", "2", "3", "12")
+CITED = ("1", "2", "3", "4", "12", "15", "16")

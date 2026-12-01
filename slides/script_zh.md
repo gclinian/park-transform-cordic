@@ -1,6 +1,6 @@
 # 講稿（草稿，繁體中文）
 
-**這是草稿，請同學改寫成自己的說法。** 本檔由 `make slides` 從 `slides/content.py` 產生；所有數字都由 `report/claims.py` 從量測結果計算而來，與英文講稿使用同一組數字（每個數字的來源見 `slides/numbers.csv`）。以每分鐘約 240 個音節估計，唸完約需 9:27；各頁時間預算合計 9:25，課程上限為 10:00。方括號內是需要團隊自行填寫的地方。
+**這是草稿，請同學改寫成自己的說法。** 本檔由 `make slides` 從 `slides/content.py` 產生；所有數字都由 `report/claims.py` 從量測結果計算而來，與英文講稿使用同一組數字（每個數字的來源見 `slides/numbers.csv`）。以每分鐘約 240 個音節估計，唸完約需 9:29；各頁時間預算合計 9:25，課程上限為 10:00。方括號內是需要團隊自行填寫的地方。
 
 ## 第 1 頁：Table, folded or pipelined CORDIC: what a robot-joint Park transform costs in hardware
 
@@ -86,11 +86,11 @@ RTL 在迴路裡：馬達和手臂是模擬的，每一次正向和反向轉換�
 
 我們的答案：在我們的條件下，三種引擎裡查表最便宜，管線化 CORDIC 最大。較低的啟動間隔幫助一串獨立的向量：管線化核心的速率是摺疊式的 15.0 倍。它幫不了單一回授迴路，因為每個控制週期都要等兩次前後相依的轉換。這種迴路唯一用得到的是延遲，但在這裡連延遲都不重要：每個核心的追蹤都一樣，最慢的核心也要到機器人速率的 278 倍才會開始限制迴路。
 
-## 第 15 頁：Folding saves area at the cost of throughput, here as in the published architectures
+## 第 15 頁：Each trade-off points the same way here as in the published architectures
 
-*時間預算 33 秒；本段約 32 秒。數字來源：rw.folding, rw.rom。*
+*時間預算 33 秒；本段約 34 秒。數字來源：rw.folding, rw.registers, rw.rom, tech.rotator。*
 
-我們的查表對應到 Microsemi 方塊圖裡的正弦餘弦記憶體，CORDIC 對應到 Xilinx 和 Andraka 的逐字串列與平行架構。他們的數字是 FPGA 資源，所以只比趨勢、不比數字：兩邊都是摺疊用吞吐量換面積。FPGA 把表放在區塊 RAM；在標準元件裡表是邏輯，它在 1.9 奈秒時 百分之 7.99 的面積領先，到 5 奈秒就消失了。
+和已發表的設計比較：他們的數字是 FPGA 資源，所以只比趨勢。摺疊用吞吐量換面積，Xilinx 的逐字串列 CORDIC、Intel 的摺疊式控制器和我們的 fold14 都一樣。管線暫存器要花正反器，只是 FPGA 的邏輯單元把它藏起來了。查表在有免費區塊 RAM 時很便宜，在標準元件裡卻是邏輯。直接旋轉向量能拿掉乘法器，Milik 和 Rudnicki 的旋轉單元也一樣。
 
 ## 第 16 頁：What these measurements cannot decide
 
@@ -102,10 +102,10 @@ RTL 在迴路裡：馬達和手臂是模擬的，每一次正向和反向轉換�
 
 *時間預算 26 秒；本段約 26 秒。數字來源：無。*
 
-課程允許使用 AI 工具，這一頁說明我們怎麼使用。Claude Code 撰寫了設計規格、RTL、各種腳本、分析，以及這份投影片和講稿的草稿，並由獨立的 AI 審查者逐一檢查。量測結果來自 EDA 工具。[TEAM：說明每位成員讀了哪些論文、自己重新推導了哪些結果。]
+這一頁說明我們怎麼使用 AI 工具。Claude Code 撰寫了設計規格、RTL、各種腳本、文獻搜尋與比較、分析，以及這份投影片和講稿的草稿，並由獨立的 AI 審查者逐一檢查。量測結果來自 EDA 工具。[TEAM：說明每位成員讀了哪些論文、自己重新推導了哪些結果。]
 
 ## 第 18 頁：References
 
-*時間預算 10 秒；本段約 9 秒。數字來源：無。*
+*時間預算 10 秒；本段約 8 秒。數字來源：無。*
 
-這些是我們引用的文獻；完整清單，以及我們讀了每一篇的哪些部分，都在專案的 repository 裡。
+這些是我們引用的文獻；專案裡標出 AI 代理讀了什麼，我們讀了什麼寫在上一頁。

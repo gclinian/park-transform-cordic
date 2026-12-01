@@ -847,6 +847,51 @@ def fig_rom_lead(fx: FigCtx, size):
 
 
 # =========================================================================
+# 15. Existing architectures: the same directions, published and here
+# =========================================================================
+
+def fig_comparison(fx: FigCtx, size):
+    """A table of four trade-offs: what the published designs show (direction only, cited, no copied number) and
+    what was measured here (numbers from the claims)."""
+    W, H = size
+    fig, ax = _canvas(size)
+    fx.claims |= {"rw.folding", "rw.registers", "rw.rom", "tech.rotator"}
+    cols = (0.05, 2.85, 7.75)
+    heads = ("Trade-off", "Published, FPGA (direction only)", "Here, SAED 32 nm (measured)")
+    top = H - 0.08
+    for x, h in zip(cols, heads):
+        ax.text(x, top, h, fontsize=17, fontweight="bold", va="top")
+    rows = [
+        ("Folding saves area,\ncosts throughput",
+         "[4] word-serial CORDIC: fewer logic cells\nand flip-flops than parallel; [15] folding: longer latency",
+         f"fold14: {_lbl(fx, 'rw.folding', 'fold14_area_ratio', 'x2')} the area of pipe14,\n"
+         f"II {_lbl(fx, 'rw.folding', 'fold14_ii', 'int')} instead of {_lbl(fx, 'rw.folding', 'pipe14_ii', 'int')}"),
+        ("Pipeline registers\ncost flip-flops",
+         "[16] pipelined rotation unit: same logic,\nseveral times the flip-flops; [3]: free in FPGA cells",
+         f"pipe14: {_lbl(fx, 'rw.registers', 'pipe14_ff', 'int')} flip-flops against "
+         f"{_lbl(fx, 'rw.registers', 'fold14_ff', 'int')},\n{_lbl(fx, 'rw.registers', 'pipe14_area_pct', 'pct1')} "
+         f"more area"),
+        ("A table is cheap where\nmemory is free",
+         "[16]: the sine table sits in one block RAM",
+         f"lut256's table is logic, {_lbl(fx, 'rw.rom', 'rom_pct', 'pct1')} of it;\nits lead over fold14 is gone "
+         f"at {_lbl(fx, 'rw.rom', 'p_hi', 'ns3')}"),
+        ("Rotating the vector\nremoves the multipliers",
+         "[2] Rotate, [3]; [16] rotation units: no\nmultiplier, gain scaling left out",
+         f"rfold14: {_lbl(fx, 'tech.rotator', 'rfold14_area_pct', 'apct1')} less area than fold14,\nwith the gain "
+         f"correction kept"),
+    ]
+    row_h = (top - 0.5) / len(rows)
+    y = top - 0.5
+    for k, row in enumerate(rows):
+        ax.plot([0.05, W - 0.05], [y + 0.04, y + 0.04], color=GRID, lw=1.6)
+        for x, cell in zip(cols, row):
+            ax.text(x, y - 0.06, cell, fontsize=16, va="top", linespacing=1.15,
+                    fontweight="bold" if x == cols[0] else "normal", color=INK if x != cols[1] else INK2)
+        y -= row_h
+    return fig
+
+
+# =========================================================================
 # 16. Limits: what the clocks can and cannot rank
 # =========================================================================
 
@@ -939,7 +984,8 @@ FIGURES = {
     "verification": fig_verification, "accuracy": fig_accuracy, "area_accuracy": fig_area_accuracy,
     "folding": fig_folding, "blocks": fig_blocks, "rotator": fig_rotator, "unfolding": fig_unfolding,
     "power": fig_power,
-    "layout": fig_layout, "answer": fig_answer, "rom_lead": fig_rom_lead, "clocks": fig_clocks,
+    "layout": fig_layout, "answer": fig_answer, "rom_lead": fig_rom_lead, "comparison": fig_comparison,
+    "clocks": fig_clocks,
 }
 NEEDS_ROOT = {"layout"}
 
@@ -974,6 +1020,9 @@ ALT = {
     "layout": "The five placed and routed cores drawn at one scale, cells coloured by block, each with its closing "
               "clock and cell area.",
     "answer": "Two bar charts for the five designs: latency of one transform, and time per transform in a stream.",
+    "comparison": "Table of four trade-offs, each with what published FPGA designs show in direction only and what "
+                  "was measured here: folding saves area at the cost of throughput; pipeline registers cost "
+                  "flip-flops; a table is cheap where memory is free; rotating the vector removes the multipliers.",
     "rom_lead": "Bar chart: lut256's area lead over fold14 at each synthesis clock constraint, beside the spread of "
                 "identical RTL.",
     "clocks": "Dot and range chart of the five designs' clock periods after synthesis and after layout, with the "

@@ -2337,14 +2337,18 @@
    "budget_s": 33,
    "claims": [
     "rw.folding",
-    "rw.rom"
+    "rw.registers",
+    "rw.rom",
+    "tech.rotator"
    ],
    "basis": {
     "rw.folding": "folding saves area at the cost of throughput",
-    "rw.rom": "and not under the most relaxed one"
+    "rw.registers": "pipelining raises flip-flops and area beyond the variation",
+    "rw.rom": "and not under the most relaxed one",
+    "tech.rotator": "makes both schedules smaller beyond the variation"
    },
-   "notes_en": "Our table maps to the sine and cosine memory in Microsemi's diagram, our CORDICs to the word-serial and parallel forms of Xilinx and Andraka. Their figures are FPGA resources, so we compare directions: folding trades area for throughput in both. On an FPGA the table sits in block RAM; in standard cells it is logic, and its ⟦7.99 percent‖rw.rom:d_lo|pct2⟧ lead over the folded CORDIC at ⟦1.9 nanoseconds‖rw.rom:p_lo|ns3⟧ is gone at ⟦5 nanoseconds‖rw.rom:p_hi|ns3⟧.",
-   "notes_zh": "我們的查表對應到 Microsemi 方塊圖裡的正弦餘弦記憶體，CORDIC 對應到 Xilinx 和 Andraka 的逐字串列與平行架構。他們的數字是 FPGA 資源，所以只比趨勢、不比數字：兩邊都是摺疊用吞吐量換面積。FPGA 把表放在區塊 RAM；在標準元件裡表是邏輯，它在 ⟦1.9 奈秒‖rw.rom:p_lo|ns3⟧時 ⟦百分之 7.99‖rw.rom:d_lo|pct2⟧ 的面積領先，到 ⟦5 奈秒‖rw.rom:p_hi|ns3⟧就消失了。",
+   "notes_en": "How do we compare with published designs? Their figures count FPGA resources, so we compare directions only. Folding saves area at the cost of throughput, in Xilinx's word-serial CORDIC and Intel's folded controller as in fold14. Pipeline registers cost flip-flops, which FPGA logic cells hide. A table is cheap where block RAM is free; in standard cells it is logic. And rotating the vector removes the multipliers, as in Milik and Rudnicki's rotation units.",
+   "notes_zh": "和已發表的設計比較：他們的數字是 FPGA 資源，所以只比趨勢。摺疊用吞吐量換面積，Xilinx 的逐字串列 CORDIC、Intel 的摺疊式控制器和我們的 fold14 都一樣。管線暫存器要花正反器，只是 FPGA 的邏輯單元把它藏起來了。查表在有免費區塊 RAM 時很便宜，在標準元件裡卻是邏輯。直接旋轉向量能拿掉乘法器，Milik 和 Rudnicki 的旋轉單元也一樣。",
    "shapes": [
     {
      "kind": "title",
@@ -2364,7 +2368,7 @@
        "space_before": 0.0,
        "runs": [
         {
-         "text": "Folding saves area at the cost of throughput, here as in the published architectures",
+         "text": "Each trade-off points the same way here as in the published architectures",
          "size": 28,
          "bold": true,
          "color": "191919"
@@ -2380,10 +2384,10 @@
       0.5,
       1.5,
       12.333,
-      3.6
+      3.95
      ],
-     "image": "slides/figures/rom_lead.png",
-     "alt": "Bar chart: lut256's area lead over fold14 at each synthesis clock constraint, beside the spread of identical RTL.",
+     "image": "slides/figures/comparison.png",
+     "alt": "Table of four trade-offs, each with what published FPGA designs show in direction only and what was measured here: folding saves area at the cost of throughput; pipeline registers cost flip-flops; a table is cheap where memory is free; rotating the vector removes the multipliers.",
      "anchor": "top",
      "paras": []
     },
@@ -2392,9 +2396,9 @@
      "name": "lines",
      "box": [
       0.5,
-      5.1499999999999995,
+      5.5,
       12.333,
-      1.6000000000000005
+      1.25
      ],
      "image": "",
      "alt": "",
@@ -2405,7 +2409,7 @@
        "space_before": 6,
        "runs": [
         {
-         "text": "Table: the sine and cosine memory of [1]; CORDIC: word-serial and parallel forms of [2], [3]",
+         "text": "Mapping: table [1]; CORDIC word-serial and parallel [2], [3]; rotator [2], [16]",
          "size": 20,
          "bold": false,
          "color": "191919"
@@ -2417,19 +2421,7 @@
        "space_before": 6,
        "runs": [
         {
-         "text": "Ours are measurements of our RTL in standard cells: directions compare, numbers do not",
-         "size": 20,
-         "bold": false,
-         "color": "191919"
-        }
-       ]
-      },
-      {
-       "align": "left",
-       "space_before": 6,
-       "runs": [
-        {
-         "text": "Without a RAM macro the table is logic, ⟦14.8 %‖rw.rom:rom_pct|pct1⟧ of lut256; its lead is gone at ⟦5.000 ns‖rw.rom:p_hi|ns3⟧",
+         "text": "Ours: our RTL in standard cells; theirs: FPGA resources. Directions compare, numbers do not",
          "size": 20,
          "bold": false,
          "color": "191919"
@@ -2456,7 +2448,7 @@
        "space_before": 0.0,
        "runs": [
         {
-         "text": "Numbers from report/claims.py: rw.rom",
+         "text": "Numbers from report/claims.py: rw.folding, rw.registers, rw.rom, tech.rotator",
          "size": 16,
          "bold": false,
          "color": "555555"
@@ -2670,8 +2662,8 @@
    "budget_s": 26,
    "claims": [],
    "basis": {},
-   "notes_en": "As the course allows, we used AI tools; this page says how. Claude Code wrote the design contract, the RTL, the scripts, the analysis and the drafts of these slides and this narration; independent AI reviewers checked each part. The measurements come from the EDA tools. [TEAM: say which papers each of us read and which results we re-derived.]",
-   "notes_zh": "課程允許使用 AI 工具，這一頁說明我們怎麼使用。Claude Code 撰寫了設計規格、RTL、各種腳本、分析，以及這份投影片和講稿的草稿，並由獨立的 AI 審查者逐一檢查。量測結果來自 EDA 工具。[TEAM：說明每位成員讀了哪些論文、自己重新推導了哪些結果。]",
+   "notes_en": "This page says how we used AI tools. Claude Code wrote the design contract, the RTL, the scripts, the literature search and comparison, the analysis and the drafts of these slides and this narration; independent AI reviewers checked each part. The measurements come from the EDA tools. [TEAM: say which papers each of us read and which results we re-derived.]",
+   "notes_zh": "這一頁說明我們怎麼使用 AI 工具。Claude Code 撰寫了設計規格、RTL、各種腳本、文獻搜尋與比較、分析，以及這份投影片和講稿的草稿，並由獨立的 AI 審查者逐一檢查。量測結果來自 EDA 工具。[TEAM：說明每位成員讀了哪些論文、自己重新推導了哪些結果。]",
    "shapes": [
     {
      "kind": "title",
@@ -2730,7 +2722,7 @@
        "space_before": 4,
        "runs": [
         {
-         "text": "Claude Code, Anthropic's command-line coding agent. Claude Fable 5.2 directed and integrated the work; Claude Opus 5.5 instances wrote and reviewed the individual parts. The Co-Authored-By line of each commit records the model that wrote it.",
+         "text": "Claude Code, Anthropic's command-line coding agent. Claude Fable 5.2 directed and integrated the work; Claude Opus 5.5 instances wrote and reviewed the individual parts. The Co-Authored-By line of a commit records the model that wrote it (a merge commit may lack it).",
          "size": 16,
          "bold": false,
          "color": "191919"
@@ -2754,7 +2746,7 @@
        "space_before": 4,
        "runs": [
         {
-         "text": "The design contract (docs/DESIGN.md), the RTL, the integer and float models, the testbench and harness, the tests, the experiment, synthesis, layout and power scripts, the robot simulation, the diagrams, the analysis, the report, and the drafts of these slides and of the narration. Each part was built by one AI agent and checked by independent AI reviewers instructed to refute it; findings and fixes are in the git history.",
+         "text": "The design contract (docs/DESIGN.md), the RTL, the integer and float models, the testbench, harness and tests, the experiment, synthesis, layout and power scripts, the robot simulation, the diagrams, the literature search and comparison (the reading marks of docs/references.md are the AI agents'), the analysis, the report, and the drafts of these slides and the narration. Each part was built by one AI agent and checked by independent AI reviewers instructed to refute it; findings and fixes are in the git history.",
          "size": 16,
          "bold": false,
          "color": "191919"
@@ -2897,8 +2889,8 @@
    "budget_s": 10,
    "claims": [],
    "basis": {},
-   "notes_en": "These are the sources we cite; the full list, with what we read of each, is in the repository.",
-   "notes_zh": "這些是我們引用的文獻；完整清單，以及我們讀了每一篇的哪些部分，都在專案的 repository 裡。",
+   "notes_en": "These are the sources we cite; the repository marks what the AI agents read, the previous page what we read.",
+   "notes_zh": "這些是我們引用的文獻；專案裡標出 AI 代理讀了什麼，我們讀了什麼寫在上一頁。",
    "shapes": [
     {
      "kind": "title",
@@ -2981,7 +2973,43 @@
        "space_before": 10,
        "runs": [
         {
+         "text": "[4] AMD (Xilinx), \"Performance and Resource Utilization for CORDIC v6.0,\" Vivado Design Suite Release 2026.2. (accessed Nov. 30, 2026). This page is the target of the PG105 p. 9 resource link.",
+         "size": 16,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 10,
+       "runs": [
+        {
          "text": "[12] K. K. Parhi, VLSI Digital Signal Processing Systems: Design and Implementation. New York, NY, USA: Wiley, 1999, ISBN 978-0-471-24186-7.",
+         "size": 16,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 10,
+       "runs": [
+        {
+         "text": "[15] Intel, \"AN 669: Drive-On-Chip Design Example for Cyclone V Devices,\" doc. 683466, ed. 2022-05-15, Sec. 9.9.",
+         "size": 16,
+         "bold": false,
+         "color": "191919"
+        }
+       ]
+      },
+      {
+       "align": "left",
+       "space_before": 10,
+       "runs": [
+        {
+         "text": "[16] A. Milik and T. Rudnicki, \"A mixed hardware-software implementation of a high-performance PMSM controller,\" Electronics, vol. 12, no. 2, Art. no. 440, Jan. 2023, doi: 10.3390/electronics12020440.",
          "size": 16,
          "bold": false,
          "color": "191919"
@@ -3008,7 +3036,7 @@
        "space_before": 0.0,
        "runs": [
         {
-         "text": "Numbering as in docs/references.md, which gives the full entries, links and what was read of each.",
+         "text": "Full entries in docs/references.md, which marks what the AI agents read; the team's reading: previous page.",
          "size": 16,
          "bold": false,
          "color": "555555"

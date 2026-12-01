@@ -898,7 +898,11 @@ def _rw_registers(ctx):
         parts.append(f"{p} has {ctx.s(p, 'syn_common_ff')} flip-flops against {ctx.s(f, 'syn_common_ff')} in {f} and "
                      f"{pct(a)} more area")
     text = ("Pipeline registers are not free in this standard-cell flow: at the common clock " + "; ".join(parts) + ".")
-    return holds, text, {}
+    vals = {}
+    for f, p in PAIRS_SCHEDULE:
+        vals.update({f"{p}_ff": ctx.v(p, "syn_common_ff"), f"{f}_ff": ctx.v(f, "syn_common_ff"),
+                     f"{p}_area_pct": 100 * (ratio_val(ctx, p, f, "syn_common_area_um2") - 1)})
+    return holds, text, vals
 
 
 @claim("rw.loop_bound", "rw", MEASURED, "syn",

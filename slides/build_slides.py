@@ -201,8 +201,8 @@ class Build:
                 shapes.append(Shape("text", "references", (0.5, 1.5, 12.333, 5.2),
                                     [Para([Run(e, SMALL_PT)], space_before=10) for e in entries]))
                 shapes.append(Shape("text", "footer", FOOTER_BOX, [Para([Run(
-                    "Numbering as in docs/references.md, which gives the full entries, links and what was read of "
-                    "each.", SMALL_PT, color=INK_2)])], anchor="bottom"))
+                    "Full entries in docs/references.md, which marks what the AI agents read; the team's reading: "
+                    "previous page.", SMALL_PT, color=INK_2)])], anchor="bottom"))
             face = sorted({cid for t in [title] + lines for _, cid, _, _ in markers(t)} | set(self._fig_claims))
             if st.layout not in ("title", "refs"):
                 shapes += self.footer(n, face, total) if st.layout != "ai" else self.footer(n, [], total)

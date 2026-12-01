@@ -164,9 +164,9 @@ Every file under `results/` is written by the committed scripts from tool output
 
 ## 14. Use of AI tools
 
-**Tool.** Claude Code, Anthropic's command-line coding agent. Claude Fable 5.2 directed the work and integrated it; Claude Opus 5.5 instances wrote and reviewed the individual parts. The Co-Authored-By line of each commit in the git history records the model that wrote it.
+**Tool.** Claude Code, Anthropic's command-line coding agent. Claude Fable 5.2 directed the work and integrated it; Claude Opus 5.5 instances wrote and reviewed the individual parts. The Co-Authored-By line of a commit in the git history records the model that wrote it (a merge commit may lack it).
 
-**Made by AI.** The design contract (`docs/DESIGN.md`), the RTL, the integer and float models, the testbench and harness, the tests, the experiment, synthesis, layout and power scripts, the robot simulation, the diagrams, the analysis, this report, and the drafts of the slides and of the narration script. Each part was built by one AI agent and then checked by independent AI reviewers instructed to refute it; their findings and the fixes are in the git history.
+**Made by AI.** The design contract (`docs/DESIGN.md`), the RTL, the integer and float models, the testbench and harness, the tests, the experiment, synthesis, layout and power scripts, the robot simulation, the diagrams, the literature search, the reference checks and the comparison with published architectures (`docs/references.md`, `docs/related_work.md`: their reading marks record what the AI agents read, not what the team read), the analysis, this report, and the drafts of the slides, of the narration script and of the posts. Each part was built by one AI agent and then checked by independent AI reviewers instructed to refute it; their findings and the fixes are in the git history.
 
 **Not made by AI.** The measurements themselves come from the EDA tools (Synopsys VCS, Design Compiler, IC Compiler, PrimeTime and PrimePower; Cadence Xcelium) running the committed scripts. The project brief (`SPEC.md`) and the proposal were supplied by the team, who also chose the tools and directed the work. The narration is recorded by the students.
 
