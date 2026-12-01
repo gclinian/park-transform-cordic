@@ -6,8 +6,9 @@
 energy_power.png, two panels with one bar per configuration of power.csv:
 energy per transform in the continuous stream, and average power in the
 robot duty cycle.  Each bar is split into data switching (registers and
-logic, solid), clocking (the flip-flops' clock pins and the clock net, light
-tint) and leakage (hatched).
+logic, solid), clocking (the flip-flops' internal power at their clock pins,
+which includes capturing a new value, and the clock net; light tint) and
+leakage (hatched).
 
 energy_area_time.png, two panels with one point per netlist of
 energy_area_time.csv: energy per transform against cell area, and against
@@ -42,7 +43,7 @@ TINT = 0.45            # clocking segment: family colour mixed with this share o
 PNG_METADATA = {"Software": None}
 SEGMENTS = ("data", "clocking", "leakage")
 LABELS = {"data": "data switching: registers and logic",
-          "clocking": "clocking: flip-flop clock pins + clock net",
+          "clocking": "clocking: flip-flop clock pins (incl. data capture) + clock net",
           "leakage": "leakage"}
 
 
@@ -136,7 +137,7 @@ def energy_power() -> None:
     fig.legend(handles=legend, loc="lower right", ncol=3, frameon=False, fontsize=10,
                labelcolor=TEXT, bbox_to_anchor=(0.99, 0.0))
     fig.suptitle(f"park_core gate-level power at the common clock ({period_ns:.3f} ns): ESTIMATES from "
-                 "simulated switching activity (SAIF) with DC report_power plus the clock net,\n"
+                 "simulated state-dependent switching activity (SAIF),\nDC report_power plus the clock net, "
                  "SAED32 RVT ss0p95v125c, pre-layout wire-load parasitics, ideal clock (no clock-tree buffers)",
                  x=0.01, ha="left", fontsize=11, color=TEXT)
     fig.tight_layout(rect=(0, 0.06, 1, 1))

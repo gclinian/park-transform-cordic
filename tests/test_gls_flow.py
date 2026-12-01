@@ -436,6 +436,43 @@ def test_the_worst_path_is_followed_arc_by_arc_through_the_sdf():
     assert (setup["instance"], setup["from_edge"], setup["sta_incr_ps"], setup["sdf_ps"]) == ("u/e_reg", "negedge", 38, 38)
 
 
+FUNCTIONAL_ROW = {"config": "lut256", "scenario": "protocol", "ok": "yes", "transactions": "100", "mismatches": "0",
+                  "x_outputs": "0", "losses": "0", "latency_errors": "0", "events_equal_rtl": "yes",
+                  "setup_violations": "0", "hold_violations": "0", "other_violations": "0"}
+
+
+def test_the_summary_sentence_on_function_comes_from_the_counts():
+    good = report.function_bullet([FUNCTIONAL_ROW, {**FUNCTIONAL_ROW, "scenario": "random"}])
+    assert "2 of 2 functional runs" in good and "zero mismatches" in good and "in 2 of 2 runs" in good
+    assert "failing" not in good
+    bad = report.function_bullet([FUNCTIONAL_ROW, {**FUNCTIONAL_ROW, "scenario": "random", "ok": "no",
+                                                   "mismatches": "3", "events_equal_rtl": "no"}])
+    assert "1 of 2 functional runs" in bad and "3 mismatches" in bad and "in 1 of 2 runs" in bad
+    assert "failing: lut256 random" in bad
+
+
+def test_a_whole_core_difference_is_read_against_the_rest_of_the_core():
+    """rfold14-like numbers: the rest of the core, which the hold does not
+    change, differs by about as much as the parts it does."""
+    n = {"area": 30.75, "area_hold": 94.29, "area_rest": -63.54, "total": -1.71, "total_hold": -0.74,
+         "total_rest": -0.97, "duty": 0.10, "duty_hold": 3.40, "duty_rest": -3.30}
+    assert all(report.rest_decides(n, k) for k in ("area", "total", "duty"))
+    assert "In all three the rest of the core" in report.whole_core_note(n)
+    fold = {**n, "area_rest": 17.8, "area_hold": 439.66, "total_rest": 0.36, "total_hold": -60.16,
+            "duty_rest": 13.98, "duty_hold": 21.32}
+    assert [k for k in ("area", "total", "duty") if report.rest_decides(fold, k)] == ["duty"]
+    assert "In duty power the rest" in report.whole_core_note(fold) and "that whole-core number mixes" in \
+        report.whole_core_note(fold)
+
+
+def test_readme_span_and_toggle_sentences():
+    assert report.span_text([1.1441, 1.1439], "{:.3f}") == "1.144"
+    assert report.span_text([1.1, 7.0], "{:+.1f}") == "+1.1 to +7.0"
+    text = report.toggles_text({"a": 1.1, "b": 7.0}, {"a": (0.17, 0.17), "b": (7.93, 7.82)})
+    assert "overstates energy per transform by +1.1 to +7.0 %" in text and "no more than 0.11 pJ" in text
+    assert "understates" in report.toggles_text({"a": -1.0}, {"a": (-1.0, -1.0)})
+
+
 def test_readme_helpers():
     assert report.table(["a", "b"], [[1, 2]]) == "| a | b |\n|---|---|\n| 1 | 2 |"
     assert report.names(["x"]) == "x" and report.names(["x", "y", "z"]) == "x, y and z"

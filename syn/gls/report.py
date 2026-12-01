@@ -28,14 +28,23 @@ PART_LABELS = {
     "multipliers": "multipliers (u_dp product cone)",
     "datapath_sums": "datapath sums, rounding, saturation",
     "result_logic": "logic of the register after the rotation",
-    "input_logic": "input logic (from the x, y, theta pins)",
-    "rotation_logic": "rotation chain logic",
+    "input_logic": "input logic (from the x, y, theta pins to the first registers)",
+    "rotation_logic": "rotation logic (micro-rotation chain, load multiplexers of the rotation registers)",
     "other_logic": "other logic (control)",
     "datapath_registers": "datapath registers",
     "result_register": "register after the rotation",
     "rotation_registers": "rotation registers",
     "other_registers": "other registers (control, pipeline copies)",
     "clock_net": "clock net",
+}
+
+
+GROUP_LABELS = {
+    "group_rotation_loop_pj": "rotation loop: rotation logic + rotation registers",
+    "group_datapath_pj": "datapath: multipliers + sums + datapath registers",
+    "group_result_pj": "register after the rotation + its logic",
+    "input_logic_dynamic_pj": "input logic, dynamic part",
+    "input_logic_leakage_pj": "input logic, leakage part",
 }
 
 
@@ -140,9 +149,9 @@ scoreboard counts, latency, initiation interval (II), timing-check violations,
 passing and failing clock periods, switching activity and toggle counts.
 Estimated: every power and energy number (columns `est_*`), computed by Design
 Compiler's `report_power`, plus the clock net's switching power (section 4),
-from that switching activity on the synthesised netlist with pre-layout
-wire-load parasitics at the slow corner ss0p95v125c and an ideal clock (no
-clock tree). Static: Design Compiler's post-synthesis timing and cell area of
+from that switching activity (recorded state- and path-dependent) on the
+synthesised netlist with pre-layout wire-load parasitics at the slow corner
+ss0p95v125c and an ideal clock (no clock tree). Static: Design Compiler's post-synthesis timing and cell area of
 the same netlist (columns `sta_*`, `area_*`). The only target is the
 clock-period constraint of the synthesis run.
 
@@ -160,6 +169,29 @@ when a result is ready.
 """
 
 
+def count_text(n: int, noun: str) -> str:
+    return f"{'zero' if n == 0 else f'{n:,}'} {noun}"
+
+
+def function_bullet(functional: list[dict]) -> str:
+    """The summary's sentence on the functional runs, from the counts in functional.csv."""
+    configs = list(dict.fromkeys(r["config"] for r in functional))
+    ok = [r for r in functional if r["ok"] == "yes"]
+    total = lambda key: sum(int(r[key]) for r in functional)  # noqa: E731
+    equal = sum(r["events_equal_rtl"] == "yes" for r in functional)
+    violations = sum(total(k) for k in ("setup_violations", "hold_violations", "other_violations"))
+    text = (f"**Function.** {len(ok)} of {len(functional)} functional runs of the {len(configs)} netlists pass "
+            f"({total('transactions'):,} transactions, from unknown register values, no register initialised): "
+            f"{count_text(total('mismatches'), 'mismatches')} against each architecture's integer model, "
+            f"{count_text(total('x_outputs'), 'unknown outputs')}, {count_text(total('losses'), 'losses')}, "
+            f"{count_text(total('latency_errors'), 'latency errors')}, events equal to the RTL's in {equal} of "
+            f"{len(functional)} runs, {count_text(violations, 'timing-check violations')} at non-reset edges")
+    failing = [f"{r['config']} {r['scenario']}" for r in functional if r["ok"] != "yes"]
+    if failing:
+        text += f"; failing: {names(failing)}"
+    return text + " (`functional.csv`, `x_census.csv`)."
+
+
 def summary_section() -> str:
     """The main findings, each with its number and file (details in the sections below)."""
     functional = glslib.read_csv(R / "functional.csv")
@@ -167,14 +199,7 @@ def summary_section() -> str:
     power = {(r["config"], r["workload"]): r for r in glslib.read_csv(R / "power.csv")}
     configs = list(dict.fromkeys(r["config"] for r in functional))
     designs = [c for c in configs if not glslib.design(c).is_variant]
-    bullets = []
-    ok = [r for r in functional if r["ok"] == "yes"]
-    transactions = sum(int(r["transactions"]) for r in functional)
-    bullets.append(
-        f"**Function.** {len(ok)} of {len(functional)} functional runs of the {len(configs)} netlists pass "
-        f"({transactions:,} transactions, from unknown register values, no register initialised): zero "
-        f"mismatches against each architecture's integer model, events equal to the RTL's "
-        f"(`functional.csv`, `x_census.csv`).")
+    bullets = [function_bullet(functional)]
     common = [t["config"] for t in timing if t["common_period_pass"] == "yes"]
     pairs = ", ".join(f"{t['config']} {t['sim_min_passing_period_ps']} / "
                       f"{t.get('sta_limit_min_period_ps') or t['sta_predicted_min_period_ps']}" for t in timing)
@@ -188,26 +213,33 @@ def summary_section() -> str:
                    f"**Average power at the robot duty**: {duty} (`power.csv`).")
     hold = {(r["pair"], r["key"]): r for r in optional_csv("hold.csv")}
     rates = {r["pair"]: r for r in optional_csv("hold_rate.csv")}
-    if ("fold14", "total_pj") in hold:
+    if ("fold14", "total_hold_pj") in hold:
         h = lambda k, c: hold["fold14", k][c]  # noqa: E731
-        rate = rates.get("fold14", {})
+        n = hold_numbers(hold, "fold14")
         bullets.append(
             f"**The coefficient hold (fold14).** Coefficient-input toggles {h('coef_toggles', 'hold_coef_0')} -> "
             f"{h('coef_toggles', 'hold_coef_1')} per transform, datapath energy {h('datapath_pj', 'hold_coef_0')} -> "
             f"{h('datapath_pj', 'hold_coef_1')} pJ, total {h('total_pj', 'hold_coef_0')} -> "
-            f"{h('total_pj', 'hold_coef_1')} pJ ({signed(h('total_pj', 'change_pct'))} %), for "
-            f"{float(h('area_um2', 'hold1_minus_hold0')):+.2f} um^2 ({signed(h('area_um2', 'change_pct'))} %); at the "
-            f"robot duty {float(h('duty_uw', 'hold1_minus_hold0')):+.1f} uW ({signed(h('duty_uw', 'change_pct'))} %)"
-            + (f", break-even about {int(rate['break_even_rate_per_s']):,} transforms/s" if rate.get("break_even_rate_per_s") else "")
+            f"{h('total_pj', 'hold_coef_1')} pJ per transform ({signed(h('total_pj', 'change_pct'))} %). Its "
+            f"multiplexers take {n['area_hold']:+.2f} um^2 ({n['area_hold_pct']:+.2f} % of the core) and leak "
+            f"{n['leakage_hold']:+.1f} uW, so at the robot duty the parts it changes draw {n['duty_hold']:+.1f} uW "
+            f"({n['duty_hold_pct']:+.2f} %); " + (rate_text(rates["fold14"]) if "fold14" in rates else "")
             + " (`hold.csv`, `hold_rate.csv`, `hold_prediction.csv`).")
-    if ("rfold14", "total_pj") in hold:
+    if ("rfold14", "total_hold_pj") in hold:
         h = lambda k, c: hold["rfold14", k][c]  # noqa: E731
+        n = hold_numbers(hold, "rfold14")
+        noisy = all(rest_decides(n, k) for k in ("area", "total", "duty"))
         bullets.append(
             f"**The output hold (rfold14).** Output toggles {h('output_toggles', 'hold_coef_0')} -> "
-            f"{h('output_toggles', 'hold_coef_1')} per transform, energy {h('total_pj', 'hold_coef_0')} -> "
-            f"{h('total_pj', 'hold_coef_1')} pJ ({signed(h('total_pj', 'change_pct'))} %), for "
-            f"{float(h('area_um2', 'hold1_minus_hold0')):+.2f} um^2 ({signed(h('area_um2', 'change_pct'))} %); at the "
-            f"robot duty {float(h('duty_uw', 'hold1_minus_hold0')):+.1f} uW (`hold.csv`).")
+            f"{h('output_toggles', 'hold_coef_1')} per transform. In the parts it changes, energy per transform "
+            f"{n['total_hold']:+.2f} pJ ({n['total_hold_pct']:+.2f} % of the core), area {n['area_hold']:+.2f} um^2 "
+            f"({n['area_hold_pct']:+.2f} %), robot-duty power {n['duty_hold']:+.2f} uW ({n['duty_hold_pct']:+.2f} %); "
+            + (rate_text(rates["rfold14"]) if "rfold14" in rates else "")
+            + (". The whole-core differences (" + ", ".join(f"{n[k]:+.2f} {u}" for k, u in
+                                                          (("total", "pJ"), ("area", "um^2"), ("duty", "uW")))
+               + ") do not measure the hold: the rest of the core, with the same RTL and activity, differs by "
+               f"at least {100 * REST_SHARE:.0f} % as much" if noisy else "")
+            + " (`hold.csv`, `hold_rate.csv`).")
     eat = {r["config"]: r for r in optional_csv("energy_area_time.csv")}
 
     def fixed_share(c: str) -> float:
@@ -235,13 +267,14 @@ def summary_section() -> str:
                 f"**Folding against energy ({folded} / {pipelined}).** Folding the rotation cuts the cell area "
                 f"to {float(f_['area_um2']) / float(p_['area_um2']):.2f} times but raises the energy per transform "
                 f"{float(f_['est_energy_per_transform_pj']) / float(p_['est_energy_per_transform_pj']):.2f} times. "
-                f"Clocking and leakage, which a folded core pays for II = {f_['ii']} cycles per transform, take "
+                f"Clocking (the flip-flops' clock-pin power, data capture included, and the clock net) and leakage, "
+                f"which a folded core pays for II = {f_['ii']} cycles per transform, take "
                 f"{fixed_pj(folded):.1f} pJ per transform in {folded} against {fixed_pj(pipelined):.1f} pJ in "
                 f"{pipelined}; the switching of data takes "
                 f"{float(f_['est_energy_per_transform_pj']) - fixed_pj(folded):.1f} against "
-                f"{float(p_['est_energy_per_transform_pj']) - fixed_pj(pipelined):.1f} pJ, mostly in the rotation "
-                f"chain logic (dynamic {part_pj(folded, 'rotation_logic'):.1f} against "
-                f"{part_pj(pipelined, 'rotation_logic'):.1f} pJ, `energy_parts.csv`; the folded chain has variable "
+                f"{float(p_['est_energy_per_transform_pj']) - fixed_pj(pipelined):.1f} pJ, of which the rotation "
+                f"logic's dynamic energy is {part_pj(folded, 'rotation_logic'):.1f} against "
+                f"{part_pj(pipelined, 'rotation_logic'):.1f} pJ (`energy_parts.csv`; the folded chain has variable "
                 f"shifters and load multiplexers that switch on every cycle). At the robot duty, where nearly all power is clocking and leakage, the smaller "
                 f"folded core draws {float(f_['est_duty_power_uw']) / float(p_['est_duty_power_uw']):.2f} times the "
                 f"power (`energy_area_time.csv`, `power.csv`).")
@@ -268,7 +301,7 @@ other; compare, plot and report read their results.
 python syn/gls/netlists.py   [CONFIG ...]   # Design Compiler netlist, SDF, SDC; check against results/synth
 python syn/gls/functional.py [CONFIG ...]   # functional gate-level simulation (harness)
 python syn/gls/timing.py     [CONFIG ...]   # SDF-annotated simulation, clock-period search
-python syn/gls/sdf_check.py  [CONFIG ...]   # simulated cell delays against the SDF
+python syn/gls/sdf_check.py  [CONFIG ...]   # simulated cell delays and worst paths against the SDF
 python syn/gls/power.py      [CONFIG ...]   # SAIF switching activity, Design Compiler power
 python syn/gls/compare.py                   # hold, rotator and energy-area-time tables
 python syn/gls/plot.py                      # energy_power.png, energy_area_time.png
@@ -353,8 +386,8 @@ def functional_section() -> str:
                     c["x_flops_at_first_output"], c["all_known_from_edge"], c["x_flops_at_last_edge"]]
                    for c in census]
     stuck = [c["config"] for c in census if c["x_flops_at_last_edge"] != "0"]
-    late = [c["config"] for c in census if c["all_known_from_edge"] == "never"
-            or int(c["all_known_from_edge"]) > int(c["first_output_edge"])]
+    late = [c["config"] for c in census if "never" in (c["all_known_from_edge"],)
+            or c["first_output_edge"] == "none" or int(c["all_known_from_edge"]) > int(c["first_output_edge"])]
     at_output = [c["config"] for c in census if c["all_known_from_edge"] == c["first_output_edge"]]
     held = [c for c in at_output if glslib.design(c).folded and not glslib.design(c).is_variant]
     return f"""
@@ -430,6 +463,31 @@ def delay_check_rows() -> tuple[list[list], list[str]]:
     return body, sorted(opposite)
 
 
+def path_check(config: str, path: str, rows: list[dict]) -> dict | None:
+    """The worst static path of ``path`` class in ``config`` as the simulator
+    times it (sdf_path_check.csv): static limit (arcs plus setup), the path as
+    observed in simulation (arcs timed with the opposite input edge's value
+    there), and how much shorter it could be (arcs whose opposite-edge value
+    is shorter and that were not seen to use the SDF value)."""
+    mine = [r for r in rows if r["config"] == config and r["path"] == path]
+    arcs = [r for r in mine if r["to_transition"] != "setup check"]
+    setup = [r for r in mine if r["to_transition"] == "setup check"]
+    if not arcs or not setup:
+        return None
+    sdf = lambda r: int(r["sdf_ps"])  # noqa: E731
+    opp = lambda r: int(r["sdf_opposite_edge_ps"]) if r["sdf_opposite_edge_ps"] else None  # noqa: E731
+    simulated = sum(opp(r) if r["sim_applied"] == "opposite" else sdf(r) for r in arcs) + sdf(setup[0])
+    open_arcs = [r for r in arcs if r["sim_applied"] != "sdf" and opp(r) is not None and opp(r) < sdf(r)]
+    return {
+        "arcs": len(arcs), "observed": sum(r["sim_applied"] != "not observed" for r in arcs),
+        "opposite": [r for r in arcs if r["sim_applied"] == "opposite"],
+        "static_ps": sum(int(r["sta_incr_ps"]) for r in mine),
+        "sdf_ps": sum(sdf(r) for r in arcs) + sdf(setup[0]),
+        "simulated_ps": simulated,
+        "shortest_ps": simulated - sum(sdf(r) - opp(r) for r in open_arcs if r["sim_applied"] != "opposite"),
+    }
+
+
 def timing_section(period_ns: float) -> str:
     summary = glslib.read_csv(R / "timing_summary.csv")
     runs = glslib.read_csv(R / "timing_runs.csv")
@@ -449,6 +507,14 @@ def timing_section(period_ns: float) -> str:
     run_body = [[r["config"], r["period_ps"], r["stage"], r["pass"], r["mismatches"], r["x_outputs"],
                  r["aborted_on_x_control"], r["setup_violations"], r["hold_violations"],
                  r["other_violations"], r["violations_at_reset_edges"], r["first_violation"]] for r in runs]
+    path_rows = optional_csv("sdf_path_check.csv")
+    checks = {}
+    for row in summary:
+        limit = row.get("sta_limit_class", "reg2reg")
+        checks[row["config"]] = path_check(row["config"], limit, path_rows)
+    path_body = [[c, row.get("sta_limit_class", "reg2reg"), k["arcs"], k["observed"], len(k["opposite"]),
+                  k["static_ps"], k["sdf_ps"], k["simulated_ps"], k["shortest_ps"], row["sim_min_passing_period_ps"]]
+                 for row in summary for c, k in [(row["config"], checks[row["config"]])] if k]
     common_ok = [s["config"] for s in summary if s["common_period_pass"] == "yes"]
     common_fail = [s["config"] for s in summary if s["common_period_pass"] != "yes"]
     reset_viol = {r["config"]: r["violations_at_reset_edges"] for r in runs if r["stage"] == "common"}
@@ -476,9 +542,8 @@ def timing_section(period_ns: float) -> str:
             f"failing run's violations are at {names(groups) if groups else 'no flip-flop (a wrong result without a timing check)'}"
             + (", the register of the worst static path" if sta_group in groups else
                f" (the worst static path ends at {sta_group})")
-            + (f"; it passes {predicted - passing} ps below the static limit, so either the stimulus never "
-               "drives the worst static path with its slowest transitions or the simulated cell delays on it "
-               "are shorter than the SDF's (see the delay check above); which of the two was not determined"
+            + (f"; it passes {predicted - passing} ps below the static limit" + below_limit_text(
+                checks.get(s["config"]), passing, periods["fine_step_ps"])
                if predicted - passing > periods["fine_step_ps"] else ""))
     harmless = [f"{r['config']} {r['period_ps']} ps" for r in runs
                 if r["pass"] == "no" and r["mismatches"] == "0" and r["x_outputs"] == "0"
@@ -571,6 +636,23 @@ larger of the two predictions.
 
 {". ".join(per_config)}.{harmless_note}
 
+**The worst static path in simulation** (`syn/gls/sdf_check.py`,
+`sdf_path_check.csv`). Each cell arc of the path that sets the static limit,
+with the SDF value the static timing used for its input edge, the value of
+the opposite input edge of the same pin, and how the arc's isolated
+transitions in the delay check's VCD were timed; the endpoint's setup check
+from the SDF. "As simulated" sums each arc's SDF value, or the opposite
+edge's where every observed transition of that arc took it; "at most" also
+takes the opposite edge's value where it is shorter and the arc was not seen
+to use the SDF value (not observed, or both values seen):
+
+{table(["Config", "Path", "Cell arcs", "Observed in isolation", "Timed with the opposite edge's value",
+        "Static path: report increments + setup (ps)", "SDF values + setup (ps)", "As simulated (ps)",
+        "At most this short (ps)",
+        "Shortest passing (ps)"], path_body)}
+
+{path_summary(checks, summary, periods['fine_step_ps'])}
+
 Every run (`timing_runs.csv`; violations counted at non-reset edges, distinct
 per register and edge; aborted = stopped after {MAX_X_EDGES} edges with X on
 `in_ready`/`out_valid`):
@@ -578,6 +660,75 @@ per register and edge; aborted = stopped after {MAX_X_EDGES} edges with X on
 {table(["Config", "Period (ps)", "Stage", "Pass", "Mismatches", "X outputs", "Aborted", "Setup",
         "Hold", "Other", "At reset edges", "First violation"], run_body)}
 """
+
+
+def below_limit_text(check: dict | None, passing: int, step: int) -> str:
+    """Why a netlist passes below its static limit, from its path check."""
+    if check is None:
+        return ""
+    if not check["opposite"]:
+        return ("; no arc of its worst static path was seen to take the opposite input edge's delay, so the "
+                "stimulus probably never drives that path with its slowest transitions")
+    arcs = names([f"{r['instance']} ({r['cell']}, {r['from_pin']} {r['from_edge']} to {r['to_pin']} "
+                  f"{r['to_transition']}: {r['sdf_ps']} ps in the SDF, {r['sdf_opposite_edge_ps']} ps for the "
+                  f"opposite edge, the latter in all {r['sim_equal_opposite_edge']} isolated transitions observed)"
+                  for r in check["opposite"]])
+    close = abs(check["simulated_ps"] - passing) <= step
+    return (f": on its worst static path the simulator times {arcs}, so that path takes "
+            f"{check['simulated_ps']} ps in simulation against {check['static_ps']} ps in the static analysis"
+            + (", within one search step of the shortest passing period. That is the likely reason it passes "
+               "below the static limit; the paths with the next largest static delays were not checked"
+               if close else f", {check['simulated_ps'] - passing:+d} ps from the shortest passing period"))
+
+
+def path_summary(checks: dict[str, dict | None], summary: list[dict], step: int) -> str:
+    """One paragraph on what the path checks show for all netlists."""
+    known = {c: k for c, k in checks.items() if k}
+    if not known:
+        return ""
+    row = {s["config"]: s for s in summary}
+    limit = lambda c: int(row[c].get("sta_limit_min_period_ps") or row[c]["sta_predicted_min_period_ps"])  # noqa: E731
+    passing = {c: int(row[c]["sim_min_passing_period_ps"]) for c in known if row[c]["sim_min_passing_period_ps"]}
+    agree = [c for c, k in known.items() if k["sdf_ps"] == k["static_ps"]]
+    shorter = {c: k["static_ps"] - k["simulated_ps"] for c, k in known.items() if k["opposite"]}
+    below = [c for c in passing if limit(c) - passing[c] > step]
+    held = [c for c in shorter if c in passing and c not in below and shorter[c] > step]
+    spread = max(k["static_ps"] - k["shortest_ps"] for k in known.values())
+    text = (f"The SDF values plus the setup check add up to the static report's increments plus its setup time "
+            f"in {len(agree)} of {len(known)} netlists; these sums of rounded increments differ from the static "
+            f"limits of the table above by up to {max(abs(k['static_ps'] - limit(c)) for c, k in known.items())} ps. ")
+    if shorter:
+        text += (f"In {names([f'{c} ({d} ps)' for c, d in shorter.items()])} the simulator times at least one arc "
+                 "of the limiting path with the opposite input edge's value, which makes that path shorter in "
+                 "simulation by the amount in brackets. ")
+    if held:
+        text += (f"Yet {names(held)} still fail{'s' if len(held) == 1 else ''} within one search step of the "
+                 "static limit: other paths, whose static delay is close to the worst one, limit the simulation "
+                 "there. ")
+    text += (f"{'Only ' + names(below) + ' passes' if below else 'No netlist passes'} more than one step below the "
+             "static limit. The worst static path alone therefore does not predict where a timing simulation "
+             "fails; it shows how one can pass below the static limit with no error in either, by up to "
+             f"{spread} ps on these paths, so a timing simulation of these netlists does not check the static "
+             "limit more closely than that. It confirms that each netlist works at the clock it was built for.")
+    return text
+
+
+def span_text(values, fmt: str) -> str:
+    """"a to b", or "a" when all values print the same."""
+    low, high = fmt.format(min(values)), fmt.format(max(values))
+    return low if low == high else f"{low} to {high}"
+
+
+def toggles_text(change: dict[str, float], flops: dict[str, tuple[float, float]]) -> str:
+    """What taking the pins as independent does to energy per transform."""
+    if not change:
+        return ""
+    verb = ("overstates" if min(change.values()) > 0 else "understates" if max(change.values()) < 0 else "changes")
+    logic = max(abs(d - f) for f, d in flops.values())
+    return (f"Taking the pins as independent {verb} energy per transform by "
+            f"{span_text(change.values(), '{:+.1f}')} % here. The difference is in the flip-flops, whose parts "
+            f"change by {span_text([f for f, _ in flops.values()], '{:+.2f}')} pJ per transform; the logic parts "
+            f"change by no more than {logic:.2f} pJ.")
 
 
 def datapath_energy(configs: list[str]) -> tuple[str, str, dict[str, dict[str, float]]]:
@@ -620,13 +771,35 @@ def power_section(period_ns: float) -> str:
 
     clock_nets = {c: record["configs"][c]["clock_nets"] for c in configs}
     clock_body = []
+    pin_ratio = {}
     for c in configs:
-        load, wire = float(sim[c, "duty"]["est_clock_net_load_ff"]), float(sim[c, "duty"]["est_clock_net_wire_ff"])
-        clock_uw = float(sim[c, "duty"]["est_clock_net_switching_uw"])
+        d = sim[c, "duty"]
+        load, wire = float(d["est_clock_net_load_ff"]), float(d["est_clock_net_wire_ff"])
+        pins, nominal = float(d["est_clock_net_pins_ff"]), float(d["est_clock_net_pins_nominal_ff"])
+        pin_ratio[c] = pins / nominal
+        clock_uw = float(d["est_clock_net_switching_uw"])
         clock_body.append([c, sum(n["load_pins"] for n in clock_nets[c]), number(load), number(wire),
-                           number(clock_uw), number(clock_uw * wire / load),
-                           f"{100 * clock_uw / float(sim[c, 'duty']['est_total_uw']):.1f}"])
+                           number(pins), number(nominal), number(clock_uw), number(clock_uw * wire / load),
+                           f"{100 * clock_uw / float(d['est_total_uw']):.1f}"])
     wire_load = record["configs"][configs[0]]["wire_load"]
+    toggles_body, toggles_change, toggles_flops = [], {}, {}
+    tparts = {(r["config"], r["part"]): r for r in glslib.read_csv(R / "energy_parts.csv")
+              if r["workload"] == "stream_toggles"}
+    sparts = {(r["config"], r["part"]): r for r in glslib.read_csv(R / "energy_parts.csv")
+              if r["workload"] == "stream"}
+    for c in configs:
+        t = next((r for r in rows if r["config"] == c and r["workload"] == "stream_toggles"), None)
+        if t is None:
+            continue
+        state, toggles = float(sim[c, "stream"]["est_energy_per_transform_pj"]), float(t["est_energy_per_transform_pj"])
+        flops = sum(float(tparts[c, p]["est_energy_per_transform_pj"]) - float(sparts[c, p]["est_energy_per_transform_pj"])
+                    for (cc, p), r in tparts.items() if cc == c and r["kind"] == "flip-flops")
+        logic = sum(float(tparts[c, p]["est_energy_per_transform_pj"]) - float(sparts[c, p]["est_energy_per_transform_pj"])
+                    for (cc, p), r in tparts.items() if cc == c and r["kind"] == "logic")
+        toggles_change[c] = 100 * (toggles - state) / state
+        toggles_flops[c] = (flops, toggles - state)
+        toggles_body.append([c, f"{state:.2f}", f"{toggles:.2f}", f"{toggles - state:+.2f}",
+                             f"{toggles_change[c]:+.1f}", f"{flops:+.2f}", f"{logic:+.2f}"])
 
     group_body = [[c, w, f(c, w, "est_clock_network_dynamic_uw"), f(c, w, "est_clock_net_switching_uw"),
                    f(c, w, "est_register_dynamic_uw", 3), f(c, w, "est_combinational_dynamic_uw", 3),
@@ -668,7 +841,7 @@ def power_section(period_ns: float) -> str:
 
     vect_body, reproduced = [], []
     for c in configs:
-        committed, low, medium = vect[c]
+        committed, low, medium = vect[c][:3]
         ratio = float(sim[c, "stream"]["est_dc_total_uw"]) / float(committed["est_dc_total_uw"])
         vect_body.append([c, number(committed["est_dc_total_uw"]), number(low["est_dc_total_uw"]),
                           number(medium["est_dc_total_uw"]), f(c, "stream", "est_dc_total_uw"),
@@ -721,9 +894,15 @@ def power_section(period_ns: float) -> str:
 the SDF-annotated build of section 3 clocked at {period_ns:.3f} ns (VCS
 `$toggle_start` / `$toggle_report`, gate-level monitoring on), for two
 workloads, and checks that each run passes the scoreboard and that its events
-equal the RTL run's. Design Compiler (`syn/gls/dc_power.tcl`) reads the
-netlist and its SDC (library, operating conditions, wire-load model, driving
-cells and loads of the synthesis run), then each SAIF, and reports power.
+equal the RTL run's. Before it records, the simulator reads a library forward
+SAIF that Design Compiler's `lib2saif` wrote for the cell library
+(`$read_lib_saif`), so the SAIF holds state- and path-dependent activity: for
+each flip-flop, for example, how often its clock rose with D equal to Q and
+with D different from Q, which the library charges differently (capturing a
+new value costs more). `power.py` refuses a SAIF without such entries. Design
+Compiler (`syn/gls/dc_power.tcl`) reads the netlist and its SDC (library,
+operating conditions, wire-load model, driving cells and loads of the
+synthesis run), then each SAIF, and reports power.
 
 * **stream**: {record['stream_transforms']:,} requests offered on every cycle
   (unit-disk vectors, uniform phase codes, both modes; seed unit_disk =
@@ -774,6 +953,22 @@ Robot duty cycle:
         "Leakage (uW)", "Average total (uW)", "Energy per 100 us tick (nJ)",
         "Data input nets, not in total (uW)", "SAIF nets annotated (%)", "SAIF conflicts"], duty_body)}
 
+**Why state-dependent activity.** The same stream recorded without the
+library forward SAIF (workload `stream_toggles` of `power.csv` and
+`energy_parts.csv`: toggle counts and static probabilities only) leaves
+Design Compiler to take the pins of every cell as independent. It then
+charges a flip-flop's capture energy on a share of the cycles computed from
+the static probabilities of D and Q, also in registers that hold their value
+for most cycles. Energy per transform in pJ, the same netlists, stimulus and
+window:
+
+{table(["Config", "State-dependent SAIF", "Toggle counts only", "Difference", "Difference (%)",
+        "of which flip-flops", "of which logic"], toggles_body)}
+
+{toggles_text(toggles_change, toggles_flops)} Every other number in this directory uses
+the state-dependent SAIF. (The previous revision of this directory used toggle
+counts only.)
+
 **The clock net** (`raw/<config>/clock_nets.rpt`, `input_nets_*.rpt`). Its
 load is the flip-flops' clock-pin capacitance plus the wire capacitance of the
 wire-load model {wire_load['model']}, whose table ends at fanout
@@ -785,15 +980,25 @@ every other net (with DC's default of 1000, a net with more loads gets a
 placeholder capacitance instead). The clock net's switching power is the same
 in every workload, because the clock toggles on every cycle.
 
-{table(["Config", "Clock load pins", "Clock-net load (fF)", "of which wire-load wire (fF)",
-        "Clock-net switching (uW)", "of which wire (uW)", "Share of the duty total (%)"], clock_body)}
+The load is the one `report_power` charges: the wire-load wire plus the clock
+pins at the upper end of their Liberty rise-capacitance range (`report_net`'s
+LoadUR column, which `power.py` checks against it), {span_text(pin_ratio.values(), "{:.3f}")} times
+their nominal capacitance. The wire part is the same in
+every capacitance figure of the net (`total_capacitance_max` minus the pins'
+nominal capacitance).
 
-Dynamic power by power group, the clock net, and leakage (uW; DC's
-clock-network group is the flip-flops' clock-pin internal power, as there
-are no clock-tree cells; the register group is the rest of the flip-flops'
-power):
+{table(["Config", "Clock load pins", "Clock-net load, as report_power charges it (fF)",
+        "of which wire-load wire (fF)", "of which clock pins, upper rise capacitance (fF)",
+        "Clock pins, nominal capacitance (fF)", "Clock-net switching (uW)", "of which wire (uW)",
+        "Share of the duty total (%)"], clock_body)}
 
-{table(["Config", "Workload", "Clock pins (clock-network group)", "Clock net", "Registers",
+Dynamic power by power group, the clock net, and leakage (uW). DC's
+clock-network group is the flip-flops' internal power at their clock pins, as
+there are no clock-tree cells: it includes the energy of capturing a new
+value, which the library charges at the clock pin when D differs from Q; the
+register group is the rest of the flip-flops' power:
+
+{table(["Config", "Workload", "Clock pins (clock-network group, incl. data capture)", "Clock net", "Registers",
         "Combinational", "Leakage, all cells", "Total"], group_body)}
 
 **By block** (`block_energy.csv`; DC's hierarchical report, which prints
@@ -815,13 +1020,20 @@ net's switching to the cell that drives it). Logic is assigned by the cones
 of `syn/dc_synth.tcl` (`results/synth`, `cones.rpt`), taken in this order so
 that a cell in two cones is counted once: the multipliers (cells inside
 `u_dp` in the fan-in of the product registers), the datapath sums, the logic
-in front of the register after the rotation, the logic in the fan-out of the
-x, y and theta pins (ROMs, z0 and quadrant, the rotators' gain-compensation
-constant multipliers and quarter turn, and the load multiplexers of the
-first registers), the rest of the rotation registers' fan-in (the
-micro-rotation chain), and other logic (control); flip-flops by register
-name. The parts add up to `report_power`'s total of the same run within
-{100 * 0.005:.1f} % (checked by `power.py`). Energy per transform in the stream in pJ,
+in front of the register after the rotation, the rotation loop (the fan-in of
+the rotation registers that is also in their fan-out: the micro-rotation
+chain and, in a folded core, the multiplexers that load either the next
+rotation state or a new request), the logic in the fan-out of the x, y and
+theta pins up to the first registers (ROMs, z0 and quadrant, the rotators'
+gain-compensation constant multipliers and quarter turn), the rest of the
+rotation registers' fan-in (counted as rotation logic too: a pipelined core's
+first stage fed by its input registers), and other logic (control);
+flip-flops by register name. The rotation loop comes before the input logic
+because a folded rotator's load multiplexers are in the fan-out of the pins
+as well (its rotation registers load the scaled input); taken the other way
+round they would count as input logic there but as rotation logic in the
+folded engine. The parts add up to `report_power`'s total of the same run
+within {100 * 0.005:.1f} % (checked by `power.py`). Energy per transform in the stream in pJ,
 share of the total with the clock net in brackets (%):
 
 {table(["Config", *[PART_LABELS[p] for p in part_names], "Total (pJ)"], part_body)}
@@ -962,15 +1174,15 @@ def variation_note() -> str:
     area = record.get("synth_variation_threshold_pct", {}).get("area_um2")
     if not area:
         return ""
-    return (f"; each setting is one synthesis run, and runs that should be equal differ by up to {area} % in "
-            "area (`results/synth/variation.csv`), so the area and leakage differences are single samples, "
-            "while the added cells per held bit are structural")
+    return (f"Each setting is one synthesis run, and runs that should be equal differ by up to {area} % in "
+            "area (`results/synth/variation.csv`); the split by part above separates the hold's own cells from "
+            "that variation")
 
 
 def above_idle_text(config: str, reference: str) -> str:
-    """Where the datapath's dynamic energy per transform above its duty level
-    (the rule's data-dependent part) differs between ``config`` and
-    ``reference``, by part (energy_parts.csv)."""
+    """The datapath's dynamic energy per transform above its duty level
+    (the rule's data-dependent part) by part, ``config`` against
+    ``reference`` (energy_parts.csv)."""
     parts = {(r["config"], r["workload"], r["part"]): r for r in glslib.read_csv(R / "energy_parts.csv")}
     period_ns = glslib.common_period_ps() / 1000
 
@@ -983,11 +1195,98 @@ def above_idle_text(config: str, reference: str) -> str:
         return ""
     split = ", ".join(f"{label} {above(config, p):.2f} against {above(reference, p):.2f}" for p, label in labels.items())
     return (f"The datapath's dynamic energy per transform above its level at the duty, which the rule takes "
-            f"from {reference}, is by part ({config} against {reference}, pJ, `energy_parts.csv`): {split}. "
-            f"The excess is in the datapath's flip-flops, whose inputs are steady for {glslib.design(config).ii - 1} "
-            f"of the {glslib.design(config).ii} cycles with the hold; why they draw more there than in the duty's idle cycles was not isolated (one candidate, "
-            "not tested: the clock-pin internal power of the library's flip-flops depends on the value they "
-            "hold, which differs between the random stream and the robot's idle state). ")
+            f"from {reference}, is by part ({config} against {reference}, pJ, `energy_parts.csv`): {split}. ")
+
+
+def hold_numbers(hold: dict[tuple[str, str], dict], pair: str) -> dict[str, float]:
+    """Differences HOLD_COEF 1 - 0 of one pair (hold.csv): the whole core, the
+    parts the hold changes (``*_hold``) and the rest of the core (``*_rest``),
+    and the shares of the core (``*_pct``)."""
+    d = lambda key: float(hold[pair, key]["hold1_minus_hold0"])  # noqa: E731
+    pct = lambda key: float(hold[pair, key]["change_pct_of_core"] or hold[pair, key]["change_pct"])  # noqa: E731
+    out = {}
+    for name, whole, hold_key, rest_key in (("area", "area_um2", "area_hold_um2", "area_elsewhere_um2"),
+                                            ("total", "total_pj", "total_hold_pj", "total_elsewhere_pj"),
+                                            ("duty", "duty_uw", "duty_hold_uw", "duty_elsewhere_uw"),
+                                            ("leakage", "duty_leakage_uw", "duty_leakage_hold_uw",
+                                             "duty_leakage_elsewhere_uw"),
+                                            ("dynamic", "dynamic_pj", "dynamic_hold_pj", "dynamic_elsewhere_pj")):
+        out.update({name: d(whole), f"{name}_hold": d(hold_key), f"{name}_rest": d(rest_key),
+                    f"{name}_pct": pct(whole), f"{name}_hold_pct": pct(hold_key)})
+    for name, key in (("area", "area_elsewhere_largest_part_um2"), ("total", "total_elsewhere_largest_part_pj"),
+                      ("duty", "duty_elsewhere_largest_part_uw")):
+        if (pair, key) in hold:
+            out[f"{name}_largest"] = d(key)
+            out[f"{name}_largest_part"] = hold[pair, key]["part_set"]
+    return out
+
+
+def short_label(part: str) -> str:
+    return PART_LABELS.get(part, part).split(" (")[0]
+
+
+def largest_text(n: dict, name: str, unit: str) -> str:
+    """"the <part>, the unchanged part that differs most, by <value> <unit>"."""
+    if f"{name}_largest" not in n:
+        return ""
+    return (f"the {short_label(n[f'{name}_largest_part'])}, the unchanged part that differs most, by "
+            f"{n[f'{name}_largest']:+.2f} {unit}")
+
+
+def scale_text(n: dict) -> str:
+    """For scale: the unchanged part that differs most in energy per transform and at the duty."""
+    if "total_largest" not in n or "duty_largest" not in n:
+        return ""
+    if n["total_largest_part"] == n["duty_largest_part"]:
+        return (f"For scale: of the parts with the same RTL and activity in both netlists, the "
+                f"{short_label(n['total_largest_part'])} differs most, by {n['total_largest']:+.2f} pJ per "
+                f"transform and {n['duty_largest']:+.2f} uW at the duty. ")
+    return (f"For scale: of the parts with the same RTL and activity in both netlists, the "
+            f"{short_label(n['total_largest_part'])} differs most in energy per transform "
+            f"({n['total_largest']:+.2f} pJ) and the {short_label(n['duty_largest_part'])} at the duty "
+            f"({n['duty_largest']:+.2f} uW). ")
+
+
+# A whole-core difference does not measure the hold when the rest of the
+# core, which the hold does not change, differs by at least this share of
+# what the parts the hold changes differ by.
+REST_SHARE = 0.5
+
+
+def rest_decides(n: dict[str, float], key: str) -> bool:
+    return abs(n[f"{key}_rest"]) >= REST_SHARE * abs(n[f"{key}_hold"])
+
+
+def whole_core_note(n: dict[str, float]) -> str:
+    """Which whole-core differences of a pair the rest of the core decides."""
+    units = {"area": "um^2", "total": "pJ per transform", "duty": "uW at the duty"}
+    noisy = [k for k in units if rest_decides(n, k)]
+    listed = names([f"{n[k]:+.2f} {units[k]} (rest of the core {n[f'{k}_rest']:+.2f})" for k in units])
+    if not noisy:
+        return (f"The whole-core differences, {listed}, are dominated by the parts the hold changes. ")
+    what = {"area": "area", "total": "energy per transform", "duty": "duty power"}
+    return (f"The whole-core differences are {listed}. In "
+            f"{'all three' if len(noisy) == 3 else names([what[k] for k in noisy])} the rest of the core, whose "
+            f"RTL and activity are the same in both settings, differs by at least {100 * REST_SHARE:.0f} % of what "
+            "the parts the hold changes differ by, so "
+            + ("those whole-core numbers mix" if len(noisy) > 1 else "that whole-core number mixes")
+            + " the hold with the variation between two synthesis runs and do"
+            + ("" if len(noisy) > 1 else "es") + " not measure it. ")
+
+
+def rate_text(rate: dict, prefix: str = "hold_parts_") -> str:
+    """The break-even rate of one row of hold_rate.csv, to two significant figures."""
+    value = rate.get(f"{prefix}break_even_rate_per_s")
+    if not value:
+        saved = float(rate[f"{prefix}dynamic_energy_saved_per_transform_pj"])
+        idle = float(rate[f"{prefix}idle_difference_uw"])
+        if saved > 0:
+            return "it lowers average power at every rate"
+        return ("it does not lower average power at any rate" if idle >= 0 else
+                "it lowers average power only at low rates (it costs dynamic energy per transform)")
+    return (f"it lowers average power only above about {float(value):,.0f} transforms per second (one every "
+            f"{rate[prefix + 'break_even_interval_us']} us, {rate[prefix + 'break_even_over_duty_rate']} times the "
+            f"robot's rate, the core busy {rate[prefix + 'break_even_busy_pct']} % of the time)")
 
 
 def hold_section() -> str:
@@ -996,35 +1295,35 @@ def hold_section() -> str:
         return ""
     hold = {(r["pair"], r["key"]): r for r in rows}
     pairs = list(dict.fromkeys(r["pair"] for r in rows))
+    whole = [r for r in rows if not r.get("part_set")]
+    split = [r for r in rows if r.get("part_set")]
     body = [[r["pair"], r["quantity"], r["unit"], r["kind"], r["hold_coef_0"], r["hold_coef_1"],
-             r["hold1_minus_hold0"], r["change_pct"], f"`{r['source']}`"] for r in rows]
+             r["hold1_minus_hold0"], r["change_pct"], f"`{r['source']}`"] for r in whole]
+    split_body = [[r["pair"], r["quantity"], r["unit"], r["part_set"], r["hold_coef_0"], r["hold_coef_1"],
+                   r["hold1_minus_hold0"], r["change_pct_of_core"]] for r in split]
     prediction = optional_csv("hold_prediction.csv")
     pred_body = [[r["revision"], r["quantity"], r["unit"], r["every_edge_measured"], r["predicted_with_hold"],
                   r["measured_with_hold"] or "not measured", r["measured_minus_predicted"]] for r in prediction]
     rates = {r["pair"]: r for r in optional_csv("hold_rate.csv")}
-    rate_body = [[r["pair"], f"{int(r['duty_rate_per_s']):,}", r["duty_power_hold0_uw"], r["duty_power_hold1_uw"],
-                  r["duty_difference_uw"], r["dynamic_energy_saved_per_transform_pj"], r["idle_difference_uw"],
-                  f"{int(r['break_even_rate_per_s']):,}" if r["break_even_rate_per_s"] else "none",
-                  r["break_even_interval_us"] or "-", r["break_even_over_duty_rate"] or "-"] for r in rates.values()]
+    rate_body = []
+    for r in rates.values():
+        for label, prefix, duty_key in (("whole core", "", "duty_difference_uw"),
+                                        ("parts the hold changes", "hold_parts_", "hold_parts_duty_difference_uw")):
+            be = r[f"{prefix}break_even_rate_per_s"]
+            rate_body.append([r["pair"], label, f"{int(r['duty_rate_per_s']):,}", r[duty_key],
+                              r[f"{prefix}dynamic_energy_saved_per_transform_pj"],
+                              r[f"{prefix}idle_difference_uw"], f"{float(be):,.0f}" if be else "none",
+                              r[f"{prefix}break_even_interval_us"] or "-",
+                              r[f"{prefix}break_even_over_duty_rate"] or "-",
+                              r[f"{prefix}break_even_busy_pct"] or "-"])
     notes = mechanism_notes([glslib.design(p).arch for p in pairs], hold, measured_rtl())
     findings = []
     v = lambda pair, key, col: float(hold[pair, key][col])  # noqa: E731
     if "fold14" in pairs:
-        saved = -v("fold14", "total_pj", "hold1_minus_hold0")
+        n = hold_numbers(hold, "fold14")
+        saved = -n["total"]
         dp_saved = -v("fold14", "datapath_pj", "hold1_minus_hold0")
-        area = v("fold14", "area_um2", "hold1_minus_hold0")
         rate = rates.get("fold14")
-        duty_text = (f"At the robot duty the hold makes the average power {'higher' if v('fold14', 'duty_uw', 'hold1_minus_hold0') > 0 else 'lower'}: "
-                     f"{v('fold14', 'duty_uw', 'hold_coef_1'):,.1f} against {v('fold14', 'duty_uw', 'hold_coef_0'):,.1f} uW "
-                     f"({signed(hold['fold14', 'duty_uw']['change_pct'])} %). Two transforms per 100 us tick save about "
-                     f"{2 * -v('fold14', 'dynamic_pj', 'hold1_minus_hold0') / 100:.2f} uW, while the added cells "
-                     f"leak {v('fold14', 'duty_leakage_uw', 'hold1_minus_hold0'):+.1f} uW and the dynamic power at the "
-                     f"duty changes by {v('fold14', 'duty_dynamic_uw', 'hold1_minus_hold0'):+.1f} uW. ")
-        if rate and rate["break_even_rate_per_s"]:
-            duty_text += (f"Extrapolated linearly in the rate (`hold_rate.csv`, an estimate), the hold lowers the "
-                          f"average power above about {int(rate['break_even_rate_per_s']):,} transforms per second, "
-                          f"one every {rate['break_even_interval_us']} us, {rate['break_even_over_duty_rate']} times "
-                          f"the robot's {int(rate['duty_rate_per_s']):,} per second.")
         findings.append(
             f"* **fold14, measured.** The hold cuts the coefficient-input toggles from "
             f"{v('fold14', 'coef_toggles', 'hold_coef_0'):.1f} to {v('fold14', 'coef_toggles', 'hold_coef_1'):.1f} "
@@ -1033,23 +1332,35 @@ def hold_section() -> str:
             f"per transform ({dp_saved:.2f} pJ less, {signed(hold['fold14', 'datapath_pj']['change_pct'])} %; the "
             f"multipliers alone {-v('fold14', 'multipliers_pj', 'hold1_minus_hold0'):.2f} pJ less) and the core's "
             f"total from {v('fold14', 'total_pj', 'hold_coef_0'):.2f} to {v('fold14', 'total_pj', 'hold_coef_1'):.2f} pJ "
-            f"({saved:.2f} pJ less, {signed(hold['fold14', 'total_pj']['change_pct'])} %). The register itself "
-            f"costs about the same either way ({v('fold14', 'result_register_pj', 'hold_coef_0'):.2f} against "
-            f"{v('fold14', 'result_register_pj', 'hold_coef_1'):.2f} pJ); the saving is downstream of it. Without "
+            f"({saved:.2f} pJ less, {signed(hold['fold14', 'total_pj']['change_pct'])} %), of which "
+            f"{-n['total_hold']:.2f} pJ in the parts the hold changes. The register itself costs "
+            f"{v('fold14', 'result_register_pj', 'hold_coef_0'):.2f} against "
+            f"{v('fold14', 'result_register_pj', 'hold_coef_1'):.2f} pJ; the saving is downstream of it. Without "
             f"the hold the core's own outputs `u`, `v` also follow the intermediate states, because the "
             f"datapath's output register loads its sums on every edge "
             f"({v('fold14', 'output_toggles', 'hold_coef_0'):.1f} toggles per transform against "
-            f"{v('fold14', 'output_toggles', 'hold_coef_1'):.1f}). The hold costs {area:+.2f} um^2 of cell area at "
-            f"the common clock ({signed(hold['fold14', 'area_um2']['change_pct'])} %, "
-            f"{v('fold14', 'cells', 'hold1_minus_hold0'):+.0f} cells, the same "
-            f"{v('fold14', 'ff', 'hold_coef_1'):.0f} flip-flops: the library has no enable flip-flop, so each held "
-            "bit gets a recirculating multiplexer, `results/synth/hold.csv`)" + variation_note() + ". " + duty_text)
+            f"{v('fold14', 'output_toggles', 'hold_coef_1'):.1f}).")
+        findings.append(
+            f"* **fold14, cost.** The hold's multiplexers (the logic in front of the register; the library has no "
+            f"enable flip-flop, so each held bit gets a recirculating multiplexer, `results/synth/hold.csv`) take "
+            f"{n['area_hold']:+.2f} um^2 ({n['area_hold_pct']:+.2f} % of the core; the whole core "
+            f"{n['area']:+.2f} um^2, {v('fold14', 'cells', 'hold1_minus_hold0'):+.0f} cells, the same "
+            f"{v('fold14', 'ff', 'hold_coef_1'):.0f} flip-flops) and leak {n['leakage_hold']:+.1f} uW. At the robot "
+            f"duty the parts the hold changes draw {n['duty_hold']:+.1f} uW ({n['duty_hold_pct']:+.2f} % of the "
+            f"core; the whole core {n['duty']:+.1f} uW, {signed(hold['fold14', 'duty_uw']['change_pct'])} %): two "
+            f"transforms per 100 us tick save about {2 * -n['dynamic_hold'] / 100:.2f} uW, less than the added "
+            f"leakage. Extrapolated linearly in the rate (`hold_rate.csv`, an estimate between two workloads), "
+            f"{rate_text(rate) if rate else 'no rate was computed'}. " + whole_core_note(n)
+            + variation_note() + ".")
         this = {r["key"]: r for r in prediction if r["revision"] == "this"}
         earlier = {r["key"]: r for r in prediction if r["revision"] != "this"}
         if this:
             dp, tot = this["datapath_pj"], this["total_pj"]
             mult = this.get("multipliers_dynamic_pj")
             commit = earlier["datapath_pj"]["revision"].split("(")[-1].rstrip(")") if earlier else ""
+            miss = float(tot["measured_minus_predicted"])
+            noise = max(abs(n["total_rest"]), abs(n.get("total_largest", 0.0)))
+            within = abs(miss) <= noise
             findings.append(
                 "* **Prediction against measurement.** "
                 + (f"The earlier report measured the folded engine without the hold on the RTL before the "
@@ -1059,42 +1370,48 @@ def hold_section() -> str:
                    f"{float(earlier['total_pj']['every_edge_measured']):.2f} pJ in total per transform, and "
                    f"predicted {float(earlier['datapath_pj']['predicted_with_hold']):.2f} and "
                    f"{float(earlier['total_pj']['predicted_with_hold']):.2f} pJ with the hold. That RTL was never "
-                   "built with the hold. " if earlier else "")
+                   "built with the hold, and that measurement took the pins of every cell as independent (section 4). "
+                   if earlier else "")
                 + f"The same rule applied to this revision's HOLD_COEF = 0 measurement "
                 f"({float(dp['every_edge_measured']):.2f} pJ datapath, {float(tot['every_edge_measured']):.2f} pJ "
                 f"total) predicts {float(dp['predicted_with_hold']):.2f} and {float(tot['predicted_with_hold']):.2f} pJ. "
                 f"Measured with the hold: {float(dp['measured_with_hold']):.2f} and "
                 f"{float(tot['measured_with_hold']):.2f} pJ, {float(dp['measured_minus_predicted']):+.2f} and "
-                f"{float(tot['measured_minus_predicted']):+.2f} pJ from the prediction: the hold saves "
+                f"{miss:+.2f} pJ from the prediction: the hold saves "
                 f"{float(tot['every_edge_measured']) - float(tot['measured_with_hold']):.2f} pJ where the rule "
                 f"expected {float(tot['every_edge_measured']) - float(tot['predicted_with_hold']):.2f} pJ. "
                 + (f"At the multipliers the rule holds: their dynamic energy per transform with the hold is "
                    f"{float(mult['measured_with_hold']):.2f} pJ against {float(mult['predicted_with_hold']):.2f} pJ in "
                    f"{dp['basis'].rsplit(': ', 1)[1]} ({float(mult['every_edge_measured']):.2f} pJ without the hold). "
                    + above_idle_text("fold14", dp["basis"].rsplit(": ", 1)[1]) if mult else "")
-                + "(`hold_prediction.csv`.)")
+                + (f"The {abs(miss):.2f} pJ left is no larger than the differences between the two netlists in "
+                   f"parts the hold does not change (the rest of the core {n['total_rest']:+.2f} pJ in all, "
+                   f"{largest_text(n, 'total', 'pJ')}), so this comparison cannot resolve it: the prediction is "
+                   "met within the variation between two synthesis runs. " if within else
+                   f"The {abs(miss):.2f} pJ left exceeds the differences between the two netlists in parts the "
+                   f"hold does not change (the rest of the core {n['total_rest']:+.2f} pJ in all, "
+                   f"{largest_text(n, 'total', 'pJ')}); where it lies is shown by part above, and its cause was "
+                   "not isolated. ")
+                + "(`hold_prediction.csv`, `hold.csv`.)")
     if "rfold14" in pairs:
-        saved = -v("rfold14", "total_pj", "hold1_minus_hold0")
-        area_pct = float(hold["rfold14", "area_um2"]["change_pct"])
-        energy_pct = -float(hold["rfold14", "total_pj"]["change_pct"])
-        duty_change = v("rfold14", "duty_uw", "hold1_minus_hold0")
-        worth = ("saves a larger share of energy per transform than it adds in area"
-                 if energy_pct > area_pct else "adds a larger share of area than it saves in energy per transform")
+        n = hold_numbers(hold, "rfold14")
+        rate = rates.get("rfold14")
+        verdict = ("raises" if n["duty_hold"] > 0 else "lowers")
         findings.append(
             f"* **rfold14, measured.** The hold cuts the output toggles from "
             f"{v('rfold14', 'output_toggles', 'hold_coef_0'):.1f} to "
-            f"{v('rfold14', 'output_toggles', 'hold_coef_1'):.1f} per transform and the energy per transform "
-            f"from {v('rfold14', 'total_pj', 'hold_coef_0'):.2f} to {v('rfold14', 'total_pj', 'hold_coef_1'):.2f} pJ "
-            f"({saved:.2f} pJ less, {signed(hold['rfold14', 'total_pj']['change_pct'])} %) for "
-            f"{v('rfold14', 'area_um2', 'hold1_minus_hold0'):+.2f} um^2 ({signed(hold['rfold14', 'area_um2']['change_pct'])} %). "
-            f"Within the core it {worth} ({energy_pct:.1f} % against {area_pct:.1f} %), and at the robot duty "
-            f"the average power is {'lower' if duty_change < 0 else 'higher'} with it "
-            f"({v('rfold14', 'duty_uw', 'hold_coef_1'):,.1f} against {v('rfold14', 'duty_uw', 'hold_coef_0'):,.1f} uW, "
-            f"{signed(hold['rfold14', 'duty_uw']['change_pct'])} %), so "
-            + (f"it costs no power at either rate measured: here the hold is worth its {area_pct:.1f} % of area, "
-               "but its benefit inside the core is small, because nothing in the core multiplies the held values. "
-               if duty_change <= 0 else
-               "it pays only above the rate in `hold_rate.csv`. ")
+            f"{v('rfold14', 'output_toggles', 'hold_coef_1'):.1f} per transform. Judged on the parts it changes "
+            f"(the output register and the logic in front of it, `hold.csv` rows with a part set), it changes the "
+            f"energy per transform by {n['total_hold']:+.2f} pJ ({n['total_hold_pct']:+.2f} % of the core), the "
+            f"cell area by {n['area_hold']:+.2f} um^2 ({n['area_hold_pct']:+.2f} %) and the leakage by "
+            f"{n['leakage_hold']:+.2f} uW, so at the robot duty it {verdict} the average power by "
+            f"{abs(n['duty_hold']):.2f} uW ({n['duty_hold_pct']:+.2f} %); {rate_text(rate) if rate else ''}. "
+            + scale_text(n)
+            + whole_core_note(n)
+            + ("Is the hold worth its area here? Not for the robot: inside the core it saves "
+               f"{abs(n['total_hold_pct']):.1f} % of the energy per transform for {n['area_hold_pct']:.1f} % more "
+               "area and raises the average power at the robot's rate. "
+               if n["duty_hold"] > 0 and n["total_hold"] < 0 else "")
             + "The pins carry the synthesis output load only; a real consumer of `u`, `v` (a register bank "
             "or a bus) would add its own switching, which the hold also removes, and that is not measured here.")
     return f"""
@@ -1114,6 +1431,26 @@ equal `results/synth/synth_summary.csv`, campaigns `common` and `hold`).
         "Source"], body)}
 {notes}
 
+**The parts the hold changes, and the rest.** Each setting is one synthesis
+run, and two runs of the same RTL do not give the same netlist: the parts of
+the core whose RTL and activity are the same in both settings differ too. The
+whole-core differences above are therefore split by part (`energy_parts.csv`).
+The hold changes the structure of one part, the logic in front of the register
+(its multiplexers; the post-rotation logic there is the same RTL, synthesised
+again): its area, leakage and idle dynamic power are the hold's standing
+cost. It changes the activity of the register, that logic and, in fold14, the
+datapath they feed: their data-dependent dynamic energy per transform (stream
+minus duty power, times clock period x II, as in `block_energy.csv`) is its
+effect per transform. Their idle dynamic power, mostly flip-flop clock pins,
+does not depend on the hold, because every held register sees D = Q while the
+core is idle in either setting, so a difference there is the cell choice of
+the two synthesis runs. That, every other part and the clock net are "rest of
+the core": their difference is the variation between the two runs. Change in
+% of the whole core's value without the hold:
+
+{table(["Pair", "Quantity", "Unit", "Parts", "HOLD_COEF = 0", "HOLD_COEF = 1", "1 - 0", "Of the core (%)"],
+       split_body)}
+
 {chr(10).join(findings)}
 
 The prediction and its basis, for the earlier revision and for this one
@@ -1124,12 +1461,17 @@ The prediction and its basis, for the earlier revision and for this one
 
 Average power against the transform rate (`hold_rate.csv`, ESTIMATE): the
 robot-duty power of both settings, extrapolated linearly in the rate with the
-dynamic energy per transform the hold saves in the stream; "idle" is that
-line at zero rate:
+dynamic energy per transform the hold saves in the stream, for the whole core
+and for the parts the hold changes; "idle" is that line at zero rate. Rates
+are given to two significant figures: they come from two workloads only (the
+duty at {int(next(iter(rates.values()))['duty_rate_per_s']):,} transforms per second and the full-rate
+stream), and the leakage part of the difference is one synthesis run per
+setting. "Busy" is the break-even rate over the core's own full rate (one
+transform per II cycles):
 
-{table(["Pair", "Duty rate (1/s)", "Duty power, HOLD_COEF = 0 (uW)", "Duty power, HOLD_COEF = 1 (uW)",
-        "1 - 0 at the duty (uW)", "Dynamic energy saved per transform (pJ)", "1 - 0 idle (uW)",
-        "Break-even rate (1/s)", "Break-even interval (us)", "Break-even / duty rate"], rate_body)}
+{table(["Pair", "Basis", "Duty rate (1/s)", "1 - 0 at the duty (uW)", "Dynamic energy saved per transform (pJ)",
+        "1 - 0 idle (uW)", "Break-even rate (1/s)", "Break-even interval (us)", "Break-even / duty rate",
+        "Busy at break-even (%)"], rate_body)}
 """
 
 
@@ -1140,7 +1482,8 @@ def rotator_section() -> str:
     comparisons = list(dict.fromkeys(r["comparison"] for r in rows))
     by = {(r["comparison"], r["key"]): r for r in rows}
     keys = ["total_pj", "switching_pj", "internal_pj", "clock_net_pj", "leakage_pj",
-            *[f"part_{p}_pj" for p in PART_LABELS], "duty_uw", "area_um2", "ff", "ii"]
+            *[f"part_{p}_pj" for p in PART_LABELS], "group_rotation_loop_pj", "group_datapath_pj", "group_result_pj",
+            "input_logic_dynamic_pj", "input_logic_leakage_pj", "duty_uw", "area_um2", "ff", "ii"]
     body = []
     for key in keys:
         cells = []
@@ -1153,7 +1496,7 @@ def rotator_section() -> str:
         if key.startswith("part_") and all(c in ("0.000", "", "") for c in cells[0::3] + cells[1::3]):
             continue
         sample = next(by[c, key] for c in comparisons if (c, key) in by)
-        label = PART_LABELS[key[5:-3]] if key.startswith("part_") else sample["quantity"]
+        label = PART_LABELS[key[5:-3]] if key.startswith("part_") else GROUP_LABELS.get(key, sample["quantity"])
         body.append([label, sample["unit"], *cells])
     header_cells = []
     for comp in comparisons:
@@ -1161,21 +1504,45 @@ def rotator_section() -> str:
         header_cells += [mult, rot, f"{rot} / {mult}"]
 
     parts = [p for p in glslib.read_csv(R / "energy_parts.csv") if p["workload"] == "stream"]
+    record = json.loads((R / "power_record.json").read_text())
+    trace = {c: record["configs"][c]["robot_slice"]["trace"] for c in record["configs"]}
+    power_rows = {(r["config"], r["workload"]): r for r in glslib.read_csv(R / "power.csv")}
     findings = []
+    trace_notes = []
+    for comp in comparisons:
+        rot, mult = comp.split(" vs ")
+        if trace.get(rot) != trace.get(mult):
+            data = max(float(power_rows[c, "duty"]["est_data_dynamic_uw"]) for c in (rot, mult))
+            trace_notes.append(
+                f"{mult} reads `{trace.get(mult)}`, {rot} `{trace.get(rot)}` (no closed-loop RTL trace of {rot} is "
+                f"in `results/robot`), so their duty inputs differ; the data switching they drive is at most "
+                f"{data:.2f} uW in either core (`power.csv`, `est_data_dynamic_uw`), which bounds the effect")
     for comp in comparisons:
         rot, mult = comp.split(" vs ")
         t = by[comp, "total_pj"]
         mine = sorted((p for p in parts if p["config"] == rot and float(p["est_total_uw"]) > 0),
                       key=lambda p: -float(p["est_total_uw"]))
-        top = ", ".join(f"{PART_LABELS[p['part']]} {float(p['est_energy_per_transform_pj']):.2f} pJ "
+        top = ", ".join(f"{short_label(p['part'])} {float(p['est_energy_per_transform_pj']):.2f} pJ "
                         f"({p['est_share_pct']} %)" for p in mine[:4])
         mult_parts = {p["part"]: p for p in parts if p["config"] == mult}
         removed = sum(float(mult_parts[k]["est_energy_per_transform_pj"]) for k in
                       ("multipliers", "datapath_sums", "datapath_registers") if k in mult_parts)
-        diffs = sorted(((PART_LABELS[k[5:-3]], float(by[comp, k]["rotator_minus_multiplier"]))
+        diffs = sorted(((short_label(k[5:-3]), float(by[comp, k]["rotator_minus_multiplier"]))
                         for k in (f"part_{p}_pj" for p in PART_LABELS) if (comp, k) in by),
                        key=lambda d: -abs(d[1]))
         changes = ", ".join(f"{label} {d:+.2f}" for label, d in diffs[:6])
+        loop = by.get((comp, "group_rotation_loop_pj"))
+        inp_dyn, inp_leak = by.get((comp, "input_logic_dynamic_pj")), by.get((comp, "input_logic_leakage_pj"))
+        loop_text = ""
+        if loop and inp_dyn and inp_leak:
+            loop_text = (f" Grouped: the rotation loop (rotation logic and rotation registers) takes "
+                         f"{float(loop['rotator_value']):.2f} pJ of {t['rotator_value']} in {rot} "
+                         f"({100 * float(loop['rotator_value']) / float(t['rotator_value']):.0f} %) against "
+                         f"{float(loop['multiplier_value']):.2f} pJ in {mult}; the input logic of {rot} (its "
+                         f"gain-compensation constant multipliers, quarter turn and z0) "
+                         f"{float(inp_dyn['rotator_value']):.2f} pJ dynamic plus "
+                         f"{float(inp_leak['rotator_value']):.2f} pJ leakage per transform, the leakage accruing on "
+                         f"each of the II = {by[comp, 'ii']['rotator_value']} cycles.")
         findings.append(
             f"* **{rot} against {mult}.** {t['rotator_value']} against {t['multiplier_value']} pJ per "
             f"transform ({t['rotator_over_multiplier']} times; {float(t['rotator_minus_multiplier']):+.2f} pJ) "
@@ -1183,7 +1550,7 @@ def rotator_section() -> str:
             f"does not have (multipliers, datapath sums and datapath registers) take {removed:.2f} pJ per "
             f"transform in {mult}. The largest differences, rotator minus multiplier design, in pJ per "
             f"transform: {changes}. Where {rot}'s energy goes, largest first: {top} "
-            f"(`energy_parts.csv`). Area {by[comp, 'area_um2']['rotator_value']} against "
+            f"(`energy_parts.csv`).{loop_text} Area {by[comp, 'area_um2']['rotator_value']} against "
             f"{by[comp, 'area_um2']['multiplier_value']} um^2, flip-flops {by[comp, 'ff']['rotator_value']} "
             f"against {by[comp, 'ff']['multiplier_value']}; robot-duty power {by[comp, 'duty_uw']['rotator_value']} "
             f"against {by[comp, 'duty_uw']['multiplier_value']} uW.")
@@ -1197,8 +1564,8 @@ and the first register); they have no coefficient datapath and no general
 multiplier. Each is compared with the core of the same schedule and N_ITER = 14
 (`rotator.csv`): same clock ({period_text()}), same stream stimulus, same
 analysis; the results are not bit-identical (different arithmetic, each
-checked against its own integer oracle in section 2). Energy per transform in
-pJ, power in uW, area in um^2:
+checked against its own integer oracle in section 2).{(" At the robot duty: " + "; ".join(trace_notes) + ".") if trace_notes else ""}
+Energy per transform in pJ, power in uW, area in um^2:
 
 {table(["Quantity", "Unit", *header_cells], body)}
 
@@ -1288,12 +1655,18 @@ def limitations(stream: str) -> str:
 * The SAIF windows are short ({stream} transforms in the stream, a few robot
   ticks). The stream uses random unit-disk vectors, which toggle more bits
   than slowly varying motor currents; the duty workload uses the robot's own
-  inputs. Energy is measured at the common clock only, one run per netlist:
-  its run-to-run spread is not known.
+  inputs. Energy is measured at the common clock only, on one netlist per
+  configuration: two synthesis runs of the same RTL give different netlists,
+  and section 5 shows how much their power differs in parts with the same RTL
+  and activity; the spread over more runs is not known.
 * The power comes from Design Compiler's `report_power` (the synthesis
-  tool's power analysis), not from PrimeTime PX or PrimePower. Each part's
-  power charges a net's switching to the cell that drives it, so a part that
-  drives a heavily loaded net carries that net's power.
+  tool's power analysis), not from PrimeTime PX or PrimePower. The SAIF holds
+  state- and path-dependent toggle counts from the library forward SAIF, but
+  not separate rise and fall counts per path (`lib2saif`'s default); the
+  clock pins are charged at the upper end of their Liberty rise-capacitance
+  range (section 4). Each part's power charges a net's switching to the cell
+  that drives it, so a part that drives a heavily loaded net carries that
+  net's power.
 * The output pins carry the synthesis output load only; the switching of
   whatever consumes `u`, `v` outside the core is not in any number here.
 """
@@ -1308,10 +1681,10 @@ def files() -> str:
 | `netlist_check.csv`, `netlists_record.json` | rerun against the committed synthesis result; DC command and version |
 | `functional.csv`, `x_census.csv`, `functional_record.json` | functional gate-level runs, X census, compile commands and seeds |
 | `timing_runs.csv`, `timing_summary.csv`, `timing_annotation.csv`, `timing_record.json` | every timing-annotated run, the period search against static timing, SDF annotation counts |
-| `sdf_delay_check.csv` | simulated cell delays against the SDF, per cell type |
-| `power.csv`, `power_blocks.csv`, `power_record.json` | power and energy estimates, per block, workload windows, robot slice, clock nets |
+| `sdf_delay_check.csv`, `sdf_path_check.csv` | simulated cell delays against the SDF, per cell type; the worst static paths arc by arc, as the simulator times them |
+| `power.csv`, `power_blocks.csv`, `power_record.json` | power and energy estimates (workloads stream, duty and, for comparison, stream_toggles), per block, workload windows, robot slice, clock nets |
 | `block_energy.csv`, `datapath_inputs.csv`, `port_toggles.csv` | energy per transform of each block split into leakage, idle and data-dependent parts; datapath input and core port toggles per transform |
-| `energy_parts.csv` | power and energy per transform of every part (multipliers, rotation chain, registers, clock net, ...) |
+| `energy_parts.csv` | power and energy per transform of every part (multipliers, rotation logic, registers, clock net, ...), workloads stream, duty and stream_toggles |
 | `hold.csv`, `hold_prediction.csv`, `hold_rate.csv` | the hold of the register after the rotation, both settings; the earlier prediction against the measurement; the transform rate above which the hold lowers average power |
 | `rotator.csv` | rotator against multiplier designs |
 | `energy_area_time.csv`, `compare_record.json` | energy, area and time per transform of each netlist; files read and their SHA-256 |
