@@ -67,7 +67,7 @@ THREAD = [
          "2/5 Area vs time per transform, {rq1.target:n_all|int} configurations. Of those accurate "
          "enough, only lut256 (sine table), rfold8 and rpipe8 (rotators) are not clearly beaten (tie: within "
          "{ans.conditions:area_thr|pct1} area, {ans.conditions:period_thr|pct1} time). Folding: "
-         "{tech.folding:fold_area_ratio|x2} the CORDIC's area, one result every {ans.fold_price:fold14|ns1} "
+         "{tech.folding:fold_area_ratio|x2} the pipelined area, one result every {ans.fold_price:fold14|ns1} "
          "instead of {ans.fold_price:pipe14|ns1}.",
          "2/5 面積對每次轉換時間，{rq1.target:n_all|int} 種組態。達到精度目標的組態中，只有 lut256（正弦查表）、"
          "rfold8 和 rpipe8（旋轉器）沒有被其他組態明顯勝過（平手：面積差 {ans.conditions:area_thr|pct1}、時間差 "
