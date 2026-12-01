@@ -318,11 +318,30 @@ The testbench drives DUT inputs with nonblocking assignments on `posedge clk` an
 samples DUT outputs in the same `posedge clk` process region, i.e. it sees
 exactly what the DUT flops see. `cycle` counts rising edges from 0.
 
-In the middle of every low clock phase after edge 0 the testbench inverts the
-`in_valid` the DUT sees for 1 ns and reports an `E` event (once per run) if
-`in_ready` moves meanwhile, which enforces the rule of section 4.1 on RTL and
-gate-level runs alike. No flop is clocked during the probe. It is switched off
-while a VCD is dumped, so the waveform shows `in_valid` exactly as driven.
+From every falling clock edge after edge 0 the testbench inverts the
+`in_valid` the DUT sees for a fifth of the high phase that just ended and
+reports an `E` event (once per run) if `in_ready` moves meanwhile, which
+enforces the rule of section 4.1 on RTL and gate-level runs alike. The window
+follows the clock: 1 ns of the testbench's own 10 ns clock, and under a clock
+forced from outside (`syn/gls/gls_clock.sv`) it ends at 60 % of the period, so
+no flop is clocked during the probe at any period. It is switched off while a
+VCD is dumped, so the waveform shows `in_valid` exactly as driven, and by
+`+probe=0`. Where it runs: every RTL run, and every gate-level run at the
+testbench's own clock: the regression's (`tests/test_gls.py`, every netlist
+it simulates) and `syn/gls/functional.py`'s (the seven netlists of the
+gate-level track), zero-delay. Where `+probe=0` switches it off: every
+timing-annotated run. Restoring `in_valid` at 60 % of the period leaves
+`in_valid`'s paths 40 % of it, where the synthesis constraint grants an input
+80 %: with the probe on, `syn/gls/timing.py`'s run of rfold14 at the common
+clock fails with setup violations that the run without it does not have (and
+in the switching-activity runs of `syn/gls/power.py` its pulses would be
+counted as activity). The post-route runs of `pnr/gls_pnr.py` and
+`pnr/power_pnr.py` also delay every input by the sign-off input delay
+(0.2 x period), an inertial delay that filters a pulse shorter than itself.
+The rule is therefore checked by simulation on every synthesised netlist
+(zero-delay), not on the timing-annotated or the routed ones; statically, no
+synthesis run has any input-to-output path (`results/synth`, path class
+in2out).
 
 Commands:
 

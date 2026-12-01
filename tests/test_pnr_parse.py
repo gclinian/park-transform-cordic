@@ -13,6 +13,7 @@ import csv
 import getpass
 import json
 import os
+import re
 import socket
 import sys
 from pathlib import Path
@@ -313,12 +314,22 @@ def test_layout_stage_shift_names_the_stage_that_loses_most():
 
 
 # ---------------------------------------------------------------- post-route simulation harness
-def test_the_testbench_copy_runs_at_the_period_with_the_probe_off(tmp_path):
-    out = gls_pnr.write_testbench(ROOT / "tb" / "tb_park_core.sv", tmp_path, 1.9)
+def test_the_testbench_copy_runs_at_the_period_and_every_run_switches_the_probe_off(tmp_path):
+    """The copy changes only the clock; the probe is switched off by its
+    documented plusarg (docs/DESIGN.md 5), passed through the harness's public
+    run_args by every post-route run, not by editing the testbench."""
+    source = ROOT / "tb" / "tb_park_core.sv"
+    out = gls_pnr.write_testbench(source, tmp_path, 1.9)
     text = out.read_text()
     assert "localparam realtime CLK_HALF_PERIOD = 0.9500;" in text
     assert "logic               clk      = 1'b1;" in text
-    assert "bit probe_ready = 1'b0;" in text and "bit probe_ready = 1'b1;" not in text
+    assert [ln for ln in text.splitlines() if "probe" in ln] == \
+        [ln for ln in source.read_text().splitlines() if "probe" in ln]
+    assert gls_pnr.PROBE_OFF == "+probe=0" and 'value$plusargs("probe=%d"' in text
+    for script in ("gls_pnr.py", "power_pnr.py"):
+        code = (ROOT / "pnr" / script).read_text()
+        calls = re.findall(r"rtlsim\.run_(?:batch|stream)\((?:[^()]|\([^()]*\))*\)", code)
+        assert calls and all("PROBE_OFF" in c for c in calls), script
 
 
 NETLIST = """

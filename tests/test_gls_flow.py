@@ -717,7 +717,8 @@ TOP_SAIF_FOR_COUNTS = "(SAIFILE (INSTANCE dut (NET (clk (TC 40)))))"
 def test_the_library_forward_saif_reaches_the_simulator_only_with_a_saif_window():
     window = glsim.SaifWindow(Path("/w/s.saif"), 5, 9, Path("/w/lib.fwd.saif"))
     args = glsim.timing_plusargs(1900, saif=window)
-    assert args == ["+period_ps=1900", "+saif=/w/s.saif", "+saif_from=5", "+saif_to=9", "+lib_saif=/w/lib.fwd.saif"]
+    assert args == ["+period_ps=1900", "+probe=0", "+saif=/w/s.saif", "+saif_from=5", "+saif_to=9",
+                    "+lib_saif=/w/lib.fwd.saif"]
     assert "+lib_saif" not in " ".join(glsim.timing_plusargs(1900, saif=glsim.SaifWindow(Path("/w/s.saif"), 5, 9)))
     clock = (ROOT / "syn" / "gls" / "gls_clock.sv").read_text()
     body = clock.split("initial begin : activity", 1)[1]

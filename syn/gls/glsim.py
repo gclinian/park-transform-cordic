@@ -324,6 +324,10 @@ class SimResult:
     violations: list["Violation"] = field(default_factory=list)
 
 
+# The testbench plusarg that switches its in_ready probe off (docs/DESIGN.md 5).
+PROBE_OFF = "+probe=0"
+
+
 def simv_argv(simv: str, cmd: str, rsp: str, plusargs: list[str], log: str) -> list[str]:
     """Command line of one simulator run: the harness's plusargs, then
     ``plusargs``; the run waits for a license instead of failing."""
@@ -332,8 +336,18 @@ def simv_argv(simv: str, cmd: str, rsp: str, plusargs: list[str], log: str) -> l
 
 def timing_plusargs(period_ps: int | str, *, saif: SaifWindow | None = None, max_x_edges: int = 0,
                     edge_timeout: int | str | None = None, vcd: Path | None = None) -> list[str]:
-    """Plusargs of a run of the SDF-annotated build (gls_clock.sv and the testbench)."""
-    plusargs = [f"+period_ps={period_ps}"]
+    """Plusargs of a run of the SDF-annotated build (gls_clock.sv and the testbench).
+
+    Every such run switches the testbench's in_ready probe off (``+probe=0``,
+    docs/DESIGN.md 5).  The probe restores in_valid at 60 % of the period,
+    which leaves in_valid's paths 40 % of it instead of the 80 % the synthesis
+    constraint grants an input: with the probe on, rfold14's run at the common
+    clock (1.900 ns) fails with setup violations that the run without it does
+    not have.  In an activity run the probe's pulses would also be counted as
+    switching the core never sees.  The rule is checked on these netlists by
+    the zero-delay runs at the testbench's own clock (functional.py,
+    tests/test_gls.py)."""
+    plusargs = [f"+period_ps={period_ps}", PROBE_OFF]
     if saif is not None:
         plusargs += [f"+saif={saif.path}", f"+saif_from={saif.first_edge}", f"+saif_to={saif.stop_edge}"]
         if saif.lib_saif is not None:

@@ -173,7 +173,8 @@ def main() -> None:
         netlist = gls_pnr.write_wrapper(run_dir / "icc" / "park_core_pnr.v", run_dir / "icc" / "park_core_pnr.sdf",
                                         work, period, CORNER)
         rtlsim.TESTBENCH = gls_pnr.write_testbench(tb_original, work, period)
-        events = rtlsim.run_batch(cfg, commands, gls_netlist=netlist, allow_errors=True)
+        events = rtlsim.run_batch(cfg, commands, gls_netlist=netlist, allow_errors=True,
+                                  run_args=[gls_pnr.PROBE_OFF])
         rep = scoreboard.check_events(cfg, events)
         win = window(cfg, events, rtlsim, args.transforms)
         # 2. the same stream with the SAIF window
@@ -184,7 +185,8 @@ def main() -> None:
                                              run_dir / "icc" / "park_core_pnr.sdf", saif_dir, period, CORNER,
                                              saif=(saif, win["first_edge"], win["stop_edge"]))
         rtlsim.TESTBENCH = gls_pnr.write_testbench(tb_original, saif_dir, period)
-        events_saif = rtlsim.run_batch(cfg, commands, gls_netlist=netlist_saif, allow_errors=True)
+        events_saif = rtlsim.run_batch(cfg, commands, gls_netlist=netlist_saif, allow_errors=True,
+                                       run_args=[gls_pnr.PROBE_OFF])
         sim_wall = time.time() - t0
         violations = sum(len(gls_pnr.TIMING_VIOLATION.findall(text)) for text in captured)
         if not saif.exists():

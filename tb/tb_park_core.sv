@@ -12,6 +12,7 @@
 //   plusargs  +cmd=<path> +rsp=<path>   command source, event sink (required)
 //             +vcd=<path>               dump the testbench and DUT to a VCD file
 //                                       (and switch off the in_ready probe)
+//             +probe=0                  switch off the in_ready probe (below)
 //             +timeout=<edges>          give up waiting for a drain or for an
 //                                       acceptance after this many edges (1000)
 //   defines   ARCH, LUT_BITS, N_ITER,   park_core parameters (default 0, 8, 14, 1, 1)
@@ -51,11 +52,15 @@
 // same convention.
 //
 // in_ready probe (docs/DESIGN.md 4.1: in_ready must not depend
-// combinationally on in_valid).  In the middle of every low clock phase the
-// DUT sees in_valid inverted for PROBE_NS; if in_ready moves meanwhile, an E
-// event reports it (once per run).  No flop is clocked during the probe, so
-// it cannot change what happens at an edge.  It is off while a VCD is dumped,
-// so that the waveform shows in_valid exactly as driven.
+// combinationally on in_valid).  From every falling clock edge the DUT sees
+// in_valid inverted for a fifth of the high phase that just ended; if
+// in_ready moves meanwhile, an E event reports it (once per run).  The window
+// follows the clock: 1 ns of this testbench's own 10 ns clock, and under a
+// clock forced from outside (syn/gls/gls_clock.sv) it ends at 60 % of the
+// period, so no flop is clocked during the probe and it cannot change what
+// happens at an edge.  It is off while a VCD is dumped, so that the waveform
+// shows in_valid exactly as driven, and with +probe=0 (docs/DESIGN.md 5 says
+// which gate-level runs use that).
 `ifndef ARCH
 `define ARCH 0
 `endif
@@ -76,7 +81,7 @@ module tb_park_core;
 
     localparam int CLK_HALF_PERIOD = 5;      // ns; 10 ns clock
     localparam int DEFAULT_TIMEOUT = 1000;   // edges
-    localparam int PROBE_NS        = 1;      // in_ready probe window, < CLK_HALF_PERIOD
+    localparam int PROBE_FRACTION  = 5;      // in_ready probe window: high phase / this
     // A netlist stuck at X would otherwise write an E line on every edge.
     localparam int MAX_UNKNOWN_REPORTS = 8;
 
@@ -163,16 +168,21 @@ module tb_park_core;
     endtask
 
     // ---- in_ready probe (see the header) -----------------------------------
-    bit probe_ready = 1'b1;
+    bit      probe_ready = 1'b1;   // cleared by +probe=0, +vcd, or the first report
+    realtime last_rise   = 0.0;    // time of the latest rising edge of clk
+
+    always @(posedge clk) last_rise = $realtime;
 
     // cycle > 0 skips the clock's initial X -> 0, which simulators differ on
-    // treating as a falling edge.
+    // treating as a falling edge; by then last_rise holds rising edge 0.
     always @(negedge clk) begin : in_ready_probe
-        logic ready_before;
+        logic    ready_before;
+        realtime window;
         if (probe_ready && cycle > 0) begin
+            window        = ($realtime - last_rise) / PROBE_FRACTION;
             ready_before  = in_ready;
             flip_in_valid = 1'b1;
-            #PROBE_NS;
+            #(window);
             if (in_ready !== ready_before) begin
                 emit($sformatf("E in_ready follows in_valid combinationally before edge %0d",
                                cycle));
@@ -291,11 +301,16 @@ module tb_park_core;
     initial begin : command_loop
         string cmd_path, rsp_path, vcd_path, op;
         bit    ok;
+        int    probe_arg;
 
         if (!$value$plusargs("cmd=%s", cmd_path)) $fatal(1, "tb_park_core: +cmd=<path> is required");
         if (!$value$plusargs("rsp=%s", rsp_path)) $fatal(1, "tb_park_core: +rsp=<path> is required");
         if ($value$plusargs("timeout=%d", timeout_edges) && timeout_edges < 1)
             $fatal(1, "tb_park_core: +timeout must be at least 1 edge");
+        if ($value$plusargs("probe=%d", probe_arg)) begin
+            if (!(probe_arg inside {0, 1})) $fatal(1, "tb_park_core: +probe must be 0 or 1");
+            if (probe_arg == 0) probe_ready = 1'b0;
+        end
 
         // A pipe client holds both pipes open before the simulator starts, so
         // neither open waits for it (simulators differ in the order they open).

@@ -579,10 +579,13 @@ def timing_section(period_ns: float) -> str:
 the unchanged testbench, netlist and cell models plus `syn/gls/gls_clock.sv`,
 a second top-level module that forces `tb_park_core.clk` to a clock of
 `+period_ps`, with `vcs -sdf max:tb_park_core.dut:park_core.sdf +neg_tchk
--negdelay`. It also holds the testbench's in_ready probe off: the probe
-inverts `in_valid` for 1 ns from every falling edge, which under a clock
-shorter than 2 ns spans the next rising edge (the functional runs of
-section 2 keep it). Command protocol, event stream, edge convention, scoreboard and
+-negdelay`. These runs switch the testbench's in_ready probe off
+(`+probe=0`, docs/DESIGN.md 5): it restores `in_valid` at 60 % of the period,
+which leaves `in_valid`'s paths 40 % of it instead of the 80 % the synthesis
+constraint grants an input, and with it on rfold14's run at the common clock
+fails with setup violations. The functional runs of section 2, at the
+testbench's own clock, keep it. Command protocol, event stream, edge
+convention, scoreboard and
 the RTL comparison are those of section 2; the stimulus is the protocol
 scenario followed by both random parts in one run. A run passes when the
 scoreboard finds nothing wrong, its events equal the RTL run's, and no timing
