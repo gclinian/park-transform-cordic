@@ -45,7 +45,8 @@ from slides import content as C  # noqa: E402
 from slides import figures as F  # noqa: E402
 from slides.layout import (INK, INK_2, PLACEHOLDER_INK, Para, Run, Shape, Slide, notes_text,  # noqa: E402
                            preview_family, render_preview, write_pptx)
-from slides.numbers import SPM_ZH, WPM_EN, Number, markers, resolve, seconds_en, seconds_zh  # noqa: E402
+from slides.numbers import (SPM_ZH, SPM_ZH_SLOW, WPM_EN, WPM_EN_SLOW, Number, markers, resolve,  # noqa: E402
+                            seconds_en, seconds_zh)
 
 DECK = "slides/park_transform.pptx"
 PREVIEW_DIR = "slides/preview"
@@ -57,7 +58,10 @@ NUMBERS = "slides/numbers.csv"
 FIGURES = "slides/figures.csv"
 REFERENCES = "docs/references.md"
 
-TOTAL_LIMIT_S = 570          # 9 min 30 s of narration at 140 words per minute (course limit 10 min)
+TOTAL_LIMIT_S = 570          # 9 min 30 s of narration for a slow speaker (120 words or 200 syllables per minute),
+                             # leaving the rest of the course's 10 minutes for slide changes and pauses
+BUDGET_LIMIT_S = 488         # the time budgets add up to at most this: at 140 words per minute it is
+                             # TOTAL_LIMIT_S at 120
 
 # geometry (inches) of a 13.333 x 7.5 in slide
 TITLE_BOX = (0.5, 0.25, 12.333, 1.2)
@@ -218,33 +222,26 @@ class Build:
             self.slides.append(Slide(n, st.id, st.budget_s, shapes, notes_en, notes_zh, cited, dict(st.basis)))
 
     def robot_shapes(self, lines: list[str]) -> list[Shape]:
-        gif, ginfo = F.robot_gif(self.root)
-        still, sinfo = F.robot_still(self.root)
-        self.files[f"{FIG_DIR}/robot_arm.gif"] = gif
-        self.files[f"{FIG_DIR}/robot_still.png"] = still
-        gw = 7.8
-        gh = gw * ginfo["size_px"][1] / ginfo["size_px"][0]
-        sw = 3.6
-        sh = sw * sinfo["size_px"][1] / sinfo["size_px"][0]
-        for name, info, w in (("robot_arm.gif", ginfo, gw), ("robot_still.png", sinfo, sw)):
-            self.fig_rows.append({"figure": f"{FIG_DIR}/{name}", "drawn_by": "slides/figures.py: robot_gif"
-                                  if name.endswith("gif") else "slides/figures.py: robot_still",
-                                  "size_in": f"{w:.3f} x {w * info['size_px'][1] / info['size_px'][0]:.3f}",
-                                  "dpi": f"{info['size_px'][0] / w:.0f}", "smallest_text_pt": "n/a (animation frames)",
-                                  "claims": "robot.tracking rq2.loop",
-                                  "reads": f"{info['source']}: " + (f"{info['frames']} frames, cropped below the header"
-                                                                    if "frames" in info else
-                                                                    f"frame {info['frame']}, arm panel")})
-        return [Shape("picture", "animation", (0.5, 1.5, gw, gh), image=f"{FIG_DIR}/robot_arm.gif",
-                      alt=F.ALT["robot_arm"]),
-                Shape("picture", "still", (8.65, 1.5, sw, sh), image=f"{FIG_DIR}/robot_still.png",
-                      alt=F.ALT["robot_still"]),
-                Shape("text", "animation_caption", (0.5, 1.5 + gh + 0.04, 7.8, 0.45),
-                      [Para([Run("Animated in the slide show: the arm and its q-axis current", SMALL_PT,
-                                 color=INK_2)])]),
-                Shape("text", "still_caption", (8.65, 1.5 + sh + 0.04, 3.9, 0.66),
-                      [Para([Run("Still frame for print: the arm at the top of the lift", SMALL_PT, color=INK_2)])]),
-                Shape("text", "lines", (0.5, 5.42, 12.333, 1.36),
+        import matplotlib
+        box = (FIG_BOX[0], FIG_BOX[1], FIG_BOX[2], 3.75)
+        fx = F.FigCtx(self.ctx, self.R)
+        with matplotlib.rc_context():
+            F.setup_style()
+            gif, info = F.robot_loop(fx, (box[2], box[3]), self.root)
+        if info["smallest_pt"] < F.MIN_FONT_PT:
+            raise ValueError(f"robot animation: text at {info['smallest_pt']} pt, below {F.MIN_FONT_PT} pt")
+        rel = f"{FIG_DIR}/robot_loop.gif"
+        self.files[rel] = gif
+        self._fig_claims = sorted(fx.claims)
+        self.fig_rows.append({"figure": rel, "drawn_by": "slides/figures.py: robot_loop",
+                              "size_in": f"{box[2]:.3f} x {box[3]:.3f}", "dpi": F.LOOP_DPI,
+                              "smallest_text_pt": f"{info['smallest_pt']:g}",
+                              "claims": " ".join(sorted(fx.claims)),
+                              "reads": "; ".join(sorted({f"{f}: {c}" for f, c in fx.sources})) +
+                                       f" ({info['frames']} frames)"})
+        top = box[1] + box[3] + 0.05
+        return [Shape("picture", "animation", box, image=rel, alt=F.ALT["robot_loop"]),
+                Shape("text", "lines", (0.5, top, 12.333, TEXT_BOX[1] + TEXT_BOX[3] - top),
                       [Para(runs_of(t, BODY_PT), space_before=6) for t in lines])]
 
     def ai_shapes(self) -> list[Shape]:
@@ -343,14 +340,16 @@ def script_md(slides: list[Slide], lang: str) -> str:
                 "`slides/content.py`; every number is computed from the measurements by `report/claims.py` "
                 "(`slides/numbers.csv` gives each number's claim, file and column). The same text is in the speaker "
                 f"notes of `slides/park_transform.pptx`. Read aloud at {WPM_EN} words per minute it takes about "
-                f"{mmss(sum(secs))} (time budgets add up to {mmss(budget)}; the course limit is 10:00 for the "
-                "recorded deck). Placeholders in square brackets are for the team to fill in.", ""]
+                f"{mmss(sum(secs))}, at a slower {WPM_EN_SLOW} about {mmss(sum(secs) * WPM_EN / WPM_EN_SLOW)} "
+                f"(time budgets add up to {mmss(budget)}; the course limit is 10:00 for the recorded deck). "
+                "Placeholders in square brackets are for the team to fill in.", ""]
     else:
         head = ["# 講稿（草稿，繁體中文）", "",
                 "**這是草稿，請同學改寫成自己的說法。** 本檔由 `make slides` 從 `slides/content.py` 產生；所有數字都由 "
                 "`report/claims.py` 從量測結果計算而來，與英文講稿使用同一組數字（每個數字的來源見 "
                 f"`slides/numbers.csv`）。以每分鐘約 {SPM_ZH} 個音節估計，唸完約需 "
-                f"{mmss(sum(secs))}；各頁時間預算合計 {mmss(budget)}，課程上限為 10:00。方括號內是需要團隊自行填寫的地方。",
+                f"{mmss(sum(secs))}，以較慢的每分鐘 {SPM_ZH_SLOW} 個音節約需 {mmss(sum(secs) * SPM_ZH / SPM_ZH_SLOW)}；"
+                f"各頁時間預算合計 {mmss(budget)}，課程上限為 10:00。方括號內是需要團隊自行填寫的地方。",
                 ""]
     out = head
     for s, sec in zip(slides, secs):

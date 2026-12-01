@@ -11,7 +11,8 @@ and which files each figure read, for ``slides/figures.csv``.
 Two pictures are not plots: the layouts are redrawn from the placement
 extracts of results/pnr/placement with the place-and-route track's own
 renderer (pnr/render_layout.py), at slide scale with slide-size labels; the
-robot animation is the animation of results/robot, cropped to its drawing.
+robot animation is drawn here from the RTL runs' traces of results/robot,
+with the robot track's link geometry, so its text is slide-size too.
 """
 from __future__ import annotations
 
@@ -244,54 +245,72 @@ def fig_transform(fx: FigCtx, size):
 # =========================================================================
 
 def fig_architectures(fx: FigCtx, size):
+    """The brief's three engines and the shared datapath at register level: grey boxes are registers, hatched
+    ones alignment registers carrying x, y and mode beside the angle path, white boxes logic."""
     fig, ax = _canvas(size)
     W, H = size
-    rows = [("lut256", "Table", ARCH_COLOR["lut"]), ("fold14", "Folded CORDIC", ARCH_COLOR["fold"]),
-            ("pipe14", "Pipelined CORDIC", ARCH_COLOR["pipe"])]
-    ys = [H - 0.55, H / 2 + 0.12, 0.62]
-    dp_x0, dp_x1 = 9.2, W - 0.1
-    for (cfg, name, col), y in zip(rows, ys):
+    rows = [("lut256", "Table", 3.0), ("fold14", "Folded CORDIC", 1.86), ("pipe14", "Pipelined CORDIC", 0.72)]
+    dp_x0, dp_x1 = 9.55, W - 0.05
+    out_x = {}
+    for cfg, name, y in rows:
         lat = _lbl(fx, "cyc.contract", f"lat_{cfg}", "int")
         ii = _lbl(fx, "cyc.contract", f"ii_{cfg}", "int")
-        ax.text(0.1, y + 0.17, name, fontsize=18, fontweight="bold", va="center", color=INK)
-        ax.text(0.1, y - 0.2, f"{cfg}: latency {lat}, II {ii}", fontsize=16, va="center", color=INK2)
+        ax.text(0.05, y + 0.2, name, fontsize=18, fontweight="bold", va="center", color=INK)
+        ax.text(0.05, y - 0.17, f"{cfg}: latency {lat}, II {ii}", fontsize=16, va="center", color=INK2)
+        col = ARCH_COLOR[arch_of(cfg)]
         light = {"lut": "#e9f1fc", "fold": "#fde7dc", "pipe": "#dff5ef"}[arch_of(cfg)]
+        ya, yl = y - 0.4, y + 0.1           # alignment strip, main path
         if cfg.startswith("lut"):
-            _box(ax, 3.55, y, 1.45, 0.62, "quadrant\n+ index", fc=light, ec=col)
-            _box(ax, 5.25, y + 0.18, 1.35, 0.42, "ROM copy a", fc=light, ec=col)
-            _box(ax, 5.25, y - 0.27, 1.35, 0.42, "ROM copy b", fc=light, ec=col)
-            _box(ax, 6.85, y, 1.15, 0.62, "signs", fc=light, ec=col)
-            _arrow(ax, (4.28, y), (4.57, y))
-            _arrow(ax, (5.93, y), (6.27, y))
+            _box(ax, 3.1, yl, 1.08, 0.5, "phase grid", fc=light, ec=col)
+            _box(ax, 4.33, yl, 1.0, 0.5, "ROM a, b", fc=light, ec=col)
+            _reg(ax, 5.35, yl, 0.62, 0.5, "a b")
+            _box(ax, 6.45, yl, 1.0, 0.5, "signs (q)", fc=light, ec=col)
+            _reg(ax, 7.6, yl, 0.75, 0.5, "cos sin")
+            for a, b in ((3.64, 3.83), (4.83, 5.04), (5.66, 5.95), (6.95, 7.22)):
+                _arrow(ax, (a, yl), (b, yl))
+            for x in (5.35, 7.6):
+                _reg(ax, x, ya, 0.8, 0.34, "x y m", fc="white", hatch="//", size=16)
+            last = 7.98
         elif cfg.startswith("fold"):
-            _box(ax, 3.55, y, 1.45, 0.62, "load", fc=light, ec=col)
-            _box(ax, 5.35, y, 1.75, 0.62, "1 micro-rotation", fc=light, ec=col)
-            ax.add_patch(FancyArrowPatch((5.95, y - 0.31), (4.75, y - 0.31), connectionstyle="arc3,rad=-0.9",
-                                         arrowstyle="-|>", mutation_scale=16, color=col, lw=1.8))
-            ax.text(6.3, y - 0.42, "N times", ha="left", va="top", fontsize=16, color=INK2)
-            _box(ax, 6.95, y, 1.0, 0.62, "signs", fc=light, ec=col)
-            _arrow(ax, (4.28, y), (4.47, y))
-            _arrow(ax, (6.23, y), (6.45, y))
+            _box(ax, 3.1, yl, 1.08, 0.5, "load z0", fc=light, ec=col)
+            _mux(ax, 3.85, yl, h=0.6, w=0.26)
+            _reg(ax, 4.45, yl, 0.62, 0.5, "x y z")
+            _box(ax, 5.62, yl, 1.36, 0.5, "micro-rot. × N", fc=light, ec=col)
+            ax.add_patch(FancyArrowPatch((5.6, yl + 0.25), (3.82, yl + 0.28), connectionstyle="arc3,rad=0.22",
+                                         arrowstyle="-|>", mutation_scale=14, color=col, lw=1.8))
+            _box(ax, 6.84, yl, 0.72, 0.5, "post", fc=light, ec=col)
+            _reg(ax, 7.6, yl, 0.75, 0.5, "cos sin")
+            for a, b in ((3.64, 3.72), (3.98, 4.14), (4.76, 4.94), (6.3, 6.48), (7.2, 7.22)):
+                _arrow(ax, (a, yl), (b, yl))
+            for x in (4.45, 7.6):
+                _reg(ax, x, ya, 0.8, 0.34, "x y m", fc="white", hatch="//", size=16)
+            last = 7.98
         else:
-            xs = [3.35, 4.45, 5.55, 6.85]
-            names = ["stage 1", "stage 2", "...", "stage N"]
-            for k, (x, n) in enumerate(zip(xs, names)):
-                if n == "...":
-                    ax.text(x, y, "...", ha="center", va="center", fontsize=20, color=INK2)
-                else:
-                    _box(ax, x, y, 0.95, 0.62, n, fc=light, ec=col)
-            for a, b in ((3.83, 3.97), (4.93, 5.2), (5.9, 6.37)):
-                _arrow(ax, (a, y), (b, y))
-        _arrow(ax, (7.5, y), (dp_x0 - 0.05, y), lw=2.0)
-        ax.text(8.35, y + 0.08, "cos, sin", fontsize=16, ha="center", va="bottom", color=INK2)
-    ax.add_patch(FancyBboxPatch((dp_x0, 0.25), dp_x1 - dp_x0, H - 0.5, boxstyle="round,pad=0,rounding_size=0.08",
+            _box(ax, 3.1, yl, 1.08, 0.5, "pre", fc=light, ec=col)
+            xs = [3.95, 5.35, 6.55]
+            for k, x in enumerate(xs):
+                _reg(ax, x, yl, 0.6, 0.5, "z" if k == 0 else "x y z")
+                _reg(ax, x, ya, 0.8, 0.34, "x y m", fc="white", hatch="//", size=16)
+            _box(ax, 4.65, yl, 0.6, 0.5, "step", fc=light, ec=col, size=16)
+            ax.text(5.95, yl, "...", ha="center", va="center", fontsize=20, color=INK2)
+            _box(ax, 7.3, yl, 0.62, 0.5, "post", fc=light, ec=col)
+            _reg(ax, 8.15, yl, 0.75, 0.5, "cos sin")
+            for a, b in ((3.64, 3.65), (4.25, 4.35), (4.95, 5.05), (6.85, 6.99), (7.61, 7.77)):
+                _arrow(ax, (a, yl), (b, yl))
+            last = 8.53
+        out_x[cfg] = (last, yl)
+    ax.add_patch(FancyBboxPatch((dp_x0, 0.1), dp_x1 - dp_x0, H - 0.2, boxstyle="round,pad=0,rounding_size=0.08",
                                 fc="#f6f6f6", ec=INK, lw=1.8))
     cx = (dp_x0 + dp_x1) / 2
-    ax.text(cx, H - 0.55, "Shared datapath", fontsize=18, fontweight="bold", ha="center", va="center")
-    ax.text(cx, H - 0.98, "inputs x, y, mode", fontsize=16, ha="center", va="center", color=INK2)
-    _box(ax, cx, H / 2 + 0.05, dp_x1 - dp_x0 - 0.5, 0.62, "4 multipliers, 16 x 18", fc="#fde3e3", ec=ACCENT)
-    _box(ax, cx, 0.95, dp_x1 - dp_x0 - 0.5, 0.62, "2 adders, round, saturate", fc="#ffffff")
-    _arrow(ax, (cx, H / 2 - 0.26), (cx, 1.26))
+    ax.text(cx, H - 0.3, "Shared datapath", fontsize=18, fontweight="bold", ha="center", va="center")
+    _box(ax, cx, 2.62, dp_x1 - dp_x0 - 0.45, 0.5, "× 4, 16 x 18", fc="#fde3e3", ec=ACCENT)
+    _reg(ax, cx, 1.95, dp_x1 - dp_x0 - 0.9, 0.48, "4 products")
+    _box(ax, cx, 1.27, dp_x1 - dp_x0 - 0.45, 0.5, "add, round, saturate", fc="#ffffff")
+    _reg(ax, cx, 0.58, dp_x1 - dp_x0 - 1.3, 0.48, "u v")
+    for a, b in ((2.37, 2.19), (1.71, 1.52), (1.02, 0.82)):
+        _arrow(ax, (cx, a), (cx, b))
+    for cfg, (x, y) in out_x.items():
+        _arrow(ax, (x, y), (dp_x0 - 0.02, y), lw=2.0)
     return fig
 
 
@@ -535,12 +554,17 @@ def fig_blocks(fx: FigCtx, size):
 
 
 def _reg(ax, x, y, w, h, label, fc="#d9d9d9", hatch=None, size=16):
-    """A register: a filled box with a clock triangle on its lower edge."""
-    ax.add_patch(Rectangle((x - w / 2, y - h / 2), w, h, fc=fc, ec=INK, lw=1.6, hatch=hatch))
+    """A register: a filled box with a clock triangle on its lower edge (hatched: an alignment register)."""
+    if hatch:
+        ax.add_patch(Rectangle((x - w / 2, y - h / 2), w, h, fc=fc, ec="#b5b5b5", lw=0, hatch=hatch))
+        ax.add_patch(Rectangle((x - w / 2, y - h / 2), w, h, fc="none", ec=INK, lw=1.6))
+    else:
+        ax.add_patch(Rectangle((x - w / 2, y - h / 2), w, h, fc=fc, ec=INK, lw=1.6))
     t = 0.11
     ax.add_patch(plt.Polygon([(x - t, y - h / 2), (x + t, y - h / 2), (x, y - h / 2 + t * 1.2)], closed=True,
                              fc="white", ec=INK, lw=1.2))
-    ax.text(x, y + 0.06, label, ha="center", va="center", fontsize=size, color=INK, linespacing=1.1)
+    ax.text(x, y + 0.06, label, ha="center", va="center", fontsize=size, color=INK, linespacing=1.1,
+            bbox=dict(boxstyle="square,pad=0.05", fc="white", ec="none") if hatch else None)
 
 
 def _mux(ax, x, y, h=0.9, w=0.32):
@@ -931,52 +955,89 @@ def fig_clocks(fx: FigCtx, size):
 
 
 # =========================================================================
-# 13. The robot animation (results/robot), cropped to its drawing
+# 13. The robot loop: fold14 and pipe14 leave the same trace (an animation drawn at slide size)
 # =========================================================================
 
-ROBOT_GIF = "results/robot/arm_lut256_rtl.gif"
-# The animation of robot/report.py is 1200 x 672 px: a text header above
-# CROP_TOP; the arm panel left of ARM_RIGHT and above ARM_BOTTOM. The slide
-# shows the drawing below the header, and a still of the arm panel for
-# viewers without animation.
-CROP_TOP = 185
-ARM_RIGHT = 500
-ARM_BOTTOM = 545          # the arm panel ends above the frame's text block
+ROBOT_TRACE = "results/robot/trace_{}_rtl.csv"
+LOOP_PAIR = ("fold14", "pipe14")
+LOOP_FRAMES, LOOP_FRAME_MS, LOOP_DPI = 40, 100, 144
 
 
-def robot_frames(root: Path) -> list[Image.Image]:
-    im = Image.open(root / ROBOT_GIF)
+def _robot_module(root: Path):
+    """robot/render.py (link geometry), imported as the package it belongs to."""
+    import importlib
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    return importlib.import_module("robot.render")
+
+
+def robot_loop(fx: FigCtx, size, root: Path) -> tuple[bytes, dict]:
+    """The arm with fold14's RTL in the loop beside its joint angle over time, pipe14's run drawn on top of it
+    (the two are identical, rq2.loop): an animated GIF at the size of its box, every text at 16 pt or more."""
+    import csv as _csv
+    rr = _robot_module(root)
+    fx.claims |= {"rq2.loop", "robot.tracking"}
+    runs = {}
+    for cfg in LOOP_PAIR:
+        rel = ROBOT_TRACE.format(cfg)
+        rows = list(_csv.DictReader(io.StringIO((root / rel).read_text())))
+        runs[cfg] = (np.array([float(r["time_s"]) for r in rows]), np.array([float(r["theta_rad"]) for r in rows]),
+                     np.array([float(r["theta_ref_rad"]) for r in rows]))
+        fx.sources.add((rel, "time_s, theta_rad, theta_ref_rad"))
+    t, th, ref = runs[LOOP_PAIR[0]]
+    W, H = size
+    fig = plt.figure(figsize=size, dpi=LOOP_DPI)
+    fig.patch.set_facecolor("white")
+    a_arm = fig.add_axes((0.02, 0.04, 3.3 / W, 0.86))
+    a_arm.set_xlim(-0.07, 0.24)
+    a_arm.set_ylim(-0.24, 0.03)
+    a_arm.set_aspect("equal")
+    a_arm.axis("off")
+    L = rr.LINK_LENGTH_M
+    a_arm.plot([0, 0], [-0.02, -1.08 * L], color="#c2c2c2", lw=1.5, ls=(0, (4, 4)))
+    arc = np.linspace(0.0, ref.max(), 64)
+    a_arm.plot(1.08 * L * np.sin(arc), -1.08 * L * np.cos(arc), color="#c2c2c2", lw=2)
+    from matplotlib.patches import Polygon
+    cmd = Polygon(rr._link_outline(ref[0], rr.COMMAND_HALF_WIDTH_M), closed=True, fill=False, ec="#8c8c8c", lw=1.5,
+                  ls="--")
+    arm = Polygon(rr._link_outline(th[0], rr.ARM_HALF_WIDTH_M * 1.4), closed=True, fc=ARCH_COLOR["fold"], ec="none")
+    a_arm.add_patch(cmd)
+    a_arm.add_patch(arm)
+    a_arm.plot([0], [0], marker="o", ms=10, mfc=INK, mec="white", mew=2)
+    fig.text(0.02, 0.97, "the arm, fold14's RTL in the loop", fontsize=17, fontweight="bold", va="top")
+    a = fig.add_axes((4.45 / W, 0.2, (W - 7.6) / W, 0.66))
+    deg = 180 / np.pi
+    a.plot(t, ref * deg, color="#8c8c8c", lw=2, ls="--", label="command")
+    ii = {c: _lbl(fx, "ans.throughput", f"ii_{c}", "int") for c in LOOP_PAIR}
+    a.plot(t, runs[LOOP_PAIR[0]][1] * deg, color=ARCH_COLOR["fold"], lw=5,
+           label=f"fold14 RTL\n(II {ii['fold14']})")
+    a.plot(runs[LOOP_PAIR[1]][0], runs[LOOP_PAIR[1]][1] * deg, color=ARCH_COLOR["pipe"], lw=1.8,
+           label=f"pipe14 RTL\n(II {ii['pipe14']}):\nthe same trace")
+    cursor = a.axvline(t[0], color=INK, lw=1.4)
+    a.set_xlim(t[0], t[-1])
+    a.set_ylabel("joint angle (degrees)")
+    a.set_xlabel("time (s)")
+    a.legend(loc="center left", bbox_to_anchor=(1.02, 0.5), frameon=False, fontsize=16, labelspacing=0.9)
+    a.set_title("Joint angle against time", pad=6)
+    n = len(t)
+    start = int(np.argmax(ref))                       # begin at the top of the lift: a print shows the arm raised
+    idx = [(start + k * n // LOOP_FRAMES) % n for k in range(LOOP_FRAMES)]
+    smallest = min_font_pt(fig)
     frames = []
-    for k in range(im.n_frames):
-        im.seek(k)
-        frames.append(im.convert("RGB"))
-    return frames
-
-
-def robot_gif(root: Path) -> tuple[bytes, dict]:
-    """The animation without its text header, as an animated GIF."""
-    src = Image.open(root / ROBOT_GIF)
-    duration = src.info.get("duration", 40)
-    frames = robot_frames(root)
-    w, h = frames[0].size
-    crop = [f.crop((0, CROP_TOP, w, h)) for f in frames]
-    pal = crop[len(crop) // 2].quantize(colors=255, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
-    q = [f.quantize(palette=pal, dither=Image.Dither.NONE) for f in crop]
+    for i in idx:
+        cmd.set_xy(rr._link_outline(ref[i], rr.COMMAND_HALF_WIDTH_M))
+        arm.set_xy(rr._link_outline(th[i], rr.ARM_HALF_WIDTH_M * 1.4))
+        cursor.set_xdata([t[i], t[i]])
+        fig.canvas.draw()
+        frames.append(Image.fromarray(np.asarray(fig.canvas.buffer_rgba())[:, :, :3].copy()))
+    plt.close(fig)
+    pal = frames[0].quantize(colors=128, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    q = [f.quantize(palette=pal, dither=Image.Dither.NONE) for f in frames]
     buf = io.BytesIO()
-    q[0].save(buf, format="GIF", save_all=True, append_images=q[1:], duration=duration, loop=0, optimize=True,
+    q[0].save(buf, format="GIF", save_all=True, append_images=q[1:], duration=LOOP_FRAME_MS, loop=0, optimize=True,
               disposal=1)
-    return buf.getvalue(), {"frames": len(q), "size_px": q[0].size, "source": ROBOT_GIF}
-
-
-def robot_still(root: Path) -> tuple[bytes, dict]:
-    """The middle frame of the animation (the arm held at the top of the
-    lift), arm panel only, as a PNG."""
-    frames = robot_frames(root)
-    k = len(frames) // 2
-    still = frames[k].crop((0, CROP_TOP, ARM_RIGHT, ARM_BOTTOM))
-    buf = io.BytesIO()
-    still.save(buf, format="PNG", optimize=False)
-    return buf.getvalue(), {"frame": k, "size_px": still.size, "source": ROBOT_GIF}
+    return buf.getvalue(), {"frames": len(q), "size_px": q[0].size, "smallest_pt": smallest,
+                            "source": ", ".join(ROBOT_TRACE.format(c) for c in LOOP_PAIR)}
 
 
 FIGURES = {
@@ -995,8 +1056,12 @@ ALT = {
                 "each step waiting for the one before; and a stream of independent requests overlapping in the core.",
     "transform": "Vector diagram of the Park rotation by the electrical angle theta, with the forward and inverse "
                  "equations.",
-    "architectures": "Block diagram: the table, folded CORDIC and pipelined CORDIC engines, each feeding cos and sin "
-                     "to one shared datapath of four multipliers, two adders, rounding and saturation.",
+    "architectures": "Register-level diagram: the table (phase grid, two ROM copies, a register, sign logic, the cos "
+                     "and sin register), the folded CORDIC (a load multiplexer, the x, y, z register and one "
+                     "micro-rotation fed back N times, then the cos and sin register) and the pipelined CORDIC (a "
+                     "register after every micro-rotation), each with hatched alignment registers for x, y and "
+                     "mode, feeding one shared datapath: four multipliers, the product registers, the adders with "
+                     "one rounding and saturation, and the output register.",
     "verification": "Bar chart, log scale: transactions compared with the integer model in the regression on two "
                     "simulators, the accuracy sweep, the cycle experiments, the gate-level netlists and the robot "
                     "loop; no mismatch in any.",
@@ -1027,7 +1092,7 @@ ALT = {
                 "identical RTL.",
     "clocks": "Dot and range chart of the five designs' clock periods after synthesis and after layout, with the "
               "uncertainty of each.",
-    "robot_arm": "Animation of the one-link arm lifting to 45 degrees and back with the lut256 RTL in the loop, and "
-                 "its q-axis current over time.",
-    "robot_still": "Still frame of the animation: the arm held at the top of the lift.",
+    "robot_loop": "Animation: the one-link arm lifting to 45 degrees and back with fold14's RTL in the loop, beside "
+                  "its joint angle over time with the command; pipe14's run is drawn on top of fold14's and the two "
+                  "traces are the same.",
 }

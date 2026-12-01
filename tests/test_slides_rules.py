@@ -17,7 +17,7 @@ from pptx.util import Inches, Pt
 from analysis.sources import ROOT
 from report.claims import by_id, context_from_files, evaluate
 from slides import rules
-from slides.build_slides import DECK, DESCRIPTION, TOTAL_LIMIT_S, check_basis
+from slides.build_slides import BUDGET_LIMIT_S, DECK, DESCRIPTION, TOTAL_LIMIT_S, check_basis
 from slides.layout import SLIDE_H, SLIDE_W, Para, Run, Shape, check_family, measure
 
 
@@ -61,7 +61,7 @@ def test_the_course_pages_are_there(prs):
     assert titles[-1] == "References"
 
 
-def test_the_robot_slide_carries_an_animated_gif_and_a_still(prs):
+def test_the_robot_slide_carries_one_animated_gif_drawn_at_slide_size(prs):
     from io import BytesIO
 
     from PIL import Image
@@ -70,14 +70,19 @@ def test_the_robot_slide_carries_an_animated_gif_and_a_still(prs):
     assert len(gifs) == 1
     assert Image.open(BytesIO(gifs[0].image.blob)).n_frames > 1
     slide = next(s for s in prs.slides if any(sh in gifs for sh in s.shapes))
-    assert any(sh.name == "still" for sh in slide.shapes)
+    # its first frame (what a print or PDF shows) already holds the raised arm and both traces: no still needed
+    assert [sh.name for sh in slide.shapes if sh.shape_type == 13] == ["animation"]
 
 
-def test_the_narration_fits_the_course_limit(desc):
-    from slides.numbers import seconds_en
-    total = sum(seconds_en(d["notes_en"]) for d in desc["slides"])
-    assert total <= TOTAL_LIMIT_S
-    assert sum(d["budget_s"] for d in desc["slides"]) <= TOTAL_LIMIT_S
+def test_the_narration_fits_the_course_limit_even_for_a_slow_speaker(desc):
+    from slides.numbers import SPM_ZH, SPM_ZH_SLOW, WPM_EN, WPM_EN_SLOW, seconds_en, seconds_zh
+    en = sum(seconds_en(d["notes_en"]) for d in desc["slides"])
+    zh = sum(seconds_zh(d["notes_zh"]) for d in desc["slides"])
+    assert en * WPM_EN / WPM_EN_SLOW <= TOTAL_LIMIT_S < 600
+    assert zh * SPM_ZH / SPM_ZH_SLOW <= TOTAL_LIMIT_S
+    assert sum(d["budget_s"] for d in desc["slides"]) <= BUDGET_LIMIT_S
+    for d in desc["slides"]:
+        assert seconds_en(d["notes_en"]) <= d["budget_s"] and seconds_zh(d["notes_zh"]) <= d["budget_s"], d["id"]
 
 
 # ------------------------------------------------------------- each rule can fail
@@ -180,6 +185,18 @@ def test_narration_over_its_budget_is_caught(desc, R):
     d = copy.deepcopy(desc)
     d["slides"][2]["notes_en"] += " and then" * 40
     assert any("over its budget" in p for p in rules.check_description(d, prs, R, ROOT))
+
+
+def test_chinese_narration_over_its_budget_and_a_long_total_are_caught(desc, R):
+    prs = Presentation(str(ROOT / DECK))
+    d = copy.deepcopy(desc)
+    d["slides"][2]["notes_zh"] += "然後" * 40
+    bad = rules.check_description(d, prs, R, ROOT)
+    assert any("Chinese narration takes about" in p and "over its budget" in p for p in bad)
+    d = copy.deepcopy(desc)
+    for k in range(len(d["slides"])):
+        d["slides"][k]["notes_zh"] += "然後" * 8
+    assert any("syllables per minute, over" in p and "s at 200" in p for p in rules.check_description(d, prs, R, ROOT))
 
 
 def test_a_claim_whose_statement_changed_stops_the_slides_relying_on_it(R):

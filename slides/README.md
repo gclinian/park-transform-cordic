@@ -21,7 +21,7 @@
 - the text of a box does not fit it when set in Arial's widths (Liberation Sans), which are wider than Calibri's;
 - a shape lies outside the slide or overlaps another, a text is below 16 pt or in another font than Calibri;
 - a picture is stretched, embedded below 96 or above 400 pixels per inch of its box, or has no alternative text;
-- the narration of a slide is longer than its time budget at 140 words per minute, or the whole narration longer than 9 min 30 s (the Chinese draft is estimated at 240 syllables per minute);
+- the narration of a slide is longer than its time budget at 140 words per minute (English) or 240 syllables per minute (Chinese), the budgets add up to more than 8 min 8 s, or the whole narration would take more than 9 min 30 s for a slower speaker (120 words or 200 syllables per minute), which leaves the rest of the 10 minutes for slide changes;
 - a number in the slide text or the notes does not come from a claim, or is not that claim's current value;
 - a claim a slide relied on no longer holds, or now states something else (then reword the slide in `content.py`);
 - a placeholder for the team is not marked `[TEAM ...]` or `[MEMBER ...]` in red, or a to-do is left;
@@ -32,7 +32,7 @@
 No PowerPoint or LibreOffice was available where the deck was built, so the previews are drawn with the same boxes, wrapping and pictures, but with Carlito (Calibri's metric twin) in place of Calibri. Open the deck in PowerPoint and check:
 
 1. **Text.** Every slide in Normal view: no text box shows a cut-off last line or an automatic shrink (the boxes are set to no autofit), titles wrap as in `preview/`.
-2. **The animation.** Slide show on the robot slide: the GIF plays and loops; in a PDF export it shows its first frame, which is why the still frame sits beside it.
+2. **The animation.** Slide show on the robot slide: the GIF plays and loops. It is drawn from the RTL runs' traces at slide size, so its labels are as large as the slide text; in a PDF export it shows its first frame, the arm at the top of the lift beside both traces.
 3. **Notes.** Notes Page view: each slide's narration and time budget are there; Chinese text in `script_zh.md` displays in your editor.
 4. **Recording.** Record Slide Show, slide by slide, and compare each slide's recorded time with its budget; File > Export > Create a Video only if the course asks for a video as well.
 5. **Placeholders.** Replace every red `[TEAM ...]` and `[MEMBER ...]` text (title slide, AI-usage page, notes). Either write them into `content.py` (`TEAM`, `MEMBERS`, `AI_BLOCKS` and the notes) and run `make slides` again, which keeps every check, or edit a copy of the deck once the results are final: `make slides` overwrites `park_transform.pptx`.

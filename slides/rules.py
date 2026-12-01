@@ -9,7 +9,9 @@ checks see what PowerPoint will open:
 * no shape lies outside the slide and no two shapes overlap;
 * no text is smaller than 16 pt, and every font is the deck font;
 * the narration of each slide fits its time budget at 140 words per minute
-  and the whole narration is at most 9 min 30 s;
+  (English) and 240 syllables per minute (Chinese), the budgets add up to at
+  most 8 min 8 s, and the whole narration takes at most 9 min 30 s even for a
+  slower speaker (120 words or 200 syllables per minute);
 * every number in the slide text and the notes resolves to a claim: it is
   printed from a named value of a claim that holds, and no other digit
   appears except the constants and names listed in ALLOWED;
@@ -33,7 +35,8 @@ from report.claims import by_id, context_from_files, evaluate
 from report.provenance import TAG_RE, plain
 from slides.layout import (CHECK_LINE_SPACING, DECK_FONT, PLACEHOLDER_INK, SLIDE_H, SLIDE_W, Para, Run, Shape,
                            check_family, font_file, measure)
-from slides.numbers import markers, render_value, seconds_en, seconds_zh
+from slides.numbers import (SPM_ZH, SPM_ZH_SLOW, WPM_EN, WPM_EN_SLOW, markers, render_value, seconds_en,
+                            seconds_zh)
 
 MIN_PT = 16.0
 MIN_PPI, MAX_PPI = 96.0, 400.0
@@ -158,7 +161,7 @@ def check_layout(prs) -> list[str]:
 def check_description(desc: dict, prs, R: dict, root: Path) -> list[str]:
     """The deck equals its description; every number resolves to a claim;
     timings, placeholders, references."""
-    from slides.build_slides import TOTAL_LIMIT_S, reference_entries
+    from slides.build_slides import BUDGET_LIMIT_S, TOTAL_LIMIT_S, reference_entries
     from slides.layout import notes_text
     bad = []
     slides = desc["slides"]
@@ -225,19 +228,25 @@ def check_description(desc: dict, prs, R: dict, root: Path) -> list[str]:
         total_en += t_en
         total_zh += t_zh
         if t_en > d["budget_s"] + 1e-9:
-            bad.append(f"slide {n}: the narration takes about {t_en:.1f} s at 140 words per minute, over its "
+            bad.append(f"slide {n}: the narration takes about {t_en:.1f} s at {WPM_EN} words per minute, over its "
                        f"budget of {d['budget_s']} s")
+        if t_zh > d["budget_s"] + 1e-9:
+            bad.append(f"slide {n}: the Chinese narration takes about {t_zh:.1f} s at {SPM_ZH} syllables per minute, "
+                       f"over its budget of {d['budget_s']} s")
         for cid, phrase in d["basis"].items():
             st = R[cid].claim.statement if cid in R else None
             if not st or phrase not in st:
                 bad.append(f"slide {n}: relies on {cid} stating {phrase!r}; it now states {st!r}")
     budgets = sum(d["budget_s"] for d in slides)
-    if budgets > TOTAL_LIMIT_S:
-        bad.append(f"the time budgets add up to {budgets} s, over {TOTAL_LIMIT_S} s")
-    if total_en > TOTAL_LIMIT_S:
-        bad.append(f"the English narration takes {total_en:.0f} s, over {TOTAL_LIMIT_S} s")
-    if total_zh > TOTAL_LIMIT_S:
-        bad.append(f"the Chinese narration takes about {total_zh:.0f} s, over {TOTAL_LIMIT_S} s")
+    if budgets > BUDGET_LIMIT_S:
+        bad.append(f"the time budgets add up to {budgets} s, over {BUDGET_LIMIT_S} s")
+    slow_en, slow_zh = total_en * WPM_EN / WPM_EN_SLOW, total_zh * SPM_ZH / SPM_ZH_SLOW
+    if slow_en > TOTAL_LIMIT_S:
+        bad.append(f"the English narration takes {slow_en:.0f} s at {WPM_EN_SLOW} words per minute, over "
+                   f"{TOTAL_LIMIT_S} s")
+    if slow_zh > TOTAL_LIMIT_S:
+        bad.append(f"the Chinese narration takes about {slow_zh:.0f} s at {SPM_ZH_SLOW} syllables per minute, over "
+                   f"{TOTAL_LIMIT_S} s")
     return bad
 
 

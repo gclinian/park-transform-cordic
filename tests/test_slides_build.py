@@ -68,10 +68,27 @@ def test_the_scripts_are_marked_as_drafts_with_timings(built):
 
 
 def test_no_site_path_or_name_is_written(built):
+    import os
+    import socket
+    names = {n for n in (os.environ.get("USER"), os.environ.get("LOGNAME"), socket.gethostname().split(".")[0])
+             if n and len(n) > 2}
     for rel, data in built.items():
         if rel.endswith((".md", ".csv", ".json")):
             t = data.decode()
-            assert not re.search(r"/(?:home|ibmnas|tmp|usr/cad|Users)/", t), rel
+            assert not re.search(r"(?<![\w.:])/(?:home|usr|tmp|mnt|net|opt|nfs|Users|scratch)/", t), rel
+            for n in names:
+                assert not re.search(rf"\b{re.escape(n)}\b", t), rel
+
+
+def test_the_package_says_it_is_a_widescreen_deck(built):
+    import zipfile
+    z = zipfile.ZipFile(io.BytesIO(built[B.DECK]))
+    pres = z.read("ppt/presentation.xml").decode()
+    assert re.search(r'<p:sldSz cx="12192000" cy="6858000"/>', pres)
+    app = z.read("docProps/app.xml").decode()
+    assert "Widescreen" in app and "4:3" not in app and "Macintosh" not in app
+    from pptx import Presentation
+    assert f"<Slides>{len(Presentation(io.BytesIO(built[B.DECK])).slides)}</Slides>" in app
 
 
 def test_the_makefile_has_the_slide_targets():

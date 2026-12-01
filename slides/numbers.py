@@ -155,8 +155,10 @@ def markers(marked: str) -> list[tuple[str, str, str, str]]:
 
 # ------------------------------------------------------------- spoken time
 
-WPM_EN = 140            # the course's speaking rate for the narration budget
-SPM_ZH = 240            # syllables per minute assumed for the Chinese draft (an unhurried pace)
+WPM_EN = 140            # the speaking rate each slide's English narration must fit its budget at
+SPM_ZH = 240            # syllables per minute each slide's Chinese narration must fit its budget at
+WPM_EN_SLOW = 120       # a slower speaker (a second language, slide changes): the whole narration must still fit
+SPM_ZH_SLOW = 200
 _CJK = re.compile(r"[㐀-鿿豈-﫿]")
 _DIGITS = re.compile(r"\d")
 

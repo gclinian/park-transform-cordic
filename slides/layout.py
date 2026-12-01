@@ -28,6 +28,7 @@ from PIL import Image, ImageDraw, ImageFont
 from report.provenance import plain
 
 SLIDE_W, SLIDE_H = 13.333, 7.5          # inches, 16:9
+SLIDE_W_EMU, SLIDE_H_EMU = 12192000, 6858000    # the same in EMU, exactly PowerPoint's widescreen size
 DECK_FONT = "Calibri"
 FONT_CHAIN = ("Calibri", "Carlito", "Arial", "Liberation Sans", "DejaVu Sans")
 INK = "191919"
@@ -260,9 +261,12 @@ def write_pptx(slides: list[Slide], root: Path, title: str) -> bytes:
     import datetime
 
     from pptx import Presentation
+    from pptx.oxml.ns import qn
     from pptx.util import Inches
     prs = Presentation()
-    prs.slide_width, prs.slide_height = Inches(SLIDE_W), Inches(SLIDE_H)
+    from pptx.util import Emu
+    prs.slide_width, prs.slide_height = Emu(SLIDE_W_EMU), Emu(SLIDE_H_EMU)   # PowerPoint's own 16:9 size
+    prs.part._element.find(qn("p:sldSz")).attrib.pop("type", None)          # the template says "screen4x3"
     layout = prs.slide_layouts[5]          # "Title Only": the title is a real title placeholder
     for s in slides:
         sl = prs.slides.add_slide(layout)
@@ -294,12 +298,25 @@ def write_pptx(slides: list[Slide], root: Path, title: str) -> bytes:
     cp.last_printed = datetime.datetime(*FIXED_DATE)
     buf = io.BytesIO()
     prs.save(buf)
-    return normalise_zip(buf.getvalue())
+    return normalise_zip(buf.getvalue(), {"docProps/app.xml": app_xml(len(slides)).encode()})
 
 
-def normalise_zip(data: bytes) -> bytes:
+def app_xml(n_slides: int) -> str:
+    """Extended properties that describe this deck (the template's say a 4:3 deck of 0 slides made on a Mac)."""
+    return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+            '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" '
+            'xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
+            '<TotalTime>0</TotalTime><Application>python-pptx (slides/build_slides.py)</Application>'
+            f'<PresentationFormat>Widescreen</PresentationFormat><Slides>{n_slides}</Slides>'
+            f'<Notes>{n_slides}</Notes><HiddenSlides>0</HiddenSlides><MMClips>0</MMClips><ScaleCrop>false</ScaleCrop>'
+            '<LinksUpToDate>false</LinksUpToDate><SharedDoc>false</SharedDoc><HyperlinksChanged>false'
+            '</HyperlinksChanged></Properties>')
+
+
+def normalise_zip(data: bytes, replace: dict[str, bytes] | None = None) -> bytes:
     """The same zip with every entry dated FIXED_DATE (python's zipfile
-    stamps the build time otherwise)."""
+    stamps the build time otherwise), and the entries of ``replace`` replaced."""
+    replace = replace or {}
     src = zipfile.ZipFile(io.BytesIO(data))
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
@@ -307,7 +324,7 @@ def normalise_zip(data: bytes) -> bytes:
             zi = zipfile.ZipInfo(info.filename, date_time=FIXED_DATE)
             zi.compress_type = zipfile.ZIP_DEFLATED
             zi.external_attr = 0o644 << 16
-            dst.writestr(zi, src.read(info.filename))
+            dst.writestr(zi, replace.get(info.filename, src.read(info.filename)))
     return out.getvalue()
 
 
