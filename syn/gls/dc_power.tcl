@@ -10,6 +10,26 @@
 # clock_nets.rpt gives the capacitance of each clock net, split into the
 # clock pins and the wire-load model's wire.
 #
+# Every leaf cell is also put into exactly one part (parts.rpt), and each
+# workload's power is reported per part (parts_<workload>.rpt), so that
+# energy can be attributed to multipliers, rotation chain, input logic,
+# registers and so on in cores whose hierarchy does not separate them.  The
+# logic parts reuse the cones of syn/dc_synth.tcl (cones.rpt), taken in a
+# fixed order so that a cell in several cones is counted once:
+#   multipliers      fan-in of u_dp's product registers, inside u_dp
+#   datapath_sums    fan-in of u_dp's u/v registers
+#   result_logic     fan-in of the register after the rotation (out_cos,
+#                    out_sin and their aligned copies; a rotator's u, v):
+#                    post-rotation and, where it holds, its multiplexers
+#   input_logic      fan-out of the x, y and theta pins: ROMs, z0 and
+#                    quadrant, a rotator's gain multipliers and quarter turn,
+#                    the load multiplexers of the first registers
+#   rotation_logic   fan-in of the rotation registers: the micro-rotation chain
+#   other_logic      the rest (control)
+# and the flip-flops by name: datapath_registers (u_dp), result_register,
+# rotation_registers, other_registers (control, held and pipeline copies of
+# the transaction, the LUT's first stage).
+#
 # Variables, set before this script runs (dc_shell -x "set NAME value; ..."):
 #   NETLIST         gate-level netlist written by syn/dc_synth.tcl (park_core.v)
 #   SDC             constraints written with it (park_core.sdc): clock, I/O
@@ -97,6 +117,95 @@ foreach_in_collection port [get_attribute [get_clocks] sources] {
 close $fh
 report_input_nets [file join $OUT_DIR input_nets_vectorless.rpt]
 
+# ---- partition of the leaf cells (see the head of this file) ---------------
+proc flops_matching {patterns} {
+    set out {}
+    foreach p $patterns {
+        set out [add_to_collection -unique $out \
+                     [get_cells -quiet -hierarchical -filter "is_sequential==true && full_name=~$p"]]
+    }
+    return $out
+}
+proc data_pins {cells} {
+    if {[sizeof_collection $cells] == 0} { return {} }
+    return [get_pins -of_objects $cells -filter "pin_direction==in && is_clock_pin!=true"]
+}
+proc fanin_logic {pins {within ""}} {
+    if {[sizeof_collection $pins] == 0} { return {} }
+    set cells [filter_collection [all_fanin -to $pins -flat -only_cells] "is_sequential!=true"]
+    if {$within ne ""} { set cells [filter_collection $cells "full_name=~${within}*"] }
+    return $cells
+}
+proc fanout_logic {ports} {
+    if {[sizeof_collection $ports] == 0} { return {} }
+    return [filter_collection [all_fanout -from $ports -flat -only_cells] "is_sequential!=true"]
+}
+set leaf_cells [get_cells -hierarchical -filter "is_hierarchical==false"]
+set flops_left [filter_collection $leaf_cells "is_sequential==true"]
+set logic_left [filter_collection $leaf_cells "is_sequential!=true"]
+set PARTS {}
+# Take the cells of $cells that no earlier part took, as part $label.
+proc take_part {label kind cells} {
+    global PARTS flops_left logic_left
+    set pool [expr {$kind eq "flip-flops" ? "flops_left" : "logic_left"}]
+    upvar #0 $pool left
+    set mine {}
+    if {[sizeof_collection $cells] > 0 && [sizeof_collection $left] > 0} {
+        set mine [remove_from_collection -intersect $left $cells]
+        set left [remove_from_collection $left $mine]
+    }
+    lappend PARTS [list $label $kind $mine]
+}
+set dp_products [flops_matching {u_dp/p_*_reg*}]
+set dp_outputs  [flops_matching {u_dp/u_reg* u_dp/v_reg*}]
+set result_regs [flops_matching {*u_trig/out_cos_reg* *u_trig/out_sin_reg* *u_trig/out_mode_reg*
+                                 *u_trig/out_x_reg* *u_trig/out_y_reg* *u_rot/u_reg* *u_rot/v_reg*}]
+set rotation_regs [flops_matching {*u_*/rot*_reg*}]
+take_part multipliers    logic [fanin_logic [data_pins $dp_products] u_dp/]
+take_part datapath_sums  logic [fanin_logic [data_pins $dp_outputs]]
+take_part result_logic   logic [fanin_logic [data_pins $result_regs]]
+take_part input_logic    logic [fanout_logic [get_ports -quiet {x[*] y[*] theta[*]}]]
+take_part rotation_logic logic [fanin_logic [data_pins $rotation_regs]]
+take_part other_logic    logic $logic_left
+take_part datapath_registers flip-flops [flops_matching {u_dp/*}]
+take_part result_register    flip-flops $result_regs
+take_part rotation_registers flip-flops $rotation_regs
+take_part other_registers    flip-flops $flops_left
+set fh [open [file join $OUT_DIR parts.rpt] w]
+puts $fh "# part kind cells area_um2 (every leaf cell in exactly one part)"
+foreach part $PARTS {
+    lassign $part label kind cells
+    set area 0.0
+    foreach_in_collection c $cells {
+        # Constant pseudo-cells (Logic0, Logic1) have no area and no power.
+        set a [get_attribute -quiet $c area]
+        if {$a ne ""} { set area [expr {$area + $a}] }
+    }
+    puts $fh [format "part %s kind %s cells %d area_um2 %.4f" $label $kind [sizeof_collection $cells] $area]
+}
+puts $fh [format "leaf_cells %d" [sizeof_collection $leaf_cells]]
+close $fh
+
+# Power of each part: the Totals line of report_power -cell over its cells.
+# Each report_power propagates the activity again, at the default (low)
+# effort, so the parts add up to the report_power run just before them.
+proc report_parts {file} {
+    global PARTS
+    set fh [open $file w]
+    foreach part $PARTS {
+        lassign $part label kind cells
+        set totals ""
+        if {[sizeof_collection $cells] > 0} {
+            redirect -variable text { report_power -cell -nosplit -only $cells }
+            foreach line [split $text "\n"] {
+                if {[string match "Totals*" $line]} { set totals $line }
+            }
+        }
+        puts $fh "part $label kind $kind cells [sizeof_collection $cells] | $totals"
+    }
+    close $fh
+}
+
 foreach workload $WORKLOADS {
     lassign $workload name saif
     reset_switching_activity
@@ -110,6 +219,7 @@ foreach workload $WORKLOADS {
     }
     redirect [file join $OUT_DIR power_hier_${name}.rpt] { report_power -hierarchy -nosplit }
     report_input_nets [file join $OUT_DIR input_nets_${name}.rpt]
+    report_parts [file join $OUT_DIR parts_${name}.rpt]
 }
 
 set fh [open [file join $OUT_DIR run_info.txt] w]

@@ -3,7 +3,7 @@
 
     python syn/gls/power.py [CONFIG ...] [--jobs N] [--stream-transforms N] [--duty-ticks N]
 
-CONFIG defaults to the manifest's default configurations.  Switching activity
+CONFIG defaults to glslib.TRACK_CONFIGS.  Switching activity
 is recorded as SAIF from the SDF-annotated gate-level simulation of
 syn/gls/timing.py's build, clocked at the common period, for two workloads:
 
@@ -18,11 +18,12 @@ syn/gls/timing.py's build, clocked at the common period, for two workloads:
           start of every 1 / sample_rate_hz control period (params/robot.json),
           idle for the rest of it.  The inputs are a slice of consecutive
           ticks of the committed closed-loop trace (results/robot/trace_<config>
-          _rtl.csv, else trace_float.csv) from the middle of the lift, re-
-          quantised as robot/backends.py does.  A lead-in tick, then
-          --duty-ticks ticks inside the SAIF window.
+          _rtl.csv of the configuration without -hold0, else trace_float.csv)
+          from the middle of the lift, re-quantised as robot/backends.py does.
+          A lead-in tick, then --duty-ticks ticks inside the SAIF window.
 
-Each run's events must equal the RTL run's.  Design Compiler then reads each
+Each run's events must equal the RTL run's (the RTL built with the design's
+HOLD_COEF).  Design Compiler then reads each
 SAIF onto the same netlist (syn/gls/dc_power.tcl): same library, operating
 conditions, wire-load model and constraints as the synthesis run.  Every power
 number is an ESTIMATE from gate-level switching activity with pre-layout
@@ -39,12 +40,19 @@ power x clock period x II.
 Blocks.  Per top-level block, energy per transform in the stream is split into
 leakage, idle dynamic power (the block's dynamic power in the duty workload,
 which is idle but for two transforms per tick) and the data-dependent rest.
-The datapath block's input-port toggles per transform are counted from the
-stream SAIF.
+The datapath block's input-port toggles per transform (cores with the
+datapath) and those of every port of park_core are counted from the stream
+SAIF.
+
+Parts.  dc_power.tcl puts every leaf cell into one part (multipliers,
+datapath sums, the logic and the register after the rotation, input logic,
+rotation chain and registers, other logic and registers; see its head) and
+reports each part's power; energy_parts.csv gives each part's power and, in
+the stream, energy per transform, plus the clock net as a part of its own.
 
 Outputs: results/gls/power.csv, power_blocks.csv, block_energy.csv,
-datapath_inputs.csv, power_record.json and the scrubbed DC reports in
-results/gls/raw/<config>/.
+datapath_inputs.csv, port_toggles.csv, energy_parts.csv, power_record.json
+and the scrubbed DC reports in results/gls/raw/<config>/.
 """
 from __future__ import annotations
 
@@ -74,8 +82,11 @@ BASIS = ("estimate: DC report_power, gate-level switching activity, pre-layout w
          "+ clock-net switching")
 VECTORLESS_BASIS = "estimate: DC vectorless (default toggle rate 0.1, static probability 0.5)"
 REPORTS = ("power_vectorless", "power_vectorless_medium", "input_nets_vectorless", "clock_nets", "wire_load",
-           "power_stream", "power_hier_stream", "input_nets_stream", "saif_stream",
-           "power_duty", "power_hier_duty", "input_nets_duty", "saif_duty", "area")
+           "power_stream", "power_hier_stream", "input_nets_stream", "saif_stream", "parts_stream",
+           "power_duty", "power_hier_duty", "input_nets_duty", "saif_duty", "parts_duty", "parts", "area")
+# Largest relative difference allowed between the sum of the parts and
+# report_power's total of the same workload (each prints about 5 digits).
+PARTS_TOLERANCE = 0.005
 DATAPATH_DESIGN = "park_datapath"     # the shared datapath of every architecture (docs/DESIGN.md 3.2)
 
 
@@ -111,7 +122,10 @@ def stream_workload(cfg: Config, n: int, rtl_events: list) -> Workload:
 
 
 def robot_trace(cfg: Config) -> Path:
-    own = ROBOT_RESULTS / f"trace_{cfg.name}_rtl.csv"
+    """The closed-loop trace of the configuration (without -hold0, which
+    changes no value), else the float model's."""
+    base = cfg.base.name if hasattr(cfg, "base") else cfg.name
+    own = ROBOT_RESULTS / f"trace_{base}_rtl.csv"
     return own if own.is_file() else ROBOT_RESULTS / "trace_float.csv"
 
 
@@ -139,8 +153,11 @@ def robot_requests(cfg: Config, ticks: int) -> tuple[list[tuple[tuple, tuple]], 
         if row.get("theta_code") and int(row["theta_code"]) != code:
             raise SystemExit(f"{trace.name}: phase code of t = {row['time_s']} s does not match")
         matched += _reproduces_feedback(cfg, fwd, row, drive["current_base_a"])
-    provenance = {"trace": glslib.relative(trace), "first_tick": first, "first_tick_s": start_s,
-                  "ticks": ticks, "forward_feedback_reproduced": f"{matched}/{len(rows)}"}
+    rtl_trace = trace.name.endswith("_rtl.csv")
+    provenance = {"trace": glslib.relative(trace), "trace_sha256": glslib.sha256_file(trace),
+                  "first_tick": first, "first_tick_s": start_s, "ticks": ticks,
+                  # The float model's trace holds unquantised feedback: nothing to reproduce.
+                  "forward_feedback_reproduced": f"{matched}/{len(rows)}" if rtl_trace else "n/a (float trace)"}
     return pairs, provenance
 
 
@@ -347,16 +364,50 @@ def saif_toggle_counts(text: str, instance: str) -> dict[str, int]:
     return counts
 
 
-def module_inputs(netlist: str, module: str) -> dict[str, int]:
-    """Input ports of ``module`` in a gate-level netlist -> width in bits."""
+def module_ports(netlist: str, module: str) -> dict[str, tuple[str, int]]:
+    """Ports of ``module`` in a gate-level netlist -> (direction, width in bits),
+    in declaration order."""
     found = re.search(rf"^module\s+{re.escape(module)}\s*\(.*?\);(.*?)^endmodule", netlist, re.S | re.M)
     if found is None:
         raise SystemExit(f"module {module} is not in the netlist")
-    ports: dict[str, int] = {}
-    for m in re.finditer(r"^\s*input\s+(?:\[(\d+):(\d+)\]\s*)?([^;]+);", found.group(1), re.M):
-        width = abs(int(m.group(1)) - int(m.group(2))) + 1 if m.group(1) else 1
-        ports.update((name.strip(), width) for name in m.group(3).split(","))
+    ports: dict[str, tuple[str, int]] = {}
+    for m in re.finditer(r"^\s*(input|output)\s+(?:\[(\d+):(\d+)\]\s*)?([^;]+);", found.group(1), re.M):
+        width = abs(int(m.group(2)) - int(m.group(3))) + 1 if m.group(2) else 1
+        ports.update((name.strip(), (m.group(1), width)) for name in m.group(4).split(","))
     return ports
+
+
+def module_inputs(netlist: str, module: str) -> dict[str, int]:
+    """Input ports of ``module`` in a gate-level netlist -> width in bits."""
+    return {name: width for name, (direction, width) in module_ports(netlist, module).items()
+            if direction == "input"}
+
+
+_PART = re.compile(r"^part (\w+) kind (\S+) cells (\d+) area_um2 ([\d.]+)$", re.M)
+_PART_POWER = re.compile(r"^part (\w+) kind (\S+) cells (\d+) \|(.*)$", re.M)
+_VALUE = r"([-\d.e+]+)\s*(pW|nW|uW|mW|W)"
+_PART_TOTALS = re.compile(rf"Totals \((\d+) cells?\)\s+{_VALUE}\s+{_VALUE}\s+{_VALUE}\s+\([^)]*\)\s+{_VALUE}")
+
+
+def parse_parts(text: str) -> dict[str, dict]:
+    """parts.rpt of dc_power.tcl: part -> kind, cells and cell area (um^2)."""
+    return {m.group(1): {"kind": m.group(2), "cells": int(m.group(3)), "area_um2": float(m.group(4))}
+            for m in _PART.finditer(text)}
+
+
+def parse_parts_power(text: str) -> dict[str, dict]:
+    """parts_<workload>.rpt: part -> kind, cells with power data, internal,
+    switching (of the nets the part's cells drive) and leakage power (uW);
+    zeros for an empty part."""
+    out = {}
+    for m in _PART_POWER.finditer(text):
+        totals = _PART_TOTALS.search(m.group(4))
+        if totals is None and m.group(4).strip():
+            raise SystemExit(f"cannot read the power of part {m.group(1)}: {m.group(4).strip()}")
+        value = (lambda i: float(totals.group(i)) * _UNIT_UW[totals.group(i + 1)]) if totals else (lambda i: 0.0)
+        out[m.group(1)] = {"kind": m.group(2), "cells": int(totals.group(1)) if totals else 0,
+                           "internal_uw": value(2), "switching_uw": value(4), "leakage_uw": value(8)}
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -473,6 +524,52 @@ def block_energy_rows(cfg: Config, period_ps: int, stream: list[dict], duty: lis
     return rows
 
 
+def port_toggle_rows(cfg: Config, netlist: str, saif: str, transforms: int) -> list[dict]:
+    """Toggles per transform of every port of park_core in the stream
+    window, counted from the SAIF (measured).  The outputs u, v are the
+    output register's own nets."""
+    counts = saif_toggle_counts(saif, SAIF_INSTANCE)
+    rows = []
+    for port, (direction, width) in module_ports(netlist, "park_core").items():
+        bits = [port] if width == 1 else [f"{port}[{i}]" for i in range(width)]
+        missing = [b for b in bits if b not in counts]
+        if missing:
+            raise SystemExit(f"{cfg.name}: no toggle count of park_core/{missing[0]} in the SAIF")
+        toggles = sum(counts[b] for b in bits)
+        rows.append({"config": cfg.name, "workload": "stream", "port": port, "direction": direction,
+                     "width": width, "toggles": toggles, "transforms_in_window": transforms,
+                     "toggles_per_transform": fmt(toggles / transforms, 2)})
+    return rows
+
+
+def energy_part_rows(cfg: Config, period_ps: int, workload: str, parts: dict[str, dict],
+                     areas: dict[str, dict], power: dict) -> list[dict]:
+    """Power of every part of dc_power.tcl and of the clock net (uW) and, in
+    the stream, energy per transform (pJ).  The parts must add up to
+    report_power's total of the same workload within PARTS_TOLERANCE."""
+    dynamic = sum(p["internal_uw"] + p["switching_uw"] for p in parts.values())
+    leakage = sum(p["leakage_uw"] for p in parts.values())
+    for what, got, want in (("dynamic", dynamic, power["dynamic_uw"]), ("leakage", leakage, power["leakage_uw"])):
+        if abs(got - want) > PARTS_TOLERANCE * want:
+            raise SystemExit(f"{cfg.name} {workload}: the parts' {what} power {got:.1f} uW differs from "
+                             f"report_power's {want:.1f} uW")
+    total = power["total_uw"] + power["clock_net_switching_uw"]
+    pj = period_ps / 1000 * cfg.ii / 1000 if workload == "stream" else None
+    rows = []
+    entries = [(name, p["kind"], p["cells"], areas[name]["area_um2"], p["internal_uw"], p["switching_uw"],
+                p["leakage_uw"]) for name, p in parts.items()]
+    entries.append(("clock_net", "clock net", 0, 0.0, 0.0, power["clock_net_switching_uw"], 0.0))
+    for name, kind, cells, area, internal, switching, leak in entries:
+        part_total = internal + switching + leak
+        rows.append({"config": cfg.name, "workload": workload, "part": name, "kind": kind, "cells": cells,
+                     "area_um2": fmt(area, 2), "est_internal_uw": fmt(internal, 3),
+                     "est_switching_uw": fmt(switching, 3), "est_leakage_uw": fmt(leak, 3),
+                     "est_total_uw": fmt(part_total, 3),
+                     "est_energy_per_transform_pj": fmt(part_total * pj, 3) if pj else "",
+                     "est_share_pct": fmt(100 * part_total / total, 1)})
+    return rows
+
+
 def datapath_input_rows(cfg: Config, netlist: str, block: dict, saif: str, transforms: int) -> list[dict]:
     """Toggles per transform of every input port of the datapath block in the
     stream window, counted from the SAIF (measured)."""
@@ -496,6 +593,8 @@ class ConfigResult:
     blocks: list[dict]
     block_energy: list[dict]
     datapath_inputs: list[dict]
+    port_toggles: list[dict]
+    energy_parts: list[dict]
     meta: dict
 
 
@@ -514,22 +613,33 @@ def analyse(cfg: Config, period_ps: int, reports: Path, windows: dict[str, Workl
         rows.append(power_row(cfg, period_ps, "vectorless", f"DC vectorless, this netlist reloaded, "
                               f"analysis effort {effort}", {**parse_power(read(report)), **vectorless_nets},
                               basis=VECTORLESS_BASIS + "; total = DC total + clock-net switching"))
-    hier = {}
+    hier, parts = {}, []
+    areas = parse_parts(read("parts"))
     for name, window in windows.items():
         power = {**parse_power(read(f"power_{name}")),
                  **input_net_power(parse_net_power(read(f"input_nets_{name}")), clocks)}
         rows.append(power_row(cfg, period_ps, name, f"SAIF of SDF-annotated gate-level simulation: "
                               f"{window.source}", power, window, parse_saif_coverage(read(f"saif_{name}"))))
         hier[name] = parse_power_hier(read(f"power_hier_{name}"))
-    datapath = next(h for h in hier["stream"] if h["depth"] == 1 and h["design"].startswith(DATAPATH_DESIGN))
+        parts += energy_part_rows(cfg, period_ps, name, parse_parts_power(read(f"parts_{name}")), areas, power)
+    # The rotator cores have no datapath: synthesis removes every cell of u_dp.
+    datapath = next((h for h in hier["stream"] if h["depth"] == 1 and h["design"].startswith(DATAPATH_DESIGN)),
+                    None)
+    if (datapath is not None) != cfg.has_datapath:
+        raise SystemExit(f"{cfg.name}: datapath block {'found' if datapath else 'missing'} in the power "
+                         "hierarchy, against the architecture")
     netlist = glslib.netlist_files(cfg, period_ps)["v"].read_text()
+    saif = saif_path(cfg, "stream").read_text()
     return ConfigResult(
         power=rows,
         blocks=[b for name in windows for b in block_rows(cfg, name, hier[name])],
         block_energy=block_energy_rows(cfg, period_ps, hier["stream"], hier["duty"]),
-        datapath_inputs=datapath_input_rows(cfg, netlist, datapath, saif_path(cfg, "stream").read_text(),
-                                            windows["stream"].transforms),
-        meta={"clock_nets": clocks, "wire_load": parse_wire_load(read("wire_load"))})
+        datapath_inputs=(datapath_input_rows(cfg, netlist, datapath, saif, windows["stream"].transforms)
+                         if datapath else []),
+        port_toggles=port_toggle_rows(cfg, netlist, saif, windows["stream"].transforms),
+        energy_parts=parts,
+        meta={"clock_nets": clocks, "wire_load": parse_wire_load(read("wire_load")),
+              "parts": areas})
 
 
 # --------------------------------------------------------------------------
@@ -547,7 +657,7 @@ def run_config(cfg: Config, period_ps: int, simv: Path, stream_n: int, duty_tick
     windows = {"stream": stream_workload(cfg, stream_n, rtl["stream"]),
                "duty": duty_window(cfg, duty_ticks, duty, rtl["duty"], cycles, provenance)}
     power_dir(cfg).mkdir(parents=True, exist_ok=True)
-    sims = {name: pool.submit(glsim.run_timing, cfg, simv, w.commands, period_ps,
+    sims = {name: pool.submit(glsim.with_license_retry, glsim.run_timing, cfg, simv, w.commands, period_ps,
                               saif=glsim.SaifWindow(saif_path(cfg, name), w.first_edge, w.stop_edge))
             for name, w in windows.items()}
     checks = {}
@@ -562,7 +672,8 @@ def run_config(cfg: Config, period_ps: int, simv: Path, stream_n: int, duty_tick
                         "transactions": check.report.accepted,
                         "operational_timing_violations": len(operational),
                         "violations_at_reset_edges": len(at_reset)}
-    reports = dc_power(cfg, period_ps, list(windows))
+    # Through the pool, so that simulators and dc_shell together stay within --jobs.
+    reports = pool.submit(dc_power, cfg, period_ps, list(windows)).result()
     result = analyse(cfg, period_ps, reports, windows)
     for name in REPORTS:
         out = glslib.RESULTS / "raw" / cfg.name / f"{name}.rpt"
@@ -595,7 +706,10 @@ def record(configs: list[Config], period_ps: int, stream_n: int, duty_ticks: int
         "stream_transforms": stream_n, "duty_ticks": duty_ticks,
         "duty_tick_cycles": tick_cycles(period_ps),
         "seeds": {"unit_disk": glslib.seeds()["unit_disk"]},
-        "parameter_sets": {cfg.name: cfg.defines for cfg in configs},
+        "parameter_sets": {cfg.name: {**cfg.defines, "HOLD_COEF": cfg.hold_coef} for cfg in configs},
+        "parts": "dc_power.tcl: every leaf cell in one part; logic parts by the cones of "
+                 "syn/dc_synth.tcl taken in the order multipliers, datapath_sums, result_logic, "
+                 "input_logic, rotation_logic, other_logic; flip-flops by name",
         "configs": meta,
     }
 
@@ -603,8 +717,8 @@ def record(configs: list[Config], period_ps: int, stream_n: int, duty_ticks: int
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("configs", nargs="*", help="configuration names (default: manifest defaults)")
-    parser.add_argument("--jobs", type=int, default=12, help="concurrent simulator runs")
+    parser.add_argument("configs", nargs="*", help="configuration names (default: glslib.TRACK_CONFIGS)")
+    parser.add_argument("--jobs", type=int, default=8, help="concurrent simulator and Design Compiler runs")
     parser.add_argument("--stream-transforms", type=int, default=STREAM_TRANSFORMS)
     parser.add_argument("--duty-ticks", type=int, default=DUTY_TICKS)
     args = parser.parse_args()
@@ -620,7 +734,9 @@ def main() -> None:
     tables = {"power.csv": rows,
               "power_blocks.csv": [b for cfg in configs for b in done[cfg].blocks],
               "block_energy.csv": [b for cfg in configs for b in done[cfg].block_energy],
-              "datapath_inputs.csv": [d for cfg in configs for d in done[cfg].datapath_inputs]}
+              "datapath_inputs.csv": [d for cfg in configs for d in done[cfg].datapath_inputs],
+              "port_toggles.csv": [d for cfg in configs for d in done[cfg].port_toggles],
+              "energy_parts.csv": [d for cfg in configs for d in done[cfg].energy_parts]}
     for name, table in tables.items():
         glslib.write_csv(glslib.RESULTS / name, table)
     outputs = [glslib.RESULTS / n for n in (*tables, "power_record.json")]
