@@ -695,7 +695,7 @@ def fig_answer(fx: FigCtx, size):
     a2 = fig.add_axes((7.75 / W, 0.85 / H, 4.3 / W, (H - 1.3) / H))
     cfgs = list(DEFAULTS)[::-1]
     yy = np.arange(len(cfgs))
-    for ax, col_name, title in ((a1, "latency_ns", "One feedback loop: latency"),
+    for ax, col_name, title in ((a1, "latency_ns", "Latency of one transform"),
                                 (a2, "time_per_transform_ns", "A stream: time per transform")):
         vals = [float(fx.v(c, col_name)) for c in cfgs]
         for y, c, v in zip(yy, cfgs, vals):

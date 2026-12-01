@@ -2173,13 +2173,13 @@
     "rq2.answer"
    ],
    "basis": {
-    "rq2.answer": "faster sustained throughput benefits a stream of independent vectors, not a single feedback loop; the loop gains from lower latency, which lut256 has",
+    "rq2.answer": "faster sustained throughput benefits a stream of independent vectors, not a single feedback loop; at the robot's control rate neither II nor latency limits the loop",
     "rq1.brief_order": "order lut < fold < pipe in area",
     "ans.throughput": "the pipelined core sustains more than ten times the folded core's rate",
     "ans.conditions": "leaves the core idle almost all the time"
    },
-   "notes_en": "Our answer. At equal accuracy the table is the cheapest of the brief's three engines, the folded CORDIC close behind, the pipelined CORDIC the largest. A lower initiation interval helps a stream of independent vectors: the pipelined core sustains ⟦15.0 times‖ans.throughput:ratio|t1⟧ the folded core's rate. It does not help one feedback loop, which waits for two latencies per tick; there the table's ⟦4‖rq2.answer:best_cycles|int⟧ cycles count. At a ⟦10 kilohertz‖ans.conditions:rate_khz|khz⟧ tick every core idles ⟦99.6 percent‖ans.conditions:idle|pct1⟧ of the time or more.",
-   "notes_zh": "所以我們的答案：相同精度下，題目的三種引擎裡查表最便宜，摺疊式 CORDIC 緊跟在後，管線化 CORDIC 最大。較低的啟動間隔幫助一串獨立的向量：管線化核心的速率是摺疊式的 ⟦15.0 倍‖ans.throughput:ratio|t1⟧。它幫不了單一回授迴路，因為每個控制週期要等兩次延遲；那裡重要的是查表只有 ⟦4‖rq2.answer:best_cycles|int⟧ 個週期。而且在 ⟦10 千赫‖ans.conditions:rate_khz|khz⟧的控制頻率下，每個核心至少有 ⟦百分之 99.6‖ans.conditions:idle|pct1⟧ 的時間都閒著。",
+   "notes_en": "At equal accuracy the table is the cheapest of the brief's three engines, the folded CORDIC close behind, the pipelined CORDIC the largest. A lower II helps a stream of independent vectors: the pipelined core sustains ⟦15.0 times‖ans.throughput:ratio|t1⟧ the folded core's rate. One feedback loop cannot use it: it waits for two dependent transforms per tick. Even latency does not matter here: every core tracks the same, and the slowest would limit the loop only at ⟦278 times‖rq2.answer:factor|t0⟧ the robot's rate.",
+   "notes_zh": "所以我們的答案：相同精度下，題目的三種引擎裡查表最便宜，摺疊式 CORDIC 緊跟在後，管線化 CORDIC 最大。較低的啟動間隔幫助一串獨立的向量：管線化核心的速率是摺疊式的 ⟦15.0 倍‖ans.throughput:ratio|t1⟧。它幫不了單一回授迴路，因為每個控制週期都要等兩次前後相依的轉換。這種迴路唯一用得到的是延遲，但在這裡連延遲都不重要：每個核心的追蹤都一樣，最慢的核心也要到機器人速率的 ⟦278 倍‖rq2.answer:factor|t0⟧才會開始限制迴路。",
    "shapes": [
     {
      "kind": "title",
@@ -2199,7 +2199,7 @@
        "space_before": 0.0,
        "runs": [
         {
-         "text": "Our answer: a lower II helps a stream of independent vectors; the feedback loop needs low latency",
+         "text": "Our answer: a lower II helps a stream of vectors; at the robot's rate neither II nor latency limits the loop",
          "size": 28,
          "bold": true,
          "color": "191919"
@@ -2252,7 +2252,7 @@
        "space_before": 6,
        "runs": [
         {
-         "text": "Stream: pipe14 sustains ⟦15.0 times‖ans.throughput:ratio|t1⟧ the rate of fold14; in the loop their traces are identical",
+         "text": "Stream: pipe14 sustains ⟦15.0 times‖ans.throughput:ratio|t1⟧ fold14's rate; in the loop their traces are identical",
          "size": 20,
          "bold": false,
          "color": "191919"
@@ -2264,7 +2264,7 @@
        "space_before": 6,
        "runs": [
         {
-         "text": "Loop latency per transform: lut256 ⟦7.0 ns‖rq2.answer:best_ns|ns1⟧, the others ⟦29.6 ns‖rq2.answer:others_min|ns1⟧ to ⟦32.4 ns‖rq2.answer:others_max|ns1⟧",
+         "text": "Loop: the slowest core limits it only at ⟦278 times‖rq2.answer:factor|t0⟧ the robot's rate (⟦100 MHz‖rq2.answer:mhz|mhz⟧ clock assumed)",
          "size": 20,
          "bold": false,
          "color": "191919"

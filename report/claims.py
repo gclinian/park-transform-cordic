@@ -813,23 +813,47 @@ def _tick(ctx):
                          "stream_fold": ctx.cv(WORKLOAD, f, "joints_per_tick_streamed")}
 
 
+ROBOT_CORES_FILE = "results/robot/cores.csv"
+
+
 @claim("rq2.answer", "rq2", DERIVED, "derived_syn",
-       [DESIGNS + ": cyc_latency_cycles, latency_ns, syn_ach_period_ns, default_design"],
-       "faster sustained throughput benefits a stream of independent vectors, not a single feedback loop; "
-       "the loop gains from lower latency, which lut256 has among the default designs beyond the period variation")
+       [DESIGNS + ": cyc_latency_cycles, latency_ns, syn_ach_period_ns, default_design",
+        WORKLOAD + ": config, clock_kind, clock_mhz, max_control_rate_khz",
+        "params/robot.json: timing.sample_rate_hz",
+        ROBOT_CORES_FILE + ": dev_float_theta_peak_deg, tracking_peak_deg",
+        PAIRS_FILE + ": closed_loop_values_identical"],
+       "faster sustained throughput benefits a stream of independent vectors, not a single feedback loop; at the "
+       "robot's control rate neither II nor latency limits the loop")
 def _answer(ctx):
     lat = {c: ctx.v(c, "latency_ns") for c in DEFAULTS_ORDER}
     best = min(lat, key=lambda c: float(lat[c]))
     others = [lat[c] for c in DEFAULTS_ORDER if c != best]
-    holds = best == "lut256" and all(not is_tie(lat[best], o, ctx.th.period_pct) for o in others)
+    rows = [_workload(ctx, c, "assumed") for c in DEFAULTS_ORDER]
+    slow = min(rows, key=lambda r: float(r["max_control_rate_khz"]))
+    slowest = [r["config"] for r in rows if r["max_control_rate_khz"] == slow["max_control_rate_khz"]]
+    max_rate = ctx.cv(WORKLOAD, slow, "max_control_rate_khz")
+    mhz = ctx.cv(WORKLOAD, slow, "clock_mhz")
+    rate = ctx.jv("params/robot.json", "timing.sample_rate_hz") / 1000
+    factor = max_rate / rate
+    cores = ctx.csv(ROBOT_CORES_FILE)
+    dev = max(float(r["dev_float_theta_peak_deg"]) for r in cores)
+    track = min(float(r["tracking_peak_deg"]) for r in cores)
+    pairs_same = all(_pair(ctx, a, b)["closed_loop_values_identical"] == "yes" for a, b in PAIRS_SCHEDULE)
+    holds = (best == "lut256" and all(not is_tie(lat[best], o, ctx.th.period_pct) for o in others)
+             and pairs_same and factor > 100 and dev < track / 100)
     text = (f"So a lower II (faster sustained throughput) benefits a stream of independent vectors and does not "
-            f"benefit a single feedback loop, which pays two latencies per update. Lower latency is what the loop "
-            f"can use: lut256 needs {ctx.s(best, 'cyc_latency_cycles', 'cycles')} per transform, "
-            f"{ns(lat[best], 1)} at its achieved clock, against {ns(min(others, key=float), 1)} to "
-            f"{ns(max(others, key=float), 1)} for the other default designs; at the robot's tick rate even the "
-            f"slowest of them leaves the core idle almost all the time (rq2.tick).")
+            f"benefit a single feedback loop, which waits for two dependent transforms per update. Latency is the "
+            f"only cycle property such a loop could use, and at this robot's {num(rate, 'g', 'kHz')} control rate it "
+            f"does not limit the loop either: the slowest default designs ({names(slowest)}, "
+            f"{ctx.cs(WORKLOAD, slow, 'joint_update_cycles', 'cycles')} per update) would start to limit it only "
+            f"above {num(max_rate, ',.0f', 'kHz')} at an assumed {num(mhz, 'g', 'MHz')} clock, {times(factor, 0)} "
+            f"times the robot's rate, and every core tracks the lift like the float64 run (robot.tracking). Of the "
+            f"default designs lut256 has the shortest latency, {ctx.s(best, 'cyc_latency_cycles', 'cycles')} per "
+            f"transform or {ns(lat[best], 1)} at its achieved clock against {ns(min(others, key=float), 1)} to "
+            f"{ns(max(others, key=float), 1)}; that lead would count only in a loop far faster than this one.")
     return holds, text, {"best": best, "best_cycles": ctx.v(best, "cyc_latency_cycles"), "best_ns": lat[best],
                          "others_min": min(others, key=float), "others_max": max(others, key=float),
+                         "max_rate_khz": max_rate, "mhz": mhz, "factor": factor, "rate_khz": rate,
                          **{f"lat_{c}": lat[c] for c in DEFAULTS_ORDER}}
 
 

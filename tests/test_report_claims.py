@@ -198,6 +198,8 @@ DOCTOR = {
     "rq2.tick": C("results/cycle/workload.csv", {"config": "pipe14", "clock_kind": "achieved"},
                   "joints_per_tick_sequential", "1000"),
     "rq2.answer": C(D, cfg("lut256"), "latency_ns", "40.000"),
+    "rq2.answer#rate": C("results/cycle/workload.csv", {"config": "fold14", "clock_kind": "assumed"},
+                         "max_control_rate_khz", "500.0"),
     "tech.folding": C(D, cfg("pipe14"), "syn_common_area_um2", "1000.00"),
     "tech.scaling": C(D, cfg("fold16"), "syn_common_area_um2", "25000.00"),
     "tech.unfold_folded": C(D, cfg("fold14"), "time_per_transform_ns", "10.000"),
@@ -209,6 +211,8 @@ DOCTOR = {
                          "contract_bits_beyond_knee", "-1"),
     "lim.ties": CM("results/synth/variation.csv", ({"quantity": "area_um2"}, "threshold_pct", "0.0"),
                    ({"quantity": "period_ns"}, "threshold_pct", "0.0")),
+    "lim.ties#rerun": C("results/synth/rerun_check.csv", cfg("lut256"), "same", "no"),
+    "lim.ties#x0": T("rtl/gen/park_const_pkg.sv", "24'sd25470", "24'sd2547003; // 25470"),
     "lim.ladder": CM(D, *[({"config": c}, k, v) for c, lo in
                           (("lut256", "1.0"), ("fold14", "2.0"), ("pipe14", "3.0"), ("rfold14", "4.0"),
                            ("rpipe14", "5.0"))
@@ -219,6 +223,7 @@ DOCTOR = {
     "ans.fold_price": C(D, cfg("fold14"), "time_per_transform_ns", "5.000"),
     "ans.throughput": C(PAIRS, {"config_a": "fold14", "config_b": "pipe14"}, "closed_loop_stamps_identical", "no"),
     "ans.conditions": C(D, cfg("pipe16"), "syn_common_met", "no"),
+    "ans.conditions#rerun": C("results/synth/rerun_check.csv", cfg("lut256"), "same", "no"),
     "arch.registers": C("docs/figures/register_bits.csv", cfg("rpipe14"), "alignment_b", "10"),
     "arch.motivation": C(D, cfg("pipe14"), "syn_common_area_multipliers_um2", "30000.00"),
     "arch.hold_motivation": C("results/gls/hold_prediction.csv", {"revision": "this", "key": "coef_toggles"},

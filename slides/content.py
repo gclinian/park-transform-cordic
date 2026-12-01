@@ -321,30 +321,30 @@ SLIDES = [
     ),
     SlideText(
         "answer", 37, "wide",
-        "Our answer: a lower II helps a stream of independent vectors; the feedback loop needs low latency",
+        "Our answer: a lower II helps a stream of vectors; at the robot's rate neither II nor latency limits the loop",
         lines=["Cost at the target: {rq1.brief_order:lut_name|name} {rq1.brief_order:lut|area}, folded CORDIC "
                "from {rq1.brief_order:fold_min|area}, {rq1.brief_order:pipe_name|name} {rq1.brief_order:pipe|area}",
-               "Stream: pipe14 sustains {ans.throughput:ratio|t1} the rate of fold14; in the loop their traces are "
+               "Stream: pipe14 sustains {ans.throughput:ratio|t1} fold14's rate; in the loop their traces are "
                "identical",
-               "Loop latency per transform: lut256 {rq2.answer:best_ns|ns1}, the others "
-               "{rq2.answer:others_min|ns1} to {rq2.answer:others_max|ns1}"],
+               "Loop: the slowest core limits it only at {rq2.answer:factor|t0} the robot's rate "
+               "({rq2.answer:mhz|mhz} clock assumed)"],
         figure="answer",
         basis={"rq2.answer": "faster sustained throughput benefits a stream of independent vectors, not a single "
-                             "feedback loop; the loop gains from lower latency, which lut256 has",
+                             "feedback loop; at the robot's control rate neither II nor latency limits the loop",
                "rq1.brief_order": "order lut < fold < pipe in area",
                "ans.throughput": "the pipelined core sustains more than ten times the folded core's rate",
                "ans.conditions": "leaves the core idle almost all the time"},
-        notes_en="Our answer. At equal accuracy the table is the cheapest of the brief's three engines, the "
-                 "folded CORDIC close behind, the pipelined CORDIC the largest. A lower initiation interval helps a "
-                 "stream of independent vectors: the pipelined core sustains {ans.throughput:ratio|t1} the folded "
-                 "core's rate. It does not help one feedback loop, which waits for two latencies per tick; there the "
-                 "table's {rq2.answer:best_cycles|int} cycles count. At a {ans.conditions:rate_khz|khz} tick every "
-                 "core idles {ans.conditions:idle|pct1} of the time or more.",
+        notes_en="At equal accuracy the table is the cheapest of the brief's three engines, the folded CORDIC "
+                 "close behind, the pipelined CORDIC the largest. A lower II helps a stream of independent vectors: "
+                 "the pipelined core sustains {ans.throughput:ratio|t1} the folded core's rate. One feedback loop "
+                 "cannot use it: it waits for two dependent transforms per tick. Even latency does not matter here: "
+                 "every core tracks the same, and the slowest would limit the loop only at {rq2.answer:factor|t0} "
+                 "the robot's rate.",
         notes_zh="所以我們的答案：相同精度下，題目的三種引擎裡查表最便宜，摺疊式 CORDIC 緊跟在後，管線化 CORDIC "
                  "最大。較低的啟動間隔幫助一串獨立的向量：管線化核心的速率是摺疊式的 {ans.throughput:ratio|t1}。"
-                 "它幫不了單一回授迴路，因為每個控制週期要等兩次延遲；那裡重要的是查表只有 "
-                 "{rq2.answer:best_cycles|int} 個週期。而且在 {ans.conditions:rate_khz|khz}的控制頻率下，每個核心"
-                 "至少有 {ans.conditions:idle|pct1} 的時間都閒著。",
+                 "它幫不了單一回授迴路，因為每個控制週期都要等兩次前後相依的轉換。這種迴路唯一用得到的是延遲，"
+                 "但在這裡連延遲都不重要：每個核心的追蹤都一樣，最慢的核心也要到機器人速率的 "
+                 "{rq2.answer:factor|t0}才會開始限制迴路。",
     ),
     SlideText(
         "comparison", 33, "wide",

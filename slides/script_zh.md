@@ -1,6 +1,6 @@
 # 講稿（草稿，繁體中文）
 
-**這是草稿，請同學改寫成自己的說法。** 本檔由 `make slides` 從 `slides/content.py` 產生；所有數字都由 `report/claims.py` 從量測結果計算而來，與英文講稿使用同一組數字（每個數字的來源見 `slides/numbers.csv`）。以每分鐘約 240 個音節估計，唸完約需 9:16；各頁時間預算合計 9:15，課程上限為 10:00。方括號內是需要團隊自行填寫的地方。
+**這是草稿，請同學改寫成自己的說法。** 本檔由 `make slides` 從 `slides/content.py` 產生；所有數字都由 `report/claims.py` 從量測結果計算而來，與英文講稿使用同一組數字（每個數字的來源見 `slides/numbers.csv`）。以每分鐘約 240 個音節估計，唸完約需 9:20；各頁時間預算合計 9:15，課程上限為 10:00。方括號內是需要團隊自行填寫的地方。
 
 ## 第 1 頁：Table, folded or pipelined CORDIC: what a robot-joint Park transform costs in hardware
 
@@ -80,11 +80,11 @@ N = 14 時比較摺疊和管線化。摺疊式核心只用 0.52 倍的面積，�
 
 RTL 在迴路裡：馬達和手臂是模擬的，每一次正向和反向轉換都由核心的模擬算出來。手臂抬到 45 度再放回來。每個核心的追蹤都和浮點數版本一樣，均方根誤差 0.164 度；任何核心和它的偏差都不超過 39 微度。而且摺疊式和管線化核心的軌跡完全相同：每個控制週期都要等正轉換的結果，反轉換才能開始，所以請求從不重疊，II 根本顯現不出來。
 
-## 第 14 頁：Our answer: a lower II helps a stream of independent vectors; the feedback loop needs low latency
+## 第 14 頁：Our answer: a lower II helps a stream of vectors; at the robot's rate neither II nor latency limits the loop
 
-*時間預算 37 秒；本段約 38 秒。數字來源：ans.conditions, ans.fold_price, ans.throughput, rq1.brief_order, rq2.answer。*
+*時間預算 37 秒；本段約 42 秒。數字來源：ans.conditions, ans.fold_price, ans.throughput, rq1.brief_order, rq2.answer。*
 
-所以我們的答案：相同精度下，題目的三種引擎裡查表最便宜，摺疊式 CORDIC 緊跟在後，管線化 CORDIC 最大。較低的啟動間隔幫助一串獨立的向量：管線化核心的速率是摺疊式的 15.0 倍。它幫不了單一回授迴路，因為每個控制週期要等兩次延遲；那裡重要的是查表只有 4 個週期。而且在 10 千赫的控制頻率下，每個核心至少有 百分之 99.6 的時間都閒著。
+所以我們的答案：相同精度下，題目的三種引擎裡查表最便宜，摺疊式 CORDIC 緊跟在後，管線化 CORDIC 最大。較低的啟動間隔幫助一串獨立的向量：管線化核心的速率是摺疊式的 15.0 倍。它幫不了單一回授迴路，因為每個控制週期都要等兩次前後相依的轉換。這種迴路唯一用得到的是延遲，但在這裡連延遲都不重要：每個核心的追蹤都一樣，最慢的核心也要到機器人速率的 278 倍才會開始限制迴路。
 
 ## 第 15 頁：Folding trades area for throughput here as in the published architectures
 
