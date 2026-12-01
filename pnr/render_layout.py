@@ -191,13 +191,27 @@ def closing_clock(achieved: dict, ext: dict) -> str:
         else "no closing ladder period"
 
 
-def annotation(row: dict, clock: str) -> list[str]:
+def signoff_note(achieved: dict, ext: dict, short: bool = False) -> str:
+    """What 'closes at' means: the sign-off that decided it and the margin
+    IC Compiler optimised with (achieved_clock.csv, the ext's campaign)."""
+    a = achieved.get((ext["run"].split("/")[0], ext["config"]), {})
+    margin = a.get("impl_margin_ns", "")
+    if short:
+        return (f"post-route sign-off ss0p95v125c / ff1p16vn40c, "
+                f"IC Compiler margin {float(margin):.2f} ns" if margin else "post-route sign-off")
+    return ("closes at = the fastest 100 ps clock step whose layout meets post-route sign-off: PrimeTime setup and "
+            "design rules on ss0p95v125c/Cmax,\nhold on ff1p16vn40c/Cmin, zero routing DRC and LVS errors"
+            + (f"; IC Compiler optimised with a {float(margin):.2f} ns setup margin over sign-off." if margin else "."))
+
+
+def annotation(row: dict, clock: str, note: str = "") -> list[str]:
     return [
         f"cell area {float(row['area_std_cells_um2']) / 1000:.1f}k µm², "
         f"core {float(row['core_area_um2']) / 1000:.1f}k µm²",
         f"{int(row['total_cells']):,} cells, {int(row['ff_count']):,} flip-flops, "
         f"util. {float(row['placement_util_pct']):.0f} %",
         f"{clock} (routed here at {float(row['period_constraint_ns']):.1f} ns)",
+        *([note] if note else []),
     ]
 
 
@@ -210,13 +224,13 @@ def short_annotation(row: dict, clock: str) -> list[str]:
     ]
 
 
-def scale_bar(fig, ax, length_um: float, label: str, scale: float = SCALE_PX_PER_UM) -> None:
-    """Scale bar under ax, in figure pixels, length_um long."""
+def scale_bar(fig, ax, length_um: float, label: str, scale: float = SCALE_PX_PER_UM, y_px: float = 38) -> None:
+    """Scale bar under ax, in figure pixels, length_um long, y_px above the bottom edge."""
     fig_w, fig_h = fig.get_size_inches() * DPI
     bbox = ax.get_position()
     px = length_um * scale
     x_left = bbox.x0
-    y = 38 / fig_h
+    y = y_px / fig_h
     # butt caps: the default projecting caps would add half the line width at each end
     fig.add_artist(plt.Line2D([x_left, x_left + px / fig_w], [y, y], color=TEXT, lw=3,
                               solid_capstyle="butt", transform=fig.transFigure))
@@ -259,6 +273,7 @@ def add_axes_px(fig, box, W, H):
 
 
 COMBINED_GAP_PX = 40.0
+FOOTNOTE_PX = 44.0             # layout_all.png: two caption lines under the legend
 COMBINED_MIN_COL_PX = 205.0    # a column holds the caption lines of short_annotation
 
 
@@ -297,6 +312,10 @@ def render_combined(exts: list[dict], summary: dict, achieved: dict, out: Path, 
     extra = COMBINED_WIDTH_PX - W
     new_boxes = [(x + extra / 2, y, w, h) for (x, y, w, h) in new_boxes]
     W = COMBINED_WIDTH_PX
+    # room under the legend for the two-line note on what 'closes at' means
+    foot = FOOTNOTE_PX if mode == "blocks" else 0
+    H += foot
+    new_boxes = [(x, y + foot, w, h) for (x, y, w, h) in new_boxes]
     fig = plt.figure(figsize=(W / DPI, H / DPI), dpi=DPI, facecolor=SURFACE)
     vmax = None
     if mode == "routing":
@@ -324,7 +343,7 @@ def render_combined(exts: list[dict], summary: dict, achieved: dict, out: Path, 
     if mode == "blocks":
         handles = legend_handles(set().union(*(present_classes(e) for e in exts)))
         fig.legend(handles=handles, loc="lower right", ncol=3, frameon=False, fontsize=12.5,
-                   bbox_to_anchor=(1 - MARGIN_PX["right"] / W, 2 / H), handlelength=1.2,
+                   bbox_to_anchor=(1 - MARGIN_PX["right"] / W, (2 + foot) / H), handlelength=1.2,
                    columnspacing=1.2)
     else:
         sm = plt.cm.ScalarMappable(cmap="Blues", norm=plt.Normalize(0, vmax))
@@ -334,7 +353,10 @@ def render_combined(exts: list[dict], summary: dict, achieved: dict, out: Path, 
                      f"scale capped at the {DENSITY_CAP_PERCENTILE:g}th percentile of the bins", fontsize=12)
         cb.ax.tick_params(labelsize=11)
     bar = scale_bar_um(scale)
-    scale_bar(fig, fig.axes[0], bar, f"{bar:g} µm", scale)
+    scale_bar(fig, fig.axes[0], bar, f"{bar:g} µm", scale, y_px=38 + foot)
+    if foot:
+        fig.text(MARGIN_PX["left"] / W, 6 / H, signoff_note(achieved, exts[0]), ha="left", va="bottom",
+                 fontsize=11.5, color=TEXT_2, family=FONT, linespacing=1.4)
     fig.savefig(out, dpi=DPI, facecolor=SURFACE, metadata={"Software": None})
     plt.close(fig)
     return scale
@@ -355,8 +377,8 @@ def render_single(ext: dict, summary: dict, achieved: dict, out: Path) -> None:
     row = summary_row(summary, ext)
     fig.text(0.5, (H - 18) / H, f"{ext['config']} at {float(ext['period_ns']):.1f} ns", ha="center",
              va="top", fontsize=20, fontweight="bold", color=TEXT, family=FONT)
-    for k, line in enumerate(annotation(row, closing_clock(achieved, ext))):
-        fig.text(0.5, (H - 52 - 19 * k) / H, line, ha="center", va="top", fontsize=12.5,
+    for k, line in enumerate(annotation(row, closing_clock(achieved, ext), signoff_note(achieved, ext, short=True))):
+        fig.text(0.5, (H - 48 - 18 * k) / H, line, ha="center", va="top", fontsize=12.5 if k < 3 else 11,
                  color=TEXT_2, family=FONT)
     fig.legend(handles=legend_handles(present_classes(ext)), loc="lower center", ncol=2, frameon=False,
                fontsize=11.5, bbox_to_anchor=(0.5, 50 / H), handlelength=1.2)

@@ -1378,7 +1378,9 @@ def main() -> None:
           "core area); short ticks on the die edge are the I/O pins. `layout_all.png` and "
           "`layout_all_routing.png` draw all five dies at one scale, each single-design image at 2.6 pixels "
           "per um; every image has a scale bar. Captions give each design's post-route cell and core area "
-          "(`pnr_summary.csv`) and the period it closes at (`achieved_clock.csv`, campaign `ladder`). "
+          "(`pnr_summary.csv`) and the period it closes at (`achieved_clock.csv`, campaign `ladder`); a note under "
+          "`layout_all.png` (and a caption line of each single image) says what closing means: post-route "
+          "sign-off on ss0p95v125c and ff1p16vn40c, with IC Compiler optimising to a setup margin over it. "
           "`layout_all_routing.png` shows routed signal wire length per 2 um x 2 um bin (all metal layers, from "
           "the DEF); its colour scale ends at the 99.5th percentile of the bins. Drawing data: "
           "`placement/<config>_<period>ps.json.gz` (cell rectangles, block, pins, wire density; the DEF itself "
@@ -1409,10 +1411,11 @@ def main() -> None:
           "with transactions in flight; those are flushed by the reset by design (`flushed_by_reset`), so "
           "accepted = delivered + flushed.")
         w("")
-        w(table(["Config", "Period (ns)", "SDF corner", "Scenario", "Accepted", "Delivered", "Flushed by reset",
-                 "Mismatches", "Lost / stale", "Latency (cycles)", "Timing-check violations", "SDF annotated",
-                 "Result"],
-                [[g["config"], g["period_constraint_ns"], g.get("sdf_corner", ""), g["scenario"],
+        w(table(["Config", "Period (ns)", "Layout", "SDF corner", "Scenario", "Accepted", "Delivered",
+                 "Flushed by reset", "Mismatches", "Lost / stale", "Latency (cycles)", "Timing-check violations",
+                 "SDF annotated", "Result"],
+                [[g["config"], g["period_constraint_ns"], g.get("run_role", ""), g.get("sdf_corner", ""),
+                  g["scenario"],
                   g.get("accepted", ""), g.get("delivered", ""), g.get("flushed_by_reset", ""),
                   g.get("mismatches", ""), f"{g.get('lost', '')} / {g.get('stale', '')}",
                   g.get("latency_cycles", ""), g.get("timing_check_violations", ""), g.get("sdf_annotated", ""),

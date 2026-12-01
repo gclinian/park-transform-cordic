@@ -52,8 +52,9 @@ Works from the committed files alone (no build/ directory needed):
                each extract belongs to a met run of the summary at the common
                period and holds exactly that run's cell count
   5. gls       when gls.csv exists: every post-route simulation passed and
-               every figure run was simulated with both scenarios on both SDF
-               corners
+               every figure run and every achieved-period run of campaign
+               ladder was simulated at its own period with both scenarios on
+               both SDF corners
   6. scrub     no committed text under results/pnr/ names a site path, host,
                user or license server
 
@@ -421,17 +422,26 @@ def check_gls() -> None:
                     "protocol_errors", "timing_check_violations", "sdf_other_errors"):
             if r.get(col, "0") not in ("0", ""):
                 fail(f"gls {r['config']} {r['scenario']}: {col} = {r[col]}")
-    figs = {(layout.read_json_gz(p)["config"]) for p in (RESULTS_DIR / "placement").glob("*.json.gz")}
-    # every figure run, both SDF corners (slow: max delays, fast: min delays), both scenarios
+    # every figure run (common period) and every achieved-period run of
+    # campaign ladder, at its own period, on both SDF corners (slow: max
+    # delays, fast: min delays), with both scenarios
+    targets = {(e["config"], e["period_ns"]) for e in
+               (layout.read_json_gz(p) for p in (RESULTS_DIR / "placement").glob("*.json.gz"))}
+    ach = RESULTS_DIR / "achieved_clock.csv"
+    if ach.exists():
+        targets |= {(a["config"], a["achieved_period_ns"]) for a in parse_pnr.read_csv(ach)
+                    if a["campaign"] == "ladder" and a["achieved_period_ns"]}
     simulated = {}
     for r in rows:
-        if r["ok"] == "yes":
-            simulated.setdefault(r["config"], set()).add((r.get("sdf_corner", "max"), r["scenario"].split(" ")[0]))
+        if r["ok"] == "yes" and r.get("campaign", "ladder") == "ladder":
+            simulated.setdefault((r["config"], r["period_constraint_ns"]), set()).add(
+                (r.get("sdf_corner", "max"), r["scenario"].split(" ")[0]))
     want = {(c, s) for c in ("max", "min") for s in ("protocol", "random")}
-    missing = {f for f in figs if not want <= simulated.get(f, set())}
+    missing = {f for f in targets if not want <= simulated.get(f, set())}
     if missing:
         fail(f"gls: no passing post-route simulation for {sorted(missing)}")
-    print(f"gls: {len(rows)} simulations, all passing" if not missing else "gls: incomplete")
+    print(f"gls: {len(rows)} simulations of {len(targets)} layouts (common and achieved periods), all passing"
+          if not missing else "gls: incomplete")
 
 
 def check_power(rows: list[dict]) -> None:
