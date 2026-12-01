@@ -355,8 +355,8 @@ SLIDES = [
     ),
     SlideText(
         "limits", 26, "wide", "What these measurements cannot decide",
-        lines=["Ties: differences within {lim.ties:area_thr|pct2} in area or {lim.ties:period_thr|pct2} in period "
-               "are not findings",
+        lines=["Ties: within {lim.ties:area_thr|pct2} in area or {lim.ties:period_thr|pct2} in period, the "
+               "spreads of configurations expected equal",
                "One slow corner of an educational library; power and energy are estimates, never repeated",
                "One trajectory, inputs up to {lim.scope:fwd_pct|pct1} of the word: the tracking result holds for "
                "this load only"],
