@@ -1,0 +1,500 @@
+
+                           Design Compiler Graphical 
+                                 DC Ultra (TM)
+                                  DFTMAX (TM)
+                              Power Compiler (TM)
+                                 DesignWare (R)
+                                 DC Expert (TM)
+                               Design Vision (TM)
+                               HDL Compiler (TM)
+                               VHDL Compiler (TM)
+                                  DFT Compiler
+                               Design Compiler(R)
+
+                 Version V-2023.12 for linux64 - Nov 27, 2023 
+
+                    Copyright (c) 1988 - 2023 Synopsys, Inc.
+   This software and the associated documentation are proprietary to Synopsys,
+ Inc. This software may only be used in accordance with the terms and conditions
+ of a written license agreement with Synopsys, Inc. All other use, reproduction,
+   or distribution of this software is strictly prohibited.  Licensed Products
+     communicate with Synopsys servers for the purpose of providing software
+    updates, detecting software piracy and verifying that customers are using
+    Licensed Products in conformity with the applicable License Key for such
+  Licensed Products. Synopsys will use information gathered in connection with
+    this process to deliver software updates and pursue software pirates and
+                                   infringers.
+
+ Inclusivity & Diversity - Visit SolvNetPlus to read the "Synopsys Statement on
+            Inclusivity and Diversity" (Refer to article 000036315 at
+                        https://solvnetplus.synopsys.com)
+Initializing...
+Loading db file '$SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db'
+Analyzing: "$SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db"
+Library analysis succeeded.
+Running PRESTO HDLC
+Compiling source file <rtl_snapshot>/rtl/gen/park_const_pkg.sv
+Compiling source file <rtl_snapshot>/rtl/park_pkg.sv
+Compiling source file <rtl_snapshot>/rtl/cordic_common.sv
+Compiling source file <rtl_snapshot>/rtl/rot_common.sv
+Compiling source file <rtl_snapshot>/rtl/sin_rom.sv
+Compiling source file <rtl_snapshot>/rtl/trig_lut.sv
+Compiling source file <rtl_snapshot>/rtl/trig_cordic_folded.sv
+Compiling source file <rtl_snapshot>/rtl/trig_cordic_pipe.sv
+Compiling source file <rtl_snapshot>/rtl/park_datapath.sv
+Compiling source file <rtl_snapshot>/rtl/park_rot_folded.sv
+Compiling source file <rtl_snapshot>/rtl/park_rot_pipe.sv
+Compiling source file <rtl_snapshot>/rtl/park_core.sv
+Presto compilation completed successfully.
+Loading db file '$SYN_HOME/libraries/syn/dw_foundation.sldb'
+Loading db file '$SYN_HOME/libraries/syn/gtech.db'
+Loading db file '$SYN_HOME/libraries/syn/standard.sldb'
+  Loading link library 'gtech'
+Running PRESTO HDLC
+Presto compilation completed successfully. (park_core_ARCH3_LUT_BITS8_N_ITER14_UNROLL1_HOLD_COEF0)
+Elaborated 1 design.
+Current design is now 'park_core_ARCH3_LUT_BITS8_N_ITER14_UNROLL1_HOLD_COEF0'.
+Information: Building the design 'park_datapath'. (HDL-193)
+
+Inferred memory devices in process
+	in routine park_datapath line 42 in file
+		'<rtl_snapshot>/rtl/park_datapath.sv'.
+===============================================================================
+|    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
+===============================================================================
+|    valid_d1_reg     | Flip-flop |   1   |  N  | N  | N  | N  | Y  | N  | N  |
+===============================================================================
+
+Inferred memory devices in process
+	in routine park_datapath line 47 in file
+		'<rtl_snapshot>/rtl/park_datapath.sv'.
+===============================================================================
+|    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
+===============================================================================
+|      p_xc_reg       | Flip-flop |  34   |  Y  | N  | N  | N  | N  | N  | N  |
+|      p_ys_reg       | Flip-flop |  34   |  Y  | N  | N  | N  | N  | N  | N  |
+|      p_xs_reg       | Flip-flop |  34   |  Y  | N  | N  | N  | N  | N  | N  |
+|      p_yc_reg       | Flip-flop |  34   |  Y  | N  | N  | N  | N  | N  | N  |
+|     mode_d1_reg     | Flip-flop |   1   |  N  | N  | N  | N  | N  | N  | N  |
+===============================================================================
+
+Inferred memory devices in process
+	in routine park_datapath line 68 in file
+		'<rtl_snapshot>/rtl/park_datapath.sv'.
+===============================================================================
+|    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
+===============================================================================
+|    out_valid_reg    | Flip-flop |   1   |  N  | N  | N  | N  | Y  | N  | N  |
+===============================================================================
+
+Inferred memory devices in process
+	in routine park_datapath line 73 in file
+		'<rtl_snapshot>/rtl/park_datapath.sv'.
+===============================================================================
+|    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
+===============================================================================
+|        u_reg        | Flip-flop |  16   |  Y  | N  | N  | N  | N  | N  | N  |
+|        v_reg        | Flip-flop |  16   |  Y  | N  | N  | N  | N  | N  | N  |
+===============================================================================
+Presto compilation completed successfully. (park_datapath)
+Information: Building the design 'park_rot_folded' instantiated from design 'park_core_ARCH3_LUT_BITS8_N_ITER14_UNROLL1_HOLD_COEF0' with
+	the parameters "N_ITER=14,UNROLL=1,HOLD_OUT=@28206b3a31383220743a31353a226c6f676963255a4031794240262220693a20683a313a3020292000@". (HDL-193)
+Warning:  <rtl_snapshot>/rtl/gen/park_const_pkg.sv:30: Statement unreachable (Branch condition impossible to meet).  (VER-61)
+Warning:  <rtl_snapshot>/rtl/gen/park_const_pkg.sv:31: Statement unreachable (Branch condition impossible to meet).  (VER-61)
+Warning:  <rtl_snapshot>/rtl/gen/park_const_pkg.sv:32: Statement unreachable (Branch condition impossible to meet).  (VER-61)
+Warning:  <rtl_snapshot>/rtl/gen/park_const_pkg.sv:33: Statement unreachable (Branch condition impossible to meet).  (VER-61)
+Warning:  <rtl_snapshot>/rtl/gen/park_const_pkg.sv:34: Statement unreachable (Branch condition impossible to meet).  (VER-61)
+Warning:  <rtl_snapshot>/rtl/gen/park_const_pkg.sv:35: Statement unreachable (Branch condition impossible to meet).  (VER-61)
+Warning:  <rtl_snapshot>/rtl/gen/park_const_pkg.sv:36: Statement unreachable (Branch condition impossible to meet).  (VER-61)
+Warning:  <rtl_snapshot>/rtl/gen/park_const_pkg.sv:37: Statement unreachable (Branch condition impossible to meet).  (VER-61)
+Warning:  <rtl_snapshot>/rtl/gen/park_const_pkg.sv:38: Statement unreachable (Branch condition impossible to meet).  (VER-61)
+
+Statistics for case statements in always block at line 96 in file
+	'<rtl_snapshot>/rtl/park_rot_folded.sv'
+===============================================
+|           Line           |  full/ parallel  |
+===============================================
+|            13            |    auto/auto     |
+===============================================
+
+Statistics for case statements in always block at line 107 in file
+	'<rtl_snapshot>/rtl/park_rot_folded.sv'
+===============================================
+|           Line           |  full/ parallel  |
+===============================================
+|            88            |    auto/auto     |
+===============================================
+
+Inferred memory devices in process
+	in routine park_rot_folded_14_1_0 line 73 in file
+		'<rtl_snapshot>/rtl/park_rot_folded.sv'.
+===============================================================================
+|    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
+===============================================================================
+|       cnt_reg       | Flip-flop |   4   |  Y  | N  | N  | N  | Y  | N  | N  |
+|      busy_reg       | Flip-flop |   1   |  N  | N  | N  | N  | Y  | N  | N  |
+|      done_reg       | Flip-flop |   1   |  N  | N  | N  | N  | Y  | N  | N  |
+===============================================================================
+
+Inferred memory devices in process
+	in routine park_rot_folded_14_1_0 line 107 in file
+		'<rtl_snapshot>/rtl/park_rot_folded.sv'.
+===============================================================================
+|    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
+===============================================================================
+|       rot_reg       | Flip-flop |  74   |  Y  | N  | N  | N  | N  | N  | N  |
+===============================================================================
+
+Inferred memory devices in process
+	in routine park_rot_folded_14_1_0 line 118 in file
+		'<rtl_snapshot>/rtl/park_rot_folded.sv'.
+===============================================================================
+|    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
+===============================================================================
+|    out_valid_reg    | Flip-flop |   1   |  N  | N  | N  | N  | Y  | N  | N  |
+===============================================================================
+
+Inferred memory devices in process
+	in routine park_rot_folded_14_1_0 line 131 in file
+		'<rtl_snapshot>/rtl/park_rot_folded.sv'.
+===============================================================================
+|    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
+===============================================================================
+|        u_reg        | Flip-flop |  16   |  Y  | N  | N  | N  | N  | N  | N  |
+|        v_reg        | Flip-flop |  16   |  Y  | N  | N  | N  | N  | N  | N  |
+===============================================================================
+Presto compilation completed successfully. (park_rot_folded_14_1_0)
+Current design is 'park_core_ARCH3_LUT_BITS8_N_ITER14_UNROLL1_HOLD_COEF0'.
+Information: Renaming design park_core_ARCH3_LUT_BITS8_N_ITER14_UNROLL1_HOLD_COEF0.db:park_core_ARCH3_LUT_BITS8_N_ITER14_UNROLL1_HOLD_COEF0 to park_core_ARCH3_LUT_BITS8_N_ITER14_UNROLL1_HOLD_COEF0.db:park_core. (UIMG-45)
+Current design is 'park_core'.
+Current design is 'park_core'.
+
+  Linking design 'park_core'
+  Using the following designs and libraries:
+  --------------------------------------------------------------------------
+  * (3 designs)               park_core_ARCH3_LUT_BITS8_N_ITER14_UNROLL1_HOLD_COEF0.db, etc
+  saed32rvt_ss0p95v125c (library) $SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db
+  dw_foundation.sldb (library) $SYN_HOME/libraries/syn/dw_foundation.sldb
+
+Using operating conditions 'ss0p95v125c' found in library 'saed32rvt_ss0p95v125c'.
+Information: Performing leakage power optimization. (PWR-850)
+CPU Load: 31%, Ram Free: 125 GB, Swap Free: 31 GB, Work Disk Free: 111 GB, Tmp Disk Free: 111 GB
+Alib files are up-to-date.
+Information: Evaluating DesignWare library utilization. (UISN-27)
+
+============================================================================
+| DesignWare Building Block Library  |         Version         | Available |
+============================================================================
+| Basic DW Building Blocks           | V-2023.12-DWBB_202312.0 |     *     |
+| Licensed DW Building Blocks        | V-2023.12-DWBB_202312.0 |     *     |
+============================================================================
+
+====================================================================================================
+| Flow Information                                                                                 |
+----------------------------------------------------------------------------------------------------
+| Flow         | Design Compiler WLM                                                               |
+| Command Line | compile_ultra -no_autoungroup                                                     |
+====================================================================================================
+| Design Information                                      | Value                                  |
+====================================================================================================
+| Number of Scenarios                                     | 0                                      |
+| Leaf Cell Count                                         | 625                                    |
+| Number of User Hierarchies                              | 2                                      |
+| Sequential Cell Count                                   | 284                                    |
+| Macro Count                                             | 0                                      |
+| Number of Power Domains                                 | 0                                      |
+| Number of Path Groups                                   | 2                                      |
+| Number of VT Class                                      | 1                                      |
+| Number of Clocks                                        | 1                                      |
+| Number of Dont Touch Cells                              | 75                                     |
+| Number of Dont Touch Nets                               | 0                                      |
+| Number of Size Only Cells                               | 0                                      |
+| Design with UPF Data                                    | false                                  |
+====================================================================================================
+Information: Sequential output inversion is enabled.  SVF file must be used for formal verification. (OPT-1208)
+
+Information: There are 182 potential problems in your design. Please run 'check_design' for more information. (LINT-99)
+
+  Simplifying Design 'park_core'
+Information: The register 'u_dp/v_reg[0]' will be removed. (OPT-1207)
+Information: The register 'u_dp/v_reg[1]' will be removed. (OPT-1207)
+Information: The register 'u_dp/v_reg[2]' will be removed. (OPT-1207)
+Information: The register 'u_dp/v_reg[3]' will be removed. (OPT-1207)
+Information: The register 'u_dp/v_reg[4]' will be removed. (OPT-1207)
+Information: The register 'u_dp/v_reg[5]' will be removed. (OPT-1207)
+Information: The register 'u_dp/v_reg[6]' will be removed. (OPT-1207)
+Information: The register 'u_dp/v_reg[7]' will be removed. (OPT-1207)
+Information: The register 'u_dp/v_reg[8]' will be removed. (OPT-1207)
+Information: The register 'u_dp/v_reg[9]' will be removed. (OPT-1207)
+Information: The register 'u_dp/v_reg[10]' will be removed. (OPT-1207)
+Information: The register 'u_dp/v_reg[11]' will be removed. (OPT-1207)
+Information: The register 'u_dp/v_reg[12]' will be removed. (OPT-1207)
+Information: The register 'u_dp/v_reg[13]' will be removed. (OPT-1207)
+Information: The register 'u_dp/v_reg[14]' will be removed. (OPT-1207)
+Information: The register 'u_dp/v_reg[15]' will be removed. (OPT-1207)
+Information: The register 'u_dp/u_reg[0]' will be removed. (OPT-1207)
+Information: The register 'u_dp/u_reg[1]' will be removed. (OPT-1207)
+Information: The register 'u_dp/u_reg[2]' will be removed. (OPT-1207)
+Information: The register 'u_dp/u_reg[3]' will be removed. (OPT-1207)
+Information: The register 'u_dp/u_reg[4]' will be removed. (OPT-1207)
+Information: The register 'u_dp/u_reg[5]' will be removed. (OPT-1207)
+Information: The register 'u_dp/u_reg[6]' will be removed. (OPT-1207)
+Information: The register 'u_dp/u_reg[7]' will be removed. (OPT-1207)
+Information: The register 'u_dp/u_reg[8]' will be removed. (OPT-1207)
+Information: The register 'u_dp/u_reg[9]' will be removed. (OPT-1207)
+Information: The register 'u_dp/u_reg[10]' will be removed. (OPT-1207)
+Information: The register 'u_dp/u_reg[11]' will be removed. (OPT-1207)
+Information: The register 'u_dp/u_reg[12]' will be removed. (OPT-1207)
+Information: The register 'u_dp/u_reg[13]' will be removed. (OPT-1207)
+Information: The register 'u_dp/u_reg[14]' will be removed. (OPT-1207)
+Information: The register 'u_dp/u_reg[15]' will be removed. (OPT-1207)
+Information: The register 'u_dp/out_valid_reg' will be removed. (OPT-1207)
+Information: The register 'u_dp/valid_d1_reg' will be removed. (OPT-1207)
+
+Loaded alib file './alib/alib-52/saed32rvt_ss0p95v125c.db.alib'
+CPU Load: 31%, Ram Free: 125 GB, Swap Free: 31 GB, Work Disk Free: 111 GB, Tmp Disk Free: 111 GB
+Information: State dependent leakage is now switched from on to off.
+
+  Beginning Pass 1 Mapping
+  ------------------------
+  Processing 'park_rot_folded_14_1_0'
+Information: Added key list 'DesignWare' to design 'park_rot_folded_14_1_0'. (DDB-72)
+ Implement Synthetic for 'park_rot_folded_14_1_0'.
+  Processing 'park_datapath'
+  Processing 'park_core'
+CPU Load: 31%, Ram Free: 126 GB, Swap Free: 31 GB, Work Disk Free: 111 GB, Tmp Disk Free: 111 GB
+
+  Updating timing information
+Information: Updating design information... (UID-85)
+Information: The library cell 'PMT3_RVT' in the library 'saed32rvt_ss0p95v125c' is not characterized for internal power. (PWR-536)
+Information: The library cell 'PMT2_RVT' in the library 'saed32rvt_ss0p95v125c' is not characterized for internal power. (PWR-536)
+Information: The library cell 'PMT1_RVT' in the library 'saed32rvt_ss0p95v125c' is not characterized for internal power. (PWR-536)
+Information: The library cell 'NMT3_RVT' in the library 'saed32rvt_ss0p95v125c' is not characterized for internal power. (PWR-536)
+Information: The library cell 'NMT2_RVT' in the library 'saed32rvt_ss0p95v125c' is not characterized for internal power. (PWR-536)
+Information: The library cell 'NMT1_RVT' in the library 'saed32rvt_ss0p95v125c' is not characterized for internal power. (PWR-536)
+Information: The target library(s) contains cell(s), other than black boxes, that are not characterized for internal power. (PWR-24)
+Information: Removing unused design 'park_datapath'. (OPT-1055)
+
+Threshold voltage group cell usage:
+>> saed32cell_svt 100.00%
+
+  Beginning Mapping Optimizations  (Ultra High effort)
+  -------------------------------
+  Mapping Optimization (Phase 1)
+  Mapping Optimization (Phase 2)
+  Mapping Optimization (Phase 3)
+
+                                  TOTAL                                                
+   ELAPSED            WORST NEG   SETUP    DESIGN                              LEAKAGE 
+    TIME      AREA      SLACK     COST    RULE COST         ENDPOINT            POWER  
+  --------- --------- --------- --------- --------- ------------------------- ---------
+    0:00:09   10833.4      0.24       9.7     225.2                           963794048.0000
+    0:00:09   10821.2      0.24       9.7     208.1                           963341184.0000
+
+Threshold voltage group cell usage:
+>> saed32cell_svt 100.00%
+
+  Beginning Constant Register Removal
+  -----------------------------------
+
+Threshold voltage group cell usage:
+>> saed32cell_svt 100.00%
+
+  Beginning Global Optimizations
+  ------------------------------
+  Numerical Synthesis (Phase 1)
+  Numerical Synthesis (Phase 2)
+  Global Optimization (Phase 1)
+  Global Optimization (Phase 2)
+  Global Optimization (Phase 3)
+  Global Optimization (Phase 4)
+  Global Optimization (Phase 5)
+  Global Optimization (Phase 6)
+  Global Optimization (Phase 7)
+  Global Optimization (Phase 8)
+  Global Optimization (Phase 9)
+  Global Optimization (Phase 10)
+  Global Optimization (Phase 11)
+  Global Optimization (Phase 12)
+  Global Optimization (Phase 13)
+  Global Optimization (Phase 14)
+  Global Optimization (Phase 15)
+  Global Optimization (Phase 16)
+  Global Optimization (Phase 17)
+  Global Optimization (Phase 18)
+  Global Optimization (Phase 19)
+  Global Optimization (Phase 20)
+  Global Optimization (Phase 21)
+  Global Optimization (Phase 22)
+  Global Optimization (Phase 23)
+  Global Optimization (Phase 24)
+  Global Optimization (Phase 25)
+  Global Optimization (Phase 26)
+  Global Optimization (Phase 27)
+  Global Optimization (Phase 28)
+  Global Optimization (Phase 29)
+  Global Optimization (Phase 30)
+  Mapping 'park_rot_folded_14_1_0_DP_OP_69J1_122_5302_2'
+  Mapping 'park_rot_folded_14_1_0_DP_OP_70J1_123_5302_2'
+
+Threshold voltage group cell usage:
+>> saed32cell_svt 100.00%
+
+  Beginning Isolate Ports
+  -----------------------
+
+Threshold voltage group cell usage:
+>> saed32cell_svt 100.00%
+
+  Beginning Delay Optimization
+  ----------------------------
+    0:00:11    9306.8      0.39      11.3     512.9                           544753152.0000
+    0:00:19   10009.0      0.02       0.5     228.2                           622532736.0000
+    0:00:19   10009.0      0.02       0.5     228.2                           622532736.0000
+    0:00:20    9994.2      0.02       0.5     215.9                           619579776.0000
+
+Threshold voltage group cell usage:
+>> saed32cell_svt 100.00%
+    0:00:20    9922.0      0.02       0.5     215.8                           615551680.0000
+    0:00:20    9846.6      0.03       0.6     215.8                           611851840.0000
+
+  Beginning WLM Backend Optimization
+  --------------------------------------
+    0:00:22    9556.8      0.03       0.5     214.0                           578182144.0000
+    0:00:22    9556.8      0.02       0.5     214.0                           577984960.0000
+    0:00:22    9556.8      0.02       0.5     214.0                           577984960.0000
+    0:00:22    9556.8      0.02       0.5     214.0                           577984960.0000
+    0:00:22    9556.8      0.02       0.5     214.0                           577984960.0000
+    0:00:22    9435.6      0.02       0.4     212.8                           543292928.0000
+    0:00:22    9435.6      0.02       0.4     212.8                           543292928.0000
+    0:00:30    9641.0      0.00       0.0     220.4                           563851520.0000
+    0:00:30    9641.0      0.00       0.0     220.4                           563851520.0000
+    0:00:30    9641.0      0.00       0.0     220.4                           563851520.0000
+    0:00:30    9641.0      0.00       0.0     220.4                           563851520.0000
+    0:00:30    9641.0      0.00       0.0     220.4                           563851520.0000
+    0:00:30    9641.0      0.00       0.0     220.4                           563851520.0000
+    0:00:30    9641.0      0.00       0.0     220.4                           563851520.0000
+    0:00:30    9641.0      0.00       0.0     220.4                           563851520.0000
+    0:00:30    9641.0      0.00       0.0     220.4                           563851520.0000
+    0:00:30    9641.0      0.00       0.0     220.4                           563851520.0000
+    0:00:30    9641.0      0.00       0.0     220.4                           563851520.0000
+    0:00:30    9641.0      0.00       0.0     220.4                           563851520.0000
+    0:00:30    9641.0      0.00       0.0     220.4                           563851520.0000
+    0:00:30    9641.0      0.00       0.0     220.4                           563851520.0000
+    0:00:30    9641.0      0.00       0.0     220.4                           563851520.0000
+    0:00:30    9641.0      0.00       0.0     220.4                           563851520.0000
+    0:00:30    9641.0      0.00       0.0     220.4                           563851520.0000
+
+
+  Beginning Design Rule Fixing  (max_transition)  (max_capacitance)
+  ----------------------------
+
+                                  TOTAL                                                
+   ELAPSED            WORST NEG   SETUP    DESIGN                              LEAKAGE 
+    TIME      AREA      SLACK     COST    RULE COST         ENDPOINT            POWER  
+  --------- --------- --------- --------- --------- ------------------------- ---------
+    0:00:30    9641.0      0.00       0.0     220.4                           563851520.0000
+  Global Optimization (Phase 31)
+  Global Optimization (Phase 32)
+  Global Optimization (Phase 33)
+    0:00:31    9641.5      0.00       0.0       0.0                           563895360.0000
+    0:00:31    9641.5      0.00       0.0       0.0                           563895360.0000
+
+Threshold voltage group cell usage:
+>> saed32cell_svt 100.00%
+
+
+  Beginning Leakage Power Optimization  (max_leakage_power 0)
+  ------------------------------------
+
+                                  TOTAL                                                
+   ELAPSED            WORST NEG   SETUP    DESIGN                              LEAKAGE 
+    TIME      AREA      SLACK     COST    RULE COST         ENDPOINT            POWER  
+  --------- --------- --------- --------- --------- ------------------------- ---------
+    0:00:31    9641.5      0.00       0.0       0.0                           563895360.0000
+    0:00:31    9641.5      0.00       0.0       0.0                           563895360.0000
+    0:00:31    9641.5      0.00       0.0       0.0                           563895360.0000
+    0:00:31    9641.5      0.00       0.0       0.0                           563895360.0000
+    0:00:31    9554.0      0.00       0.0       0.0                           534270304.0000
+    0:00:31    9554.0      0.00       0.0       0.0                           534270304.0000
+    0:00:31    9554.0      0.00       0.0       0.0                           534270304.0000
+    0:00:31    9554.0      0.00       0.0       0.0                           534270304.0000
+    0:00:31    9554.0      0.00       0.0       0.0                           534270304.0000
+    0:00:31    9554.0      0.00       0.0       0.0                           534270304.0000
+    0:00:31    9554.0      0.00       0.0       0.0                           534270304.0000
+    0:00:31    9554.0      0.00       0.0       0.0                           534270304.0000
+    0:00:31    9554.0      0.00       0.0       0.0                           534270304.0000
+    0:00:31    9554.0      0.00       0.0       0.0                           534270304.0000
+    0:00:31    9554.0      0.00       0.0       0.0                           534270304.0000
+    0:00:31    9554.0      0.00       0.0       0.0                           534270304.0000
+    0:00:31    9554.0      0.00       0.0       0.0                           534270304.0000
+    0:00:31    9554.0      0.00       0.0       0.0                           534270304.0000
+    0:00:31    9554.0      0.00       0.0       0.0                           534270304.0000
+    0:00:31    9554.0      0.00       0.0       0.0                           534270304.0000
+    0:00:31    9554.0      0.00       0.0       0.0                           534270304.0000
+    0:00:31    9554.0      0.00       0.0       0.0                           534270304.0000
+    0:00:31    9554.0      0.00       0.0       0.0                           534270304.0000
+
+                                  TOTAL                                                
+   ELAPSED            WORST NEG   SETUP    DESIGN                              LEAKAGE 
+    TIME      AREA      SLACK     COST    RULE COST         ENDPOINT            POWER  
+  --------- --------- --------- --------- --------- ------------------------- ---------
+    0:00:31    9554.0      0.00       0.0       0.0                           534270304.0000
+    0:00:32    9073.7      0.02       0.4       0.0                           468221504.0000
+    0:00:32    9077.3      0.01       0.1       0.0                           470658432.0000
+    0:00:32    9077.3      0.01       0.1       0.0                           470658432.0000
+    0:00:32    9084.4      0.01       0.1       0.0                           473186688.0000
+    0:00:33    9054.6      0.01       0.1       0.0                           466715104.0000
+    0:00:34    9107.5      0.00       0.0       0.0                           478403456.0000
+    0:00:34    9107.5      0.00       0.0       0.0                           478403456.0000
+    0:00:34    9107.5      0.00       0.0       0.0                           478403456.0000
+    0:00:34    9107.5      0.00       0.0       0.0                           478403456.0000
+    0:00:34    9107.5      0.00       0.0       0.0                           478403456.0000
+    0:00:34    9026.7      0.00       0.0       0.0                           449812736.0000
+CPU Load: 30%, Ram Free: 126 GB, Swap Free: 31 GB, Work Disk Free: 111 GB, Tmp Disk Free: 111 GB
+Loading db file '$SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db'
+
+
+Note: Symbol # after min delay cost means estimated hold TNS across all active scenarios 
+
+
+  Optimization Complete
+  ---------------------
+Information: State dependent leakage is now switched from off to on.
+Information: Propagating switching activity (low effort zero delay simulation). (PWR-6)
+CPU Load: 30%, Ram Free: 126 GB, Swap Free: 31 GB, Work Disk Free: 111 GB, Tmp Disk Free: 111 GB
+Information: Total number of MV cells in the design.
+----------------------------------------------------------------------------------------------------
+ MV Cells                                           Total Number                                   
+----------------------------------------------------------------------------------------------------
+ Level Shifter:                                     0                                             
+ Enable Level Shifter:                              0                                             
+ Isolation Cell:                                    0                                             
+ Retention Cell:                                    0                                             
+ Retention Clamp Cell:                              0                                             
+ Switch Cell:                                       0                                             
+ Always-On Cell:                                    0                                             
+ Repeater Cell:                                     0                                             
+
+----------------------------------------------------------------------------------------------------
+Unmapped MV Cells 
+----------------------------------------------------------------------------------------------------
+0 Isolation Cells are unmapped 
+0 Retention Clamp Cells are unmapped 
+----------------------------------------------------------------------------------------------------
+Current design is 'park_core'.
+Current instance is the top-level of design 'park_core'.
+Current instance is '/park_core/g_rfold_u_rot'.
+Current instance is the top-level of design 'park_core'.
+Writing verilog file 'park_core.v'.
+Information: Annotated 'cell' delays are assumed to include load delay. (UID-282)
+Information: Writing timing information to file 'park_core.sdf'. (WT-3)
+Warning: Design 'park_core' inherited license information from design 'park_rot_folded_14_1_0'. (DDB-74)
+Information: Added key list 'DesignWare' to design 'park_core'. (DDB-72)
+
+Memory usage for this session 204 Mbytes.
+Memory usage for this session including child processes 204 Mbytes.
+CPU usage for this session 111 seconds ( 0.03 hours ).
+Elapsed time for this session 115 seconds ( 0.03 hours ).
+
+Thank you...

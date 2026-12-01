@@ -29,49 +29,53 @@
             Inclusivity and Diversity" (Refer to article 000036315 at
                         https://solvnetplus.synopsys.com)
 Initializing...
+Loading db file '$SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db'
+Analyzing: "$SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db"
+Library analysis succeeded.
 Running PRESTO HDLC
 Compiling source file <rtl_snapshot>/rtl/gen/park_const_pkg.sv
 Compiling source file <rtl_snapshot>/rtl/park_pkg.sv
 Compiling source file <rtl_snapshot>/rtl/cordic_common.sv
+Compiling source file <rtl_snapshot>/rtl/rot_common.sv
 Compiling source file <rtl_snapshot>/rtl/sin_rom.sv
 Compiling source file <rtl_snapshot>/rtl/trig_lut.sv
 Compiling source file <rtl_snapshot>/rtl/trig_cordic_folded.sv
 Compiling source file <rtl_snapshot>/rtl/trig_cordic_pipe.sv
 Compiling source file <rtl_snapshot>/rtl/park_datapath.sv
+Compiling source file <rtl_snapshot>/rtl/park_rot_folded.sv
+Compiling source file <rtl_snapshot>/rtl/park_rot_pipe.sv
 Compiling source file <rtl_snapshot>/rtl/park_core.sv
 Presto compilation completed successfully.
-Loading db file '$SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db'
 Loading db file '$SYN_HOME/libraries/syn/dw_foundation.sldb'
 Loading db file '$SYN_HOME/libraries/syn/gtech.db'
 Loading db file '$SYN_HOME/libraries/syn/standard.sldb'
-  Loading link library 'saed32rvt_ss0p95v125c'
   Loading link library 'gtech'
 Running PRESTO HDLC
-Presto compilation completed successfully. (park_core_ARCH0_LUT_BITS8_N_ITER14)
+Presto compilation completed successfully. (park_core_ARCH0_LUT_BITS8_N_ITER14_UNROLL1_HOLD_COEF1)
 Elaborated 1 design.
-Current design is now 'park_core_ARCH0_LUT_BITS8_N_ITER14'.
-Information: Building the design 'trig_lut' instantiated from design 'park_core_ARCH0_LUT_BITS8_N_ITER14' with
+Current design is now 'park_core_ARCH0_LUT_BITS8_N_ITER14_UNROLL1_HOLD_COEF1'.
+Information: Building the design 'trig_lut' instantiated from design 'park_core_ARCH0_LUT_BITS8_N_ITER14_UNROLL1_HOLD_COEF1' with
 	the parameters "LUT_BITS=8". (HDL-193)
 
-Statistics for case statements in always block at line 89 in file
+Statistics for case statements in always block at line 94 in file
 	'<rtl_snapshot>/rtl/trig_lut.sv'
 ===============================================
 |           Line           |  full/ parallel  |
 ===============================================
-|            90            |    auto/auto     |
+|            95            |    auto/auto     |
 ===============================================
 
 Inferred memory devices in process
-	in routine trig_lut_LUT_BITS8 line 60 in file
+	in routine trig_lut_LUT_BITS8 line 65 in file
 		'<rtl_snapshot>/rtl/trig_lut.sv'.
 ===============================================================================
 |    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
 ===============================================================================
-|    valid_l1_reg     | Flip-flop |   1   |  N  | N  | N  | N  | N  | N  | N  |
+|    valid_l1_reg     | Flip-flop |   1   |  N  | N  | N  | N  | Y  | N  | N  |
 ===============================================================================
 
 Inferred memory devices in process
-	in routine trig_lut_LUT_BITS8 line 65 in file
+	in routine trig_lut_LUT_BITS8 line 70 in file
 		'<rtl_snapshot>/rtl/trig_lut.sv'.
 ===============================================================================
 |    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
@@ -85,16 +89,16 @@ Inferred memory devices in process
 ===============================================================================
 
 Inferred memory devices in process
-	in routine trig_lut_LUT_BITS8 line 84 in file
+	in routine trig_lut_LUT_BITS8 line 89 in file
 		'<rtl_snapshot>/rtl/trig_lut.sv'.
 ===============================================================================
 |    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
 ===============================================================================
-|    out_valid_reg    | Flip-flop |   1   |  N  | N  | N  | N  | N  | N  | N  |
+|    out_valid_reg    | Flip-flop |   1   |  N  | N  | N  | N  | Y  | N  | N  |
 ===============================================================================
 
 Inferred memory devices in process
-	in routine trig_lut_LUT_BITS8 line 89 in file
+	in routine trig_lut_LUT_BITS8 line 94 in file
 		'<rtl_snapshot>/rtl/trig_lut.sv'.
 ===============================================================================
 |    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
@@ -109,16 +113,16 @@ Presto compilation completed successfully. (trig_lut_LUT_BITS8)
 Information: Building the design 'park_datapath'. (HDL-193)
 
 Inferred memory devices in process
-	in routine park_datapath line 37 in file
+	in routine park_datapath line 42 in file
 		'<rtl_snapshot>/rtl/park_datapath.sv'.
 ===============================================================================
 |    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
 ===============================================================================
-|    valid_d1_reg     | Flip-flop |   1   |  N  | N  | N  | N  | N  | N  | N  |
+|    valid_d1_reg     | Flip-flop |   1   |  N  | N  | N  | N  | Y  | N  | N  |
 ===============================================================================
 
 Inferred memory devices in process
-	in routine park_datapath line 42 in file
+	in routine park_datapath line 47 in file
 		'<rtl_snapshot>/rtl/park_datapath.sv'.
 ===============================================================================
 |    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
@@ -131,16 +135,16 @@ Inferred memory devices in process
 ===============================================================================
 
 Inferred memory devices in process
-	in routine park_datapath line 63 in file
+	in routine park_datapath line 68 in file
 		'<rtl_snapshot>/rtl/park_datapath.sv'.
 ===============================================================================
 |    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
 ===============================================================================
-|    out_valid_reg    | Flip-flop |   1   |  N  | N  | N  | N  | N  | N  | N  |
+|    out_valid_reg    | Flip-flop |   1   |  N  | N  | N  | N  | Y  | N  | N  |
 ===============================================================================
 
 Inferred memory devices in process
-	in routine park_datapath line 68 in file
+	in routine park_datapath line 73 in file
 		'<rtl_snapshot>/rtl/park_datapath.sv'.
 ===============================================================================
 |    Register Name    |   Type    | Width | Bus | MB | AR | AS | SR | SS | ST |
@@ -152,7 +156,7 @@ Presto compilation completed successfully. (park_datapath)
 Information: Building the design 'sin_rom' instantiated from design 'trig_lut_LUT_BITS8' with
 	the parameters "LUT_BITS=8". (HDL-193)
 
-Statistics for case statements in always block at line 24 in file
+Statistics for case statements in always block at line 25 in file
 	'<rtl_snapshot>/rtl/sin_rom.sv'
 ===============================================
 |           Line           |  full/ parallel  |
@@ -160,23 +164,22 @@ Statistics for case statements in always block at line 24 in file
 |           283            |    auto/auto     |
 ===============================================
 Presto compilation completed successfully. (sin_rom_LUT_BITS8)
-Current design is 'park_core_ARCH0_LUT_BITS8_N_ITER14'.
-Information: Renaming design park_core_ARCH0_LUT_BITS8_N_ITER14.db:park_core_ARCH0_LUT_BITS8_N_ITER14 to park_core_ARCH0_LUT_BITS8_N_ITER14.db:park_core. (UIMG-45)
+Current design is 'park_core_ARCH0_LUT_BITS8_N_ITER14_UNROLL1_HOLD_COEF1'.
+Information: Renaming design park_core_ARCH0_LUT_BITS8_N_ITER14_UNROLL1_HOLD_COEF1.db:park_core_ARCH0_LUT_BITS8_N_ITER14_UNROLL1_HOLD_COEF1 to park_core_ARCH0_LUT_BITS8_N_ITER14_UNROLL1_HOLD_COEF1.db:park_core. (UIMG-45)
 Current design is 'park_core'.
 Current design is 'park_core'.
 
   Linking design 'park_core'
   Using the following designs and libraries:
   --------------------------------------------------------------------------
-  * (4 designs)               park_core_ARCH0_LUT_BITS8_N_ITER14.db, etc
+  * (4 designs)               park_core_ARCH0_LUT_BITS8_N_ITER14_UNROLL1_HOLD_COEF1.db, etc
   saed32rvt_ss0p95v125c (library) $SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db
   dw_foundation.sldb (library) $SYN_HOME/libraries/syn/dw_foundation.sldb
 
 Using operating conditions 'ss0p95v125c' found in library 'saed32rvt_ss0p95v125c'.
 Information: Performing leakage power optimization. (PWR-850)
-CPU Load: 10%, Ram Free: 157 GB, Swap Free: 30 GB, Work Disk Free: 130 GB, Tmp Disk Free: 130 GB
-Analyzing: "$SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db"
-Library analysis succeeded.
+CPU Load: 15%, Ram Free: 124 GB, Swap Free: 31 GB, Work Disk Free: 110 GB, Tmp Disk Free: 110 GB
+Alib files are up-to-date.
 Information: Evaluating DesignWare library utilization. (UISN-27)
 
 ============================================================================
@@ -195,7 +198,7 @@ Information: Evaluating DesignWare library utilization. (UISN-27)
 | Design Information                                      | Value                                  |
 ====================================================================================================
 | Number of Scenarios                                     | 0                                      |
-| Leaf Cell Count                                         | 2419                                   |
+| Leaf Cell Count                                         | 2473                                   |
 | Number of User Hierarchies                              | 4                                      |
 | Sequential Cell Count                                   | 311                                    |
 | Macro Count                                             | 0                                      |
@@ -203,20 +206,20 @@ Information: Evaluating DesignWare library utilization. (UISN-27)
 | Number of Path Groups                                   | 2                                      |
 | Number of VT Class                                      | 1                                      |
 | Number of Clocks                                        | 1                                      |
-| Number of Dont Touch Cells                              | 1072                                   |
+| Number of Dont Touch Cells                              | 1064                                   |
 | Number of Dont Touch Nets                               | 0                                      |
 | Number of Size Only Cells                               | 0                                      |
 | Design with UPF Data                                    | false                                  |
 ====================================================================================================
 Information: Sequential output inversion is enabled.  SVF file must be used for formal verification. (OPT-1208)
 
-Information: There are 42 potential problems in your design. Please run 'check_design' for more information. (LINT-99)
+Information: There are 40 potential problems in your design. Please run 'check_design' for more information. (LINT-99)
 
 Information: Uniquified 2 instances of design 'sin_rom_LUT_BITS8'. (OPT-1056)
   Simplifying Design 'park_core'
 
-Loaded alib file './alib-52/saed32rvt_ss0p95v125c.db.alib'
-CPU Load: 17%, Ram Free: 157 GB, Swap Free: 30 GB, Work Disk Free: 130 GB, Tmp Disk Free: 130 GB
+Loaded alib file './alib/alib-52/saed32rvt_ss0p95v125c.db.alib'
+CPU Load: 15%, Ram Free: 124 GB, Swap Free: 31 GB, Work Disk Free: 110 GB, Tmp Disk Free: 110 GB
 Information: State dependent leakage is now switched from on to off.
 
   Beginning Pass 1 Mapping
@@ -230,7 +233,7 @@ Information: State dependent leakage is now switched from on to off.
  Implement Synthetic for 'trig_lut_LUT_BITS8'.
 Information: Added key list 'DesignWare' to design 'trig_lut_LUT_BITS8'. (DDB-72)
   Processing 'park_core'
-CPU Load: 17%, Ram Free: 157 GB, Swap Free: 30 GB, Work Disk Free: 130 GB, Tmp Disk Free: 130 GB
+CPU Load: 15%, Ram Free: 124 GB, Swap Free: 31 GB, Work Disk Free: 110 GB, Tmp Disk Free: 110 GB
 
   Updating timing information
 Information: Updating design information... (UID-85)
@@ -256,8 +259,8 @@ Information: Added key list 'DesignWare' to design 'park_datapath'. (DDB-72)
    ELAPSED            WORST NEG   SETUP    DESIGN                              LEAKAGE 
     TIME      AREA      SLACK     COST    RULE COST         ENDPOINT            POWER  
   --------- --------- --------- --------- --------- ------------------------- ---------
-    0:00:21   21746.1      0.05       3.2    2469.7                           1618105728.0000
-    0:00:21   21674.4      0.15       3.7    2524.5                           1611819008.0000
+    0:00:19   19987.2      0.05       3.5    2659.8                           1500045696.0000
+    0:00:19   19935.8      0.17       5.2    2714.7                           1495985536.0000
 
 Threshold voltage group cell usage:
 >> saed32cell_svt 100.00%
@@ -315,42 +318,42 @@ Threshold voltage group cell usage:
 
   Beginning Delay Optimization
   ----------------------------
-    0:00:24   19527.9      0.18      10.4    3371.7                           1008334336.0000
-    0:00:29   19837.2      0.00       0.0    2617.5                           1049618112.0000
-    0:00:29   19837.2      0.00       0.0    2617.5                           1049618112.0000
-    0:00:29   19836.7      0.00       0.0    2617.5                           1049636608.0000
+    0:00:22   18028.2      0.18      11.8    3336.0                           959530176.0000
+    0:00:27   18275.7      0.00       0.0    2737.8                           995334336.0000
+    0:00:27   18275.7      0.00       0.0    2737.8                           995334336.0000
+    0:00:28   18275.2      0.00       0.0    2737.8                           995352832.0000
 
 Threshold voltage group cell usage:
 >> saed32cell_svt 100.00%
-    0:00:30   19554.3      0.00       0.0    2570.9                           1038084608.0000
-    0:00:31   19255.2      0.10       4.3    3534.1                           1021250688.0000
+    0:00:29   18144.1      0.00       0.0    2707.0                           988778880.0000
+    0:00:29   17938.8      0.12       4.4    3579.9                           974639424.0000
 
   Beginning WLM Backend Optimization
   --------------------------------------
-    0:00:32   18856.0      0.09       4.1    3430.3                           975148992.0000
-    0:00:33   18860.0      0.07       2.5    3279.1                           976733888.0000
-    0:00:33   18860.0      0.07       2.5    3279.1                           976733888.0000
-    0:00:33   18860.0      0.07       2.5    3279.1                           976733888.0000
-    0:00:33   18860.0      0.07       2.5    3279.1                           976733888.0000
-    0:00:33   18869.7      0.07       2.2    3139.3                           982230080.0000
-    0:00:33   18869.7      0.07       2.2    3139.3                           982230080.0000
-    0:00:44   19307.3      0.00       0.0    2716.0                           1035080256.0000
-    0:00:44   19307.3      0.00       0.0    2716.0                           1035080256.0000
-    0:00:44   19307.3      0.00       0.0    2716.0                           1035080256.0000
-    0:00:44   19307.3      0.00       0.0    2716.0                           1035080256.0000
-    0:00:44   19307.3      0.00       0.0    2716.0                           1035080256.0000
-    0:00:44   19307.3      0.00       0.0    2716.0                           1035080256.0000
-    0:00:44   19307.3      0.00       0.0    2716.0                           1035080256.0000
-    0:00:44   19307.3      0.00       0.0    2716.0                           1035080256.0000
-    0:00:44   19307.3      0.00       0.0    2716.0                           1035080256.0000
-    0:00:44   19307.3      0.00       0.0    2716.0                           1035080256.0000
-    0:00:44   19307.3      0.00       0.0    2716.0                           1035080256.0000
-    0:00:44   19307.3      0.00       0.0    2716.0                           1035080256.0000
-    0:00:44   19307.3      0.00       0.0    2716.0                           1035080256.0000
-    0:00:44   19307.3      0.00       0.0    2716.0                           1035080256.0000
-    0:00:44   19307.3      0.00       0.0    2716.0                           1035080256.0000
-    0:00:44   19307.3      0.00       0.0    2716.0                           1035080256.0000
-    0:00:44   19307.3      0.00       0.0    2716.0                           1035080256.0000
+    0:00:30   17718.9      0.11       3.7    3514.8                           942372928.0000
+    0:00:31   17730.4      0.06       2.3    3491.5                           946213568.0000
+    0:00:31   17730.4      0.06       2.3    3491.5                           946213568.0000
+    0:00:31   17730.4      0.06       2.3    3491.5                           946213568.0000
+    0:00:31   17730.4      0.06       2.3    3491.5                           946213568.0000
+    0:00:31   17736.2      0.06       1.9    3389.6                           951096128.0000
+    0:00:31   17736.2      0.06       1.9    3389.6                           951096128.0000
+    0:00:50   18205.1      0.00       0.0    2973.2                           1015656192.0000
+    0:00:50   18205.1      0.00       0.0    2973.2                           1015656192.0000
+    0:00:50   18205.1      0.00       0.0    2973.2                           1015656192.0000
+    0:00:50   18205.1      0.00       0.0    2973.2                           1015656192.0000
+    0:00:50   18205.1      0.00       0.0    2973.2                           1015656192.0000
+    0:00:50   18205.1      0.00       0.0    2973.2                           1015656192.0000
+    0:00:50   18205.1      0.00       0.0    2973.2                           1015656192.0000
+    0:00:50   18205.1      0.00       0.0    2973.2                           1015656192.0000
+    0:00:50   18205.1      0.00       0.0    2973.2                           1015656192.0000
+    0:00:50   18205.1      0.00       0.0    2973.2                           1015656192.0000
+    0:00:50   18205.1      0.00       0.0    2973.2                           1015656192.0000
+    0:00:50   18205.1      0.00       0.0    2973.2                           1015656192.0000
+    0:00:50   18205.1      0.00       0.0    2973.2                           1015656192.0000
+    0:00:50   18205.1      0.00       0.0    2973.2                           1015656192.0000
+    0:00:50   18205.1      0.00       0.0    2973.2                           1015656192.0000
+    0:00:50   18205.1      0.00       0.0    2973.2                           1015656192.0000
+    0:00:50   18205.1      0.00       0.0    2973.2                           1015656192.0000
 
 
   Beginning Design Rule Fixing  (max_transition)  (max_capacitance)
@@ -360,12 +363,12 @@ Threshold voltage group cell usage:
    ELAPSED            WORST NEG   SETUP    DESIGN                              LEAKAGE 
     TIME      AREA      SLACK     COST    RULE COST         ENDPOINT            POWER  
   --------- --------- --------- --------- --------- ------------------------- ---------
-    0:00:44   19307.3      0.00       0.0    2716.0                           1035080256.0000
+    0:00:50   18205.1      0.00       0.0    2973.2                           1015656192.0000
   Global Optimization (Phase 31)
   Global Optimization (Phase 32)
   Global Optimization (Phase 33)
-    0:00:45   19429.3      0.00       0.0       0.0                           1048111744.0000
-    0:00:45   19429.3      0.00       0.0       0.0                           1048111744.0000
+    0:00:50   18328.4      0.00       0.0       0.0                           1022951040.0000
+    0:00:50   18328.4      0.00       0.0       0.0                           1022951040.0000
 
 Threshold voltage group cell usage:
 >> saed32cell_svt 100.00%
@@ -378,47 +381,47 @@ Threshold voltage group cell usage:
    ELAPSED            WORST NEG   SETUP    DESIGN                              LEAKAGE 
     TIME      AREA      SLACK     COST    RULE COST         ENDPOINT            POWER  
   --------- --------- --------- --------- --------- ------------------------- ---------
-    0:00:45   19429.3      0.00       0.0       0.0                           1048111744.0000
-    0:00:45   19429.3      0.00       0.0       0.0                           1048111744.0000
-    0:00:45   19429.3      0.00       0.0       0.0                           1048111744.0000
-    0:00:45   19429.3      0.00       0.0       0.0                           1048111744.0000
-    0:00:45   19320.8      0.00       0.0       0.0                           1003417024.0000
-    0:00:45   19320.8      0.00       0.0       0.0                           1003417024.0000
-    0:00:45   19320.8      0.00       0.0       0.0                           1003417024.0000
-    0:00:45   19320.8      0.00       0.0       0.0                           1003417024.0000
-    0:00:45   19320.8      0.00       0.0       0.0                           1003417024.0000
-    0:00:45   19320.8      0.00       0.0       0.0                           1003417024.0000
-    0:00:45   19320.8      0.00       0.0       0.0                           1003417024.0000
-    0:00:45   19320.8      0.00       0.0       0.0                           1003417024.0000
-    0:00:45   19320.8      0.00       0.0       0.0                           1003417024.0000
-    0:00:45   19320.8      0.00       0.0       0.0                           1003417024.0000
-    0:00:45   19320.8      0.00       0.0       0.0                           1003417024.0000
-    0:00:45   19320.8      0.00       0.0       0.0                           1003417024.0000
-    0:00:45   19320.8      0.00       0.0       0.0                           1003417024.0000
-    0:00:45   19320.8      0.00       0.0       0.0                           1003417024.0000
-    0:00:45   19320.8      0.00       0.0       0.0                           1003417024.0000
-    0:00:45   19320.8      0.00       0.0       0.0                           1003417024.0000
-    0:00:45   19320.8      0.00       0.0       0.0                           1003417024.0000
-    0:00:45   19320.8      0.00       0.0       0.0                           1003417024.0000
-    0:00:45   19320.8      0.00       0.0       0.0                           1003417024.0000
+    0:00:50   18328.4      0.00       0.0       0.0                           1022951040.0000
+    0:00:50   18328.4      0.00       0.0       0.0                           1022951040.0000
+    0:00:50   18328.4      0.00       0.0       0.0                           1022951040.0000
+    0:00:50   18328.4      0.00       0.0       0.0                           1022951040.0000
+    0:00:51   18249.6      0.00       0.0       0.0                           987926400.0000
+    0:00:51   18249.6      0.00       0.0       0.0                           987926400.0000
+    0:00:51   18249.6      0.00       0.0       0.0                           987926400.0000
+    0:00:51   18249.6      0.00       0.0       0.0                           987926400.0000
+    0:00:51   18249.6      0.00       0.0       0.0                           987926400.0000
+    0:00:51   18249.6      0.00       0.0       0.0                           987926400.0000
+    0:00:51   18249.6      0.00       0.0       0.0                           987926400.0000
+    0:00:51   18249.6      0.00       0.0       0.0                           987926400.0000
+    0:00:51   18249.6      0.00       0.0       0.0                           987926400.0000
+    0:00:51   18249.6      0.00       0.0       0.0                           987926400.0000
+    0:00:51   18249.6      0.00       0.0       0.0                           987926400.0000
+    0:00:51   18249.6      0.00       0.0       0.0                           987926400.0000
+    0:00:51   18249.6      0.00       0.0       0.0                           987926400.0000
+    0:00:51   18249.6      0.00       0.0       0.0                           987926400.0000
+    0:00:51   18249.6      0.00       0.0       0.0                           987926400.0000
+    0:00:51   18249.6      0.00       0.0       0.0                           987926400.0000
+    0:00:51   18249.6      0.00       0.0       0.0                           987926400.0000
+    0:00:51   18249.6      0.00       0.0       0.0                           987926400.0000
+    0:00:51   18249.6      0.00       0.0       0.0                           987926400.0000
 
                                   TOTAL                                                
    ELAPSED            WORST NEG   SETUP    DESIGN                              LEAKAGE 
     TIME      AREA      SLACK     COST    RULE COST         ENDPOINT            POWER  
   --------- --------- --------- --------- --------- ------------------------- ---------
-    0:00:46   19320.8      0.00       0.0       0.0                           1003417024.0000
-    0:00:47   18812.5      0.02       0.3       0.2                           929691072.0000
-    0:00:47   18816.6      0.00       0.0       0.2                           929446400.0000
-    0:00:47   18816.6      0.00       0.0       0.2                           929446400.0000
-    0:00:47   18816.3      0.00       0.0       0.2                           929353024.0000
-    0:00:48   18768.3      0.00       0.0       0.2                           921882496.0000
-    0:00:48   18768.3      0.00       0.0       0.2                           921882496.0000
-    0:00:48   18768.3      0.00       0.0       0.2                           921882496.0000
-    0:00:48   18768.3      0.00       0.0       0.2                           921882496.0000
-    0:00:48   18768.3      0.00       0.0       0.2                           921882496.0000
-    0:00:48   18768.3      0.00       0.0       0.2                           921882496.0000
-    0:00:49   18751.8      0.00       0.0       0.2                           915749312.0000
-CPU Load: 18%, Ram Free: 156 GB, Swap Free: 30 GB, Work Disk Free: 130 GB, Tmp Disk Free: 130 GB
+    0:00:51   18242.2      0.00       0.0       0.0                           987444416.0000
+    0:00:52   17658.9      0.02       0.4       0.0                           896061312.0000
+    0:00:52   17645.5      0.00       0.0       0.0                           895180928.0000
+    0:00:52   17645.5      0.00       0.0       0.0                           895180928.0000
+    0:00:53   17644.5      0.00       0.0       0.0                           894748288.0000
+    0:00:53   17590.1      0.00       0.0       0.0                           883532544.0000
+    0:00:54   17597.2      0.00       0.0       0.0                           885480512.0000
+    0:00:54   17597.2      0.00       0.0       0.0                           885480512.0000
+    0:00:54   17597.2      0.00       0.0       0.0                           885480512.0000
+    0:00:54   17597.2      0.00       0.0       0.0                           885480512.0000
+    0:00:54   17597.2      0.00       0.0       0.0                           885480512.0000
+    0:00:54   17568.5      0.00       0.0       0.0                           872864320.0000
+CPU Load: 16%, Ram Free: 124 GB, Swap Free: 31 GB, Work Disk Free: 110 GB, Tmp Disk Free: 110 GB
 Loading db file '$SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db'
 
 
@@ -429,7 +432,7 @@ Note: Symbol # after min delay cost means estimated hold TNS across all active s
   ---------------------
 Information: State dependent leakage is now switched from off to on.
 Information: Propagating switching activity (low effort zero delay simulation). (PWR-6)
-CPU Load: 18%, Ram Free: 156 GB, Swap Free: 30 GB, Work Disk Free: 130 GB, Tmp Disk Free: 130 GB
+CPU Load: 15%, Ram Free: 124 GB, Swap Free: 31 GB, Work Disk Free: 110 GB, Tmp Disk Free: 110 GB
 Information: Total number of MV cells in the design.
 ----------------------------------------------------------------------------------------------------
  MV Cells                                           Total Number                                   
@@ -466,9 +469,9 @@ Information: Writing timing information to file 'park_core.sdf'. (WT-3)
 Warning: Design 'park_core' inherited license information from design 'trig_lut_LUT_BITS8'. (DDB-74)
 Information: Added key list 'DesignWare' to design 'park_core'. (DDB-72)
 
-Memory usage for this session 210 Mbytes.
-Memory usage for this session including child processes 210 Mbytes.
-CPU usage for this session 120 seconds ( 0.03 hours ).
-Elapsed time for this session 124 seconds ( 0.03 hours ).
+Memory usage for this session 209 Mbytes.
+Memory usage for this session including child processes 209 Mbytes.
+CPU usage for this session 123 seconds ( 0.03 hours ).
+Elapsed time for this session 127 seconds ( 0.04 hours ).
 
 Thank you...

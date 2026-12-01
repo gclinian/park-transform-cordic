@@ -1,0 +1,48 @@
+ 
+****************************************
+Report : timing
+        -path full
+        -delay max
+        -max_paths 1
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 08:49:48 2026
+****************************************
+
+Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
+Wire Load Model Mode: top
+
+  Startpoint: g_fold_u_trig/busy_reg
+              (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: in_ready (output port clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Des/Clust/Port     Wire Load Model       Library
+  ------------------------------------------------
+  park_core          ForQA                 saed32rvt_ss0p95v125c
+
+  Point                                                   Incr       Path
+  --------------------------------------------------------------------------
+  clock clk (rise edge)                                  0.000      0.000
+  clock network delay (ideal)                            0.000      0.000
+  g_fold_u_trig/busy_reg/CLK (DFFSSRX1_RVT)              0.000      0.000 r
+  g_fold_u_trig/busy_reg/QN (DFFSSRX1_RVT)               0.162      0.162 f
+  g_fold_u_trig/U298/Y (NBUFFX4_RVT)                     0.117      0.278 f
+  g_fold_u_trig/in_ready (trig_cordic_folded_14_1_0)     0.000      0.278 f
+  in_ready (out)                                         0.000      0.278 f
+  data arrival time                                                 0.278
+
+  clock clk (rise edge)                                  1.900      1.900
+  clock network delay (ideal)                            0.000      1.900
+  clock uncertainty                                     -0.050      1.850
+  output external delay                                 -0.380      1.470
+  data required time                                                1.470
+  --------------------------------------------------------------------------
+  data required time                                                1.470
+  data arrival time                                                -0.278
+  --------------------------------------------------------------------------
+  slack (MET)                                                       1.192
+
+
+1

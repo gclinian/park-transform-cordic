@@ -7,7 +7,7 @@ Report : timing
         -max_paths 1
 Design : park_core
 Version: V-2023.12
-Date   : Mon Nov 30 22:18:34 2026
+Date   : Tue Dec  1 10:43:18 2026
 ****************************************
 
  # A fanout number of 1000 was used for high fanout net computations.
@@ -15,9 +15,9 @@ Date   : Mon Nov 30 22:18:34 2026
 Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
 Wire Load Model Mode: top
 
-  Startpoint: g_pipe_u_trig/rot_z_reg_4__3_
+  Startpoint: g_pipe_u_trig/rot_z_reg_9__23_
               (rising edge-triggered flip-flop clocked by clk)
-  Endpoint: g_pipe_u_trig/rot_z_reg_5__22_
+  Endpoint: g_pipe_u_trig/rot_x_reg_10__23_
             (rising edge-triggered flip-flop clocked by clk)
   Path Group: clk
   Path Type: max
@@ -26,46 +26,45 @@ Wire Load Model Mode: top
   ------------------------------------------------
   park_core          ForQA                 saed32rvt_ss0p95v125c
 
-  Point                                              Incr       Path
-  ---------------------------------------------------------------------
-  clock clk (rise edge)                             0.000      0.000
-  clock network delay (ideal)                       0.000      0.000
-  g_pipe_u_trig/rot_z_reg_4__3_/CLK (DFFX1_RVT)     0.000 #    0.000 r
-  g_pipe_u_trig/rot_z_reg_4__3_/QN (DFFX1_RVT)      0.131      0.131 f
-  g_pipe_u_trig/U299/Y (OR2X1_RVT)                  0.082      0.213 f
-  g_pipe_u_trig/U5221/Y (NAND2X0_RVT)               0.063      0.276 r
-  g_pipe_u_trig/U5222/Y (OR2X1_RVT)                 0.075      0.352 r
-  g_pipe_u_trig/U5223/Y (OR2X1_RVT)                 0.067      0.419 r
-  g_pipe_u_trig/U5224/Y (OR2X1_RVT)                 0.067      0.486 r
-  g_pipe_u_trig/U5225/Y (AND2X1_RVT)                0.069      0.555 r
-  g_pipe_u_trig/U5226/Y (NAND2X0_RVT)               0.073      0.628 f
-  g_pipe_u_trig/U5227/Y (NAND2X0_RVT)               0.087      0.715 r
-  g_pipe_u_trig/U5228/Y (NAND2X0_RVT)               0.086      0.801 f
-  g_pipe_u_trig/U5229/Y (NAND2X0_RVT)               0.089      0.890 r
-  g_pipe_u_trig/U5230/Y (OR2X1_RVT)                 0.078      0.968 r
-  g_pipe_u_trig/U5231/Y (OR2X1_RVT)                 0.067      1.035 r
-  g_pipe_u_trig/U5232/Y (NAND2X0_RVT)               0.075      1.111 f
-  g_pipe_u_trig/U5233/Y (NAND2X0_RVT)               0.087      1.198 r
-  g_pipe_u_trig/U5234/Y (NAND2X0_RVT)               0.087      1.285 f
-  g_pipe_u_trig/U5235/Y (NAND2X0_RVT)               0.089      1.374 r
-  g_pipe_u_trig/U5425/Y (OR2X1_RVT)                 0.085      1.459 r
-  g_pipe_u_trig/U5426/Y (NOR2X0_RVT)                0.086      1.545 f
-  g_pipe_u_trig/U5577/Y (OAI22X1_RVT)               0.099      1.644 r
-  g_pipe_u_trig/U5580/Y (OR2X1_RVT)                 0.054      1.698 r
-  g_pipe_u_trig/rot_z_reg_5__22_/D (DFFX1_RVT)      0.000      1.698 r
-  data arrival time                                            1.698
+  Point                                               Incr       Path
+  ----------------------------------------------------------------------
+  clock clk (rise edge)                              0.000      0.000
+  clock network delay (ideal)                        0.000      0.000
+  g_pipe_u_trig/rot_z_reg_9__23_/CLK (DFFX1_RVT)     0.000 #    0.000 r
+  g_pipe_u_trig/rot_z_reg_9__23_/QN (DFFX1_RVT)      0.173      0.173 r
+  g_pipe_u_trig/U1297/Y (NBUFFX8_RVT)                0.073      0.246 r
+  g_pipe_u_trig/U139/Y (INVX16_RVT)                  0.046      0.292 f
+  g_pipe_u_trig/U1298/Y (XNOR2X2_RVT)                0.109      0.402 r
+  g_pipe_u_trig/U90/Y (NBUFFX4_RVT)                  0.078      0.479 r
+  g_pipe_u_trig/U1323/Y (NOR2X0_RVT)                 0.093      0.572 f
+  g_pipe_u_trig/U325/Y (INVX0_RVT)                   0.034      0.606 r
+  g_pipe_u_trig/U1324/Y (NAND2X0_RVT)                0.050      0.656 f
+  g_pipe_u_trig/U284/Y (OAI21X1_RVT)                 0.132      0.789 r
+  g_pipe_u_trig/U1347/Y (AOI21X1_RVT)                0.070      0.859 f
+  g_pipe_u_trig/U230/Y (OAI21X1_RVT)                 0.090      0.949 r
+  g_pipe_u_trig/U1348/Y (AO21X1_RVT)                 0.055      1.004 r
+  g_pipe_u_trig/U1357/CO (FADDX1_RVT)                0.096      1.100 r
+  g_pipe_u_trig/U1356/CO (FADDX1_RVT)                0.099      1.199 r
+  g_pipe_u_trig/U1355/CO (FADDX1_RVT)                0.099      1.298 r
+  g_pipe_u_trig/U1354/CO (FADDX1_RVT)                0.099      1.397 r
+  g_pipe_u_trig/U1353/CO (FADDX1_RVT)                0.099      1.496 r
+  g_pipe_u_trig/U1352/CO (FADDX1_RVT)                0.099      1.595 r
+  g_pipe_u_trig/U1351/CO (FADDX1_RVT)                0.094      1.689 r
+  g_pipe_u_trig/U102/Y (XOR2X1_RVT)                  0.116      1.805 f
+  g_pipe_u_trig/rot_x_reg_10__23_/D (DFFX1_RVT)      0.000      1.805 f
+  data arrival time                                             1.805
 
-  clock clk (rise edge)                             1.900      1.900
-  clock network delay (ideal)                       0.000      1.900
-  clock uncertainty                                -0.050      1.850
-  g_pipe_u_trig/rot_z_reg_5__22_/CLK (DFFX1_RVT)    0.000      1.850 r
-  library setup time                               -0.045      1.805
-  data required time                                           1.805
-  ---------------------------------------------------------------------
-  data required time                                           1.805
-  data arrival time                                           -1.698
-  ---------------------------------------------------------------------
-  slack (MET)                                                  0.107
+  clock clk (rise edge)                              1.900      1.900
+  clock network delay (ideal)                        0.000      1.900
+  clock uncertainty                                 -0.050      1.850
+  g_pipe_u_trig/rot_x_reg_10__23_/CLK (DFFX1_RVT)    0.000      1.850 r
+  library setup time                                -0.038      1.812
+  data required time                                            1.812
+  ----------------------------------------------------------------------
+  data required time                                            1.812
+  data arrival time                                            -1.805
+  ----------------------------------------------------------------------
+  slack (MET)                                                   0.007
 
 
 BLOCK datapath: worst setup path ending at a register inside the block
@@ -77,7 +76,7 @@ Report : timing
         -max_paths 1
 Design : park_core
 Version: V-2023.12
-Date   : Mon Nov 30 22:18:35 2026
+Date   : Tue Dec  1 10:43:18 2026
 ****************************************
 
  # A fanout number of 1000 was used for high fanout net computations.
@@ -85,9 +84,9 @@ Date   : Mon Nov 30 22:18:35 2026
 Operating Conditions: ss0p95v125c   Library: saed32rvt_ss0p95v125c
 Wire Load Model Mode: top
 
-  Startpoint: u_dp/p_yc_reg_0_
+  Startpoint: g_pipe_u_trig/out_y_reg_13_
               (rising edge-triggered flip-flop clocked by clk)
-  Endpoint: u_dp/v_reg_6_
+  Endpoint: u_dp/p_yc_reg_25_
             (rising edge-triggered flip-flop clocked by clk)
   Path Group: clk
   Path Type: max
@@ -96,46 +95,49 @@ Wire Load Model Mode: top
   ------------------------------------------------
   park_core          ForQA                 saed32rvt_ss0p95v125c
 
-  Point                                    Incr       Path
-  -----------------------------------------------------------
-  clock clk (rise edge)                   0.000      0.000
-  clock network delay (ideal)             0.000      0.000
-  u_dp/p_yc_reg_0_/CLK (DFFX1_RVT)        0.000 #    0.000 r
-  u_dp/p_yc_reg_0_/Q (DFFX1_RVT)          0.175      0.175 f
-  u_dp/U2464/Y (NAND2X0_RVT)              0.069      0.244 r
-  u_dp/U64/Y (OAI21X1_RVT)                0.127      0.372 f
-  u_dp/U2472/Y (AOI21X1_RVT)              0.103      0.474 r
-  u_dp/U67/Y (OAI21X1_RVT)                0.112      0.586 f
-  u_dp/U2830/Y (INVX1_RVT)                0.051      0.637 r
-  u_dp/U2952/Y (OAI21X2_RVT)              0.110      0.747 f
-  u_dp/U2954/Y (AOI21X1_RVT)              0.099      0.846 r
-  u_dp/U2957/Y (XOR2X1_RVT)               0.110      0.956 f
-  u_dp/U2968/Y (MUX21X1_RVT)              0.104      1.060 f
-  u_dp/U480/Y (NAND2X0_RVT)               0.119      1.179 r
-  u_dp/U3013/Y (NOR2X0_RVT)               0.108      1.287 f
-  u_dp/U3014/Y (NAND2X0_RVT)              0.043      1.330 r
-  u_dp/U3015/Y (OAI21X1_RVT)              0.108      1.438 f
-  u_dp/U93/Y (NBUFFX2_RVT)                0.073      1.511 f
-  u_dp/U4581/Y (NAND2X0_RVT)              0.065      1.576 r
-  u_dp/U1008/Y (XNOR2X1_RVT)              0.105      1.680 f
-  u_dp/U297/Y (NOR2X0_RVT)                0.074      1.754 r
-  u_dp/U713/Y (OR2X1_RVT)                 0.049      1.803 r
-  u_dp/v_reg_6_/D (DFFX1_RVT)             0.000      1.803 r
-  data arrival time                                  1.803
+  Point                                                            Incr       Path
+  -----------------------------------------------------------------------------------
+  clock clk (rise edge)                                           0.000      0.000
+  clock network delay (ideal)                                     0.000      0.000
+  g_pipe_u_trig/out_y_reg_13_/CLK (DFFX1_RVT)                     0.000 #    0.000 r
+  g_pipe_u_trig/out_y_reg_13_/Q (DFFX1_RVT)                       0.167      0.167 f
+  g_pipe_u_trig/out_y[13] (trig_cordic_pipe_N_ITER14_UNROLL1)     0.000      0.167 f
+  u_dp/in_y[13] (park_datapath)                                   0.000      0.167 f
+  u_dp/U147/Y (INVX2_RVT)                                         0.058      0.225 r
+  u_dp/U1007/Y (XNOR2X2_RVT)                                      0.105      0.330 r
+  u_dp/U73/Y (NOR2X0_RVT)                                         0.114      0.445 f
+  u_dp/U745/Y (INVX8_RVT)                                         0.067      0.512 r
+  u_dp/U347/Y (OAI22X1_RVT)                                       0.093      0.605 f
+  u_dp/U1951/S (FADDX1_RVT)                                       0.152      0.756 r
+  u_dp/U2107/CO (FADDX1_RVT)                                      0.098      0.854 r
+  u_dp/U1985/S (FADDX1_RVT)                                       0.151      1.005 f
+  u_dp/U2110/S (FADDX1_RVT)                                       0.153      1.158 r
+  u_dp/U584/Y (NOR2X0_RVT)                                        0.087      1.245 f
+  u_dp/U2323/Y (OAI21X1_RVT)                                      0.112      1.357 r
+  u_dp/U2324/Y (AOI21X1_RVT)                                      0.070      1.427 f
+  u_dp/U2325/Y (OA21X1_RVT)                                       0.055      1.482 f
+  u_dp/U1078/Y (OA21X1_RVT)                                       0.085      1.566 f
+  u_dp/U1069/Y (INVX4_RVT)                                        0.041      1.607 r
+  u_dp/U1077/Y (AO21X1_RVT)                                       0.083      1.690 r
+  u_dp/U10/Y (XNOR2X1_RVT)                                        0.108      1.799 r
+  u_dp/p_yc_reg_25_/D (DFFX1_RVT)                                 0.000      1.799 r
+  data arrival time                                                          1.799
 
-  clock clk (rise edge)                   1.900      1.900
-  clock network delay (ideal)             0.000      1.900
-  clock uncertainty                      -0.050      1.850
-  u_dp/v_reg_6_/CLK (DFFX1_RVT)           0.000      1.850 r
-  library setup time                     -0.047      1.803
-  data required time                                 1.803
-  -----------------------------------------------------------
-  data required time                                 1.803
-  data arrival time                                 -1.803
-  -----------------------------------------------------------
-  slack (MET)                                        0.000
+  clock clk (rise edge)                                           1.900      1.900
+  clock network delay (ideal)                                     0.000      1.900
+  clock uncertainty                                              -0.050      1.850
+  u_dp/p_yc_reg_25_/CLK (DFFX1_RVT)                               0.000      1.850 r
+  library setup time                                             -0.051      1.799
+  data required time                                                         1.799
+  -----------------------------------------------------------------------------------
+  data required time                                                         1.799
+  data arrival time                                                         -1.799
+  -----------------------------------------------------------------------------------
+  slack (MET)                                                                0.000
 
 
+BLOCK rotator: worst setup path ending at a register inside the block
+(no registers)
 BLOCK outputs: worst setup path ending at an output port
  
 ****************************************
@@ -145,7 +147,7 @@ Report : timing
         -max_paths 1
 Design : park_core
 Version: V-2023.12
-Date   : Mon Nov 30 22:18:35 2026
+Date   : Tue Dec  1 10:43:18 2026
 ****************************************
 
  # A fanout number of 1000 was used for high fanout net computations.
@@ -163,26 +165,26 @@ Wire Load Model Mode: top
   ------------------------------------------------
   park_core          ForQA                 saed32rvt_ss0p95v125c
 
-  Point                                    Incr       Path
-  -----------------------------------------------------------
-  clock clk (rise edge)                   0.000      0.000
-  clock network delay (ideal)             0.000      0.000
-  u_dp/out_valid_reg/CLK (DFFX1_RVT)      0.000 #    0.000 r
-  u_dp/out_valid_reg/Q (DFFX1_RVT)        0.171      0.171 f
-  u_dp/out_valid (park_datapath)          0.000      0.171 f
-  out_valid (out)                         0.000      0.171 f
-  data arrival time                                  0.171
+  Point                                      Incr       Path
+  -------------------------------------------------------------
+  clock clk (rise edge)                     0.000      0.000
+  clock network delay (ideal)               0.000      0.000
+  u_dp/out_valid_reg/CLK (DFFSSRX1_RVT)     0.000 #    0.000 r
+  u_dp/out_valid_reg/Q (DFFSSRX1_RVT)       0.184      0.184 f
+  u_dp/out_valid (park_datapath)            0.000      0.184 f
+  out_valid (out)                           0.000      0.184 f
+  data arrival time                                    0.184
 
-  clock clk (rise edge)                   1.900      1.900
-  clock network delay (ideal)             0.000      1.900
-  clock uncertainty                      -0.050      1.850
-  output external delay                  -0.380      1.470
-  data required time                                 1.470
-  -----------------------------------------------------------
-  data required time                                 1.470
-  data arrival time                                 -0.171
-  -----------------------------------------------------------
-  slack (MET)                                        1.299
+  clock clk (rise edge)                     1.900      1.900
+  clock network delay (ideal)               0.000      1.900
+  clock uncertainty                        -0.050      1.850
+  output external delay                    -0.380      1.470
+  data required time                                   1.470
+  -------------------------------------------------------------
+  data required time                                   1.470
+  data arrival time                                   -0.184
+  -------------------------------------------------------------
+  slack (MET)                                          1.286
 
 
 1

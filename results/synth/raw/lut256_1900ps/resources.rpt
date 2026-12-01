@@ -3,7 +3,7 @@
 Report : resources
 Design : park_core
 Version: V-2023.12
-Date   : Mon Nov 30 22:18:14 2026
+Date   : Tue Dec  1 10:40:24 2026
 ****************************************
 
 
@@ -20,36 +20,90 @@ Resource Report for this hierarchy in file
 =============================================================================
 | Cell           | Module         | Parameters | Contained Operations       |
 =============================================================================
-| mult_x_2       | DW_mult_tc     | a_width=16 | mult_43 (park_datapath.sv:43) |
+| mult_x_1       | DW_mult_tc     | a_width=16 | mult_48 (park_datapath.sv:48) |
               |                | b_width=18 |                            |
-| mult_x_3       | DW_mult_tc     | a_width=16 | mult_44 (park_datapath.sv:44) |
+| mult_x_2       | DW_mult_tc     | a_width=16 | mult_49 (park_datapath.sv:49) |
               |                | b_width=18 |                            |
-| mult_x_4       | DW_mult_tc     | a_width=16 | mult_45 (park_datapath.sv:45) |
+| mult_x_3       | DW_mult_tc     | a_width=16 | mult_50 (park_datapath.sv:50) |
               |                | b_width=18 |                            |
-| mult_x_5       | DW_mult_tc     | a_width=16 | mult_46 (park_datapath.sv:46) |
+| mult_x_4       | DW_mult_tc     | a_width=16 | mult_51 (park_datapath.sv:51) |
               |                | b_width=18 |                            |
-| DP_OP_35J3_122_3961             |            |                            |
-|                | DP_OP_35J3_122_3961 |       |                            |
-| DP_OP_36J3_123_3961             |            |                            |
-|                | DP_OP_36J3_123_3961 |       |                            |
-| DP_OP_12_132_4453               |            |                            |
-|                | DP_OP_12_132_4453 |         |                            |
-| DP_OP_13_133_4453               |            |                            |
-|                | DP_OP_13_133_4453 |         |                            |
-| DP_OP_11_134_6774               |            |                            |
-|                | DP_OP_11_134_6774 |         |                            |
-| DP_OP_12_135_6774               |            |                            |
-|                | DP_OP_12_135_6774 |         |                            |
+| DP_OP_33J3_122_4013             |            |                            |
+|                | DP_OP_33J3_122_4013 |       |                            |
+| DP_OP_34J3_123_3961             |            |                            |
+|                | DP_OP_34J3_123_3961 |       |                            |
+| DP_OP_35J3_124_4013             |            |                            |
+|                | DP_OP_35J3_124_4013 |       |                            |
+| DP_OP_36J3_125_3961             |            |                            |
+|                | DP_OP_36J3_125_3961 |       |                            |
 =============================================================================
 
-Datapath Report for DP_OP_35J3_122_3961
+Datapath Report for DP_OP_33J3_122_4013
 ==============================================================================
 | Cell                 | Contained Operations                                |
 ==============================================================================
-| DP_OP_35J3_122_3961  | sub_45_2_C69_rn (park_pkg.sv:45)                    |
-|                      | add_46_C69_rn (park_pkg.sv:46)                      |
-|                      | gt_53_C69_rn (park_pkg.sv:53)                       |
-|                      | lt_54_C69_rn (park_pkg.sv:54)                       |
+| DP_OP_33J3_122_4013  | add_65 (park_datapath.sv:65)                        |
+|                      | add_65_2 (park_datapath.sv:65)                      |
+==============================================================================
+
+==============================================================================
+|       |      | Data     |       |                                          |
+| Var   | Type | Class    | Width | Expression                               |
+==============================================================================
+| I1    | PI   | Signed   | 34    |                                          |
+| I2    | PI   | Signed   | 35    |                                          |
+| I3    | PI   | Unsigned | 1     |                                          |
+| O1    | PO   | Signed   | 35    | I1 + I2 + I3 (park_datapath.sv:65)       |
+==============================================================================
+
+Datapath Report for DP_OP_34J3_123_3961
+==============================================================================
+| Cell                 | Contained Operations                                |
+==============================================================================
+| DP_OP_34J3_123_3961  | sub_45_2_C74_rn (park_pkg.sv:45)                    |
+|                      | add_46_C74_rn (park_pkg.sv:46)                      |
+|                      | gt_53_C74_rn (park_pkg.sv:53)                       |
+|                      | lt_54_C74_rn (park_pkg.sv:54)                       |
+==============================================================================
+
+==============================================================================
+|       |      | Data     |       |                                          |
+| Var   | Type | Class    | Width | Expression                               |
+==============================================================================
+| I1    | PI   | Unsigned | 1     |                                          |
+| I2    | PI   | Signed   | 35    |                                          |
+| T23   | IFO  | Signed   | 20    | O1[35:16]                                |
+| O1    | PO   | Signed   | 36    | $unsigned(16'b1000000000000000) - I1 + I2 ( park_pkg.sv:45 park_pkg.sv:46 ) |
+| O2    | PO   | Signed   | 1     | T23 > $signed(16'b0111111111111111) (park_pkg.sv:53) |
+| O3    | PO   | Signed   | 1     | T23 < $signed(16'b1000000000000000) (park_pkg.sv:54) |
+==============================================================================
+
+Datapath Report for DP_OP_35J3_124_4013
+==============================================================================
+| Cell                 | Contained Operations                                |
+==============================================================================
+| DP_OP_35J3_124_4013  | add_66 (park_datapath.sv:66)                        |
+|                      | add_66_2 (park_datapath.sv:66)                      |
+==============================================================================
+
+==============================================================================
+|       |      | Data     |       |                                          |
+| Var   | Type | Class    | Width | Expression                               |
+==============================================================================
+| I1    | PI   | Signed   | 34    |                                          |
+| I2    | PI   | Signed   | 35    |                                          |
+| I3    | PI   | Unsigned | 1     |                                          |
+| O1    | PO   | Signed   | 35    | I1 + I2 + I3 (park_datapath.sv:66)       |
+==============================================================================
+
+Datapath Report for DP_OP_36J3_125_3961
+==============================================================================
+| Cell                 | Contained Operations                                |
+==============================================================================
+| DP_OP_36J3_125_3961  | sub_45_2_C75_rn (park_pkg.sv:45)                    |
+|                      | add_46_C75_rn (park_pkg.sv:46)                      |
+|                      | gt_53_C75_rn (park_pkg.sv:53)                       |
+|                      | lt_54_C75_rn (park_pkg.sv:54)                       |
 ==============================================================================
 
 ==============================================================================
@@ -64,91 +118,12 @@ Datapath Report for DP_OP_35J3_122_3961
 | O3    | PO   | Signed   | 1     | T25 < $signed(16'b1000000000000000) (park_pkg.sv:54) |
 ==============================================================================
 
-Datapath Report for DP_OP_36J3_123_3961
-==============================================================================
-| Cell                 | Contained Operations                                |
-==============================================================================
-| DP_OP_36J3_123_3961  | sub_45_2_C70_rn (park_pkg.sv:45)                    |
-|                      | add_46_C70_rn (park_pkg.sv:46)                      |
-|                      | gt_53_C70_rn (park_pkg.sv:53)                       |
-|                      | lt_54_C70_rn (park_pkg.sv:54)                       |
-==============================================================================
 
-==============================================================================
-|       |      | Data     |       |                                          |
-| Var   | Type | Class    | Width | Expression                               |
-==============================================================================
-| I1    | PI   | Unsigned | 1     |                                          |
-| I2    | PI   | Signed   | 35    |                                          |
-| T27   | IFO  | Signed   | 20    | O1[35:16]                                |
-| O1    | PO   | Signed   | 36    | $unsigned(16'b1000000000000000) - I1 + I2 ( park_pkg.sv:45 park_pkg.sv:46 ) |
-| O2    | PO   | Signed   | 1     | T27 > $signed(16'b0111111111111111) (park_pkg.sv:53) |
-| O3    | PO   | Signed   | 1     | T27 < $signed(16'b1000000000000000) (park_pkg.sv:54) |
-==============================================================================
+Datapath Extraction Report
 
-Datapath Report for DP_OP_12_132_4453
-==============================================================================
-| Cell                 | Contained Operations                                |
-==============================================================================
-| DP_OP_12_132_4453    | sub_56 (park_datapath.sv:56)                        |
-==============================================================================
+Information: Operator associated with resources 'add_65 (park_datapath.sv:65) add_65_2 (park_datapath.sv:65)' in design 'park_datapath' breaks the datapath extraction because there is leakage due to truncation on its fanout to operator of resources 'sub_45_2_C74_rn (park_pkg.sv:45) add_46_C74_rn (park_pkg.sv:46)'.  (HDL-120)
 
-==============================================================================
-|       |      | Data     |       |                                          |
-| Var   | Type | Class    | Width | Expression                               |
-==============================================================================
-| I1    | PI   | Signed   | 34    |                                          |
-| I2    | PI   | Signed   | 34    |                                          |
-| O1    | PO   | Signed   | 35    | I1 - I2 (park_datapath.sv:56)            |
-==============================================================================
-
-Datapath Report for DP_OP_13_133_4453
-==============================================================================
-| Cell                 | Contained Operations                                |
-==============================================================================
-| DP_OP_13_133_4453    | add_59 (park_datapath.sv:59)                        |
-==============================================================================
-
-==============================================================================
-|       |      | Data     |       |                                          |
-| Var   | Type | Class    | Width | Expression                               |
-==============================================================================
-| I1    | PI   | Signed   | 34    |                                          |
-| I2    | PI   | Signed   | 34    |                                          |
-| O1    | PO   | Signed   | 35    | I1 + I2 (park_datapath.sv:59)            |
-==============================================================================
-
-Datapath Report for DP_OP_11_134_6774
-==============================================================================
-| Cell                 | Contained Operations                                |
-==============================================================================
-| DP_OP_11_134_6774    | add_55 (park_datapath.sv:55)                        |
-==============================================================================
-
-==============================================================================
-|       |      | Data     |       |                                          |
-| Var   | Type | Class    | Width | Expression                               |
-==============================================================================
-| I1    | PI   | Signed   | 34    |                                          |
-| I2    | PI   | Signed   | 34    |                                          |
-| O1    | PO   | Signed   | 35    | I1 + I2 (park_datapath.sv:55)            |
-==============================================================================
-
-Datapath Report for DP_OP_12_135_6774
-==============================================================================
-| Cell                 | Contained Operations                                |
-==============================================================================
-| DP_OP_12_135_6774    | sub_58 (park_datapath.sv:58)                        |
-==============================================================================
-
-==============================================================================
-|       |      | Data     |       |                                          |
-| Var   | Type | Class    | Width | Expression                               |
-==============================================================================
-| I1    | PI   | Signed   | 34    |                                          |
-| I2    | PI   | Signed   | 34    |                                          |
-| O1    | PO   | Signed   | 35    | I1 - I2 (park_datapath.sv:58)            |
-==============================================================================
+Information: Operator associated with resources 'add_66 (park_datapath.sv:66) add_66_2 (park_datapath.sv:66)' in design 'park_datapath' breaks the datapath extraction because there is leakage due to truncation on its fanout to operator of resources 'sub_45_2_C75_rn (park_pkg.sv:45) add_46_C75_rn (park_pkg.sv:46)'.  (HDL-120)
 
 
 Implementation Report
@@ -156,22 +131,22 @@ Implementation Report
 |                    |                  | Current            | Set            |
 | Cell               | Module           | Implementation     | Implementation |
 ===============================================================================
+| mult_x_1           | DW_mult_tc       | pparch (area,speed)                 |
+|                    |                  | mult_arch: benc_radix4              |
 | mult_x_2           | DW_mult_tc       | pparch (area,speed)                 |
 |                    |                  | mult_arch: benc_radix4              |
 | mult_x_3           | DW_mult_tc       | pparch (area,speed)                 |
 |                    |                  | mult_arch: benc_radix4              |
 | mult_x_4           | DW_mult_tc       | pparch (area,speed)                 |
 |                    |                  | mult_arch: benc_radix4              |
-| mult_x_5           | DW_mult_tc       | pparch (area,speed)                 |
-|                    |                  | mult_arch: benc_radix4              |
-| DP_OP_35J3_122_3961                   |                    |                |
-|                    | DP_OP_35J3_122_3961 | str (area,speed)                 |
-| DP_OP_36J3_123_3961                   |                    |                |
-|                    | DP_OP_36J3_123_3961 | str (area,speed)                 |
-| DP_OP_12_132_4453  | DP_OP_12_132_4453 | str (area,speed)  |                |
-| DP_OP_13_133_4453  | DP_OP_13_133_4453 | str (area,speed)  |                |
-| DP_OP_11_134_6774  | DP_OP_11_134_6774 | str (area,speed)  |                |
-| DP_OP_12_135_6774  | DP_OP_12_135_6774 | str (area,speed)  |                |
+| DP_OP_33J3_122_4013                   |                    |                |
+|                    | DP_OP_33J3_122_4013 | str (area,speed)                 |
+| DP_OP_34J3_123_3961                   |                    |                |
+|                    | DP_OP_34J3_123_3961 | str (area,speed)                 |
+| DP_OP_35J3_124_4013                   |                    |                |
+|                    | DP_OP_35J3_124_4013 | str (area,speed)                 |
+| DP_OP_36J3_125_3961                   |                    |                |
+|                    | DP_OP_36J3_125_3961 | str (area,speed)                 |
 ===============================================================================
 
  
@@ -184,9 +159,9 @@ Resource Report for this hierarchy in file
 =============================================================================
 | Cell           | Module         | Parameters | Contained Operations       |
 =============================================================================
-| sub_x_1        | DW01_sub       | width=9    | sub_47 (trig_lut.sv:47)    |
-| sub_x_3        | DW01_sub       | width=18   | sub_81 (trig_lut.sv:81)    |
-| sub_x_4        | DW01_sub       | width=18   | sub_82 (trig_lut.sv:82)    |
+| sub_x_1        | DW01_sub       | width=9    | sub_52 (trig_lut.sv:52)    |
+| sub_x_2        | DW01_sub       | width=18   | sub_86 (trig_lut.sv:86)    |
+| sub_x_3        | DW01_sub       | width=18   | sub_87 (trig_lut.sv:87)    |
 =============================================================================
 
 
@@ -196,8 +171,8 @@ Implementation Report
 | Cell               | Module           | Implementation     | Implementation |
 ===============================================================================
 | sub_x_1            | DW01_sub         | apparch (area)     |                |
+| sub_x_2            | DW01_sub         | apparch (area)     |                |
 | sub_x_3            | DW01_sub         | apparch (area)     |                |
-| sub_x_4            | DW01_sub         | apparch (area)     |                |
 ===============================================================================
 
 
