@@ -43,7 +43,7 @@ import fig_overview  # noqa: E402
 import make_figures  # noqa: E402
 from fig_stages import (DATAPATH_BITS, checked_plan, pipe_stage_steps,  # noqa: E402
                         register_bits, stage_plan, unrolled_index)
-from layout_check import check_layout  # noqa: E402
+from layout_check import PAGE_HEIGHT_IN, PAGE_WIDTH_IN, check_layout  # noqa: E402
 from parkfx.config import Config, load_manifest, supported_configs  # noqa: E402
 
 OVERVIEW = [c.name for c in fm.OVERVIEW_CONFIGS]
@@ -603,7 +603,7 @@ def test_overview_draws_every_measured_number_and_passes_the_layout_check(tmp_pa
     m = fm.read_measured(make_tree(tmp_path))
     fig = fig_overview.draw_overview(m)
     try:
-        assert check_layout(fig) == []
+        assert make_figures.checked_at_both_resolutions(fig) == []
         texts = _texts(fig)
         flat = " ".join(texts.split())
         assert "area 14,100 µm² at 2.000 ns, clock 2.000 ns" in texts              # fold14
@@ -635,7 +635,7 @@ def test_area_figure_draws_the_bars_and_every_constraint(tmp_path):
     m = fm.read_measured(make_tree(tmp_path))
     fig = fig_area.draw_area(m)
     try:
-        assert check_layout(fig) == []
+        assert make_figures.checked_at_both_resolutions(fig) == []
         texts = _texts(fig)
         flat = " ".join(texts.split())
         assert "Cell area by part at the common clock constraint 2.000 ns" in texts
@@ -743,6 +743,17 @@ def test_rotator_pre_draws_the_bias_inside_the_constant_multiplication():
             plt.close(fig)
 
 
+def test_a_sheet_taller_than_a_page_fails_the_layout_check():
+    limit = PAGE_HEIGHT_IN * 7.0 / PAGE_WIDTH_IN / schematic.UNIT_IN     # sheet units
+    for height, fails in ((limit - 0.5, False), (limit + 0.5, True)):
+        fig, ax = schematic.sheet(height)
+        try:
+            problems = check_layout(fig)
+            assert any("more than a page" in p for p in problems) == fails, height
+        finally:
+            plt.close(fig)
+
+
 def test_structural_figures_pass_the_layout_check_and_are_committed_current(tmp_path):
     """Every figure that depends only on the RTL contract renders without a
     layout problem and byte-identical to its committed SVG; the overview,
@@ -764,7 +775,7 @@ def test_check_detects_stale_missing_and_orphaned_files(tmp_path, monkeypatch):
     monkeypatch.setattr(make_figures, "FIGURES", figures)
     tree = make_tree(tmp_path / "repo")
     out, good = tmp_path / "figures", tmp_path / "good"
-    make_figures.write_all(out, png=False, root=tree)
+    make_figures.write_all(out, png=True, root=tree)
     shutil.copytree(out, good)
     assert make_figures.check(out, root=tree) == 0
 
@@ -786,6 +797,24 @@ def test_check_detects_stale_missing_and_orphaned_files(tmp_path, monkeypatch):
     restore()
     (out / "old_figure.svg").write_text("<svg/>")
     assert make_figures.check(out, root=tree) == 1
+    restore()
+    # A PNG that is not the one drawn: another figure's, or one changed pixel.
+    from PIL import Image
+    png = out / "architectures_overview.png"
+    fig = STRUCTURAL[0].draw()
+    fig.savefig(png, format="png", dpi=make_figures.PNG_DPI)
+    plt.close(fig)
+    assert make_figures.check(out, root=tree) == 1
+    restore()
+    img = Image.open(png)
+    img.putpixel((10, 10), (0, 0, 0, 255))
+    img.save(png)
+    assert make_figures.check(out, root=tree) == 1
+    restore()
+    # The same pixels encoded differently are up to date.
+    Image.open(good / png.name).save(png, compress_level=1)
+    assert png.read_bytes() != (good / png.name).read_bytes()
+    assert make_figures.check(out, root=tree) == 0
 
 
 def _readme_table(text: str, header_start: str) -> list[list[str]]:

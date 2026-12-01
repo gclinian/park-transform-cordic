@@ -13,12 +13,13 @@ from fig_measured import (AREA_CHANGES, AREA_PAIRS, CURRENT, OVERVIEW_CONFIGS, P
 from fig_overview import failing_parts
 from fig_rotators import GAIN_SHIFT, GAIN_SUM_BITS
 from fig_stages import DATAPATH_BITS, REGISTER_FIELDS, register_bits
-from layout_check import ARROW_CLEARANCE_IN, MIN_PRINTED_PT, PAGE_WIDTH_IN
+from layout_check import (ARROW_CLEARANCE_IN, MIN_PRINTED_PT, PAGE_HEIGHT_IN, PAGE_WIDTH_IN,
+                          SLIDE_IN, slide_text_pt)
 from parkfx.config import Config
 from parkfx.fixed import CW, RW, W, XW
 from schematic import FS_SMALL, SHEET_W, UNIT_IN
 
-FIGURE_FIELDS = ("figure", "drawn_for", "shows")
+FIGURE_FIELDS = ("figure", "drawn_for", "printed_in", "slide_text_pt", "shows")
 REGISTER_CONFIGS = ("lut256", "fold14", "fold14u2", "pipe14", "pipe14u2", "rfold14", "rfold14u2",
                     "rpipe14", "rpipe14u2")
 
@@ -34,8 +35,10 @@ def _cycles(names) -> str:
             f"II {' / '.join(str(c.ii) for c in cfgs)}")
 
 
-def figure_rows(names: list[str]) -> list[dict]:
-    """One row per figure: what it is drawn for and what it shows."""
+def figure_rows(names: list[str], sizes: dict | None = None) -> list[dict]:
+    """One row per figure: what it is drawn for, what it shows and, when sizes
+    gives each figure's (width in, height in, smallest text pt), its printed
+    size at the page width and its smallest text on a 16:9 slide."""
     lut, fold, pipe = _cfg("lut256"), _cfg("fold14"), _cfg("pipe14")
     rfold, rpipe, f2, p2 = _cfg("rfold14"), _cfg("rpipe14"), _cfg("fold14u2"), _cfg("pipe14u2")
     m = lut.lut_bits
@@ -117,7 +120,16 @@ def figure_rows(names: list[str]) -> list[dict]:
                  "rot_pipe_core": rpipe.name,
                  "cordic_unroll": f"{fold.name} {f2.name} {pipe.name} {p2.name}",
                  "timing_comparison": " ".join(timing)}
-    return [{"figure": n, "drawn_for": drawn_for[n], "shows": shows[n]} for n in names]
+    rows = []
+    for n in names:
+        printed = slide = ""
+        if sizes and n in sizes:
+            w, h, smallest = sizes[n]
+            printed = f"{PAGE_WIDTH_IN} x {h * PAGE_WIDTH_IN / w:.1f}"
+            slide = f"{slide_text_pt(w, h, smallest):.1f}"
+        rows.append({"figure": n, "drawn_for": drawn_for[n], "printed_in": printed,
+                     "slide_text_pt": slide, "shows": shows[n]})
+    return rows
 
 
 def register_rows() -> list[dict]:
@@ -452,11 +464,16 @@ def write_readme(outdir: Path, notes: list[str]) -> Path:
         "",
         "## Figures",
         "",
-        "Each figure is an `.svg` and a 200 dpi `.png` of the same name (`figures.csv`).",
+        "Each figure is an `.svg` and a 200 dpi `.png` of the same name (`figures.csv`). "
+        f"*Printed (in)*: its size when scaled to the {PAGE_WIDTH_IN} in text width of a report "
+        f"page; every figure fits one page ({PAGE_HEIGHT_IN} in of text height). *Slide text "
+        f"(pt)*: its smallest text when the whole figure is fitted to a {SLIDE_IN[0]:.2f} x "
+        f"{SLIDE_IN[1]} in (16:9) slide.",
         "",
     ]
-    lines += _table(["Figure", "Drawn for", "What it shows"],
-                    [[f"`{r['figure']}`", r["drawn_for"] or "-", r["shows"]] for r in figures])
+    lines += _table(["Figure", "Drawn for", "Printed (in)", "Slide text (pt)", "What it shows"],
+                    [[f"`{r['figure']}`", r["drawn_for"] or "-", r["printed_in"] or "-",
+                      r["slide_text_pt"] or "-", r["shows"]] for r in figures])
     lines += [
         "",
         "## Declared register bits",
@@ -555,7 +572,8 @@ def write_readme(outdir: Path, notes: list[str]) -> Path:
         "same definitions.",
         "",
         "Every figure passes `layout_check.py` before it is written, and the script stops with a "
-        "list of problems if one does not: no text below "
+        f"list of problems if one does not: no sheet taller than {PAGE_HEIGHT_IN} in at a "
+        f"{PAGE_WIDTH_IN} in page width, no text below "
         f"{MIN_PRINTED_PT} pt when the {SHEET_W * UNIT_IN:.1f} in sheet is scaled to a "
         f"{PAGE_WIDTH_IN} in page width (the smallest text is {FS_SMALL:.0f} pt on the sheet "
         f"and prints at {printed_pt:.1f} pt), no overlapping texts, no text off the "
@@ -564,11 +582,13 @@ def write_readme(outdir: Path, notes: list[str]) -> Path:
         "",
         "Output is deterministic: a fixed SVG hash salt, text as paths and no date or version "
         "metadata. `--check` draws everything into a scratch directory and fails if an SVG, CSV "
-        "or this README differs from the committed file, or if a committed `.svg`, `.png` or "
-        "`.csv` here is no longer generated. PNGs are not compared, because rasterisation can "
-        "differ between FreeType builds. The overview depends on `results/synth/` and "
-        "`results/pnr/`, so a rerun of those tracks makes it stale until `make figures` is run "
-        "again; that is the check working.",
+        "or this README differs byte for byte from the committed file, if a PNG differs in any "
+        "decoded pixel, or if a committed `.svg`, `.png` or `.csv` here is no longer generated. "
+        "The pixels depend on the rasteriser: Matplotlib's wheels bundle their own FreeType, so "
+        "the version pinned in `requirements.txt` reproduces them; with another build every PNG "
+        "differs while the SVGs match, and `--check` says so. The overview figures depend on "
+        "`results/synth/` and `results/pnr/`, so a rerun of those tracks makes them stale until "
+        "`make figures` is run again; that is the check working.",
         "",
         "## Drawing conventions",
         "",

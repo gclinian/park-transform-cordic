@@ -280,8 +280,8 @@ def draw_folded_core():
     n = cfg.n_iter
     cw = cnt_bits(cfg)
     stages = stage_labels(cfg)
-    fig, ax = sc.sheet(102.0, bottom=-6.0)
-    sc.title(ax, 95.2, f"Folded CORDIC core (ARCH 1), drawn for {cfg.name}: N = N_ITER = {n}",
+    fig, ax = sc.sheet(96.6, bottom=-1.6)    # one report page at 6.5 in width (layout_check)
+    sc.title(ax, 94.2, f"Folded CORDIC core (ARCH 1), drawn for {cfg.name}: N = N_ITER = {n}",
              f"One micro-rotation stage reused N times per angle (folding).  "
              f"Latency N+4 = {cfg.latency}, II N+1 = {cfg.ii}.")
 
@@ -438,15 +438,16 @@ def draw_folded_core():
     header, rows_s, busy_cols = folded_schedule(cfg)
     text(ax, 0.8, 16.6, "Schedule of one transaction with a request offered on every cycle "
          "(shaded: rot busy, in_ready = 0):", ha="left", va="bottom", weight="bold")
-    schedule_strip(ax, 0.8, 16.4 - 2.2 * (len(rows_s) + 1), 6.65, 8.4, header, rows_s, row_h=2.2,
-                   shade_cols=busy_cols)
-    last = sc.legend(ax, 0.8, 3.0, ("reg", "align", "reset", "comb", "shared", "stage"))
-    sc.notes(ax, 0.8, last - 1.8, [
-        f"HOLD_COEF = 1 (the default, drawn): done enables cos, sin, mode, x and y, which load at "
-        f"{edge_label(n + 1, cfg)} only and hold the result,",
-        "so the four multipliers of park_datapath see constant operands between results.  "
-        "HOLD_COEF = 0 loads them on every edge;",
-        "outputs and cycles are the same either way (out_valid marks the result)."])
+    row_h = 1.7
+    schedule_strip(ax, 0.8, 16.4 - row_h * (len(rows_s) + 1), 6.65, 8.4, header, rows_s,
+                   row_h=row_h, shade_cols=busy_cols)
+    last = sc.legend(ax, 0.8, 5.5, ("reg", "align", "reset", "comb", "shared", "stage"),
+                     row_gap=2.4)
+    sc.notes(ax, 0.8, last - 1.6, [
+        f"HOLD_COEF = 1 (default, drawn): done enables cos, sin, mode, x, y, which load at "
+        f"{edge_label(n + 1, cfg)} only and hold, so park_datapath's multipliers",
+        "see constant operands between results.  HOLD_COEF = 0 loads them on every edge; outputs "
+        "and cycles are the same."])
     return fig
 
 

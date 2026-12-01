@@ -38,9 +38,12 @@ in fig_readme.py.
 
 Output is deterministic: a fixed SVG hash salt, text converted to paths and
 no date or software metadata, so the SVGs are byte-identical from run to run.
---check compares the SVG, CSV and README files (PNG rasterisation can differ
-between FreeType builds) and also fails on a committed figure file that the
-generator no longer writes.
+--check compares the SVG, CSV and README files byte for byte and every PNG
+pixel by pixel (decoded, so a different zlib does not matter), and also fails
+on a committed figure file that the generator no longer writes.  The pixels
+depend on the rasteriser: Matplotlib's wheels bundle their own FreeType, so
+the version pinned in requirements.txt reproduces them; another build makes
+every PNG differ while the SVGs match, and --check says so.
 """
 from __future__ import annotations
 
@@ -58,7 +61,11 @@ sys.path.insert(0, str(ROOT / "model"))
 sys.path.insert(0, str(HERE))
 
 import schematic  # noqa: E402,F401  (selects the Agg backend and the SVG settings first)
+import matplotlib  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+from matplotlib import ft2font  # noqa: E402
+from matplotlib.image import imread  # noqa: E402
 
 from fig_area import draw_area  # noqa: E402
 
@@ -75,7 +82,7 @@ from layout_check import check_layout  # noqa: E402
 PNG_DPI = 200
 SVG_METADATA = {"Date": None, "Creator": None, "Format": None, "Type": None}
 PNG_METADATA = {"Software": None}
-CHECKED_SUFFIXES = (".svg", ".csv", ".md")
+CHECKED_SUFFIXES = (".svg", ".png", ".csv", ".md")
 
 
 @dataclass(frozen=True)
@@ -107,20 +114,33 @@ def write_csv(path: Path, fields, rows: list[dict]) -> Path:
     return path
 
 
+def checked_at_both_resolutions(fig) -> list[str]:
+    """Layout problems at the drawing resolution and at the PNG resolution:
+    text extents depend on the rasteriser's hinting at each resolution."""
+    screen = fig.get_dpi()
+    problems = check_layout(fig)
+    fig.set_dpi(PNG_DPI)
+    problems += [f"{p} (at {PNG_DPI} dpi)" for p in check_layout(fig)]
+    fig.set_dpi(screen)
+    return problems
+
+
 def write_all(outdir: Path, png: bool = True, root: Path = ROOT) -> list[Path]:
     """Draw, check and save every figure, then the CSV records and README.md;
     raise if a figure fails the layout check.  root is the repository whose
     results/ the overview reads (a test passes a fixture tree)."""
     outdir.mkdir(parents=True, exist_ok=True)
     measured = read_measured(root)
-    written = []
+    written, sizes = [], {}
     for figure in FIGURES:
         fig = figure.draw(measured) if figure.measured else figure.draw()
-        problems = check_layout(fig)
+        problems = checked_at_both_resolutions(fig)
         if problems:
             plt.close(fig)
             raise SystemExit(f"{figure.name}: {len(problems)} layout problem(s)\n  "
                              + "\n  ".join(problems))
+        width, height = fig.get_size_inches()
+        sizes[figure.name] = (width, height, min(t.get_fontsize() for t in fig.axes[0].texts))
         svg_path = outdir / f"{figure.name}.svg"
         fig.savefig(svg_path, format="svg", metadata=SVG_METADATA)
         written.append(svg_path)
@@ -131,7 +151,7 @@ def write_all(outdir: Path, png: bool = True, root: Path = ROOT) -> list[Path]:
         plt.close(fig)
     written += write_records(measured, outdir)
     written.append(write_csv(outdir / "figures.csv", FIGURE_FIELDS,
-                             figure_rows([f.name for f in FIGURES])))
+                             figure_rows([f.name for f in FIGURES], sizes)))
     written.append(write_csv(outdir / "register_bits.csv", ("config", "arch") + REGISTER_FIELDS,
                              register_rows()))
     written.append(write_readme(outdir, measured.notes))
@@ -145,27 +165,48 @@ def generated_names() -> set[str]:
                     "figures.csv", "register_bits.csv", "README.md"}
 
 
+def same_content(fresh: Path, committed: Path) -> bool:
+    """Equal bytes; for a PNG, equal decoded pixels (the PNG encoder's zlib may
+    compress the same pixels differently)."""
+    if not committed.exists():
+        return False
+    if committed.read_bytes() == fresh.read_bytes():
+        return True
+    if fresh.suffix != ".png":
+        return False
+    try:
+        a, b = imread(fresh), imread(committed)
+    except (OSError, ValueError, SyntaxError):
+        return False
+    return a.shape == b.shape and bool(np.array_equal(a, b))
+
+
 def check(committed_dir: Path = HERE, root: Path = ROOT) -> int:
     """Regenerate in a scratch directory and compare with the committed files;
     also report figure and CSV files in committed_dir that are no longer
     generated."""
     stale = []
     with tempfile.TemporaryDirectory() as tmp:
-        for fresh in write_all(Path(tmp), png=False, root=root):
-            committed = committed_dir / fresh.name
-            if fresh.suffix in CHECKED_SUFFIXES and (
-                    not committed.exists() or committed.read_bytes() != fresh.read_bytes()):
-                stale.append(committed.name)
+        for fresh in write_all(Path(tmp), png=True, root=root):
+            if fresh.suffix in CHECKED_SUFFIXES and not same_content(
+                    fresh, committed_dir / fresh.name):
+                stale.append(fresh.name)
     orphans = sorted(p.name for p in committed_dir.iterdir()
                      if p.suffix in (".svg", ".png", ".csv") and p.name not in generated_names())
     if stale or orphans:
         if stale:
             print("stale or missing: " + ", ".join(stale), file=sys.stderr)
+            pngs = {f"{f.name}.png" for f in FIGURES}
+            if pngs <= set(stale) and not any(n.endswith(".svg") for n in stale):
+                print(f"every PNG differs while every SVG matches: this rasteriser (Matplotlib "
+                      f"{matplotlib.__version__}, FreeType {ft2font.__freetype_version__}) is "
+                      "probably not the one that wrote the committed PNGs (requirements.txt pins "
+                      "Matplotlib)", file=sys.stderr)
         if orphans:
             print("not generated any more: " + ", ".join(orphans), file=sys.stderr)
         return 1
-    print(f"all {len(FIGURES)} SVG figures, the CSV files and README.md are up to date; "
-          "every figure passes the layout check")
+    print(f"all {len(FIGURES)} figures (SVG bytes and PNG pixels), the CSV files and README.md "
+          "are up to date; every figure passes the layout check")
     return 0
 
 

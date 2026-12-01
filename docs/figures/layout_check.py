@@ -4,6 +4,8 @@ make_figures.py runs these on each figure before saving it, so "nothing
 overlaps" and "readable at page width" are properties of the generator, not
 of one visual inspection.  A figure fails if
 
+  * the sheet, scaled to PAGE_WIDTH_IN, is taller than PAGE_HEIGHT_IN, so
+    that it would not fit on one report page;
   * a text is smaller than MIN_PRINTED_PT once the sheet is scaled to
     PAGE_WIDTH_IN, or does not lie wholly on the canvas;
   * two texts overlap;
@@ -28,7 +30,9 @@ import numpy as np
 from schematic import ARROWHEAD, BUS_SLASH, GRID, UNIT_IN, WIRE
 
 PAGE_WIDTH_IN = 6.5     # text width of a one-column report page (A4 or Letter)
+PAGE_HEIGHT_IN = 9.0    # text height of that page (Letter 11 in, A4 11.7 in, less 1 in margins)
 MIN_PRINTED_PT = 6.5    # smallest acceptable text once the figure is scaled to that width
+SLIDE_IN = (13.333, 7.5)   # a 16:9 slide; only reported (figures.csv), not a rule
 ARROW_CLEARANCE_IN = 0.03   # free space around an arrowhead; closer lines read as touching
 
 
@@ -82,6 +86,11 @@ def _covers(patch, line, box, renderer) -> bool:
             and _contains(patch.get_window_extent(renderer), box))
 
 
+def slide_text_pt(width_in: float, height_in: float, smallest_pt: float) -> float:
+    """Smallest text in points once a width_in x height_in sheet is fitted to SLIDE_IN."""
+    return smallest_pt * min(SLIDE_IN[0] / width_in, SLIDE_IN[1] / height_in)
+
+
 def check_layout(fig) -> list[str]:
     """All layout violations of a drawn sheet, as readable messages."""
     renderer = fig.canvas.get_renderer()
@@ -93,6 +102,10 @@ def check_layout(fig) -> list[str]:
         return repr(t.get_text().replace("\n", " | "))
 
     scale = PAGE_WIDTH_IN / fig.get_figwidth()
+    printed_h = fig.get_figheight() * scale
+    if printed_h > PAGE_HEIGHT_IN + 1e-9:
+        problems.append(f"the sheet prints {printed_h:.2f} in tall at {PAGE_WIDTH_IN} in page "
+                        f"width, more than a page's {PAGE_HEIGHT_IN} in")
     for t, box in texts:
         printed = t.get_fontsize() * scale
         if printed < MIN_PRINTED_PT - 1e-9:
