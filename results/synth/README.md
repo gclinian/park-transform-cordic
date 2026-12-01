@@ -33,25 +33,27 @@ Every campaign ran a copy of `syn/dc_synth.tcl` taken when it started; `flow_sou
 
 **Constraints.** The input and output delays model a core embedded between registers of a larger controller, with 20 % of the cycle spent outside the core on each side; tying them to the period keeps that share equal across a ladder. The input delay matters for the rotator cores, which scale their inputs before the first register (section 3).
 
-**Reports added for the architecture questions** (queries that do not modify the design; the compiled netlist is the one the script compiled before they were added): the worst path of each path class (`timing_{reg2reg,in2reg,reg2out,in2out}.rpt`), every register bit after elaboration (`registers_elab.rpt`) and in the mapped netlist with its cell and whether its output feeds back to its input (`registers.rpt`), and the combinational area of logic cones the hierarchy does not separate (`cones.rpt`: the cone of the datapath's product registers, i.e. the four multipliers; the logic between the x/y pins and the first registers, i.e. the rotators' gain-compensation constant multipliers; and others).
+**Reports added for the architecture questions** (queries that do not modify the design; the compiled netlist is the one the script compiled before they were added): the worst path of each path class (`timing_{reg2reg,in2reg,reg2out,in2out}.rpt`), every register bit after elaboration (`registers_elab.rpt`) and in the mapped netlist with its cell and whether its output feeds back to its input (`registers.rpt`), and the combinational area of logic cones the hierarchy does not separate (`cones.rpt`: the cells inside `u_dp` in the fan-in of the datapath's product registers, i.e. the four multipliers, and the same fan-in without that restriction; the logic between the x/y pins and the first registers, i.e. the rotators' gain-compensation constant multipliers; and others). Every report that existed before is unchanged; `report_constraint -all_violators` (`constraints.rpt`) lists every endpoint that fails its setup check, which section 3 sorts into pipeline stages.
 
 ## Campaigns
 
 | Campaign | Finished runs | Launched | Job limit | Peak | License retries | Failed | Wall time (first start to last end) | Sum of run wall times | Shared pool |
 |---|---|---|---|---|---|---|---|---|---|
-| sweep | 255 | 255 | 8 | 8 | 0 | 0 | 5,854 s | 46,158 s | sweep common hold inputs extension netlists |
-| extension | 228 | 228 | 8 | 8 | 0 | 0 | 10,177 s | 60,147 s | sweep common hold inputs extension netlists |
-| inputs | 29 | 29 | 8 | 8 | 0 | 0 | 1,807 s | 4,066 s | sweep common hold inputs extension netlists |
-| hold | 21 | 21 | 8 | 8 | 0 | 0 | 967 s | 2,718 s | sweep common hold inputs extension netlists |
-| common | 27 | 27 | 8 | 8 | 0 | 0 | 735 s | 3,338 s | sweep common hold inputs extension netlists |
-| netlists | 6 | 6 | 8 | 6 | 0 | 0 | 230 s | 836 s | netlists |
+| sweep | 255 | 255 | 8 | 8 | 0 | 0 | 5,635 s | 44,268 s | sweep common hold inputs extension xinit |
+| extension | 228 | 228 | 8 | 8 | 0 | 0 | 13,380 s | 79,890 s | sweep common hold inputs extension xinit |
+| inputs | 29 | 29 | 8 | 8 | 0 | 0 | 2,035 s | 4,424 s | sweep common hold inputs extension xinit |
+| hold | 21 | 21 | 8 | 8 | 0 | 0 | 1,009 s | 2,914 s | sweep common hold inputs extension xinit |
+| common | 27 | 27 | 8 | 8 | 0 | 0 | 1,142 s | 5,275 s | sweep common hold inputs extension xinit |
+| xinit | 1 | 1 | 8 | 1 | 0 | 0 | 246 s | 246 s | sweep common hold inputs extension xinit |
+| netlists | 6 | 6 | 8 | 6 | 0 | 0 | 258 s | 930 s | netlists |
 
-(`campaigns.csv`.) Campaigns named on one command line share one pool of `dc_shell` processes, so their wall times overlap; the sum of run wall times is the work each campaign took. `make synth` names all of them at once.
+(`campaigns.csv`.) Campaigns named on one command line share one pool of `dc_shell` processes, so their wall times overlap; the sum of run wall times is the work each campaign took. `make synth` runs sweep, common, extension, hold, inputs and xinit in one pool, then netlists in a pool of its own, so that its wall time is what `make netlists` takes on its own.
 
 - **sweep**: the 17 configurations of the brief over the ladder 5.0, 4.0, 3.0, 2.5, 2.2, 2.0, 1.9, 1.8, 1.7, 1.6, 1.5, 1.4, 1.2, 1.0 ns; then each configuration's ladder is refined (on a 10 ps grid) until its smallest passing period and the largest failing period below it are within 5 % of each other (`achieved_clock.csv`).
 - **extension**: the 26 arch-extension rows; each walks the same ladder downwards from 5.0 ns and stops two failing points below its smallest passing period (a row that fails at 5.0 ns is tried at 1.5 times its largest period until one passes), then refines like the sweep (`achieved_clock_extension.csv`).
 - **inputs** and **hold**: the ablation variants rfold14-inputs0, rpipe14-inputs0, fold14-hold0 and rfold14-hold0, walked like the extension; the hold variants also at the common clock, with netlists (`achieved_clock_ablation.csv`).
 - **common**: every UNROLL = 1 row (27) at one period, with netlists. Rule: largest achieved period of the UNROLL = 1 rows (sweep and extension campaigns), then the larger ladder periods until every one of them meets one. Attempts: 1900ps:ok. **The common clock is 1.900 ns.**
+- **xinit**: fold14u4's netlist at its achieved period, for the gate-level check of section 7 (not handed to the regression).
 - **netlists**: the gate-level netlists of the regression (section 7).
 
 "Achieved period" is the smallest ladder period with non-negative worst slack; the true limit lies between it and the first failing period below (`first_fail_below_ns`, `bracket_pct`).
@@ -60,23 +62,23 @@ Every campaign ran a copy of `syn/dc_synth.tcl` taken when it started; `flow_sou
 
 | Config | Area | Comb. excl. buf/inv | Buf/inv | Seq. | FF | Cells | Four multipliers (share) | Sine ROMs | Engine excl. ROM | Datapath u_dp | Rotator u_rot | Rotator input scaling | Slack (ns) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| lut64 | 15809.03 | 12684.84 | 1071.73 | 2052.47 | 310 | 5071 | 10093.33 (63.8 %) | 713.64 | 1591.45 | 13503.94 | 0.00 |  | 0.000 |
-| **lut256** | 17568.47 | 14271.46 | 1244.54 | 2052.47 | 310 | 5913 | 9901.45 (56.4 %) | 2599.13 | 1626.52 | 13339.00 | 0.00 |  | 0.000 |
-| lut1024 | 24733.04 | 20834.47 | 1841.02 | 2057.55 | 311 | 9169 | 9926.86 (40.1 %) | 9682.38 | 1656.00 | 13394.66 | 0.00 |  | 0.000 |
-| fold10 | 19149.50 | 15445.60 | 1352.05 | 2351.85 | 354 | 6295 | 10121.03 (52.9 %) |  | 5552.03 | 13597.47 | 0.00 |  | 0.000 |
-| **fold14** | 18972.10 | 15324.12 | 1294.61 | 2353.37 | 354 | 6198 | 9972.86 (52.6 %) |  | 5535.51 | 13436.59 | 0.00 |  | 0.001 |
-| fold16 | 19031.07 | 15367.07 | 1316.21 | 2347.78 | 354 | 6240 | 9977.19 (52.4 %) |  | 5592.95 | 13438.12 | 0.00 |  | 0.000 |
-| pipe10 | 29279.68 | 19579.00 | 1867.45 | 7833.23 | 1184 | 8837 | 10045.04 (34.3 %) |  | 15813.09 | 13466.58 | 0.00 |  | 0.000 |
-| **pipe14** | 36454.16 | 23422.16 | 2323.38 | 10708.61 | 1619 | 10957 | 9914.67 (27.2 %) |  | 23071.19 | 13382.97 | 0.00 |  | 0.000 |
-| pipe16 | 40226.67 | 25495.98 | 2573.46 | 12157.23 | 1838 | 12123 | 9914.16 (24.6 %) |  | 26843.96 | 13382.71 | 0.00 |  | 0.001 |
-| lut128 | 16308.93 | 13150.17 | 1106.29 | 2052.47 | 310 | 5375 | 9898.15 (60.7 %) | 1324.85 | 1604.67 | 13376.87 | 0.00 |  | 0.000 |
-| lut512 | 20470.03 | 17023.33 | 1388.64 | 2058.06 | 311 | 7181 | 9932.71 (48.5 %) | 5428.52 | 1623.47 | 13411.69 | 0.00 |  | 0.000 |
-| fold6 | 18961.94 | 15280.15 | 1338.58 | 2343.21 | 353 | 6252 | 10064.36 (53.1 %) |  | 5456.73 | 13505.21 | 0.00 |  | 0.001 |
-| fold8 | 19030.30 | 15347.25 | 1340.36 | 2342.70 | 353 | 6279 | 10118.74 (53.2 %) |  | 5439.44 | 13590.86 | 0.00 |  | 0.000 |
-| fold12 | 18936.52 | 15286.76 | 1298.93 | 2350.83 | 354 | 6200 | 9928.39 (52.4 %) |  | 5535.26 | 13398.73 | 0.00 |  | 0.000 |
-| pipe6 | 21573.01 | 15258.30 | 1344.17 | 4970.55 | 751 | 6488 | 10049.36 (46.6 %) |  | 8092.96 | 13480.05 | 0.00 |  | 0.001 |
-| pipe8 | 25572.73 | 17542.29 | 1591.45 | 6438.99 | 973 | 7682 | 9974.90 (39.0 %) |  | 12178.58 | 13394.15 | 0.00 |  | 0.000 |
-| pipe12 | 32981.03 | 21531.08 | 2163.02 | 9286.93 | 1404 | 9955 | 10051.40 (30.5 %) |  | 19489.80 | 13491.23 | 0.00 |  | 0.000 |
+| lut64 | 15809.03 | 12684.84 | 1071.73 | 2052.47 | 310 | 5071 | 10015.82 (63.4 %) | 713.64 | 1591.45 | 13503.94 | 0.00 |  | 0.000 |
+| **lut256** | 17568.47 | 14271.46 | 1244.54 | 2052.47 | 310 | 5913 | 9816.57 (55.9 %) | 2599.13 | 1626.52 | 13339.00 | 0.00 |  | 0.000 |
+| lut1024 | 24733.04 | 20834.47 | 1841.02 | 2057.55 | 311 | 9169 | 9845.54 (39.8 %) | 9682.38 | 1656.00 | 13394.66 | 0.00 |  | 0.000 |
+| fold10 | 19149.50 | 15445.60 | 1352.05 | 2351.85 | 354 | 6295 | 10041.23 (52.4 %) |  | 5552.03 | 13597.47 | 0.00 |  | 0.000 |
+| **fold14** | 18972.10 | 15324.12 | 1294.61 | 2353.37 | 354 | 6198 | 9894.08 (52.2 %) |  | 5535.51 | 13436.59 | 0.00 |  | 0.001 |
+| fold16 | 19031.07 | 15367.07 | 1316.21 | 2347.78 | 354 | 6240 | 9899.16 (52.0 %) |  | 5592.95 | 13438.12 | 0.00 |  | 0.000 |
+| pipe10 | 29279.68 | 19579.00 | 1867.45 | 7833.23 | 1184 | 8837 | 9969.05 (34.0 %) |  | 15813.09 | 13466.58 | 0.00 |  | 0.000 |
+| **pipe14** | 36454.16 | 23422.16 | 2323.38 | 10708.61 | 1619 | 10957 | 9834.86 (27.0 %) |  | 23071.19 | 13382.97 | 0.00 |  | 0.000 |
+| pipe16 | 40226.67 | 25495.98 | 2573.46 | 12157.23 | 1838 | 12123 | 9834.36 (24.4 %) |  | 26843.96 | 13382.71 | 0.00 |  | 0.001 |
+| lut128 | 16308.93 | 13150.17 | 1106.29 | 2052.47 | 310 | 5375 | 9819.62 (60.2 %) | 1324.85 | 1604.67 | 13376.87 | 0.00 |  | 0.000 |
+| lut512 | 20470.03 | 17023.33 | 1388.64 | 2058.06 | 311 | 7181 | 9863.58 (48.2 %) | 5428.52 | 1623.47 | 13411.69 | 0.00 |  | 0.000 |
+| fold6 | 18961.94 | 15280.15 | 1338.58 | 2343.21 | 353 | 6252 | 9984.30 (52.7 %) |  | 5456.73 | 13505.21 | 0.00 |  | 0.001 |
+| fold8 | 19030.30 | 15347.25 | 1340.36 | 2342.70 | 353 | 6279 | 10036.65 (52.7 %) |  | 5439.44 | 13590.86 | 0.00 |  | 0.000 |
+| fold12 | 18936.52 | 15286.76 | 1298.93 | 2350.83 | 354 | 6200 | 9844.52 (52.0 %) |  | 5535.26 | 13398.73 | 0.00 |  | 0.000 |
+| pipe6 | 21573.01 | 15258.30 | 1344.17 | 4970.55 | 751 | 6488 | 9971.59 (46.2 %) |  | 8092.96 | 13480.05 | 0.00 |  | 0.001 |
+| pipe8 | 25572.73 | 17542.29 | 1591.45 | 6438.99 | 973 | 7682 | 9900.43 (38.7 %) |  | 12178.58 | 13394.15 | 0.00 |  | 0.000 |
+| pipe12 | 32981.03 | 21531.08 | 2163.02 | 9286.93 | 1404 | 9955 | 9976.93 (30.3 %) |  | 19489.80 | 13491.23 | 0.00 |  | 0.000 |
 | rfold8 | 9203.32 | 7439.05 | 1020.13 | 744.13 | 112 | 3502 | 0 |  | 0.00 | 0.00 | 9203.32 | 4791.63 | 0.000 |
 | rfold10 | 9058.96 | 7274.11 | 1033.10 | 751.76 | 113 | 3422 | 0 |  | 0.00 | 0.00 | 9058.96 | 4562.65 | 0.000 |
 | rfold12 | 8732.64 | 7075.11 | 906.28 | 751.25 | 113 | 3332 | 0 |  | 0.00 | 0.00 | 8732.64 | 4036.06 | 0.000 |
@@ -88,24 +90,24 @@ Every campaign ran a copy of `syn/dc_synth.tcl` taken when it started; `flow_sou
 | **rpipe14** | 27685.43 | 18339.54 | 2312.20 | 7033.69 | 1063 | 9136 | 0 |  | 0.00 | 0.00 | 27681.62 | 4476.24 | 0.000 |
 | rpipe16 | 30867.57 | 20320.59 | 2513.99 | 8032.98 | 1214 | 10160 | 0 |  | 0.00 | 0.00 | 30867.57 | 4357.55 | 0.000 |
 
-(`area_common.csv`; every run met the common clock. Areas in um^2. "Four multipliers" is the combinational area in the fan-in cone of the datapath's four product registers, inside `u_dp`; "rotator input scaling" is the combinational area between the x/y pins and the first registers, i.e. the two gain-compensation constant multipliers, their rounding, the quarter turn and the load multiplexers of the rotator. Blocks: sine ROMs = table, engine = `u_trig` without the ROMs, datapath = `u_dp`, rotator = `u_rot`; the remainder at top level is at most 6.35 um^2.)
+(`area_common.csv`; every run met the common clock. Areas in um^2. "Four multipliers" is the combinational area of the cells inside `u_dp` in the fan-in cone of the datapath's four product registers; the same cone without the restriction to `u_dp` also holds 69.13 to 84.88 um^2 of buffers on the coefficient register's outputs inside the engine (column `area_operand_buffers_outside_dp_um2`). "Rotator input scaling" is the combinational area between the x/y pins and the first registers, i.e. the two gain-compensation constant multipliers, their rounding, the quarter turn and the load multiplexers of the rotator. Blocks: sine ROMs = table, engine = `u_trig` without the ROMs, datapath = `u_dp`, rotator = `u_rot`; the remainder at top level is at most 6.35 um^2.)
 
-- **The four 16 x 18 multipliers** take 9,898 to 10,121 um^2 in the 17 configurations with the datapath, 24.6 % to 63.8 % of the core; lut256 56.4 %, fold14 52.6 % and pipe14 27.2 %. The whole datapath `u_dp` is 33.3 % to 85.4 % of these cores.
-- **rfold14 against fold14** (folded): 9,057.44 against 18,972.10 um^2, -52.3 %. The rotator removes the datapath (13,436.59 um^2, of it 9,972.86 um^2 multipliers) and the coefficient engine (5,535.51 um^2), and adds the rotator (9,057.44 um^2), of which 4,513.09 um^2 lie between the x/y pins and the first register (gain compensation, quarter turn, load). Flip-flops 354 -> 113.
-- **rpipe14 against pipe14** (pipelined): 27,685.43 against 36,454.16 um^2, -24.1 %. The rotator removes the datapath (13,382.97 um^2, of it 9,914.67 um^2 multipliers) and the coefficient engine (23,071.19 um^2), and adds the rotator (27,681.62 um^2), of which 4,476.24 um^2 lie between the x/y pins and the first register (gain compensation, quarter turn, load). Flip-flops 1619 -> 1063.
+- **The four 16 x 18 multipliers** take 9,817 to 10,041 um^2 in the 17 configurations with the datapath, 24.4 % to 63.4 % of the core; lut256 55.9 %, fold14 52.2 % and pipe14 27.0 %. The whole datapath `u_dp` is 33.3 % to 85.4 % of these cores.
+- **rfold14 against fold14** (folded): 9,057.44 against 18,972.10 um^2, -52.3 %. The rotator removes the datapath (13,436.59 um^2, of it 9,894.08 um^2 multipliers) and the coefficient engine (5,535.51 um^2), and adds the rotator (9,057.44 um^2), of which 4,513.09 um^2 lie between the x/y pins and the first register (gain compensation, quarter turn, load). Flip-flops 354 -> 113.
+- **rpipe14 against pipe14** (pipelined): 27,685.43 against 36,454.16 um^2, -24.1 %. The rotator removes the datapath (13,382.97 um^2, of it 9,834.86 um^2 multipliers) and the coefficient engine (23,071.19 um^2), and adds the rotator (27,681.62 um^2), of which 4,476.24 um^2 lie between the x/y pins and the first register (gain compensation, quarter turn, load). Flip-flops 1619 -> 1063.
 
 | Schedule | N | Datapath core | Rotator core | Area change | Removed: datapath (multipliers) | Removed: engine | Added: rotator (input scaling) | FF | Cells |
 |---|---|---|---|---|---|---|---|---|---|
-| folded | 8 | fold8 19030.30 | rfold8 9203.32 | -9826.98 (-51.6 %) | 13590.86 (10118.74) | 5439.44 | 9203.32 (4791.63) | 353 -> 112 | 6279 -> 3502 |
-| folded | 10 | fold10 19149.50 | rfold10 9058.96 | -10090.54 (-52.7 %) | 13597.47 (10121.03) | 5552.03 | 9058.96 (4562.65) | 354 -> 113 | 6295 -> 3422 |
-| folded | 12 | fold12 18936.52 | rfold12 8732.64 | -10203.88 (-53.9 %) | 13398.73 (9928.39) | 5535.26 | 8732.64 (4036.06) | 354 -> 113 | 6200 -> 3332 |
-| folded | 14 | fold14 18972.10 | rfold14 9057.44 | -9914.66 (-52.3 %) | 13436.59 (9972.86) | 5535.51 | 9057.44 (4513.09) | 354 -> 113 | 6198 -> 3455 |
-| folded | 16 | fold16 19031.07 | rfold16 9051.08 | -9979.99 (-52.4 %) | 13438.12 (9977.19) | 5592.95 | 9051.08 (4533.17) | 354 -> 113 | 6240 -> 3416 |
-| pipelined | 8 | pipe8 25572.73 | rpipe8 17980.18 | -7592.55 (-29.7 %) | 13394.15 (9974.90) | 12178.58 | 17976.37 (4676.76) | 973 -> 622 | 7682 -> 5962 |
-| pipelined | 10 | pipe10 29279.68 | rpipe10 21101.07 | -8178.61 (-27.9 %) | 13466.58 (10045.04) | 15813.09 | 21101.07 (4375.34) | 1184 -> 770 | 8837 -> 6998 |
-| pipelined | 12 | pipe12 32981.03 | rpipe12 24073.79 | -8907.24 (-27.0 %) | 13491.23 (10051.40) | 19489.80 | 24073.79 (4016.24) | 1404 -> 915 | 9955 -> 7937 |
-| pipelined | 14 | pipe14 36454.16 | rpipe14 27685.43 | -8768.73 (-24.1 %) | 13382.97 (9914.67) | 23071.19 | 27681.62 (4476.24) | 1619 -> 1063 | 10957 -> 9136 |
-| pipelined | 16 | pipe16 40226.67 | rpipe16 30867.57 | -9359.10 (-23.3 %) | 13382.71 (9914.16) | 26843.96 | 30867.57 (4357.55) | 1838 -> 1214 | 12123 -> 10160 |
+| folded | 8 | fold8 19030.30 | rfold8 9203.32 | -9826.98 (-51.6 %) | 13590.86 (10036.65) | 5439.44 | 9203.32 (4791.63) | 353 -> 112 | 6279 -> 3502 |
+| folded | 10 | fold10 19149.50 | rfold10 9058.96 | -10090.54 (-52.7 %) | 13597.47 (10041.23) | 5552.03 | 9058.96 (4562.65) | 354 -> 113 | 6295 -> 3422 |
+| folded | 12 | fold12 18936.52 | rfold12 8732.64 | -10203.88 (-53.9 %) | 13398.73 (9844.52) | 5535.26 | 8732.64 (4036.06) | 354 -> 113 | 6200 -> 3332 |
+| folded | 14 | fold14 18972.10 | rfold14 9057.44 | -9914.66 (-52.3 %) | 13436.59 (9894.08) | 5535.51 | 9057.44 (4513.09) | 354 -> 113 | 6198 -> 3455 |
+| folded | 16 | fold16 19031.07 | rfold16 9051.08 | -9979.99 (-52.4 %) | 13438.12 (9899.16) | 5592.95 | 9051.08 (4533.17) | 354 -> 113 | 6240 -> 3416 |
+| pipelined | 8 | pipe8 25572.73 | rpipe8 17980.18 | -7592.55 (-29.7 %) | 13394.15 (9900.43) | 12178.58 | 17976.37 (4676.76) | 973 -> 622 | 7682 -> 5962 |
+| pipelined | 10 | pipe10 29279.68 | rpipe10 21101.07 | -8178.61 (-27.9 %) | 13466.58 (9969.05) | 15813.09 | 21101.07 (4375.34) | 1184 -> 770 | 8837 -> 6998 |
+| pipelined | 12 | pipe12 32981.03 | rpipe12 24073.79 | -8907.24 (-27.0 %) | 13491.23 (9976.93) | 19489.80 | 24073.79 (4016.24) | 1404 -> 915 | 9955 -> 7937 |
+| pipelined | 14 | pipe14 36454.16 | rpipe14 27685.43 | -8768.73 (-24.1 %) | 13382.97 (9834.86) | 23071.19 | 27681.62 (4476.24) | 1619 -> 1063 | 10957 -> 9136 |
+| pipelined | 16 | pipe16 40226.67 | rpipe16 30867.57 | -9359.10 (-23.3 %) | 13382.71 (9834.36) | 26843.96 | 30867.57 (4357.55) | 1838 -> 1214 | 12123 -> 10160 |
 
 (`rotator_vs_datapath.csv`, common clock.) The rotator's word is one bit wider (x, y of 25 bits against 24, docs/DESIGN.md 9.2), but a pipelined rotator stage carries only x, y, z and valid (75 bits), where a pipelined CORDIC stage also carries the 35-bit tag of the transaction (quadrant, mode, x, y) beside x, y, z and valid (108 bits; register inventory in section 6).
 
@@ -129,55 +131,60 @@ Every campaign ran a copy of `syn/dc_synth.tcl` taken when it started; `flow_sou
 
 ## 2. Every configuration at its own achieved clock
 
-| Config | U | Latency (cycles) | II (cycles) | Achieved period (ns) | MHz | First fail below (ns) | Area (um^2) | FF | Time per transform II x P (ns) | Latency (ns) | Throughput (M transforms/s) | Area x time (um^2 ns) | Limiting path class | Pareto |
+| Config | U | Latency (cycles) | II (cycles) | Achieved period (ns) | MHz | First fail below (ns) | Area (um^2) | FF | Time per transform II x P (ns) | Latency (ns) | Throughput (M transforms/s) | Area x time (um^2 ns) | Fails first (section 3) | Pareto |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| lut64 |  | 4 | 1 | 1.750 | 571.4 | 1.700 | 16439.30 | 310 | 1.750 | 7.000 | 571.4 | 28769 | reg2reg | yes |
-| **lut256** |  | 4 | 1 | 1.750 | 571.4 | 1.700 | 18318.70 | 310 | 1.750 | 7.000 | 571.4 | 32058 | reg2reg |  |
-| lut1024 |  | 4 | 1 | 1.800 | 555.6 | 1.750 | 25510.97 | 311 | 1.800 | 7.200 | 555.6 | 45920 | reg2reg=in2reg |  |
-| fold10 | 1 | 14 | 11 | 1.750 | 571.4 | 1.700 | 19752.33 | 354 | 19.250 | 24.500 | 51.9 | 380232 | reg2reg |  |
-| **fold14** | 1 | 18 | 15 | 1.800 | 555.6 | 1.750 | 19214.56 | 354 | 27.000 | 32.400 | 37.0 | 518793 | reg2reg |  |
-| fold16 | 1 | 20 | 17 | 1.750 | 571.4 | 1.700 | 19679.13 | 354 | 29.750 | 35.000 | 33.6 | 585454 | reg2reg |  |
-| pipe10 | 1 | 14 | 1 | 1.750 | 571.4 | 1.700 | 30226.11 | 1184 | 1.750 | 24.500 | 571.4 | 52896 | reg2reg |  |
-| **pipe14** | 1 | 18 | 1 | 1.800 | 555.6 | 1.750 | 37250.90 | 1620 | 1.800 | 32.400 | 555.6 | 67052 | reg2reg |  |
-| pipe16 | 1 | 20 | 1 | 1.750 | 571.4 | 1.700 | 41575.42 | 1837 | 1.750 | 35.000 | 571.4 | 72757 | reg2reg |  |
-| lut128 |  | 4 | 1 | 1.800 | 555.6 | 1.750 | 16594.33 | 310 | 1.800 | 7.200 | 555.6 | 29870 | reg2reg |  |
-| lut512 |  | 4 | 1 | 1.750 | 571.4 | 1.700 | 21007.03 | 311 | 1.750 | 7.000 | 571.4 | 36762 | reg2reg=in2reg |  |
-| fold6 | 1 | 10 | 7 | 1.850 | 540.5 | 1.800 | 19073.51 | 353 | 12.950 | 18.500 | 77.2 | 247002 | reg2reg |  |
-| fold8 | 1 | 12 | 9 | 1.750 | 571.4 | 1.700 | 19554.60 | 353 | 15.750 | 21.000 | 63.5 | 307985 | reg2reg |  |
-| fold12 | 1 | 16 | 13 | 1.750 | 571.4 | 1.700 | 19689.30 | 354 | 22.750 | 28.000 | 44.0 | 447932 | reg2reg |  |
-| pipe6 | 1 | 10 | 1 | 1.750 | 571.4 | 1.700 | 22256.91 | 752 | 1.750 | 17.500 | 571.4 | 38950 | reg2reg |  |
-| pipe8 | 1 | 12 | 1 | 1.750 | 571.4 | 1.700 | 26551.69 | 975 | 1.750 | 21.000 | 571.4 | 46465 | reg2reg |  |
-| pipe12 | 1 | 16 | 1 | 1.750 | 571.4 | 1.700 | 34092.40 | 1402 | 1.750 | 28.000 | 571.4 | 59662 | reg2reg |  |
-| fold14u2 | 2 | 11 | 8 | 2.500 | 400.0 | 2.420 | 20815.66 | 353 | 20.000 | 27.500 | 50.0 | 416313 | reg2reg |  |
-| fold14u4 | 4 | 8 | 5 | 4.000 | 250.0 | 3.880 | 22225.91 | 352 | 20.000 | 32.000 | 50.0 | 444518 | reg2reg |  |
-| fold14u7 | 7 | 6 | 3 | 5.940 | 168.4 | 5.780 | 28803.16 | 351 | 17.820 | 35.640 | 56.1 | 513272 | reg2reg |  |
-| fold14u14 | 14 | 5 | 2 | 9.380 | 106.6 | 9.140 | 37168.81 | 351 | 18.760 | 46.900 | 53.3 | 697287 | reg2reg |  |
-| pipe14u2 | 2 | 11 | 1 | 1.800 | 555.6 | 1.750 | 36876.29 | 959 | 1.800 | 19.800 | 555.6 | 66377 | reg2reg |  |
-| pipe14u4 | 4 | 8 | 1 | 3.120 | 320.5 | 3.000 | 30487.62 | 689 | 3.120 | 24.960 | 320.5 | 95121 | reg2reg |  |
-| pipe14u7 | 7 | 6 | 1 | 5.000 | 200.0 | 4.750 | 28470.48 | 480 | 5.000 | 30.000 | 200.0 | 142352 | reg2reg |  |
-| pipe14u14 | 14 | 5 | 1 | 8.910 | 112.2 | 8.680 | 32423.18 | 375 | 8.910 | 44.550 | 112.2 | 288891 | reg2reg |  |
-| rfold14u2 | 2 | 9 | 8 | 2.420 | 413.2 | 2.350 | 11694.69 | 112 | 19.360 | 21.780 | 51.7 | 226409 | reg2reg |  |
-| rfold14u4 | 4 | 6 | 5 | 4.000 | 250.0 | 3.880 | 15009.24 | 111 | 20.000 | 24.000 | 50.0 | 300185 | reg2reg |  |
-| rfold14u7 | 7 | 4 | 3 | 6.250 | 160.0 | 5.940 | 21339.46 | 110 | 18.750 | 25.000 | 53.3 | 400115 | reg2reg |  |
-| rfold14u14 | 14 | 3 | 2 | 9.850 | 101.5 | 9.380 | 29871.07 | 110 | 19.700 | 29.550 | 50.8 | 588460 | reg2reg |  |
-| rpipe14u2 | 2 | 9 | 1 | 1.900 | 526.3 | 1.850 | 29168.62 | 581 | 1.900 | 17.100 | 526.3 | 55420 | reg2reg=in2reg |  |
-| rpipe14u4 | 4 | 6 | 1 | 3.250 | 307.7 | 3.120 | 26416.49 | 363 | 3.250 | 19.500 | 307.7 | 85854 | reg2reg |  |
-| rpipe14u7 | 7 | 4 | 1 | 5.160 | 193.8 | 5.000 | 24825.29 | 219 | 5.160 | 20.640 | 193.8 | 128098 | reg2reg |  |
-| rpipe14u14 | 14 | 3 | 1 | 9.380 | 106.6 | 9.140 | 26626.92 | 147 | 9.380 | 28.140 | 106.6 | 249761 | reg2reg |  |
-| rfold8 | 1 | 10 | 9 | 1.900 | 526.3 | 1.850 | 9203.32 | 112 | 17.100 | 19.000 | 58.5 | 157377 | reg2reg=in2reg | yes |
-| rfold10 | 1 | 12 | 11 | 1.850 | 540.5 | 1.800 | 9254.15 | 113 | 20.350 | 22.200 | 49.1 | 188322 | reg2reg=in2reg |  |
-| rfold12 | 1 | 14 | 13 | 1.850 | 540.5 | 1.800 | 8916.64 | 113 | 24.050 | 25.900 | 41.6 | 214445 | reg2reg | yes |
-| **rfold14** | 1 | 16 | 15 | 1.850 | 540.5 | 1.800 | 9184.00 | 113 | 27.750 | 29.600 | 36.0 | 254856 | reg2reg=in2reg |  |
-| rfold16 | 1 | 18 | 17 | 1.900 | 526.3 | 1.850 | 9051.08 | 113 | 32.300 | 34.200 | 31.0 | 292350 | reg2reg=in2reg |  |
-| rpipe8 | 1 | 10 | 1 | 1.850 | 540.5 | 1.800 | 18423.41 | 622 | 1.850 | 18.500 | 540.5 | 34083 | in2reg |  |
-| rpipe10 | 1 | 12 | 1 | 1.900 | 526.3 | 1.850 | 21101.07 | 770 | 1.900 | 22.800 | 526.3 | 40092 | in2reg |  |
-| rpipe12 | 1 | 14 | 1 | 1.850 | 540.5 | 1.800 | 24299.47 | 915 | 1.850 | 25.900 | 540.5 | 44954 | in2reg |  |
-| **rpipe14** | 1 | 16 | 1 | 1.850 | 540.5 | 1.800 | 27843.51 | 1063 | 1.850 | 29.600 | 540.5 | 51510 | in2reg |  |
-| rpipe16 | 1 | 18 | 1 | 1.850 | 540.5 | 1.800 | 31196.18 | 1214 | 1.850 | 33.300 | 540.5 | 57713 | reg2reg=in2reg |  |
+| lut64 |  | 4 | 1 | 1.750 | 571.4 | 1.700 | 16439.30 | 310 | 1.750 | 7.000 | 571.4 | 28769 | multiplier stage | yes |
+| **lut256** |  | 4 | 1 | 1.750 | 571.4 | 1.700 | 18318.70 | 310 | 1.750 | 7.000 | 571.4 | 32058 | multiplier stage = LUT ROM read |  |
+| lut1024 |  | 4 | 1 | 1.800 | 555.6 | 1.750 | 25510.97 | 311 | 1.800 | 7.200 | 555.6 | 45920 | multiplier stage = LUT ROM read |  |
+| fold10 | 1 | 14 | 11 | 1.750 | 571.4 | 1.700 | 19752.33 | 354 | 19.250 | 24.500 | 51.9 | 380232 | multiplier stage = rotation chain |  |
+| **fold14** | 1 | 18 | 15 | 1.800 | 555.6 | 1.750 | 19214.56 | 354 | 27.000 | 32.400 | 37.0 | 518793 | multiplier stage = datapath sum stage |  |
+| fold16 | 1 | 20 | 17 | 1.750 | 571.4 | 1.700 | 19679.13 | 354 | 29.750 | 35.000 | 33.6 | 585454 | multiplier stage |  |
+| pipe10 | 1 | 14 | 1 | 1.750 | 571.4 | 1.700 | 30226.11 | 1184 | 1.750 | 24.500 | 571.4 | 52896 | multiplier stage |  |
+| **pipe14** | 1 | 18 | 1 | 1.800 | 555.6 | 1.750 | 37250.90 | 1620 | 1.800 | 32.400 | 555.6 | 67052 | multiplier stage |  |
+| pipe16 | 1 | 20 | 1 | 1.750 | 571.4 | 1.700 | 41575.42 | 1837 | 1.750 | 35.000 | 571.4 | 72757 | multiplier stage |  |
+| lut128 |  | 4 | 1 | 1.800 | 555.6 | 1.750 | 16594.33 | 310 | 1.800 | 7.200 | 555.6 | 29870 | LUT ROM read = multiplier stage |  |
+| lut512 |  | 4 | 1 | 1.750 | 571.4 | 1.700 | 21007.03 | 311 | 1.750 | 7.000 | 571.4 | 36762 | multiplier stage |  |
+| fold6 | 1 | 10 | 7 | 1.850 | 540.5 | 1.800 | 19073.51 | 353 | 12.950 | 18.500 | 77.2 | 247002 | multiplier stage |  |
+| fold8 | 1 | 12 | 9 | 1.750 | 571.4 | 1.700 | 19554.60 | 353 | 15.750 | 21.000 | 63.5 | 307985 | multiplier stage |  |
+| fold12 | 1 | 16 | 13 | 1.750 | 571.4 | 1.700 | 19689.30 | 354 | 22.750 | 28.000 | 44.0 | 447932 | multiplier stage |  |
+| pipe6 | 1 | 10 | 1 | 1.750 | 571.4 | 1.700 | 22256.91 | 752 | 1.750 | 17.500 | 571.4 | 38950 | multiplier stage |  |
+| pipe8 | 1 | 12 | 1 | 1.750 | 571.4 | 1.700 | 26551.69 | 975 | 1.750 | 21.000 | 571.4 | 46465 | multiplier stage |  |
+| pipe12 | 1 | 16 | 1 | 1.750 | 571.4 | 1.700 | 34092.40 | 1402 | 1.750 | 28.000 | 571.4 | 59662 | multiplier stage |  |
+| fold14u2 | 2 | 11 | 8 | 2.500 | 400.0 | 2.420 | 20815.66 | 353 | 20.000 | 27.500 | 50.0 | 416313 | rotation chain |  |
+| fold14u4 | 4 | 8 | 5 | 4.000 | 250.0 | 3.880 | 22225.91 | 352 | 20.000 | 32.000 | 50.0 | 444518 | rotation chain |  |
+| fold14u7 | 7 | 6 | 3 | 5.940 | 168.4 | 5.780 | 28803.16 | 351 | 17.820 | 35.640 | 56.1 | 513272 | rotation chain |  |
+| fold14u14 | 14 | 5 | 2 | 9.380 | 106.6 | 9.140 | 37168.81 | 351 | 18.760 | 46.900 | 53.3 | 697287 | rotation chain |  |
+| pipe14u2 | 2 | 11 | 1 | 1.800 | 555.6 | 1.750 | 36876.29 | 959 | 1.800 | 19.800 | 555.6 | 66377 | rotation chain = multiplier stage |  |
+| pipe14u4 | 4 | 8 | 1 | 3.120 | 320.5 | 3.000 | 30487.62 | 689 | 3.120 | 24.960 | 320.5 | 95121 | rotation chain |  |
+| pipe14u7 | 7 | 6 | 1 | 5.000 | 200.0 | 4.750 | 28470.48 | 480 | 5.000 | 30.000 | 200.0 | 142352 | rotation chain |  |
+| pipe14u14 | 14 | 5 | 1 | 8.910 | 112.2 | 8.680 | 32423.18 | 375 | 8.910 | 44.550 | 112.2 | 288891 | rotation chain |  |
+| rfold14u2 | 2 | 9 | 8 | 2.420 | 413.2 | 2.350 | 11694.69 | 112 | 19.360 | 21.780 | 51.7 | 226409 | rotator chain |  |
+| rfold14u4 | 4 | 6 | 5 | 4.000 | 250.0 | 3.880 | 15009.24 | 111 | 20.000 | 24.000 | 50.0 | 300185 | rotator chain |  |
+| rfold14u7 | 7 | 4 | 3 | 6.250 | 160.0 | 5.940 | 21339.46 | 110 | 18.750 | 25.000 | 53.3 | 400115 | rotator chain |  |
+| rfold14u14 | 14 | 3 | 2 | 9.850 | 101.5 | 9.380 | 29871.07 | 110 | 19.700 | 29.550 | 50.8 | 588460 | rotator chain |  |
+| rpipe14u2 | 2 | 9 | 1 | 1.900 | 526.3 | 1.850 | 29168.62 | 581 | 1.900 | 17.100 | 526.3 | 55420 | rotator chain |  |
+| rpipe14u4 | 4 | 6 | 1 | 3.250 | 307.7 | 3.120 | 26416.49 | 363 | 3.250 | 19.500 | 307.7 | 85854 | rotator chain |  |
+| rpipe14u7 | 7 | 4 | 1 | 5.160 | 193.8 | 5.000 | 24825.29 | 219 | 5.160 | 20.640 | 193.8 | 128098 | rotator chain |  |
+| rpipe14u14 | 14 | 3 | 1 | 9.380 | 106.6 | 9.140 | 26626.92 | 147 | 9.380 | 28.140 | 106.6 | 249761 | rotator chain |  |
+| rfold8 | 1 | 10 | 9 | 1.900 | 526.3 | 1.850 | 9203.32 | 112 | 17.100 | 19.000 | 58.5 | 157377 | rotator input path = rotator chain | yes |
+| rfold10 | 1 | 12 | 11 | 1.850 | 540.5 | 1.800 | 9254.15 | 113 | 20.350 | 22.200 | 49.1 | 188322 | rotator input path |  |
+| rfold12 | 1 | 14 | 13 | 1.850 | 540.5 | 1.800 | 8916.64 | 113 | 24.050 | 25.900 | 41.6 | 214445 | rotator input path = rotator chain | yes |
+| **rfold14** | 1 | 16 | 15 | 1.850 | 540.5 | 1.800 | 9184.00 | 113 | 27.750 | 29.600 | 36.0 | 254856 | rotator input path |  |
+| rfold16 | 1 | 18 | 17 | 1.900 | 526.3 | 1.850 | 9051.08 | 113 | 32.300 | 34.200 | 31.0 | 292350 | rotator input path = rotator chain |  |
+| rpipe8 | 1 | 10 | 1 | 1.850 | 540.5 | 1.800 | 18423.41 | 622 | 1.850 | 18.500 | 540.5 | 34083 | rotator input path |  |
+| rpipe10 | 1 | 12 | 1 | 1.900 | 526.3 | 1.850 | 21101.07 | 770 | 1.900 | 22.800 | 526.3 | 40092 | rotator input path |  |
+| rpipe12 | 1 | 14 | 1 | 1.850 | 540.5 | 1.800 | 24299.47 | 915 | 1.850 | 25.900 | 540.5 | 44954 | rotator input path |  |
+| **rpipe14** | 1 | 16 | 1 | 1.850 | 540.5 | 1.800 | 27843.51 | 1063 | 1.850 | 29.600 | 540.5 | 51510 | rotator input path |  |
+| rpipe16 | 1 | 18 | 1 | 1.850 | 540.5 | 1.800 | 31196.18 | 1214 | 1.850 | 33.300 | 540.5 | 57713 | rotator input path |  |
 
 (`performance.csv`; stage: post-synthesis, pre-layout static timing on the NLDM slow corner ss0p95v125c, ideal clock network, wire-load model ForQA in top mode, best_case_tree interconnect (net capacitance only, no wire RC delay). Latency and II as observed by the regression; time per transform is the interval between independent transforms at full rate, latency the time from input to output transfer of one transform; area x time = area x II x period.)
 
-**Pareto front** (no other configuration is both smaller and faster per transform): lut64 (1.750 ns, 16,439 um^2), rfold8 (17.100 ns, 9,203 um^2) and rfold12 (24.050 ns, 8,917 um^2). Fastest per transform: lut64 (1.750 ns, 571.4 M transforms/s); smallest: rfold12 (8,917 um^2); smallest area x time: lut64 (28,769 um^2 ns). The front weighs area against time only; the accuracy of each configuration (which of them meet the 0.01 p.u. target) is in results/accuracy.
+**Ties.** Synthesis alone moves the achieved period by up to 5.7 % and the area by up to 5.4 % between runs that the architecture says should be equal (`variation.csv`; Limitations); differences smaller than that are reported as ties here, not as findings, and area x time differences below 11.1 % (the two added) likewise.
+
+- **Fastest per transform**: 1.750 ns (571.4 M transforms/s), reached by lut64, lut256, pipe10, pipe16, lut512, pipe6, pipe8 and pipe12; within the period variation also lut1024, pipe14, lut128 and pipe14u2, so these 12 configurations are not separated by speed.
+- **Smallest**: rfold12 (8,917 um^2); within the area variation also rfold8, rfold10, rfold14 and rfold16.
+- **Smallest area x time**: lut64 (28,769 um^2 ns); within the variation also lut128.
+- **Pareto front** (no other configuration is both smaller and faster per transform, compared exactly): lut64 (1.750 ns, 16,439 um^2), rfold8 (17.100 ns, 9,203 um^2) and rfold12 (24.050 ns, 8,917 um^2). Within the variation, lut64 is not separated from lut128 (each within 5.7 % in time and 5.4 % in area); rfold12 is not separated from rfold8 and rfold10 (each within 5.7 % in time and 5.4 % in area); no other configuration comes within the variation of rfold8 in both time and area. The front weighs area against time only; the accuracy of each configuration (which of them meet the 0.01 p.u. target) is in results/accuracy.
 
 ![Area against time per transform](pareto.png)
 
@@ -185,131 +192,142 @@ Every campaign ran a copy of `syn/dc_synth.tcl` taken when it started; `flow_sou
 
 ![Area against clock constraint, every UNROLL = 1 configuration](area_vs_period_all.png)
 
-Tightening the constraint from 5.0 ns to the achieved period costs 37.8 % to 80.1 % more area in the 27 UNROLL = 1 configurations (`area_growth_pct` of the achieved-clock files): DC buys speed with area, most of it in the multipliers and adders.
+Tightening the constraint from 5.0 ns to the achieved period costs 37.8 % to 80.1 % more area in the 27 UNROLL = 1 configurations (`area_growth_pct` of the achieved-clock files): DC buys speed with area.
 
 ## 3. What limits each clock
 
-| Config | Achieved period (ns) | Limiting class | Worst path | Arrival (ns) | reg2reg slack | reg2reg arrival | in2reg slack | in2reg arrival | reg2out slack |
-|---|---|---|---|---|---|---|---|---|---|
-| lut64 | 1.750 | reg2reg | `g_lut_u_trig/out_x_reg_5_` -> `u_dp/p_xs_reg_31_` | 1.651 | 0.000 | 1.651 | 0.088 | 1.560 | 1.166 |
-| lut256 | 1.750 | reg2reg | `g_lut_u_trig/out_x_reg_5_` -> `u_dp/p_xs_reg_30_` | 1.651 | 0.000 | 1.651 | 0.001 | 1.647 | 1.166 |
-| lut1024 | 1.800 | reg2reg=in2reg | `theta[7]` -> `g_lut_u_trig/a_l1_reg_7_` | 1.705 | 0.000 | 1.701 | 0.000 | 1.705 | 1.206 |
-| fold10 | 1.750 | reg2reg | `g_fold_u_trig/out_x_reg_10_` -> `u_dp/p_xc_reg_24_` | 1.651 | 0.000 | 1.651 | 0.679 | 0.877 | 1.105 |
-| fold14 | 1.800 | reg2reg | `g_fold_u_trig/out_x_reg_15_` -> `u_dp/p_xc_reg_27_` | 1.701 | 0.000 | 1.701 | 0.759 | 0.845 | 1.202 |
-| fold16 | 1.750 | reg2reg | `g_fold_u_trig/out_y_reg_3_` -> `u_dp/p_ys_reg_30_` | 1.651 | 0.000 | 1.651 | 0.703 | 0.959 | 1.000 |
-| pipe10 | 1.750 | reg2reg | `g_pipe_u_trig/out_x_reg_11_` -> `u_dp/p_xc_reg_27_` | 1.651 | 0.000 | 1.651 | 1.159 | 0.415 | 1.166 |
-| pipe14 | 1.800 | reg2reg | `g_pipe_u_trig/out_x_reg_11_` -> `u_dp/p_xs_reg_28_` | 1.700 | 0.000 | 1.700 | 1.210 | 0.420 | 1.206 |
-| pipe16 | 1.750 | reg2reg | `g_pipe_u_trig/out_x_reg_13_` -> `u_dp/p_xc_reg_28_` | 1.651 | 0.000 | 1.651 | 1.164 | 0.414 | 1.166 |
-| lut128 | 1.800 | reg2reg | `g_lut_u_trig/out_y_reg_5_` -> `u_dp/p_ys_reg_28_` | 1.700 | 0.001 | 1.700 | 0.007 | 1.709 | 1.206 |
-| lut512 | 1.750 | reg2reg=in2reg | `g_lut_u_trig/out_x_reg_1_` -> `u_dp/p_xc_reg_28_` | 1.651 | 0.000 | 1.651 | 0.000 | 1.649 | 1.166 |
-| fold6 | 1.850 | reg2reg | `g_fold_u_trig/out_y_reg_11_` -> `u_dp/p_ys_reg_29_` | 1.751 | 0.000 | 1.751 | 0.835 | 0.854 | 1.110 |
-| fold8 | 1.750 | reg2reg | `u_dp/mode_d1_reg` -> `u_dp/v_reg_9_` | 1.650 | 0.000 | 1.650 | 0.722 | 0.832 | 0.993 |
-| fold12 | 1.750 | reg2reg | `g_fold_u_trig/out_y_reg_2_` -> `u_dp/p_yc_reg_31_` | 1.651 | 0.000 | 1.651 | 0.607 | 0.954 | 0.992 |
-| pipe6 | 1.750 | reg2reg | `g_pipe_u_trig/out_y_reg_1_` -> `u_dp/p_yc_reg_29_` | 1.651 | 0.000 | 1.651 | 1.179 | 0.402 | 1.166 |
-| pipe8 | 1.750 | reg2reg | `g_pipe_u_trig/out_y_reg_1_` -> `u_dp/p_ys_reg_32_` | 1.651 | 0.000 | 1.651 | 1.169 | 0.408 | 1.166 |
-| pipe12 | 1.750 | reg2reg | `g_pipe_u_trig/out_x_reg_5_` -> `u_dp/p_xc_reg_32_` | 1.651 | 0.000 | 1.651 | 1.148 | 0.423 | 1.166 |
-| fold14u2 | 2.500 | reg2reg | `g_fold_u_trig/cnt_reg_2_` -> `g_fold_u_trig/rot_reg_x__13_` | 2.400 | 0.000 | 2.400 | 1.234 | 1.077 | 1.747 |
-| fold14u4 | 4.000 | reg2reg | `g_fold_u_trig/cnt_reg_0_` -> `g_fold_u_trig/rot_reg_y__15_` | 3.900 | 0.001 | 3.900 | 2.337 | 1.564 | 2.844 |
-| fold14u7 | 5.940 | reg2reg | `g_fold_u_trig/cnt_reg_0_` -> `g_fold_u_trig/rot_reg_x__21_` | 5.859 | 0.000 | 5.859 | 3.802 | 2.058 | 4.383 |
-| fold14u14 | 9.380 | reg2reg | `g_fold_u_trig/rot_reg_z__23_` -> `g_fold_u_trig/rot_reg_x__23_` | 9.280 | 0.000 | 9.280 | 6.761 | 2.538 | 7.201 |
-| pipe14u2 | 1.800 | reg2reg | `g_pipe_u_trig/rot_z_reg_4__23_` -> `g_pipe_u_trig/rot_y_reg_5__17_` | 1.715 | 0.000 | 1.715 | 1.214 | 0.415 | 1.206 |
-| pipe14u4 | 3.120 | reg2reg | `g_pipe_u_trig/rot_z_reg_1__21_` -> `g_pipe_u_trig/rot_x_reg_2__22_` | 3.020 | 0.000 | 3.020 | 2.234 | 0.703 | 2.262 |
-| pipe14u7 | 5.000 | reg2reg | `g_pipe_u_trig/rot_z_reg_1__21_` -> `g_pipe_u_trig/rot_y_reg_2__18_` | 4.900 | 0.000 | 4.900 | 3.766 | 1.060 | 3.766 |
-| pipe14u14 | 8.910 | reg2reg | `g_pipe_u_trig/rot_z_reg_0__21_` -> `g_pipe_u_trig/rot_x_reg_1__15_` | 8.810 | 0.000 | 8.810 | 6.907 | 1.832 | 6.894 |
-| rfold14u2 | 2.420 | reg2reg | `g_rfold_u_rot/cnt_reg_1_` -> `g_rfold_u_rot/rot_reg_x__20_` | 2.321 | 0.000 | 2.321 | 0.006 | 2.315 | 1.702 |
-| rfold14u4 | 4.000 | reg2reg | `g_rfold_u_rot/cnt_reg_0_` -> `g_rfold_u_rot/rot_reg_x__16_` | 3.906 | 0.000 | 3.906 | 0.342 | 3.565 | 2.966 |
-| rfold14u7 | 6.250 | reg2reg | `g_rfold_u_rot/cnt_reg_0_` -> `g_rfold_u_rot/rot_reg_x__22_` | 6.151 | 0.000 | 6.151 | 0.557 | 5.594 | 4.766 |
-| rfold14u14 | 9.850 | reg2reg | `g_rfold_u_rot/rot_reg_z__23_` -> `g_rfold_u_rot/rot_reg_x__21_` | 9.751 | 0.000 | 9.751 | 3.382 | 6.369 | 7.638 |
-| rpipe14u2 | 1.900 | reg2reg=in2reg | `x[8]` -> `g_rpipe_u_rot/rot_x_reg_0__12_` | 1.805 | 0.000 | 1.801 | 0.000 | 1.805 | 1.286 |
-| rpipe14u4 | 3.250 | reg2reg | `g_rpipe_u_rot/rot_z_reg_1__20_` -> `g_rpipe_u_rot/rot_y_reg_2__23_` | 3.150 | 0.000 | 3.150 | 0.268 | 2.877 | 2.366 |
-| rpipe14u7 | 5.160 | reg2reg | `g_rpipe_u_rot/rot_z_reg_1__21_` -> `g_rpipe_u_rot/rot_y_reg_2__17_` | 5.059 | 0.000 | 5.059 | 0.143 | 4.918 | 3.894 |
-| rpipe14u14 | 9.380 | reg2reg | `g_rpipe_u_rot/rot_z_reg_0__21_` -> `g_rpipe_u_rot/rot_y_reg_1__24_` | 9.281 | 0.000 | 9.281 | 3.246 | 6.051 | 7.270 |
-| rfold8 | 1.900 | reg2reg=in2reg | `x[2]` -> `g_rfold_u_rot/rot_reg_y__22_` | 1.805 | 0.000 | 1.801 | 0.000 | 1.805 | 1.284 |
-| rfold10 | 1.850 | reg2reg=in2reg | `x[2]` -> `g_rfold_u_rot/rot_reg_x__13_` | 1.751 | 0.000 | 1.749 | 0.000 | 1.751 | 1.236 |
-| rfold12 | 1.850 | reg2reg | `g_rfold_u_rot/cnt_reg_0_` -> `g_rfold_u_rot/rot_reg_y__20_` | 1.749 | 0.000 | 1.749 | 0.001 | 1.754 | 1.215 |
-| rfold14 | 1.850 | reg2reg=in2reg | `y[7]` -> `g_rfold_u_rot/rot_reg_x__23_` | 1.751 | 0.000 | 1.768 | 0.000 | 1.751 | 1.240 |
-| rfold16 | 1.900 | reg2reg=in2reg | `y[8]` -> `g_rfold_u_rot/rot_reg_y__22_` | 1.799 | 0.000 | 1.804 | 0.000 | 1.799 | 1.278 |
-| rpipe8 | 1.850 | in2reg | `x[1]` -> `g_rpipe_u_rot/rot_x_reg_0__20_` | 1.751 | 0.008 | 1.754 | 0.000 | 1.751 | 1.246 |
-| rpipe10 | 1.900 | in2reg | `y[0]` -> `g_rpipe_u_rot/rot_x_reg_0__22_` | 1.804 | 0.002 | 1.810 | 0.000 | 1.804 | 1.286 |
-| rpipe12 | 1.850 | in2reg | `x[7]` -> `g_rpipe_u_rot/rot_y_reg_0__17_` | 1.755 | 0.008 | 1.754 | 0.000 | 1.755 | 1.246 |
-| rpipe14 | 1.850 | in2reg | `y[4]` -> `g_rpipe_u_rot/rot_x_reg_0__21_` | 1.753 | 0.001 | 1.761 | 0.000 | 1.753 | 1.246 |
-| rpipe16 | 1.850 | reg2reg=in2reg | `g_rpipe_u_rot/rot_z_reg_4__21_` -> `g_rpipe_u_rot/rot_y_reg_5__24_` | 1.762 | 0.000 | 1.762 | 0.000 | 1.753 | 1.246 |
+**Method.** At its achieved period DC has driven many paths of a design to exactly zero slack, so the worst path reported there is one of them, picked at the report's 1 ps resolution, and does not show what limits the clock. What does is what gives way one ladder step lower: at the first failing period below the achieved one (`first_fail_below_ns`), every endpoint that fails its setup check (`constraints.rpt`) is sorted into the pipeline stage its register belongs to, and the register-to-register and input-to-register worst slacks are read apart. The stage (and path class) with the worst failing slack fails first; stages within 5 ps of it are a tie (half the 10 ps grid of the refined ladder, a difference no ladder step resolves) and are named together, joined by `=`. Stages, by register: multiplier stage = the datapath's product registers `u_dp/p_*` (D1, after the four multipliers); datapath sum stage = `u_dp` u, v, out_valid and the D1 mode/valid copies; LUT ROM read = the LUT engine's first-stage registers `*_l1`, fed from the theta pins through the ROMs; coefficient register = the engine's `out_*`; rotation chain = the CORDIC engines' rotation registers; for the rotators the input path (in2reg: x, y, theta pins, after the 0.2 x period input delay, through gain compensation, rounding and quarter turn into the first rotation register) and the rotator chain (reg2reg into a rotation register) are told apart by their path class.
 
-(`critical_paths.csv`, which also holds every UNROLL = 1 row at the common clock; stage: post-synthesis, pre-layout static timing on the NLDM slow corner ss0p95v125c, ideal clock network, wire-load model ForQA in top mode, best_case_tree interconnect (net capacitance only, no wire RC delay). Path classes: register to register (reg2reg), input pin to register (in2reg, its arrival includes the 0.2 x period input delay), register to output pin (reg2out); input to output has no path in any run. In every run of every campaign the worst slack equals the smallest of the class slacks (check `path-class split`, section 6), so the split covers every constrained path.)
+| Config | Achieved period (ns) | First fail (ns) | Fails first | Failing stages at first fail (worst slack, ns) | reg2reg slack at first fail | in2reg slack at first fail | Worst path reported at the achieved period (one of its zero-slack paths) |
+|---|---|---|---|---|---|---|---|
+| lut64 | 1.750 | 1.700 | multiplier stage | multiplier stage -0.014, datapath sum stage -0.003 | -0.014 | 0.047 | `g_lut_u_trig/out_x_reg_5_` -> `u_dp/p_xs_reg_31_` |
+| lut256 | 1.750 | 1.700 | multiplier stage = LUT ROM read | multiplier stage -0.019, LUT ROM read -0.015, datapath sum stage -0.008 | -0.019 | -0.015 | `g_lut_u_trig/out_x_reg_5_` -> `u_dp/p_xs_reg_30_` |
+| lut1024 | 1.800 | 1.750 | multiplier stage = LUT ROM read | multiplier stage -0.001, LUT ROM read -0.000 | -0.001 | -0.000 | `theta[7]` -> `g_lut_u_trig/a_l1_reg_7_` |
+| fold10 | 1.750 | 1.700 | multiplier stage = rotation chain | multiplier stage -0.016, rotation chain -0.013, datapath sum stage -0.004 | -0.016 | 0.585 | `g_fold_u_trig/out_x_reg_10_` -> `u_dp/p_xc_reg_24_` |
+| fold14 | 1.800 | 1.750 | multiplier stage = datapath sum stage | multiplier stage -0.002, datapath sum stage -0.001 | -0.002 | 0.753 | `g_fold_u_trig/out_x_reg_15_` -> `u_dp/p_xc_reg_27_` |
+| fold16 | 1.750 | 1.700 | multiplier stage | multiplier stage -0.032, rotation chain -0.027, datapath sum stage -0.025 | -0.032 | 0.680 | `g_fold_u_trig/out_y_reg_3_` -> `u_dp/p_ys_reg_30_` |
+| pipe10 | 1.750 | 1.700 | multiplier stage | multiplier stage -0.022, datapath sum stage -0.009 | -0.022 | 1.119 | `g_pipe_u_trig/out_x_reg_11_` -> `u_dp/p_xc_reg_27_` |
+| pipe14 | 1.800 | 1.750 | multiplier stage | multiplier stage -0.006 | -0.006 | 1.170 | `g_pipe_u_trig/out_x_reg_11_` -> `u_dp/p_xs_reg_28_` |
+| pipe16 | 1.750 | 1.700 | multiplier stage | multiplier stage -0.019, datapath sum stage -0.007 | -0.019 | 1.124 | `g_pipe_u_trig/out_x_reg_13_` -> `u_dp/p_xc_reg_28_` |
+| lut128 | 1.800 | 1.750 | LUT ROM read = multiplier stage | LUT ROM read -0.001, multiplier stage -0.001 | -0.001 | -0.001 | `g_lut_u_trig/out_y_reg_5_` -> `u_dp/p_ys_reg_28_` |
+| lut512 | 1.750 | 1.700 | multiplier stage | multiplier stage -0.043, LUT ROM read -0.038, datapath sum stage -0.034 | -0.043 | -0.038 | `g_lut_u_trig/out_x_reg_1_` -> `u_dp/p_xc_reg_28_` |
+| fold6 | 1.850 | 1.800 | multiplier stage | multiplier stage -0.002 | -0.002 | 0.741 | `g_fold_u_trig/out_y_reg_11_` -> `u_dp/p_ys_reg_29_` |
+| fold8 | 1.750 | 1.700 | multiplier stage | multiplier stage -0.043, datapath sum stage -0.028, rotation chain -0.010 | -0.043 | 0.715 | `u_dp/mode_d1_reg` -> `u_dp/v_reg_9_` |
+| fold12 | 1.750 | 1.700 | multiplier stage | multiplier stage -0.030, datapath sum stage -0.021, rotation chain -0.019 | -0.030 | 0.669 | `g_fold_u_trig/out_y_reg_2_` -> `u_dp/p_yc_reg_31_` |
+| pipe6 | 1.750 | 1.700 | multiplier stage | multiplier stage -0.018, rotation chain -0.008, datapath sum stage -0.004 | -0.018 | 1.139 | `g_pipe_u_trig/out_y_reg_1_` -> `u_dp/p_yc_reg_29_` |
+| pipe8 | 1.750 | 1.700 | multiplier stage | multiplier stage -0.023, datapath sum stage -0.018 | -0.023 | 1.129 | `g_pipe_u_trig/out_y_reg_1_` -> `u_dp/p_ys_reg_32_` |
+| pipe12 | 1.750 | 1.700 | multiplier stage | multiplier stage -0.025, datapath sum stage -0.008, rotation chain -0.004 | -0.025 | 1.108 | `g_pipe_u_trig/out_x_reg_5_` -> `u_dp/p_xc_reg_32_` |
+| fold14u2 | 2.500 | 2.420 | rotation chain | rotation chain -0.004 | -0.004 | 1.113 | `g_fold_u_trig/cnt_reg_2_` -> `g_fold_u_trig/rot_reg_x__13_` |
+| fold14u4 | 4.000 | 3.880 | rotation chain | rotation chain -0.060, multiplier stage -0.022 | -0.060 | 2.153 | `g_fold_u_trig/cnt_reg_0_` -> `g_fold_u_trig/rot_reg_y__15_` |
+| fold14u7 | 5.940 | 5.780 | rotation chain | rotation chain -0.211 | -0.211 | 3.813 | `g_fold_u_trig/cnt_reg_0_` -> `g_fold_u_trig/rot_reg_x__21_` |
+| fold14u14 | 9.380 | 9.140 | rotation chain | rotation chain -0.681 | -0.681 | 6.667 | `g_fold_u_trig/rot_reg_z__23_` -> `g_fold_u_trig/rot_reg_x__23_` |
+| pipe14u2 | 1.800 | 1.750 | rotation chain = multiplier stage | rotation chain -0.011, multiplier stage -0.010, datapath sum stage -0.000 | -0.011 | 1.174 | `g_pipe_u_trig/rot_z_reg_4__23_` -> `g_pipe_u_trig/rot_y_reg_5__17_` |
+| pipe14u4 | 3.120 | 3.000 | rotation chain | rotation chain -0.209, multiplier stage -0.180 | -0.209 | 2.138 | `g_pipe_u_trig/rot_z_reg_1__21_` -> `g_pipe_u_trig/rot_x_reg_2__22_` |
+| pipe14u7 | 5.000 | 4.750 | rotation chain | rotation chain -0.068, datapath sum stage -0.032 | -0.068 | 3.566 | `g_pipe_u_trig/rot_z_reg_1__21_` -> `g_pipe_u_trig/rot_y_reg_2__18_` |
+| pipe14u14 | 8.910 | 8.680 | rotation chain | rotation chain -0.112 | -0.112 | 6.723 | `g_pipe_u_trig/rot_z_reg_0__21_` -> `g_pipe_u_trig/rot_x_reg_1__15_` |
+| rfold14u2 | 2.420 | 2.350 | rotator chain | rotator rotation registers -0.090 | -0.090 | -0.080 | `g_rfold_u_rot/cnt_reg_1_` -> `g_rfold_u_rot/rot_reg_x__20_` |
+| rfold14u4 | 4.000 | 3.880 | rotator chain | rotator rotation registers -0.062 | -0.062 | 0.303 | `g_rfold_u_rot/cnt_reg_0_` -> `g_rfold_u_rot/rot_reg_x__16_` |
+| rfold14u7 | 6.250 | 5.940 | rotator chain | rotator rotation registers -0.161 | -0.161 | 0.274 | `g_rfold_u_rot/cnt_reg_0_` -> `g_rfold_u_rot/rot_reg_x__22_` |
+| rfold14u14 | 9.850 | 9.380 | rotator chain | rotator rotation registers -0.359 | -0.359 | 3.084 | `g_rfold_u_rot/rot_reg_z__23_` -> `g_rfold_u_rot/rot_reg_x__21_` |
+| rpipe14u2 | 1.900 | 1.850 | rotator chain | rotator rotation registers -0.000 | -0.000 | 0.000 | `x[8]` -> `g_rpipe_u_rot/rot_x_reg_0__12_` |
+| rpipe14u4 | 3.250 | 3.120 | rotator chain | rotator rotation registers -0.100 | -0.100 | 0.262 | `g_rpipe_u_rot/rot_z_reg_1__20_` -> `g_rpipe_u_rot/rot_y_reg_2__23_` |
+| rpipe14u7 | 5.160 | 5.000 | rotator chain | rotator rotation registers -0.001 | -0.001 | 0.038 | `g_rpipe_u_rot/rot_z_reg_1__21_` -> `g_rpipe_u_rot/rot_y_reg_2__17_` |
+| rpipe14u14 | 9.380 | 9.140 | rotator chain | rotator rotation registers -0.144 | -0.144 | 2.948 | `g_rpipe_u_rot/rot_z_reg_0__21_` -> `g_rpipe_u_rot/rot_y_reg_1__24_` |
+| rfold8 | 1.900 | 1.850 | rotator input path = rotator chain | rotator rotation registers -0.009 | -0.007 | -0.009 | `x[2]` -> `g_rfold_u_rot/rot_reg_y__22_` |
+| rfold10 | 1.850 | 1.800 | rotator input path | rotator rotation registers -0.028 | -0.022 | -0.028 | `x[2]` -> `g_rfold_u_rot/rot_reg_x__13_` |
+| rfold12 | 1.850 | 1.800 | rotator input path = rotator chain | rotator rotation registers -0.005 | -0.000 | -0.005 | `g_rfold_u_rot/cnt_reg_0_` -> `g_rfold_u_rot/rot_reg_y__20_` |
+| rfold14 | 1.850 | 1.800 | rotator input path | rotator rotation registers -0.028 | -0.013 | -0.028 | `y[7]` -> `g_rfold_u_rot/rot_reg_x__23_` |
+| rfold16 | 1.900 | 1.850 | rotator input path = rotator chain | rotator rotation registers -0.004 | -0.000 | -0.004 | `y[8]` -> `g_rfold_u_rot/rot_reg_y__22_` |
+| rpipe8 | 1.850 | 1.800 | rotator input path | rotator rotation registers -0.020 | -0.011 | -0.020 | `x[1]` -> `g_rpipe_u_rot/rot_x_reg_0__20_` |
+| rpipe10 | 1.900 | 1.850 | rotator input path | rotator rotation registers -0.001 | 0.010 | -0.001 | `y[0]` -> `g_rpipe_u_rot/rot_x_reg_0__22_` |
+| rpipe12 | 1.850 | 1.800 | rotator input path | rotator rotation registers -0.002 | 0.002 | -0.002 | `x[7]` -> `g_rpipe_u_rot/rot_y_reg_0__17_` |
+| rpipe14 | 1.850 | 1.800 | rotator input path | rotator rotation registers -0.015 | -0.000 | -0.015 | `y[4]` -> `g_rpipe_u_rot/rot_x_reg_0__21_` |
+| rpipe16 | 1.850 | 1.800 | rotator input path | rotator rotation registers -0.008 | 0.004 | -0.008 | `g_rpipe_u_rot/rot_z_reg_4__21_` -> `g_rpipe_u_rot/rot_y_reg_5__24_` |
 
-- **lut256** (1.750 ns): worst path reg2reg, from the engine's coefficient register to a product register of the datapath (after the multipliers) (`g_lut_u_trig/out_x_reg_5_` -> `u_dp/p_xs_reg_30_`); reg2reg slack 0.000 ns, in2reg slack 0.001 ns.
-- **fold14** (1.800 ns): worst path reg2reg, from the engine's coefficient register to a product register of the datapath (after the multipliers) (`g_fold_u_trig/out_x_reg_15_` -> `u_dp/p_xc_reg_27_`); reg2reg slack 0.000 ns, in2reg slack 0.759 ns.
-- **pipe14** (1.800 ns): worst path reg2reg, from the engine's coefficient register to a product register of the datapath (after the multipliers) (`g_pipe_u_trig/out_x_reg_11_` -> `u_dp/p_xs_reg_28_`); reg2reg slack 0.000 ns, in2reg slack 1.210 ns.
-- **rfold14** (1.850 ns): worst path reg2reg=in2reg, from input pin `y[7]` to a rotation register of the rotator (`y[7]` -> `g_rfold_u_rot/rot_reg_x__23_`); reg2reg slack 0.000 ns, in2reg slack 0.000 ns.
-- **rpipe14** (1.850 ns): worst path in2reg, from input pin `y[4]` to a rotation register of the rotator (`y[4]` -> `g_rpipe_u_rot/rot_x_reg_0__21_`); reg2reg slack 0.001 ns, in2reg slack 0.000 ns.
+(`critical_paths.csv`, which also holds every UNROLL = 1 row at the common clock and the class slacks and arrivals at the achieved period; stage: post-synthesis, pre-layout static timing on the NLDM slow corner ss0p95v125c, ideal clock network, wire-load model ForQA in top mode, best_case_tree interconnect (net capacitance only, no wire RC delay). Path classes: register to register (reg2reg), input pin to register (in2reg, its arrival includes the 0.2 x period input delay), register to output pin (reg2out); input to output has no path in any run. In every run of every campaign the worst slack equals the smallest of the class slacks (check `path-class split`, section 6), so the split covers every constrained path. A slack printed -0.000 is a violation below 0.5 ps.)
 
-**Configurations with the datapath** (UNROLL = 1, at their achieved clocks): the worst path ends at a product register (multiplier stage) in 15 (lut64, lut256, fold10, fold14, fold16, pipe10, pipe14, pipe16, lut128, lut512, fold6, fold12, pipe6, pipe8 and pipe12); at a LUT register fed from the theta pins in 1 (lut1024); at a datapath output register (sum stage) in 1 (fold8). The multiplier stage of the shared datapath sets the clock of 15 of these 17; the other worst paths end at zero slack as well, at the same achieved period within one ladder step, so the multiplier stage, the sum stage and the LUT's ROM path are about equally long there.
+- **Cores with the datapath** (UNROLL = 1): a path into the multiplier stage fails first in 17 of the 17; alone in 12, and tied within 5 ps in lut256 (with the LUT ROM read), lut1024 (with the LUT ROM read), fold10 (with the rotation chain), fold14 (with the datapath sum stage) and lut128 (with the LUT ROM read). So the multiplier stage of the shared datapath sets the clock of these cores; where it ties, the other stage is as long within the resolution.
+- **Rotator cores** (UNROLL = 1): the input path fails first in 10 of the 10, tied within 5 ps with the rotator chain in rfold8, rfold12 and rfold16; in rfold10, rfold14, rpipe8 and rpipe14 register-to-register paths fail too, by more than 5 ps less. The rotators' clock is set by the gain compensation in front of their first register, not by their micro-rotations.
+- **UNROLL > 1**: the rotation chain (reg2reg into a rotation register) fails first in 16 of the 16; tied within 5 ps with another stage in pipe14u2 (rotation chain = multiplier stage).
 
-**Rotator cores** (UNROLL = 1): limiting class rfold8 reg2reg=in2reg at 1.900 ns; rfold10 reg2reg=in2reg at 1.850 ns; rfold12 reg2reg at 1.850 ns; rfold14 reg2reg=in2reg at 1.850 ns; rfold16 reg2reg=in2reg at 1.900 ns; rpipe8 in2reg at 1.850 ns; rpipe10 in2reg at 1.900 ns; rpipe12 in2reg at 1.850 ns; rpipe14 in2reg at 1.850 ns; rpipe16 reg2reg=in2reg at 1.850 ns. `in2reg` is the path from the x, y or theta pins (after the 0.2 x period input delay) through the gain-compensation multiplication, rounding and quarter turn into the first rotation register; `reg2reg=in2reg` means both classes end at zero slack.
+- **lut256** (achieved 1.750 ns, first fail 1.700 ns): fails first: multiplier stage = LUT ROM read; failing stages multiplier stage -0.019, LUT ROM read -0.015, datapath sum stage -0.008; reg2reg slack -0.019 ns, in2reg slack -0.015 ns.
+- **fold14** (achieved 1.800 ns, first fail 1.750 ns): fails first: multiplier stage = datapath sum stage; failing stages multiplier stage -0.002, datapath sum stage -0.001; reg2reg slack -0.002 ns, in2reg slack 0.753 ns.
+- **pipe14** (achieved 1.800 ns, first fail 1.750 ns): fails first: multiplier stage; failing stages multiplier stage -0.006; reg2reg slack -0.006 ns, in2reg slack 1.170 ns.
+- **rfold14** (achieved 1.850 ns, first fail 1.800 ns): fails first: rotator input path; failing stages rotator rotation registers -0.028; reg2reg slack -0.013 ns, in2reg slack -0.028 ns.
+- **rpipe14** (achieved 1.850 ns, first fail 1.800 ns): fails first: rotator input path; failing stages rotator rotation registers -0.015; reg2reg slack -0.000 ns, in2reg slack -0.015 ns.
 
-**rfold14 without the input paths.** Declaring every path from a data input false (`CONSTRAIN_INPUTS = 0`, ablation), rfold14 closes at 1.550 ns instead of 1.850 ns (16.2 %, limiting class then reg2reg; brackets 3.2 % and 2.7 %): that is how fast its own stages run when the input cycle is not the limit. Area there 7,523 um^2 against 9,184 um^2 (`inputs_ablation.csv`).
+**rfold14 without the input paths.** Declaring every path from a data input false (`CONSTRAIN_INPUTS = 0`, ablation), rfold14 closes at 1.550 ns instead of 1.850 ns (16.2 % shorter; brackets 3.2 % and 2.7 %), and then its register-to-register paths fail first: that is how fast its own stages run when the input cycle is not the limit (`inputs_ablation.csv`). The two runs differ in period and in constraint set (the input logic is untimed in the ablation), so their areas are not compared.
 
-**rpipe14 without the input paths.** Declaring every path from a data input false (`CONSTRAIN_INPUTS = 0`, ablation), rpipe14 closes at 1.100 ns instead of 1.850 ns (40.5 %, limiting class then reg2reg; brackets 4.5 % and 2.7 %): that is how fast its own stages run when the input cycle is not the limit. Area there 31,402 um^2 against 27,844 um^2 (`inputs_ablation.csv`).
+**rpipe14 without the input paths.** Declaring every path from a data input false (`CONSTRAIN_INPUTS = 0`, ablation), rpipe14 closes at 1.100 ns instead of 1.850 ns (40.5 % shorter; brackets 4.5 % and 2.7 %), and then its register-to-register paths fail first: that is how fast its own stages run when the input cycle is not the limit (`inputs_ablation.csv`). The two runs differ in period and in constraint set (the input logic is untimed in the ablation), so their areas are not compared.
 
-![Path delay per class at the achieved clock](critical_paths.png)
+![What fails first one ladder step below the achieved period](critical_paths.png)
 
 ## 4. Does unfolding pay? (UNROLL at N = 14)
 
-| Config | U | C | Latency | II | Achieved period (ns) | Bracket % | Area | FF | II x P (ns) | Latency x P (ns) | Area x time | Limit | Worst arrival (ns) | Period per added micro-rotation (ns) | Optimum |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| fold14 | 1 | 14 | 18 | 15 | 1.800 | 2.8 | 19214.56 | 354 | 27.000 | 32.400 | 518793 | reg2reg | 1.701 |  |  |
-| fold14u2 | 2 | 7 | 11 | 8 | 2.500 | 3.2 | 20815.66 | 353 | 20.000 | 27.500 | 416313 | reg2reg | 2.400 | 0.700 |  smallest A x T |
-| fold14u4 | 4 | 4 | 8 | 5 | 4.000 | 3.0 | 22225.91 | 352 | 20.000 | 32.000 | 444518 | reg2reg | 3.900 | 0.750 |  |
-| fold14u7 | 7 | 2 | 6 | 3 | 5.940 | 2.7 | 28803.16 | 351 | 17.820 | 35.640 | 513272 | reg2reg | 5.859 | 0.647 | fastest |
-| fold14u14 | 14 | 1 | 5 | 2 | 9.380 | 2.6 | 37168.81 | 351 | 18.760 | 46.900 | 697287 | reg2reg | 9.280 | 0.491 |  |
-| pipe14 | 1 | 14 | 18 | 1 | 1.800 | 2.8 | 37250.90 | 1620 | 1.800 | 32.400 | 67052 | reg2reg | 1.700 |  | fastest |
-| pipe14u2 | 2 | 7 | 11 | 1 | 1.800 | 2.8 | 36876.29 | 959 | 1.800 | 19.800 | 66377 | reg2reg | 1.715 | 0.000 | fastest smallest A x T |
-| pipe14u4 | 4 | 4 | 8 | 1 | 3.120 | 3.8 | 30487.62 | 689 | 3.120 | 24.960 | 95121 | reg2reg | 3.020 | 0.660 |  |
-| pipe14u7 | 7 | 2 | 6 | 1 | 5.000 | 5.0 | 28470.48 | 480 | 5.000 | 30.000 | 142352 | reg2reg | 4.900 | 0.627 |  |
-| pipe14u14 | 14 | 1 | 5 | 1 | 8.910 | 2.6 | 32423.18 | 375 | 8.910 | 44.550 | 288891 | reg2reg | 8.810 | 0.559 |  |
-| rfold14 | 1 | 14 | 16 | 15 | 1.850 | 2.7 | 9184.00 | 113 | 27.750 | 29.600 | 254856 | reg2reg=in2reg | 1.751 |  |  |
-| rfold14u2 | 2 | 7 | 9 | 8 | 2.420 | 2.9 | 11694.69 | 112 | 19.360 | 21.780 | 226409 | reg2reg | 2.321 | 0.570 |  smallest A x T |
-| rfold14u4 | 4 | 4 | 6 | 5 | 4.000 | 3.0 | 15009.24 | 111 | 20.000 | 24.000 | 300185 | reg2reg | 3.906 | 0.790 |  |
-| rfold14u7 | 7 | 2 | 4 | 3 | 6.250 | 5.0 | 21339.46 | 110 | 18.750 | 25.000 | 400115 | reg2reg | 6.151 | 0.750 | fastest |
-| rfold14u14 | 14 | 1 | 3 | 2 | 9.850 | 4.8 | 29871.07 | 110 | 19.700 | 29.550 | 588460 | reg2reg | 9.751 | 0.514 |  |
-| rpipe14 | 1 | 14 | 16 | 1 | 1.850 | 2.7 | 27843.51 | 1063 | 1.850 | 29.600 | 51510 | in2reg | 1.753 |  | fastest smallest A x T |
-| rpipe14u2 | 2 | 7 | 9 | 1 | 1.900 | 2.6 | 29168.62 | 581 | 1.900 | 17.100 | 55420 | reg2reg=in2reg | 1.805 | 0.050 |  |
-| rpipe14u4 | 4 | 4 | 6 | 1 | 3.250 | 4.0 | 26416.49 | 363 | 3.250 | 19.500 | 85854 | reg2reg | 3.150 | 0.675 |  |
-| rpipe14u7 | 7 | 2 | 4 | 1 | 5.160 | 3.1 | 24825.29 | 219 | 5.160 | 20.640 | 128098 | reg2reg | 5.059 | 0.637 |  |
-| rpipe14u14 | 14 | 1 | 3 | 1 | 9.380 | 2.6 | 26626.92 | 147 | 9.380 | 28.140 | 249761 | reg2reg | 9.281 | 0.603 |  |
+| Config | U | C | Latency | II | Achieved period (ns) | Bracket % | Area | FF | II x P (ns) | Latency x P (ns) | Area x time | Fails first | Period per added micro-rotation (ns) | Best per kind |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| fold14 | 1 | 14 | 18 | 15 | 1.800 | 2.8 | 19214.56 | 354 | 27.000 | 32.400 | 518793 | multiplier stage = datapath sum stage |  |  |
+| fold14u2 | 2 | 7 | 11 | 8 | 2.500 | 3.2 | 20815.66 | 353 | 20.000 | 27.500 | 416313 | rotation chain | limit changes | smallest A x T |
+| fold14u4 | 4 | 4 | 8 | 5 | 4.000 | 3.0 | 22225.91 | 352 | 20.000 | 32.000 | 444518 | rotation chain | 0.750 +/- 0.100 | ties smallest A x T |
+| fold14u7 | 7 | 2 | 6 | 3 | 5.940 | 2.7 | 28803.16 | 351 | 17.820 | 35.640 | 513272 | rotation chain | 0.647 +/- 0.093 | fastest |
+| fold14u14 | 14 | 1 | 5 | 2 | 9.380 | 2.6 | 37168.81 | 351 | 18.760 | 46.900 | 697287 | rotation chain | 0.491 +/- 0.057 | ties fastest |
+| pipe14 | 1 | 14 | 18 | 1 | 1.800 | 2.8 | 37250.90 | 1620 | 1.800 | 32.400 | 67052 | multiplier stage |  | fastest, ties smallest A x T |
+| pipe14u2 | 2 | 7 | 11 | 1 | 1.800 | 2.8 | 36876.29 | 959 | 1.800 | 19.800 | 66377 | rotation chain = multiplier stage | limit changes | fastest, smallest A x T |
+| pipe14u4 | 4 | 4 | 8 | 1 | 3.120 | 3.8 | 30487.62 | 689 | 3.120 | 24.960 | 95121 | rotation chain | 0.660 +/- 0.085 |  |
+| pipe14u7 | 7 | 2 | 6 | 1 | 5.000 | 5.0 | 28470.48 | 480 | 5.000 | 30.000 | 142352 | rotation chain | 0.627 +/- 0.123 |  |
+| pipe14u14 | 14 | 1 | 5 | 1 | 8.910 | 2.6 | 32423.18 | 375 | 8.910 | 44.550 | 288891 | rotation chain | 0.559 +/- 0.069 |  |
+| rfold14 | 1 | 14 | 16 | 15 | 1.850 | 2.7 | 9184.00 | 113 | 27.750 | 29.600 | 254856 | rotator input path |  |  |
+| rfold14u2 | 2 | 7 | 9 | 8 | 2.420 | 2.9 | 11694.69 | 112 | 19.360 | 21.780 | 226409 | rotator chain | limit changes | ties fastest, smallest A x T |
+| rfold14u4 | 4 | 4 | 6 | 5 | 4.000 | 3.0 | 15009.24 | 111 | 20.000 | 24.000 | 300185 | rotator chain | 0.790 +/- 0.095 |  |
+| rfold14u7 | 7 | 2 | 4 | 3 | 6.250 | 5.0 | 21339.46 | 110 | 18.750 | 25.000 | 400115 | rotator chain | 0.750 +/- 0.143 | fastest |
+| rfold14u14 | 14 | 1 | 3 | 2 | 9.850 | 4.8 | 29871.07 | 110 | 19.700 | 29.550 | 588460 | rotator chain | 0.514 +/- 0.111 | ties fastest |
+| rpipe14 | 1 | 14 | 16 | 1 | 1.850 | 2.7 | 27843.51 | 1063 | 1.850 | 29.600 | 51510 | rotator input path |  | fastest, smallest A x T |
+| rpipe14u2 | 2 | 7 | 9 | 1 | 1.900 | 2.6 | 29168.62 | 581 | 1.900 | 17.100 | 55420 | rotator chain | limit changes | ties fastest, ties smallest A x T |
+| rpipe14u4 | 4 | 4 | 6 | 1 | 3.250 | 4.0 | 26416.49 | 363 | 3.250 | 19.500 | 85854 | rotator chain | 0.675 +/- 0.090 |  |
+| rpipe14u7 | 7 | 2 | 4 | 1 | 5.160 | 3.1 | 24825.29 | 219 | 5.160 | 20.640 | 128098 | rotator chain | 0.637 +/- 0.097 |  |
+| rpipe14u14 | 14 | 1 | 3 | 1 | 9.380 | 2.6 | 26626.92 | 147 | 9.380 | 28.140 | 249761 | rotator chain | 0.603 +/- 0.057 |  |
 
-(`unroll.csv`; each row at its own achieved clock; stage: post-synthesis, pre-layout static timing on the NLDM slow corner ss0p95v125c, ideal clock network, wire-load model ForQA in top mode, best_case_tree interconnect (net capacitance only, no wire RC delay). "Period per added micro-rotation" is the change of the achieved period from the previous row divided by the change in UNROLL; its resolution is the bracket of both rows.)
+(`unroll.csv`; each row at its own achieved clock; stage: post-synthesis, pre-layout static timing on the NLDM slow corner ss0p95v125c, ideal clock network, wire-load model ForQA in top mode, best_case_tree interconnect (net capacitance only, no wire RC delay). "Period per added micro-rotation" is the change of the achieved period from the previous row divided by the change in UNROLL, given only where the rotation chain limits both rows (section 3), with the resolution the two brackets allow; "limit changes" marks the step U = 1 -> 2, where the limiting path changes. "Ties" means within the synthesis variation of the best row of its kind (5.7 % in time, 11.1 % in area x time).)
 
 Of the 16 rows with UNROLL > 1, pipe14u2 (1.800 ns) and rpipe14u2 (1.900 ns) close at or below the common clock of 1.900 ns; the others miss it.
 
-- **fold14** (unfolding pays in throughput): time per transform 27.000 ns at U = 1, shortest 17.820 ns at U = 7 (-34.0 %, area 19,215 -> 28,803 um^2); latency 32.400 ns at U = 1, shortest 27.500 ns at U = 2 (-15.1 %); smallest area x time at U = 2 (416,313 um^2 ns against 518,793 at U = 1); flip-flops 354 at U = 1, 351 at U = 14. Period per added micro-rotation between successive rows: 0.700, 0.750, 0.647, 0.491 ns.
-- **pipe14** (unfolding does not pay in throughput (II is already 1, a longer period only slows it)): time per transform 1.800 ns at U = 1, shortest 1.800 ns at U = 1 (+0.0 %, area 37,251 -> 37,251 um^2); latency 32.400 ns at U = 1, shortest 19.800 ns at U = 2 (-38.9 %); smallest area x time at U = 2 (66,377 um^2 ns against 67,052 at U = 1); flip-flops 1620 at U = 1, 375 at U = 14. Period per added micro-rotation between successive rows: 0.000, 0.660, 0.627, 0.559 ns.
-- **rfold14** (unfolding pays in throughput): time per transform 27.750 ns at U = 1, shortest 18.750 ns at U = 7 (-32.4 %, area 9,184 -> 21,339 um^2); latency 29.600 ns at U = 1, shortest 21.780 ns at U = 2 (-26.4 %); smallest area x time at U = 2 (226,409 um^2 ns against 254,856 at U = 1); flip-flops 113 at U = 1, 110 at U = 14. Period per added micro-rotation between successive rows: 0.570, 0.790, 0.750, 0.514 ns.
-- **rpipe14** (unfolding does not pay in throughput (II is already 1, a longer period only slows it)): time per transform 1.850 ns at U = 1, shortest 1.850 ns at U = 1 (+0.0 %, area 27,844 -> 27,844 um^2); latency 29.600 ns at U = 1, shortest 17.100 ns at U = 2 (-42.2 %); smallest area x time at U = 1 (51,510 um^2 ns against 51,510 at U = 1); flip-flops 1063 at U = 1, 147 at U = 14. Period per added micro-rotation between successive rows: 0.050, 0.675, 0.637, 0.603 ns.
+- **fold14** (unfolding pays in throughput): time per transform 27.000 ns at U = 1, shortest 17.820 ns at U = 7 (-34.0 % against U = 1, area 19,215 -> 28,803 um^2), but U = 7 and 14 (17.820, 18.760 ns) lie within 5.7 % of each other: a plateau, not a single optimum; latency 32.400 ns at U = 1, shortest 27.500 ns at U = 2 (-15.1 %); smallest area x time at U = 2 (416,313 um^2 ns against 518,793 at U = 1), tied within the variation with U = 4; flip-flops 354 at U = 1, 351 at U = 14.
+- **pipe14** (unfolding does not pay in throughput: II is 1 already, so a longer period only slows it): time per transform 1.800 ns at U = 1, the shortest of the kind; U = 2 (1.800 ns) within 5.7 % of it; every larger U is slower; latency 32.400 ns at U = 1, shortest 19.800 ns at U = 2 (-38.9 %); smallest area x time at U = 2 (66,377 um^2 ns against 67,052 at U = 1), tied within the variation with U = 1; flip-flops 1620 at U = 1, 375 at U = 14.
+- **rfold14** (unfolding pays in throughput): time per transform 27.750 ns at U = 1, shortest 18.750 ns at U = 7 (-32.4 % against U = 1, area 9,184 -> 21,339 um^2), but U = 2, 7 and 14 (19.360, 18.750, 19.700 ns) lie within 5.7 % of each other: a plateau, not a single optimum; latency 29.600 ns at U = 1, shortest 21.780 ns at U = 2 (-26.4 %); smallest area x time at U = 2 (226,409 um^2 ns against 254,856 at U = 1); flip-flops 113 at U = 1, 110 at U = 14.
+- **rpipe14** (unfolding does not pay in throughput: II is 1 already, so a longer period only slows it): time per transform 1.850 ns at U = 1, the shortest of the kind; U = 2 (1.900 ns) within 5.7 % of it; every larger U is slower; latency 29.600 ns at U = 1, shortest 17.100 ns at U = 2 (-42.2 %); smallest area x time at U = 1 (51,510 um^2 ns), tied within the variation with U = 2; flip-flops 1063 at U = 1, 147 at U = 14.
 
-**A second micro-rotation per stage costs the pipelined cores (almost) no clock**: pipe14u2 closes at 1.800 ns against 1.800 ns at U = 1 and rpipe14u2 closes at 1.900 ns against 1.850 ns at U = 1, because at U = 1 their clock is set elsewhere (the multiplier stage of the datapath, or the input path of the rotator, section 3) and two chained micro-rotations still fit in that period. Halving the stage count then shortens the latency and removes flip-flops at nearly the same clock and area (rows above).
+**A second micro-rotation per stage costs the pipelined cores no clock that synthesis resolves**: pipe14u2 closes at 1.800 ns against 1.800 ns at U = 1 and rpipe14u2 closes at 1.900 ns against 1.850 ns at U = 1, because at U = 1 their clock is set elsewhere (the multiplier stage of the datapath, or the input path of the rotator, section 3) and two chained micro-rotations still fit in that period. Halving the stage count then shortens the latency and removes flip-flops at nearly the same clock and area (rows above).
 
-**Delay per micro-rotation and why it changes.** In fold14u2, fold14u4, fold14u7, fold14u14, pipe14u2, pipe14u4, pipe14u7, pipe14u14, rfold14u2, rfold14u4, rfold14u7, rfold14u14, rpipe14u2, rpipe14u4, rpipe14u7 and rpipe14u14 the worst register-to-register path ends at a rotation register, i.e. runs through the chained copies; there the period grows by the values above per added micro-rotation (each with the resolution of the two brackets). The folded engines hold two variable shifters per copy while C > 1 (DesignWare `DW_rightsh` parts: fold14 2, fold14u2 4, fold14u4 8, fold14u7 14, fold14u14 0, rfold14 2, rfold14u2 4, rfold14u4 8, rfold14u7 14 and rfold14u14 0): every copy's shift amount comes from the cycle counter through a table, and the worst path starts at the counter or the rotation register (fold14u2 `cnt_reg_2_`, fold14u4 `cnt_reg_0_`, fold14u7 `cnt_reg_0_`, fold14u14 `rot_reg_z__23_`, rfold14u2 `cnt_reg_1_`, rfold14u4 `cnt_reg_0_`, rfold14u7 `cnt_reg_0_` and rfold14u14 `rot_reg_z__23_`). At U = 14 there is one rotation cycle, every shift amount is a constant and no variable shifter is left. The pipelined engines never have one (pipe14 0, pipe14u2 0, pipe14u4 0, pipe14u7 0, pipe14u14 0, rpipe14 0, rpipe14u2 0, rpipe14u4 0, rpipe14u7 0 and rpipe14u14 0): their shifts are wiring, and their paths start at a residual-phase register (pipe14u2 `rot_z_reg_4__23_`, pipe14u4 `rot_z_reg_1__21_`, pipe14u7 `rot_z_reg_1__21_`, pipe14u14 `rot_z_reg_0__21_`, rpipe14u2 `rot_z_reg_1__21_`, rpipe14u4 `rot_z_reg_1__20_`, rpipe14u7 `rot_z_reg_1__21_` and rpipe14u14 `rot_z_reg_0__21_`).
+**Delay per micro-rotation.** Only rows whose clock the rotation chain limits measure it (section 3: every UNROLL > 1 row). At U = 1 the multiplier stage (fold14, pipe14) or the input path (rfold14, rpipe14) sets the clock instead, so the step from U = 1 to 2 is a change of limiting path, not the delay of a micro-rotation. Straight-line fits of the achieved period over U (`unroll_fit.csv`; slope in ns per micro-rotation, +/- the resolution the brackets of the end points allow; synthesis variation of up to 5.7 % per period comes on top):
+
+| Kind | Slope: chain-limited rows | Slope: U 2, 4, 7 | Slope: step U 7 -> 14 | Folded minus pipelined: chain-limited rows | Folded minus pipelined: U 2, 4, 7 | Folded minus pipelined: step U 7 -> 14 |
+|---|---|---|---|---|---|---|
+| fold | 0.563 +/- 0.027 (R^2 0.9913) | 0.685 +/- 0.048 (R^2 0.9983) | 0.491 +/- 0.057 | -0.025 | 0.046 | -0.067 |
+| pipe | 0.589 +/- 0.023 (R^2 0.9987) | 0.639 +/- 0.060 (R^2 0.9998) | 0.559 +/- 0.069 |  |  |  |
+| rfold | 0.610 +/- 0.045 (R^2 0.9885) | 0.765 +/- 0.076 (R^2 0.9998) | 0.514 +/- 0.111 | -0.010 | 0.114 | -0.089 |
+| rpipe | 0.620 +/- 0.024 (R^2 0.9995) | 0.651 +/- 0.042 (R^2 0.9997) | 0.603 +/- 0.057 |  |  |  |
+
+Each micro-rotation added to the chain lengthens the period by 0.563 to 0.620 ns over the chain-limited rows (R^2 0.9885 or more). Over U = 2, 4, 7, where every copy of a folded engine carries a variable shifter whose shift amount comes from the cycle counter through a table (`DW_rightsh` parts: fold14u2 4, fold14u4 8, fold14u7 14, rfold14u2 4, rfold14u4 8, rfold14u7 14), the folded slope exceeds the pipelined one by 0.046 ns (CORDIC) and 0.114 ns (rotator), against a resolution of 0.048 to 0.076 ns. At U = 14 there is one rotation cycle, every shift amount and arctangent is a constant and no variable shifter is left (fold14u14 0, rfold14u14 0); over the step U = 7 -> 14 the folded forms add less per micro-rotation than the pipelined ones (-0.067 and -0.089 ns). Both differences point to the variable shifters costing the folded forms about 0.05 to 0.11 ns per copy, but they are at the resolution of these measurements. The pipelined forms, whose shifts are fixed wiring at every U (0 variable shifters), also add less per micro-rotation as U grows (steps 0.660, 0.627, 0.559 ns for pipe, 0.675, 0.637, 0.603 ns for rpipe): part of the decline belongs to the chain itself, and these measurements do not isolate its cause.
 
 ![Unfolding](unroll.png)
 
 ## 5. The coefficient hold of the folded cores (HOLD_COEF)
 
-| Config | HOLD_COEF | Clock | Period (ns) | Met | Slack | Area | Area - HOLD_COEF 0 run | Seq. area | Cells | FF | Held-register FF with feedback | Held-register cells | Achieved period of the variant (ns) |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| fold14 | 1 | achieved by HOLD_COEF = 1, achieved by HOLD_COEF = 0 | 1.800 | yes | 0.000 | 19214.56 | 319.72 | 2370.66 | 6340 | 354 | 69 of 69 | DFFSSRX1_RVT:4 DFFSSRX2_RVT:1 DFFX1_RVT:59 DFFX2_RVT:5 | 1.800 |
-| fold14 | 0 | achieved by HOLD_COEF = 1, achieved by HOLD_COEF = 0 | 1.800 | yes | 0.000 | 18894.84 | 0.00 | 2367.61 | 6160 | 354 | 0 of 69 | DFFSSRX1_RVT:2 DFFSSRX2_RVT:2 DFFX1_RVT:63 DFFX2_RVT:2 | 1.800 |
-| fold14 | 1 | common | 1.900 | yes | 0.001 | 18972.10 | 457.46 | 2353.37 | 6198 | 354 | 69 of 69 | DFFX1_RVT:67 DFFX2_RVT:2 | 1.800 |
-| fold14 | 0 | common | 1.900 | yes | 0.000 | 18514.64 | 0.00 | 2347.27 | 6018 | 354 | 0 of 69 | DFFSSRX2_RVT:1 DFFX1_RVT:67 DFFX2_RVT:1 | 1.800 |
-| rfold14 | 1 | achieved by HOLD_COEF = 1 | 1.850 | yes | 0.000 | 9184.00 | 58.45 | 750.74 | 3483 | 113 | 32 of 32 | DFFX1_RVT:32 | 1.850 |
-| rfold14 | 0 | achieved by HOLD_COEF = 1 | 1.850 | no | -0.004 | 9125.55 | 0.00 | 750.23 | 3473 | 113 | 0 of 32 | DFFX1_RVT:32 | 1.900 |
-| rfold14 | 1 | common, achieved by HOLD_COEF = 0 | 1.900 | yes | 0.000 | 9057.44 | 30.75 | 751.76 | 3455 | 113 | 32 of 32 | DFFX1_RVT:32 | 1.850 |
-| rfold14 | 0 | common, achieved by HOLD_COEF = 0 | 1.900 | yes | 0.001 | 9026.69 | 0.00 | 750.23 | 3419 | 113 | 0 of 32 | DFFX1_RVT:32 | 1.900 |
+| Config | HOLD_COEF | Clock | Period (ns) | Met | Slack | Area | Area - HOLD_COEF 0 run | Seq. area | Cells | FF | Held-register FF with feedback | Held-register cells | Achieved period of the variant (ns) | Both runs met |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| fold14 | 1 | achieved by HOLD_COEF = 1, achieved by HOLD_COEF = 0 | 1.800 | yes | 0.000 | 19214.56 | 319.72 | 2370.66 | 6340 | 354 | 69 of 69 | DFFSSRX1_RVT:4 DFFSSRX2_RVT:1 DFFX1_RVT:59 DFFX2_RVT:5 | 1.800 | yes |
+| fold14 | 0 | achieved by HOLD_COEF = 1, achieved by HOLD_COEF = 0 | 1.800 | yes | 0.000 | 18894.84 | 0.00 | 2367.61 | 6160 | 354 | 0 of 69 | DFFSSRX1_RVT:2 DFFSSRX2_RVT:2 DFFX1_RVT:63 DFFX2_RVT:2 | 1.800 | yes |
+| fold14 | 1 | common | 1.900 | yes | 0.001 | 18972.10 | 457.46 | 2353.37 | 6198 | 354 | 69 of 69 | DFFX1_RVT:67 DFFX2_RVT:2 | 1.800 | yes |
+| fold14 | 0 | common | 1.900 | yes | 0.000 | 18514.64 | 0.00 | 2347.27 | 6018 | 354 | 0 of 69 | DFFSSRX2_RVT:1 DFFX1_RVT:67 DFFX2_RVT:1 | 1.800 | yes |
+| rfold14 | 1 | achieved by HOLD_COEF = 1 | 1.850 | yes | 0.000 | 9184.00 | 58.45 | 750.74 | 3483 | 113 | 32 of 32 | DFFX1_RVT:32 | 1.850 | no |
+| rfold14 | 0 | achieved by HOLD_COEF = 1 | 1.850 | no | -0.004 | 9125.55 | 0.00 | 750.23 | 3473 | 113 | 0 of 32 | DFFX1_RVT:32 | 1.900 | no |
+| rfold14 | 1 | common, achieved by HOLD_COEF = 0 | 1.900 | yes | 0.000 | 9057.44 | 30.75 | 751.76 | 3455 | 113 | 32 of 32 | DFFX1_RVT:32 | 1.850 | yes |
+| rfold14 | 0 | common, achieved by HOLD_COEF = 0 | 1.900 | yes | 0.001 | 9026.69 | 0.00 | 750.23 | 3419 | 113 | 0 of 32 | DFFX1_RVT:32 | 1.900 | yes |
 
 (`hold.csv`; the held register is the coefficient register with its aligned mode/x/y copies (fold14, 69 flip-flops) or the output register u, v (rfold14, 32 flip-flops). "Feedback" means the flip-flop's own output reaches its data input through logic (`registers.rpt`): the hold is built as a multiplexer that recirculates Q in front of an ordinary flip-flop.)
 
-- **fold14**: the hold costs +319.72 um^2 (+1.7 %) and +180 cells at 1.800 ns; +457.46 um^2 (+2.5 %) and +180 cells at 1.900 ns; flip-flops unchanged, 354. All 69 held flip-flops feed back to their own input with HOLD_COEF = 1 and 0 with HOLD_COEF = 0. Achieved period 1.800 ns with the hold, 1.800 ns without (equal).
-- **rfold14**: the hold costs +58.45 um^2 (+0.6 %) and +10 cells at 1.850 ns; +30.75 um^2 (+0.3 %) and +36 cells at 1.900 ns; flip-flops unchanged, 113. All 32 held flip-flops feed back to their own input with HOLD_COEF = 1 and 0 with HOLD_COEF = 0. Achieved period 1.850 ns with the hold, 1.900 ns without (one ladder step apart, within the bracket of a single run, so no timing effect is resolved).
+- **fold14**: the hold costs +319.72 um^2 (+1.7 %) and +180 cells at 1.800 ns; +457.46 um^2 (+2.5 %) and +180 cells at 1.900 ns (both runs of each pair meet the period); flip-flops unchanged, 354. All 69 held flip-flops feed back to their own input with HOLD_COEF = 1 and 0 with HOLD_COEF = 0. Achieved period 1.800 ns with and without the hold (equal). At each variant's own achieved clock: 19214.56 um^2 at 1.800 ns with the hold; 18894.84 um^2 at 1.800 ns without the hold.
+- **rfold14**: the hold costs +30.75 um^2 (+0.3 %) and +36 cells at 1.900 ns; at 1.850 ns the HOLD_COEF = 0 run fails (slack -0.004 ns), so that pair is not a cost at met timing and is not quoted; flip-flops unchanged, 113. All 32 held flip-flops feed back to their own input with HOLD_COEF = 1 and 0 with HOLD_COEF = 0. Achieved period 1.850 ns with the hold, 1.900 ns without; the HOLD_COEF = 0 run misses 1.850 ns by 0.004 ns, less than the 5 ps tie of section 3. A 2.7 % difference in achieved period between two different netlists is within the 5.7 % synthesis variation (`variation.csv`), so no timing effect of the hold is resolved. At each variant's own achieved clock: 9184.00 um^2 at 1.850 ns with the hold; 9026.69 um^2 at 1.900 ns without the hold.
 - The library offers no clock-enable flip-flop (its 54 sequential cell families are listed in `flow_record.txt`; the SDFF families are scan flip-flops, and this flow inserts no scan), so a register that holds is an ordinary flip-flop behind a multiplexer that feeds its output back.
 - The power the hold saves is not measured here: results/gls simulates these netlists for that.
 
@@ -319,16 +337,16 @@ Of the 16 rows with UNROLL > 1, pipe14u2 (1.800 ns) and rpipe14u2 (1.900 ns) clo
 
 | Check | Scope | Pass | Detail |
 |---|---|---|---|
-| flip-flops | 45 configurations and variants (common clock; UNROLL > 1 at achieved) | yes | 21 with bits removed without a message, every one predicted |
-| scaling | 27 UNROLL = 1 rows at the common clock | yes |  |
-| library analysis | 566 runs, every campaign | yes |  |
-| structure | 566 runs, every campaign | yes |  |
-| path-class split | 566 runs, every campaign | yes |  |
-| reruns | 38 pairs of runs of one configuration and period in two campaigns | yes |  |
+| flip-flops | 45 configurations and variants (UNROLL = 1 rows and the HOLD_COEF = 0 variants at the common clock, UNROLL > 1 rows at their achieved period) | yes | every elaborated bit of the 45 rows followed by name to the mapped netlist or to the OPT-1206/1207/1215 message that removed it; 21 rows lose bits without a message, all of them predicted: idle datapath of a rotator core (DESIGN.md 9.2): 19 rows; residual-phase bit 0, fixed by the parity of the arctangent table: 4 rows (pipe10, pipe8, rpipe8, rpipe10) |
+| scaling | 27 UNROLL = 1 rows at the common clock | yes | pipe grows linearly with N (R^2 0.9996, 1851.6 um^2 per iteration); fold stays flat ((max - min) / mean 1.1 %); rpipe grows linearly with N (R^2 0.9991, 1618.0 um^2 per iteration); rfold stays flat ((max - min) / mean 5.2 %) |
+| library analysis | 567 runs, every campaign | yes | no run printed OPT-1311: every compile used the library analysis of its own run (alib_analyze_libs), none a placeholder |
+| structure | 567 runs, every campaign | yes | 0 latch bits in all 567 runs; 4 DesignWare multipliers (DW_mult) in each of the 351 runs of a core with the datapath and 0 in each of the 216 rotator runs; the rotators' gain compensation is 2 multiplications by a constant inside DP_OP blocks in every rotator run, and no core with the datapath has one |
+| path-class split | 567 runs, every campaign | yes | in all 567 runs the worst slack equals the smallest of the reg2reg, in2reg, reg2out and in2out worst slacks |
+| reruns | 39 pairs of runs of one configuration and period in two campaigns | yes | area, cells, flip-flops, worst slack, critical path, sequential area and power estimate equal in all 39 pairs; 5 pairs both wrote a netlist, and the two netlists of each are identical apart from DC's date line |
 
 (`checks.csv`; `syn/check_synth.py` exits non-zero when one fails, which stops `make synth-report`.)
 
-**Flip-flops from docs/DESIGN.md to the netlist** (`ff_count_check.csv`). The register inventory of docs/DESIGN.md, read literally: datapath 171 bits (four 34-bit products, mode, valid; u, v, out_valid); LUT engine 140; folded CORDIC 72 + counter + 2 + 35 + 70 (x, y, z; ceil(log2 C) counter bits; busy, done; held quadrant, mode, x, y; coefficient stage); pipelined CORDIC (C + 1) x 108 + 70 (P0 .. PC each with x, y, z, valid and the 35-bit tag; coefficient stage); folded rotator 74 + counter + 2 + 33 (x, y of 25 bits, z; busy, done; u, v, out_valid); pipelined rotator C x 75 + 51 + 33 (R0 .. R(C-1) x, y, z, valid; RC x, y, valid; R(C+1) u, v, out_valid). Every core also instantiates the datapath (idle in the rotators). From there the chain is: minus what the RTL leaves out (pipelined CORDIC: P0's constant start vector and PC's unread z, 72 bits) = declared bits; minus the bits nothing reads (the residual phase in front of a last stage of one micro-rotation: 23 bits) = elaborated bits; then every elaborated bit is followed by name to the netlist or to the message that removed it.
+**Flip-flops from docs/DESIGN.md to the netlist** (`ff_count_check.csv`). The register inventory of docs/DESIGN.md, read literally: datapath 171 bits (four 34-bit products, mode, valid; u, v, out_valid); LUT engine 140; folded CORDIC 72 + counter + 2 + 35 + 70 (x, y, z; max(1, ceil(log2 C)) counter bits; busy, done; held quadrant, mode, x, y; coefficient stage); pipelined CORDIC (C + 1) x 108 + 70 (P0 .. PC each with x, y, z, valid and the 35-bit tag; coefficient stage); folded rotator 74 + counter + 2 + 33 (x, y of 25 bits, z; the same counter; busy, done; u, v, out_valid); pipelined rotator C x 75 + 51 + 33 (R0 .. R(C-1) x, y, z, valid; RC x, y, valid; R(C+1) u, v, out_valid). Every core also instantiates the datapath (idle in the rotators). From there the chain is: minus what the RTL leaves out (pipelined CORDIC: P0's constant start vector and PC's unread z, 72 bits) = declared bits; minus the bits nothing reads (the residual phase in front of a last stage of one micro-rotation: 23 bits) = elaborated bits; then every elaborated bit is followed by name to the netlist or to the message that removed it.
 
 | Config | DESIGN.md | Not declared | Unread | Elaborated | Constant (OPT-1206) | Unloaded (OPT-1207) | Merged (OPT-1215) | Removed without message | Mapped | Elaboration explained | Compile explained |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -396,7 +414,7 @@ Of the 16 rows with UNROLL > 1, pipe14u2 (1.800 ns) and rpipe14u2 (1.900 ns) clo
 
 ![Area against N_ITER](scaling.png)
 
-**Reruns** (`rerun_check.csv`): 38 pairs of runs of one configuration at one period in two campaigns (common against extension, common against netlists, common against sweep, extension against netlists, netlists against sweep); 38 of them give the same area, cells, flip-flops, slack, critical path and power estimate, and 5 pairs that both wrote a netlist give the same netlist apart from DC's date line.
+**Reruns** (`rerun_check.csv`): 39 pairs of runs of one configuration at one period in two campaigns (common against extension, common against netlists, common against sweep, extension against netlists, extension against xinit, netlists against sweep); 39 of them give the same area, cells, flip-flops, slack, critical path and power estimate, and 5 pairs that both wrote a netlist give the same netlist apart from DC's date line.
 
 **Messages** (`messages.csv`: elaboration, compile and check_design messages of the reference run of each of the 45 configurations and variants: UNROLL = 1 rows and variants at the common clock, UNROLL > 1 rows at their achieved period). No message has severity Error. Warnings, with what each means here:
 
@@ -428,9 +446,21 @@ Of the 16 rows with UNROLL > 1, pipe14u2 (1.800 ns) and rpipe14u2 (1.900 ns) clo
 | rfold14 | 1.900 | build/syn/common/campaign.json | yes | 0.000 | 9057.44 | 113 |
 | rpipe14 | 1.900 | build/syn/common/campaign.json | yes | 0.000 | 27685.43 | 1063 |
 
-(`netlists.csv`; the campaign took 230 s of wall time with up to 6 concurrent runs.) The netlists of fold14 and rfold14 with HOLD_COEF = 0 at the common clock are in the hold campaign (`build/syn/hold/<config>-hold0_<period>ps/park_core.v`, rows `fold14-hold0` and `rfold14-hold0` of `synth_summary.csv`, campaign `hold`); `python syn/run_synth.py netlists --configs fold14-hold0 rfold14-hold0` builds them by name, and `run_synth.config_row` resolves such a name for the gate-level track's own runner.
+(`netlists.csv`; the campaign took 258 s of wall time with up to 6 concurrent runs.) The netlists of fold14 and rfold14 with HOLD_COEF = 0 at the common clock are in the hold campaign (`build/syn/hold/<config>-hold0_<period>ps/park_core.v`, rows `fold14-hold0` and `rfold14-hold0` of `synth_summary.csv`, campaign `hold`); `python syn/run_synth.py netlists --configs fold14-hold0 rfold14-hold0` builds them by name, and `run_synth.config_row` resolves such a name for the gate-level track's own runner.
 
-**fold14u4 is not among the regression's netlists.** It was asked for, and its netlist meets timing at its achieved period, but a gate-level run of it from the testbench's start never leaves X: DC maps part of the rotation register's load path onto `MUX21X1_RVT` cells whose select comes from that register's own stale data (the data registers have no reset, docs/DESIGN.md 4.1), and the library's simulation primitive `s_mux21x1` has no table row for an unknown select with equal data inputs, so a multiplexer whose two inputs are both 0 still drives X. With its flip-flops started from any defined value the same netlist delivers the oracle's results (a check outside these scripts, recorded in the synthesis track's report). `python syn/run_synth.py netlists --configs fold14u4` builds and collects it for a harness that starts gate-level runs from defined register values; collected as things are, `tests/test_gls.py` fails on it.
+**fold14u4 is not among the regression's netlists.** It was asked for, and its netlist meets timing at its achieved period, but the regression cannot simulate it: DC maps part of the rotation register's load path onto `MUX21X1_RVT` cells whose select comes from that register's own data, which starts unknown (the data registers have no reset, docs/DESIGN.md 4.1), and the library's simulation primitive `s_mux21x1` has no table row for an unknown select with equal data inputs, so such a multiplexer whose two inputs are both 0 still drives X. `python syn/run_synth.py netlists --configs fold14u4` builds and collects it for a harness that starts gate-level runs from defined register values; collected as things are, `tests/test_gls.py` fails on it.
+
+`syn/check_xinit.py` records both behaviours (`xinit_check.csv`): the xinit campaign's netlist runs the stimuli of `tests/test_gls.py` (protocol scenario, directed batch, two seeded random streams), scored against the integer oracle as that test scores them, once from unknown flip-flops as the regression starts them, and once from each defined start: compiled with `+vcs+initreg+random` and run with `+vcs+initreg+0`, `+1` or a seed, which set every register bit before the first edge.
+
+| Config | Period (ns) | Start of the flip-flops | Run option | Outcome | Transactions scored | Mismatches | Latency / II (cycles) | Outputs: unknown / all | Detail |
+|---|---|---|---|---|---|---|---|---|---|
+| fold14u4 | 4.000 | x |  | testbench error |  |  |  | 3455 / 3479 | protocol: malformed event line 'O 14 x x'; directed: malformed event line 'O 20 x x'; random: malformed event line 'O 10 x x' |
+| fold14u4 | 4.000 | 0 | `+vcs+initreg+0` | oracle | 3494 | 0 | 8 / 5 | 0 / 3479 |  |
+| fold14u4 | 4.000 | 1 | `+vcs+initreg+1` | oracle | 3494 | 0 | 8 / 5 | 0 / 3479 |  |
+| fold14u4 | 4.000 | seed 12345 | `+vcs+initreg+12345` | oracle | 3494 | 0 | 8 / 5 | 0 / 3479 |  |
+| fold14u4 | 4.000 | seed 777 | `+vcs+initreg+777` | oracle | 3494 | 0 | 8 / 5 | 0 / 3479 |  |
+
+(VCS Q-2020.03; the netlist is the campaign's: yes; RTL current: yes.) From unknown flip-flops 3,455 of the 3,479 outputs the testbench printed are unknown; the other 24 are all u = v = 0 (the accepted requests include 24 with x = y = 0, whose result is 0 whatever the rotation), and the harness stops at the first unknown one. From every one of the 4 defined starts the same netlist delivers the oracle's results for all 3494 transactions, at the contract latency and II. So the netlist computes the right results whatever defined values its flip-flops start from, and the unknown outputs come from the simulation model, not from the netlist; only a defined start (a harness option, or a reset of the rotation registers in the RTL) removes them. The multiplexer mechanism above was traced by hand in a waveform; this script does not test it.
 
 ## ROM lowering
 
@@ -450,8 +480,9 @@ No memory macro exists in this flow: the quarter-wave sine table is a `case`-sta
 
 - **No layout, no clock tree.** Ideal clock with a 50 ps uncertainty; net capacitance from a statistical wire-load model and no wire resistance. results/pnr measures the effect of layout.
 - **One corner.** Only ss0p95v125c; no hold, multi-corner or on-chip-variation analysis.
-- **Achieved periods are ladder points.** The true limit lies within the bracket (`bracket_pct`, at most 5 % after refinement); differences smaller than the bracket are not resolved.
-- **Synthesis variation.** Near the timing limit DC results vary by a few percent between nearly identical designs (the datapath, identical RTL in 17 configurations, spreads as `scaling_check.csv` row `area_datapath_um2` shows); single-run differences of that size are not architectural.
+- **Achieved periods are ladder points.** The true limit lies within the bracket (`bracket_pct`, 2.6 % to 5.0 % after refinement); differences smaller than the bracket are not resolved.
+- **Synthesis variation.** DC results differ between runs that the architecture says should be equal: datapath u_dp at the common clock: 1.9 % (lut256 13339.00 to fold10 13597.47); fold N = 6, 8, 10, 12, 14, 16, whole core at the common clock: 1.1 % (fold12 18936.52 to fold10 19149.50); rfold N = 8, 10, 12, 14, 16, whole core at the common clock: 5.4 % (rfold12 8732.64 to rfold8 9203.32); achieved period of the UNROLL = 1 configurations with the datapath whose first failing path ends in the multiplier stage: 5.7 % (lut64 1.750 to fold6 1.850) (`variation.csv`, largest relative difference (max - min) / min). Differences below 5.4 % in area or 5.7 % in period are therefore reported as ties, not as architectural effects. A run is deterministic: the same RTL at the same period gives the same netlist (check `reruns`).
+- **Ties in slack.** Stages or path classes whose failing slacks lie within 5 ps of each other are named together (section 3).
 - **Power is an estimate** (`est_*`: vectorless, default toggle rate). Measured power of the netlists is in results/gls.
 - **Cones overlap**: a cell feeding two cones is counted in both; the cone areas are not a partition.
 - **SAED32 is an educational library**; areas compare with each other, not with a production process.
@@ -473,7 +504,10 @@ No memory macro exists in this flow: the quarter-wave sine table is a `case`-sta
 | `critical_paths.csv` | section 3 |
 | `inputs_ablation.csv` | section 3 |
 | `unroll.csv` | section 4 |
+| `unroll_fit.csv` | section 4 |
 | `hold.csv` | section 5 |
+| `variation.csv` | sections 2, 4, 5 and Limitations: synthesis variation, the threshold of a tie |
+| `xinit_check.csv` | section 7: fold14u4's netlist from unknown and from defined register values |
 | `checks.csv` | section 6 |
 | `ff_count_check.csv` | section 6 |
 | `scaling_check.csv` | section 6 |

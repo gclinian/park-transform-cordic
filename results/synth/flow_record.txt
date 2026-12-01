@@ -6,8 +6,8 @@ Operating conditions   ss0p95v125c (slow-slow process, 0.95 V, 125 C)
 Wire-load model        ForQA, mode top, auto_wire_load_selection false
 Interconnect model     best_case_tree (tree_type of the library's operating conditions)
 Timing stage           post-synthesis (DC compile_ultra), pre-layout STA, NLDM slow corner ss0p95v125c, ideal clock, wire-load model ForQA (top mode), best_case_tree interconnect: net capacitance only, no wire RC delay
-Compile phases         dc.log, 'Beginning ...'; 2 distinct sequence(s) in 566 runs;
-                       the most common one (549 runs):
+Compile phases         dc.log, 'Beginning ...'; 2 distinct sequence(s) in 567 runs;
+                       the most common one (550 runs):
                        1. Pass 1 Mapping
                        2. Mapping Optimizations (Ultra High effort)
                        3. Constant Register Removal
@@ -33,7 +33,9 @@ campaign's snapshot of the RTL and of syn/dc_synth.tcl, the working directory th
 
 Campaign commands (from the repository root, after `source env.sh`; the job limit is the one
 recorded in campaigns.csv; `make synth` runs exactly these):
-  python syn/run_synth.py sweep common hold inputs extension netlists --jobs 8
+  python syn/run_synth.py sweep common hold inputs extension xinit --jobs 8
+  python syn/run_synth.py netlists --jobs 8
+  python syn/check_xinit.py      (VCS: the xinit netlists from unknown and from defined register values)
   python syn/parse_reports.py
   python syn/check_synth.py
   python syn/analyse_synth.py

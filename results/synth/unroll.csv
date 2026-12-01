@@ -1,21 +1,21 @@
-kind,config,unroll,rotation_cycles,latency_cycles,ii_cycles,achieved_period_ns,bracket_pct,area_um2,ff_count,time_per_transform_ns,latency_ns,area_time_um2_ns,limiting_class,crit_arrival_ns,crit_arrival_at_first_fail_ns,period_per_added_microrotation_ns,arrival_per_added_microrotation_ns,variable_shifters,area_rotation_cone_um2,fastest_transform,smallest_area_time
-fold,fold14,1,14,18,15,1.800,2.8,19214.56,354,27.000,32.400,518793,reg2reg,1.701,1.653,,,2,2983.40,,
-fold,fold14u2,2,7,11,8,2.500,3.2,20815.66,353,20.000,27.500,416313,reg2reg,2.400,2.324,0.700,0.699,4,5851.41,,yes
-fold,fold14u4,4,4,8,5,4.000,3.0,22225.91,352,20.000,32.000,444518,reg2reg,3.900,3.841,0.750,0.750,8,9780.73,,
-fold,fold14u7,7,2,6,3,5.940,2.7,28803.16,351,17.820,35.640,513272,reg2reg,5.859,5.908,0.647,0.653,14,17714.60,yes,
-fold,fold14u14,14,1,5,2,9.380,2.6,37168.81,351,18.760,46.900,697287,reg2reg,9.280,9.727,0.491,0.489,0,26080.51,,
-pipe,pipe14,1,14,18,1,1.800,2.8,37250.90,1620,1.800,32.400,67052,reg2reg,1.700,1.657,,,0,13109.26,yes,
-pipe,pipe14u2,2,7,11,1,1.800,2.8,36876.29,959,1.800,19.800,66377,reg2reg,1.715,1.662,0.000,0.015,0,17264.00,yes,yes
-pipe,pipe14u4,4,4,8,1,3.120,3.8,30487.62,689,3.120,24.960,95121,reg2reg,3.020,3.110,0.660,0.652,0,15949.32,,
-pipe,pipe14u7,7,2,6,1,5.000,5.0,28470.48,480,5.000,30.000,142352,reg2reg,4.900,4.719,0.627,0.627,0,16645.16,,
-pipe,pipe14u14,14,1,5,1,8.910,2.6,32423.18,375,8.910,44.550,288891,reg2reg,8.810,8.693,0.559,0.559,0,21597.41,,
-rfold,rfold14,1,14,16,15,1.850,2.7,9184.00,113,27.750,29.600,254856,reg2reg=in2reg,1.751,1.732,,,2,7850.51,,
-rfold,rfold14u2,2,7,9,8,2.420,2.9,11694.69,112,19.360,21.780,226409,reg2reg,2.321,2.341,0.570,0.570,4,10416.85,,yes
-rfold,rfold14u4,4,4,6,5,4.000,3.0,15009.24,111,20.000,24.000,300185,reg2reg,3.906,3.843,0.790,0.792,8,13810.69,,
-rfold,rfold14u7,7,2,4,3,6.250,5.0,21339.46,110,18.750,25.000,400115,reg2reg,6.151,6.019,0.750,0.748,14,20074.33,yes,
-rfold,rfold14u14,14,1,3,2,9.850,4.8,29871.07,110,19.700,29.550,588460,reg2reg,9.751,9.641,0.514,0.514,0,28606.19,,
-rpipe,rpipe14,1,14,16,1,1.850,2.7,27843.51,1063,1.850,29.600,51510,in2reg,1.753,1.719,,,0,20326.44,yes,yes
-rpipe,rpipe14u2,2,7,9,1,1.900,2.6,29168.62,581,1.900,17.100,55420,reg2reg=in2reg,1.805,1.751,0.050,0.052,0,24843.59,,
-rpipe,rpipe14u4,4,4,6,1,3.250,4.0,26416.49,363,3.250,19.500,85854,reg2reg,3.150,3.120,0.675,0.672,0,23632.34,,
-rpipe,rpipe14u7,7,2,4,1,5.160,3.1,24825.29,219,5.160,20.640,128098,reg2reg,5.059,4.901,0.637,0.636,0,23001.81,,
-rpipe,rpipe14u14,14,1,3,1,9.380,2.6,26626.92,147,9.380,28.140,249761,reg2reg,9.281,9.185,0.603,0.603,0,25306.64,,
+kind,config,unroll,rotation_cycles,latency_cycles,ii_cycles,achieved_period_ns,bracket_pct,area_um2,ff_count,time_per_transform_ns,latency_ns,area_time_um2_ns,limiting_class,limiting_stage_at_first_fail,limiting_class_at_first_fail,chain_limited,crit_arrival_ns,crit_arrival_at_first_fail_ns,period_per_added_microrotation_ns,resolution_per_microrotation_ns,step_note,variable_shifters,area_rotation_cone_um2,fastest_transform,smallest_area_time,within_variation_of_fastest,within_variation_of_smallest_area_time
+fold,fold14,1,14,18,15,1.800,2.8,19214.56,354,27.000,32.400,518793,reg2reg,mult=dp_sum,reg2reg,no,1.701,1.653,,,,2,2983.40,,,,
+fold,fold14u2,2,7,11,8,2.500,3.2,20815.66,353,20.000,27.500,416313,reg2reg,rotation,reg2reg,yes,2.400,2.324,,,limiting path changes: mult=dp_sum (reg2reg) at U = 1 -> rotation (reg2reg),4,5851.41,,yes,,yes
+fold,fold14u4,4,4,8,5,4.000,3.0,22225.91,352,20.000,32.000,444518,reg2reg,rotation,reg2reg,yes,3.900,3.841,0.750,0.100,,8,9780.73,,,,yes
+fold,fold14u7,7,2,6,3,5.940,2.7,28803.16,351,17.820,35.640,513272,reg2reg,rotation,reg2reg,yes,5.859,5.908,0.647,0.093,,14,17714.60,yes,,yes,
+fold,fold14u14,14,1,5,2,9.380,2.6,37168.81,351,18.760,46.900,697287,reg2reg,rotation,reg2reg,yes,9.280,9.727,0.491,0.057,,0,26080.51,,,yes,
+pipe,pipe14,1,14,18,1,1.800,2.8,37250.90,1620,1.800,32.400,67052,reg2reg,mult,reg2reg,no,1.700,1.657,,,,0,13109.26,yes,,yes,yes
+pipe,pipe14u2,2,7,11,1,1.800,2.8,36876.29,959,1.800,19.800,66377,reg2reg,rotation=mult,reg2reg,yes,1.715,1.662,,,limiting path changes: mult (reg2reg) at U = 1 -> rotation=mult (reg2reg),0,17264.00,yes,yes,yes,yes
+pipe,pipe14u4,4,4,8,1,3.120,3.8,30487.62,689,3.120,24.960,95121,reg2reg,rotation,reg2reg,yes,3.020,3.110,0.660,0.085,,0,15949.32,,,,
+pipe,pipe14u7,7,2,6,1,5.000,5.0,28470.48,480,5.000,30.000,142352,reg2reg,rotation,reg2reg,yes,4.900,4.719,0.627,0.123,,0,16645.16,,,,
+pipe,pipe14u14,14,1,5,1,8.910,2.6,32423.18,375,8.910,44.550,288891,reg2reg,rotation,reg2reg,yes,8.810,8.693,0.559,0.069,,0,21597.41,,,,
+rfold,rfold14,1,14,16,15,1.850,2.7,9184.00,113,27.750,29.600,254856,reg2reg=in2reg,rot_rotation,in2reg,no,1.751,1.732,,,,2,7850.51,,,,
+rfold,rfold14u2,2,7,9,8,2.420,2.9,11694.69,112,19.360,21.780,226409,reg2reg,rot_rotation,reg2reg,yes,2.321,2.341,,,limiting path changes: rot_rotation (in2reg) at U = 1 -> rot_rotation (reg2reg),4,10416.85,,yes,yes,yes
+rfold,rfold14u4,4,4,6,5,4.000,3.0,15009.24,111,20.000,24.000,300185,reg2reg,rot_rotation,reg2reg,yes,3.906,3.843,0.790,0.095,,8,13810.69,,,,
+rfold,rfold14u7,7,2,4,3,6.250,5.0,21339.46,110,18.750,25.000,400115,reg2reg,rot_rotation,reg2reg,yes,6.151,6.019,0.750,0.143,,14,20074.33,yes,,yes,
+rfold,rfold14u14,14,1,3,2,9.850,4.8,29871.07,110,19.700,29.550,588460,reg2reg,rot_rotation,reg2reg,yes,9.751,9.641,0.514,0.111,,0,28606.19,,,yes,
+rpipe,rpipe14,1,14,16,1,1.850,2.7,27843.51,1063,1.850,29.600,51510,in2reg,rot_rotation,in2reg,no,1.753,1.719,,,,0,20326.44,yes,yes,yes,yes
+rpipe,rpipe14u2,2,7,9,1,1.900,2.6,29168.62,581,1.900,17.100,55420,reg2reg=in2reg,rot_rotation,reg2reg,yes,1.805,1.751,,,limiting path changes: rot_rotation (in2reg) at U = 1 -> rot_rotation (reg2reg),0,24843.59,,,yes,yes
+rpipe,rpipe14u4,4,4,6,1,3.250,4.0,26416.49,363,3.250,19.500,85854,reg2reg,rot_rotation,reg2reg,yes,3.150,3.120,0.675,0.090,,0,23632.34,,,,
+rpipe,rpipe14u7,7,2,4,1,5.160,3.1,24825.29,219,5.160,20.640,128098,reg2reg,rot_rotation,reg2reg,yes,5.059,4.901,0.637,0.097,,0,23001.81,,,,
+rpipe,rpipe14u14,14,1,3,1,9.380,2.6,26626.92,147,9.380,28.140,249761,reg2reg,rot_rotation,reg2reg,yes,9.281,9.185,0.603,0.057,,0,25306.64,,,,
