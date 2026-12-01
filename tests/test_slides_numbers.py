@@ -103,3 +103,10 @@ def test_spoken_time_counts_numbers_longer_than_words():
     assert seconds_en(" ".join(["word"] * 140)) == pytest.approx(60.0)
     assert syllables_zh("面積 1.76 萬") == 2 + 5 + 1 + 1
     assert seconds_zh("字" * 240) == pytest.approx(60.0)
+
+
+def test_a_list_of_names_prints_as_a_sentence_and_an_empty_one_stops_the_build():
+    assert render_value(["fold14", "rfold14"], "name", "slide") == "fold14 and rfold14"
+    assert render_value(["fold14", "rfold14"], "name", "zh") == "fold14、rfold14"
+    with pytest.raises(TemplateError):
+        render_value([], "name", "slide")

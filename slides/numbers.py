@@ -77,7 +77,7 @@ STYLES = {
     "udeg": (lambda v: f"{v:.1f} microdegrees", lambda v: f"{v:.0f} microdegrees", lambda v: f"{v:.0f} 微度"),
     "bits": (lambda v: f"{v:.0f} bits", lambda v: f"{v:.0f} bits", lambda v: f"{v:.0f} 位元"),
 }
-# values that are names (configuration names), printed as written
+# values that are names (configuration names, or a list of them), printed as written
 NAME_STYLE = "name"
 
 
@@ -100,6 +100,11 @@ class Number:
 
 def render_value(v, style: str, lang: str) -> str:
     if style == NAME_STYLE:
+        if isinstance(v, (list, tuple)):
+            if not v:
+                raise TemplateError("an empty list of names: the sentence that prints it no longer holds")
+            from report.claims import names
+            return names(v) if lang != "zh" else "、".join(v)
         return str(v)
     if style not in STYLES:
         raise TemplateError(f"unknown style {style}")

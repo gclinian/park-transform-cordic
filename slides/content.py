@@ -132,8 +132,8 @@ SLIDES = [
                "{tech.depth:factor_max|f2}",
                "Two more micro-rotations divide it by {tech.iterations:fold_first|f2}, falling to "
                "{tech.iterations:fold_last|f2} near the output rounding",
-               "{rq1.target:n_fail|int} of {rq1.target:n_all|int} configurations miss the target: lut64, lut128, "
-               "fold6, pipe6"],
+               "{rq1.target:n_fail|int} of {rq1.target:n_all|int} configurations miss the target: "
+               "{rq1.target:failing|name}"],
         figure="accuracy",
         basis={"tech.depth": "roughly halves the LUT's peak error",
                "tech.iterations": "by a factor that shrinks as the error approaches the output rounding",
@@ -230,7 +230,7 @@ SLIDES = [
         "a plateau",
         lines=["fold14: {tech.unfold_folded:fold_t1|ns3} per transform at UNROLL 1, "
                "{tech.unfold_folded:fold_best|ns3} at UNROLL {tech.unfold_folded:fold_best_unroll|int}, tied with "
-               "UNROLL 14",
+               "UNROLL {tech.unfold_folded:fold_tied|name}",
                "The latency of one transform is shortest at UNROLL 2 for every kind",
                "Beyond, chained micro-rotations stretch the clock: fold14u14 {cost.unfold_latency:fold14u14_ns|ns1} "
                "against {cost.unfold_latency:fold14_ns|ns1}"],
@@ -278,7 +278,7 @@ SLIDES = [
         "After layout the clocks move, but not the area ranking or the stage that limits them",
         fig_h=3.85,
         lines=["Closing clocks: {pnr.closure:pnr_min|ns3} to {pnr.closure:pnr_max|ns3}, against "
-               "{pnr.closure:syn_lut256|ns3} to {pnr.closure:syn_rfold14|ns3} after synthesis",
+               "{pnr.closure:syn_min|ns3} to {pnr.closure:syn_max|ns3} after synthesis",
                "Tool noise of up to {pnr.closure:noise|ps1}: only {lim.ladder:n_ordered|int} of "
                "{lim.ladder:n_pairs|int} clock pairs are ordered",
                "Layout adds {pnr.effects:growth_min|pct1} to {pnr.effects:growth_max|pct1} of cell area"],
