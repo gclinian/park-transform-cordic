@@ -41,6 +41,15 @@ the mode because forward mode turns by -theta.  The aimed set and the
 computed bound use them like the engine's coefficients; the computed bound
 adds the two derived word-arithmetic terms, so for the rotator it is part
 enumeration (the linear term, every phase code and mode) and part derivation.
+
+The aimed set is a search guided by that linear model, not an exhaustive one:
+it can miss the worst input by part of an output LSB (the rounding inside the
+recurrence and the final rounding are not in the model), which the computed
+bound covers.  Two configurations compared with each other must also run the
+same vectors.  Both reasons give the cross-family set ``aimed_cross``: a
+coefficient CORDIC (fold, pipe) and a rotator (rfold, rpipe) with the same N
+each also run the other family's aimed set (:func:`cross_set`), so the two
+families at equal N are measured on identical stimulus.
 """
 from __future__ import annotations
 
@@ -57,9 +66,11 @@ from experiments.accuracy_bounds import (E_OUT, rotator_effective_angle, rotator
                                          rotator_shift_error)
 from experiments.accuracy_diagnosis import rotate
 from experiments.accuracy_metrics import SCALE
-from experiments.accuracy_stimulus import ONE, Stimulus
+from experiments.accuracy_stimulus import ONE, Stimulus, joined, stimulus_sha256
 
 AIMED = "aimed"                            # stimulus set name
+CROSS = "aimed_cross"                      # the other CORDIC family's aimed set at equal N
+COUNTERPART = {"cordic": "rotator", "rotator": "cordic"}   # Config.family -> the other one
 AIM_RADII = 16                             # candidate radii ONE, ONE - 1, ..., ONE - 15 codes
 AIM_ROWS = ((0, 0), (0, 1), (1, 0), (1, 1))  # (mode, output component: 0 = u, 1 = v)
 
@@ -186,3 +197,30 @@ def describe_aimed() -> str:
             f"{AIM_RADII} radii ({ONE} down to {ONE - AIM_RADII + 1} codes), chosen with the "
             f"integer model: {PHASE_CODES * len(AIM_ROWS)} transactions, different for every "
             "configuration by construction")
+
+
+def counterparts(cfg: Config, configs: list[Config]) -> list[Config]:
+    """The configurations of the other CORDIC arithmetic family (coefficient
+    CORDIC <-> rotator) with the same N among ``configs``."""
+    other = COUNTERPART.get(cfg.family)
+    return [c for c in configs if c.family == other and c.n_iter == cfg.n_iter]
+
+
+def cross_set(cfg: Config, configs: list[Config], aimed: dict[str, Stimulus]) -> Stimulus | None:
+    """The aimed sets (``aimed``: config name -> set) of the counterparts of ``cfg``
+    among ``configs``, each distinct set once, as one set named ``CROSS``; None
+    when ``cfg`` has no counterpart.  The folded and pipelined forms of one family
+    compute the same values, so their aimed sets are one set."""
+    distinct: dict[str, Stimulus] = {}
+    for other in counterparts(cfg, configs):
+        distinct.setdefault(stimulus_sha256(aimed[other.name]), aimed[other.name])
+    return joined(CROSS, list(distinct.values())) if distinct else None
+
+
+def describe_cross() -> str:
+    """One-line definition of the cross-family set, for the run record and the README."""
+    return ("per coefficient CORDIC (fold, pipe) or rotator (rfold, rpipe) configuration that has "
+            "a configuration of the other family at the same N: the other family's `aimed` set "
+            "(each distinct set once; fold and pipe, rfold and rpipe have the same one), "
+            f"{PHASE_CODES * len(AIM_ROWS)} transactions; so both families at equal N run "
+            "identical vectors")

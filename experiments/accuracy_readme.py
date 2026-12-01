@@ -18,11 +18,14 @@ from experiments.accuracy_bounds import E_COEF, E_OUT, atan_halving_violations, 
 from experiments.accuracy_cost import NO_COMMON_RUN
 from experiments.accuracy_diagnosis import term_labels
 from experiments.accuracy_metrics import TIE_TOLERANCE, precision
+from experiments.accuracy_aimed import CROSS
+from experiments.accuracy_rotator import TIE
 from experiments.accuracy_stimulus import ONE
 
 Column = tuple[str, Callable[[dict], object]]
 MODE = {"0": "fwd", "1": "inv"}
-SET_TITLES = {"axis_sweep": "axis sweep", "unit_disk": "unit disk", "aimed": "aimed"}
+SET_TITLES = {"axis_sweep": "axis sweep", "unit_disk": "unit disk", "aimed": "aimed",
+              "aimed_cross": "other family's aimed"}
 PRECISION_UNIT = {"lut": "ROM interval", "cordic": "iteration", "rotator": "iteration"}
 
 
@@ -131,19 +134,33 @@ def finding_verdicts(combined: list[dict], target: str) -> list[str]:
     return out
 
 
+def cross_misses(predictions: list[dict]) -> tuple[list[dict], dict[str, float]]:
+    """The rows that ran the other family's aimed set, and, for those where it found a
+    larger error than the configuration's own aimed set, by how much (half output LSB)."""
+    crossed = [r for r in predictions if r.get("measured_peak_aimed_cross_pu")]
+    misses = {r["config"]: (float(r["measured_peak_aimed_cross_pu"])
+                            - float(r["measured_peak_aimed_pu"])) / E_OUT
+              for r in crossed
+              if float(r["measured_peak_aimed_cross_pu"]) > float(r["measured_peak_aimed_pu"])}
+    return crossed, misses
+
+
 def finding_coverage(predictions: list[dict]) -> list[str]:
-    """How much the aimed set adds, and whether the pass verdicts cover untested inputs."""
+    """How much the aimed set adds, where it misses, and whether the pass verdicts
+    cover untested inputs."""
     def peak(r: dict, key: str) -> float:
         return float(r[f"measured_peak_{key}_pu"])
     gain = {r["config"]: peak(r, "aimed") / max(peak(r, "axis"), peak(r, "disk")) - 1
             for r in predictions}
     raised = [name for name, g in gain.items() if g > 0]
+    crossed, misses = cross_misses(predictions)
     gap = {r["config"]: (float(r["computed_bound_pu"]) - peak(r, "combined")) / E_OUT
            for r in predictions}
     text = (f"The aimed vectors find a larger error than the axis sweep and the unit disk in "
             f"{len(raised)} of {len(predictions)} configurations"
             + (f", by up to {100 * max(gain.values()):.1f} % ({max(gain, key=gain.get)})"
                if raised else "")
+            + (". " + aimed_miss_text(crossed, misses) if crossed else "")
             + ". The peak over the tested vectors lies within "
             f"{max(gap.values()):.2f} half output LSB ({max(gap, key=gap.get)}) below the "
             "computed bound (max |coefficient error| + 2^-15; for a rotator with its effective "
@@ -160,6 +177,21 @@ def finding_coverage(predictions: list[dict]) -> list[str]:
         text += (f"; for {listing(open_)} the bound exceeds the target, so the pass is shown for "
                  "the tested vectors only")
     return [text + " (`prediction_check.csv`)."]
+
+
+def aimed_miss_text(crossed: list[dict], misses: dict[str, float]) -> str:
+    """Whether the other family's aimed set found more than a configuration's own."""
+    text = (f"The other family's aimed set at equal N (`aimed_cross`, run on the "
+            f"{len(crossed)} CORDIC and rotator configurations that have a counterpart) finds a "
+            "larger error than the configuration's own aimed set in "
+            f"{len(misses)} of {len(crossed)}")
+    if not misses:
+        return text
+    return (text + ": " + listing([f"{name} (+{gap:.3f} half output LSB)"
+                                   for name, gap in misses.items()])
+            + ". The aimed set is a search guided by the linear error model and can miss the "
+              "worst input by that much; the peaks below include both aimed sets, and the "
+              "computed bound covers what any search misses")
 
 
 def finding_prediction(predictions: list[dict]) -> list[str]:
@@ -442,45 +474,65 @@ def finding_tightness(predictions: list[dict]) -> list[str]:
     return out
 
 
+def half_lsb_span(rows: list[dict]) -> str:
+    """The range of CORDIC - rotator over the per-set and combined columns of ``rows``."""
+    keys = ("difference_axis_half_output_lsb", "difference_disk_half_output_lsb",
+            "difference_aimed_half_output_lsb", "difference_half_output_lsb")
+    values = [float(r[k]) for r in rows for k in keys if r.get(k)]
+    return f"{min(values):+.3f} to {max(values):+.3f}"
+
+
 def finding_rotator_vs_cordic(comparison: list[dict]) -> list[str]:
     if not comparison:
         return []
     better = [r for r in comparison if r["more_accurate"] == "rotator"]
     worse = [r for r in comparison if r["more_accurate"] == "cordic"]
-    largest = max(comparison, key=lambda r: float(r["difference_cordic_minus_rotator_pu"]))
+    tied = [r for r in comparison if r["more_accurate"] in (TIE, "equal")]
+    apart = [r for r in comparison if r["stimulus_identical"] != "yes"]
+    largest = max(comparison, key=lambda r: abs(float(r["difference_cordic_minus_rotator_pu"])))
     parts = []
     if better:
-        parts.append(f"the rotator is more accurate at N = {listing([r['n_iter'] for r in better])}")
+        parts.append("the rotator has the lower peak on every set at "
+                     f"N = {listing([r['n_iter'] for r in better])}")
     if worse:
-        parts.append(f"the multiplier CORDIC at N = {listing([r['n_iter'] for r in worse])} "
-                     f"(by at most {max(-float(r['difference_cordic_minus_rotator_pu']) for r in worse):.1e} "
-                     "p.u.)")
+        parts.append("the multiplier CORDIC has the lower peak on every set at "
+                     f"N = {listing([r['n_iter'] for r in worse])}")
+    if tied:
+        parts.append(f"at N = {listing([r['n_iter'] for r in tied])} the order changes from set "
+                     f"to set (CORDIC - rotator {half_lsb_span(tied)} half output LSB over the "
+                     "sets), a tie")
+    if apart:
+        parts.append(f"at N = {listing([r['n_iter'] for r in apart])} the two ran different "
+                     "vectors and are not compared")
+    text = (f"Rotator against multiplier CORDIC at equal N ({comparison[0]['n_iter']} to "
+            f"{comparison[-1]['n_iter']}), on identical stimulus (each also ran the other's "
+            "aimed set; axis sweep, unit disk and both aimed sets compared one by one and "
+            "together): " + "; ".join(parts)
+            + f". The largest difference over all tested vectors is at N = {largest['n_iter']}: "
+            f"rotator {short(largest['rotator_peak_pu'])} against CORDIC "
+            f"{short(largest['cordic_peak_pu'])} p.u., "
+            f"{float(largest['difference_cordic_minus_rotator_pu']):.2e} p.u. "
+            f"({largest['difference_half_output_lsb']} half output LSB, "
+            f"{largest['difference_pct_of_cordic']} %)")
     word = [(float(r["cordic_word_term_peak_pu"]), float(r["rotator_word_term_peak_pu"]))
             for r in comparison if r.get("cordic_word_term_peak_pu")]
-    text = (f"Rotator against multiplier CORDIC at equal N ({comparison[0]['n_iter']} to "
-            f"{comparison[-1]['n_iter']}): " + "; ".join(parts)
-            + f". The largest difference is at N = {largest['n_iter']}: rotator "
-            f"{short(largest['rotator_peak_pu'])} against CORDIC {short(largest['cordic_peak_pu'])} "
-            f"p.u. peak over all tested vectors, {float(largest['difference_cordic_minus_rotator_pu']):.2e} "
-            f"p.u. ({largest['difference_half_output_lsb']} half output LSB, "
-            f"{largest['difference_pct_of_cordic']} %)")
     same_phase = all(math.isclose(float(r["cordic_phase_term_peak_pu"]),
                                   float(r["rotator_phase_term_peak_pu"]), rel_tol=1e-9)
                      for r in comparison if r.get("cordic_phase_term_peak_pu"))
     if word:
-        text += (". " + ("Both turn by the same residual angle (phase-term peaks equal to 1e-9 "
-                         "at every N), which dominates the peak; the word term"
+        text += (". " + ("Both turn by the same residual angle (phase-term peaks equal to within "
+                         "a relative 1e-9 at every N), which dominates the peak; the word term"
                          if same_phase else "The word term")
                  + f" is {min(c for c, _ in word):.2e} to "
                  f"{max(c for c, _ in word):.2e} p.u. for the CORDIC and "
                  f"{min(r for _, r in word):.2e} to {max(r for _, r in word):.2e} for the rotator. "
                  "The CORDIC's larger word term is its rounding of the coefficients to Q2.16: "
                  "kept at 22 fractional bits (model), the CORDIC gives the rotator's axis-sweep "
-                 f"outputs in {span([float(r['axis_identical_to_cordic_unrounded_pct']) for r in comparison], '.1f')} % "
+                 f"outputs in {span([float(r['model_axis_identical_to_cordic_unrounded_pct']) for r in comparison], '.1f')} % "
                  f"of the transactions, against {span([float(r['axis_identical_to_cordic_rtl_pct']) for r in comparison], '.1f')} % "
-                 "for the RTL CORDIC. Where the residual angle is large the difference in peak "
-                 "is where the final rounding happens to fall, a fraction of an output LSB "
-                 "either way (`rotator_vs_cordic.csv`)")
+                 "for the RTL CORDIC. Where the residual angle is large against that term (small "
+                 "N), the difference in peak is where the final rounding happens to fall, a "
+                 "fraction of an output LSB either way (`rotator_vs_cordic.csv`)")
     return [text + "."]
 
 
@@ -584,6 +636,9 @@ def section_method(record: dict, target: str) -> str:
     mismatches = sum(r["mismatches"] for r in runs)
     latency = sum(r["latency_errors"] for r in runs)
     variants = [r for r in runs if r.get("variant")]
+    cross_row = (f"| `{CROSS}` | {sets[CROSS]} |\n" if CROSS in sets else "")
+    identity = (f"\nEach set is identified in `accuracy_summary.csv` by `stimulus_sha256` "
+                f"({record['stimulus_sha256']}).\n" if record.get("stimulus_sha256") else "")
     return f"""## What was measured, and how
 
 **Measured:** the output codes of the `park_core` RTL, simulated with
@@ -613,23 +668,27 @@ codes, without coefficient quantisation, rounding or saturation.
   is within a relative {TIE_TOLERANCE:g} of the peak. Inputs related by quadrant
   symmetry reach the same error exactly; "ties" counts the components that do;
 - **target** {target} p.u. peak (`params/manifest.json`, `accuracy_target_pu`),
-  applied to the union of the three norm <= 1 sets (`combined`): pass when its
-  peak <= target.
+  applied to the union of a configuration's norm <= 1 sets (`combined`): pass
+  when its peak <= target.
 
 | Stimulus set | Definition |
 |---|---|
 | `axis_sweep` | {sets['axis_sweep']} |
 | `unit_disk` | {sets['unit_disk']}; seed `unit_disk` = {record['seeds']['unit_disk']} (`params/manifest.json`) |
 | `aimed` | {sets['aimed']} |
-| `combined` | the three sets above together: the vectors of norm <= 1 |
+{cross_row}| `combined` | the sets above together: the vectors of norm <= 1 that the configuration ran |
 | `saturation` | {sets['saturation']}; reported only in `saturation_summary.csv`, never in the main table |
+{identity}
 
 The aimed set exists because the error of an output is (x, y) . d + r, with d
 that output's row of the coefficient error and |r| <= 2^-15 the single output
 rounding: it peaks for an input along d, which the axis sweep and random
 vectors rarely hit. The same algebra gives the **computed bound**
 max over theta of |(dc, ds)| + 2^-15, which no input of norm <= 1 can exceed
-(`experiments/accuracy_aimed.py`).
+(`experiments/accuracy_aimed.py`). The aimed set is a search guided by that
+linear model, not an exhaustive one: the rounding inside the arithmetic is not
+in the model, so it can miss the worst input by part of an output LSB (the
+findings say where `aimed_cross` found more); the computed bound covers that.
 
 For a rotator the "coefficient error" is that of its *effective* coefficients
 G_N cos(phi_eff), -+G_N sin(phi_eff): its output before the final rounding is
@@ -656,7 +715,7 @@ def section_main(combined: list[dict], by_set: dict[str, dict[str, dict]]) -> st
     rows = by_precision(combined)
 
     def per_set(name: str, key: str) -> Callable[[dict], object]:
-        return lambda r: short(by_set[r["config"]][name][key])
+        return lambda r: short(by_set[r["config"]].get(name, {}).get(key, ""))
 
     main = table(rows, [
         ("Config", bold_if_default), ("Role", col("role")),
@@ -675,7 +734,8 @@ def section_main(combined: list[dict], by_set: dict[str, dict[str, dict]]) -> st
     return f"""## Main table: vectors of norm <= 1
 
 From `accuracy_summary.csv` (one row per configuration and stimulus set; the
-rows below are the `combined` set with the per-set values beside them). Every
+rows below are the `combined` set with the per-set values beside them; the
+other family's aimed set is blank where a configuration has none). Every
 configuration of the manifest is listed, failing ones included; defaults in
 bold. One output LSB is 2^-14 p.u.
 
@@ -1042,8 +1102,25 @@ Prediction against measurement for every rotator row (from
 def section_rotator_vs_cordic(comparison: list[dict]) -> str:
     if not comparison:
         return ""
-    body = table(comparison, [
+    per_set = table(comparison, [
         ("N", col("n_iter")), ("CORDIC", col("cordic_configs")), ("Rotator", col("rotator_configs")),
+        ("Same stimulus", col("stimulus_identical")),
+        ("Peak, axis sweep, CORDIC / rotator (p.u.)",
+         lambda r: f"{short(r['cordic_axis_peak_pu'])} / {short(r['rotator_axis_peak_pu'])}"),
+        ("Peak, unit disk, CORDIC / rotator (p.u.)",
+         lambda r: f"{short(r.get('cordic_disk_peak_pu', ''))} / "
+                   f"{short(r.get('rotator_disk_peak_pu', ''))}"),
+        ("Peak, both aimed sets, CORDIC / rotator (p.u.)",
+         lambda r: f"{short(r.get('cordic_aimed_peak_pu', ''))} / "
+                   f"{short(r.get('rotator_aimed_peak_pu', ''))}"),
+        ("CORDIC - rotator, axis / disk / aimed (half output LSB)",
+         lambda r: " / ".join(r.get(f"difference_{k}_half_output_lsb", "")
+                              for k in ("axis", "disk", "aimed"))),
+        ("Lower, axis / disk / aimed / all",
+         lambda r: " / ".join(r.get(f"lower_on_{k}", "") for k in
+                              ("axis_sweep", "unit_disk", "aimed", "combined")))])
+    body = table(comparison, [
+        ("N", col("n_iter")),
         ("CORDIC peak, all tested (p.u.)", num("cordic_peak_pu")),
         ("Rotator peak, all tested (p.u.)", num("rotator_peak_pu")),
         ("CORDIC - rotator (p.u.)", num("difference_cordic_minus_rotator_pu")),
@@ -1054,8 +1131,8 @@ def section_rotator_vs_cordic(comparison: list[dict]) -> str:
         ("Word term peak, CORDIC / rotator (p.u.)",
          lambda r: f"{short(r['cordic_word_term_peak_pu'])} / {short(r['rotator_word_term_peak_pu'])}"),
         ("Axis sweep identical to RTL CORDIC (%)", col("axis_identical_to_cordic_rtl_pct")),
-        ("Axis sweep identical to CORDIC without Q2.16 rounding (%)",
-         col("axis_identical_to_cordic_unrounded_pct"))])
+        ("Axis sweep identical to CORDIC without Q2.16 rounding (%, model)",
+         col("model_axis_identical_to_cordic_unrounded_pct"))])
     return f"""## Rotator against the multiplier CORDIC at equal N
 
 Both arithmetic families run the same recurrence with the same constants on a
@@ -1063,16 +1140,33 @@ word with 22 fractional bits. The coefficient CORDIC rotates the unit vector
 (X0[N], 0), rounds the result to the Q2.16 coefficients, and the datapath
 multiplies the input by them and rounds the product sum once to Q2.14. The
 rotator scales the input by X0[N], rounding at 22 fractional bits, rotates it
-and rounds once to Q2.14. On a unit axis input the rotator's scaled start
-vector is exactly the CORDIC's (X0[N], 0) up to a quarter turn, so on the axis
-sweep the two differ only where the quarter turn and the angle negation of
-forward mode change which floor shifts fall where, and by the CORDIC's
-rounding to Q2.16. The last two columns separate those: the share of axis-sweep
-transactions where the rotator's RTL outputs equal the CORDIC's RTL outputs,
-and where they equal a CORDIC that keeps its coefficients at 22 fractional
-bits (`accuracy_wordlength` with cf = 22: a model, not RTL). Peaks are measured
-(RTL, all tested vectors of norm <= 1); the term peaks are the axis-sweep
-decomposition of `error_decomposition.csv`. From `rotator_vs_cordic.csv`:
+and rounds once to Q2.14.
+
+**Same stimulus.** The aimed set of a configuration is built for its own
+arithmetic, so the two families' aimed sets differ. To compare them on the
+same vectors, each CORDIC and rotator configuration also ran the other
+family's aimed set at equal N (`aimed_cross`); "Same stimulus" is "yes" when
+the `stimulus_sha256` of the two cores' axis sweep, unit disk and union of all
+their norm <= 1 sets are equal. The peaks are compared set by set (both aimed
+sets together) and over all of them. A family is "more accurate" only when its
+peak is lower or equal on every set and lower on at least one; when the order
+changes from set to set, the result is a **tie**: the aimed sets steer at the
+linear error term, and which core's final rounding then falls worse is not an
+architectural difference. Peaks are measured (RTL, `accuracy_summary.csv`).
+From `rotator_vs_cordic.csv`:
+
+{per_set}
+
+**Which term.** On a unit axis input the rotator's scaled start vector is
+exactly the CORDIC's (X0[N], 0) up to a quarter turn, so on the axis sweep the
+two differ only where the quarter turn and the angle negation of forward mode
+change which floor shifts fall where, and by the CORDIC's rounding to Q2.16.
+The last two columns separate those: the share of axis-sweep transactions
+where the rotator's RTL outputs equal the CORDIC's RTL outputs, and where they
+equal a CORDIC that keeps its coefficients at 22 fractional bits
+(`accuracy_wordlength` with cf = 22: a model, not RTL). The term peaks are the
+axis-sweep decomposition of `error_decomposition.csv` (computed from the
+integer model, see "Diagnosis").
 
 {body}
 """
@@ -1287,13 +1381,13 @@ every run.
 
 | File | Contents |
 |---|---|
-| `accuracy_summary.csv` | measured peak, RMSE, worst-case input, verdict, clipping and scoreboard counts per configuration and set (`axis_sweep`, `unit_disk`, `aimed`, `combined`) |
+| `accuracy_summary.csv` | measured peak, RMSE, worst-case input, verdict, clipping and scoreboard counts per configuration and set (`axis_sweep`, `unit_disk`, `aimed`, `aimed_cross` where run, `combined`), with the SHA-256 of each set's vectors |
 | `saturation_summary.csv` | the directed norm > 1 set: clipping and error, per configuration |
 | `axis_sweep_rtl.npz` | RTL output codes of the whole axis sweep, every configuration (`numpy.load`; arrays (transaction, u/v, phase code), delta-coded along phase: `numpy.cumsum(a, axis=-1)`) |
 | `schedule_equivalence.csv` | UNROLL and HOLD_COEF variants against their reference, per stimulus set: outputs compared and differing, SHA-256 of both output sequences, scoreboard counts |
 | `prediction_check.csv` | predicted [LB, UB], the computed bound and the tightness of UB against measured peaks |
 | `rotator_bounds.csv` | every term of the rotator derivation (computed), beside the coefficient CORDIC's UB |
-| `rotator_vs_cordic.csv` | rotator against coefficient CORDIC at equal N: measured peaks, term peaks, axis-sweep agreement |
+| `rotator_vs_cordic.csv` | rotator against coefficient CORDIC at equal N on identical stimulus: measured peaks per set and over all, which is lower where, term peaks, axis-sweep agreement |
 | `error_decomposition.csv` | phase, word and output terms: peak and RMS over the axis sweep, and their split at its worst-case input |
 | `word_length_sweep.csv` | the word-length model study (not RTL): peaks per word length, floor, knee, contract point |
 | `cost_accuracy.csv`, `lowest_cost_qualifying.csv` | the join with the synthesis results |

@@ -3,7 +3,8 @@
     source env.sh && python -m pytest tests/test_accuracy_extensions.py
 
 Model-only, no simulator: the rotator derivation and its aimed set and
-decomposition, the schedule-variant comparison, the word-length model study
+decomposition, the cross-family aimed set and the comparison of the two CORDIC
+families on identical stimulus, the schedule-variant comparison, the word-length model study
 (its copy of the integer arithmetic reproduces ``parkfx`` at the contract's
 word lengths), the provenance check of the synthesis results, the cost join
 with rotator and UNROLL rows, and an end-to-end report on model-made
@@ -26,7 +27,7 @@ from parkfx.constants import atan_table, cordic_x0, sin_rom
 from parkfx.fixed import CF, PHASE_CODES, RF, ZW
 
 from experiments import accuracy
-from experiments.accuracy_aimed import aimed_set, computed_bound
+from experiments.accuracy_aimed import CROSS, aimed_set, computed_bound, cross_set
 from experiments.accuracy_bounds import (E_COEF, E_OUT, atan_halving_violations, cordic_bounds,
                                          engine_of, predicted_bounds, residual_phase_enumerated,
                                          rotator_bounds, rotator_terms)
@@ -34,15 +35,17 @@ from experiments.accuracy_cost import (cost_rows, datapath_spread_um2, family_tr
                                        lowest_cost_rows)
 from experiments.accuracy_diagnosis import decompose, decomposition_row
 from experiments.accuracy_files import read_csv, write_csv
-from experiments.accuracy_metrics import SetResult
-from experiments.accuracy_rotator import axis_agreement, bound_rows, comparison_rows
+from experiments.accuracy_metrics import SetResult, concatenate, error_row
+from experiments.accuracy_rotator import (NOT_COMPARED, TIE, axis_agreement, bound_rows,
+                                          comparison_rows, overall)
 from experiments.accuracy_schedule import (HOLD_COEF, UNROLL, Variant, equivalence_row,
                                            identical_variants, outputs_sha256,
                                            schedule_variants)
 from experiments.accuracy_stimulus import (ONE, Stimulus, axis_sweep, describe, saturation_set,
-                                           unit_disk)
+                                           stimulus_sha256, union_sha256, unit_disk)
 from experiments.accuracy_synth import MEASURED, compare_rtl, read_synth, rtl_only
-from experiments.accuracy_readme import finding_cost
+from experiments.accuracy_readme import (aimed_miss_text, cross_misses, finding_cost,
+                                         finding_rotator_vs_cordic)
 from experiments import accuracy_wordlength as wl
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -149,22 +152,183 @@ def test_rotator_decomposition_adds_up_and_shares_the_cordic_phase_term(name):
     assert float(rot_row["word_term_peak_pu"]) < float(cor_row["word_term_peak_pu"])
 
 
+def summary_by_set(cfg: Config, sets: list[Stimulus]) -> dict[str, dict]:
+    """Main-table rows of ``cfg`` on ``sets`` and their union, from the integer model."""
+    parts = [model_result(cfg, s) for s in sets]
+    rows = [error_row(r, TARGET) for r in [*parts, concatenate("combined", parts)]]
+    return {r["stimulus_set"]: r for r in rows}
+
+
 def test_rotator_bound_rows_and_comparison_rows():
     configs = [Config.from_name(n) for n in ("fold14", "pipe14", "rfold14", "rpipe14", "rfold8")]
     rows = bound_rows(configs)
     assert [r["n_iter"] for r in rows] == [8, 14] and rows[1]["configs"] == "rfold14 rpipe14"
     axis = axis_sweep()
     items = [(cfg, "t", axis, (r := model_result(cfg, axis)).u, r.v) for cfg in configs]
-    combined = {cfg.name: {"peak_abs_err_pu": f"{peak(cfg, axis):.12e}"} for cfg in configs}
+    aimed = {cfg.name: thin(aimed_set(cfg), 4) for cfg in configs if cfg.n_iter == 14}
+    shared = [axis, thin(unit_disk(SEED), 4)]
+    plan = accuracy.stimulus_plan([c for c in configs if c.n_iter == 14], shared, aimed)
+    by_set = {cfg.name: summary_by_set(cfg, plan[cfg.name]) for cfg in configs
+              if cfg.n_iter == 14}
+    by_set["rfold8"] = summary_by_set(configs[-1], [axis])
     decomposition = {it[0].name: decomposition_row(*it) for it in items}
-    (row,) = comparison_rows(combined, decomposition, {}, items)
-    assert row["n_iter"] == 14 and row["more_accurate"] == "rotator"
+    (row,) = comparison_rows(by_set, decomposition, {}, items)
+    assert row["n_iter"] == 14 and row["stimulus_identical"] == "yes"
+    assert row["more_accurate"] == "rotator"
+    assert all(row[f"lower_on_{s}"] == "rotator"
+               for s in ("axis_sweep", "unit_disk", "aimed", "combined"))
     assert row["cordic_configs"] == "fold14 pipe14" and row["rotator_configs"] == "rfold14 rpipe14"
-    assert float(row["axis_identical_to_cordic_unrounded_pct"]) > 98
+    assert float(row["model_axis_identical_to_cordic_unrounded_pct"]) > 98
     assert float(row["axis_identical_to_cordic_rtl_pct"]) < 80
     # Agreement counts compare codes, not peaks.
     same = axis_agreement(Config.from_name("fold14"), items[0], items[0])
     assert same["axis_identical_to_cordic_rtl"] == len(axis)
+    # Without the other family's aimed set the two ran different vectors: no winner.
+    alone = {name: {k: v for k, v in sets.items() if k != CROSS} for name, sets in by_set.items()}
+    for name in ("fold14", "pipe14", "rfold14", "rpipe14"):
+        parts = [model_result(Config.from_name(name), s) for s in plan[name][:3]]
+        alone[name]["combined"] = error_row(concatenate("combined", parts), TARGET)
+    (row,) = comparison_rows(alone, decomposition, {}, items)
+    assert row["stimulus_identical"] == "no" and row["more_accurate"] == NOT_COMPARED
+
+
+def _sets(**peaks: tuple[float, float]) -> tuple[dict, dict]:
+    """Summary rows of fold10 and rfold10 with the given (CORDIC, rotator) peak per
+    set, all on the same vectors."""
+    a, b = {}, {}
+    for name, (pa, pb) in peaks.items():
+        a[name] = {"peak_abs_err_pu": f"{pa:.12e}", "stimulus_sha256": name}
+        b[name] = {"peak_abs_err_pu": f"{pb:.12e}", "stimulus_sha256": name}
+    for side in (a, b):
+        side["combined"] = {"peak_abs_err_pu": f"{max(float(r['peak_abs_err_pu']) for r in side.values()):.12e}",
+                            "stimulus_sha256": "union"}
+    return a, b
+
+
+def test_comparison_names_a_winner_only_when_every_set_agrees():
+    """F1 of the review: at small N the order of the two families changes between
+    stimulus sets; that is a tie, not a win."""
+    tie_a, tie_b = _sets(axis_sweep=(1.970946e-3, 1.975125e-3), unit_disk=(1.93644e-3, 1.93644e-3),
+                         aimed=(1.984336e-3, 1.980642e-3), aimed_cross=(1.980115e-3, 1.983322e-3))
+    (row,) = comparison_rows({"fold10": tie_a, "rfold10": tie_b}, {}, {}, [])
+    assert row["stimulus_identical"] == "yes" and row["more_accurate"] == TIE
+    assert (row["lower_on_axis_sweep"], row["lower_on_unit_disk"], row["lower_on_aimed"],
+            row["lower_on_combined"]) == ("cordic", "equal", "rotator", "rotator")
+    assert row["difference_aimed_half_output_lsb"] == f"{(1.984336e-3 - 1.983322e-3) / E_OUT:+.3f}"
+    win_a, win_b = _sets(axis_sweep=(2.0, 1.0), unit_disk=(1.0, 1.0), aimed=(3.0, 2.0))
+    (row,) = comparison_rows({"fold10": win_a, "rfold10": win_b}, {}, {}, [])
+    assert row["more_accurate"] == "rotator"
+    assert overall(["equal", "equal"]) == "equal" and overall(["cordic", "equal"]) == "cordic"
+    assert overall(["cordic", "rotator"]) == TIE
+    # Different vectors: no verdict at all.
+    tie_b["combined"]["stimulus_sha256"] = "other union"
+    (row,) = comparison_rows({"fold10": tie_a, "rfold10": tie_b}, {}, {}, [])
+    assert row["stimulus_identical"] == "no" and row["more_accurate"] == NOT_COMPARED
+
+
+def test_comparison_finding_reports_ties_and_their_span():
+    rows = [{"n_iter": "8", "more_accurate": TIE, "stimulus_identical": "yes",
+             "difference_axis_half_output_lsb": "+0.301", "difference_disk_half_output_lsb": "+0.000",
+             "difference_aimed_half_output_lsb": "-0.063", "difference_half_output_lsb": "-0.063",
+             "difference_cordic_minus_rotator_pu": "-1.9e-6", "difference_pct_of_cordic": "-0.02",
+             "cordic_peak_pu": "7.8376e-3", "rotator_peak_pu": "7.8396e-3"},
+            {"n_iter": "14", "more_accurate": "rotator", "stimulus_identical": "yes",
+             "difference_axis_half_output_lsb": "+0.256", "difference_disk_half_output_lsb": "+0.149",
+             "difference_aimed_half_output_lsb": "+0.245", "difference_half_output_lsb": "+0.245",
+             "difference_cordic_minus_rotator_pu": "7.486e-6", "difference_pct_of_cordic": "+4.67",
+             "cordic_peak_pu": "1.602e-4", "rotator_peak_pu": "1.527e-4"}]
+    (text,) = finding_rotator_vs_cordic(rows)
+    assert "on identical stimulus" in text
+    assert "the rotator has the lower peak on every set at N = 14" in text
+    assert "at N = 8 the order changes from set to set (CORDIC - rotator -0.063 to +0.301" in text
+    assert "a tie" in text and "N = 14: rotator 1.527e-04 against CORDIC 1.602e-04" in text
+
+
+def test_cross_set_is_the_other_familys_aimed_set_once():
+    """The counterpart's aimed set at equal N, each distinct set once; none for the
+    LUT or for an N the other family does not have."""
+    def stim(value: int) -> Stimulus:
+        a = np.full(4, value, dtype=np.int64)
+        return Stimulus("aimed", a, a, a, a)
+    configs = [Config.from_name(n) for n in ("lut256", "fold6", "fold10", "pipe10", "rfold10",
+                                             "rpipe10")]
+    aimed = {"lut256": stim(1), "fold6": stim(2), "fold10": stim(3), "pipe10": stim(3),
+             "rfold10": stim(4), "rpipe10": stim(5)}
+    assert cross_set(configs[0], configs, aimed) is None
+    assert cross_set(configs[1], configs, aimed) is None
+    onto_rotator = cross_set(Config.from_name("rfold10"), configs, aimed)
+    assert onto_rotator.name == CROSS and np.array_equal(onto_rotator.x, aimed["fold10"].x)
+    onto_cordic = cross_set(Config.from_name("fold10"), configs, aimed)
+    assert len(onto_cordic) == 8 and set(onto_cordic.x) == {4, 5}
+    plan = accuracy.stimulus_plan(configs, [stim(0)], aimed)
+    assert [len(plan[n]) for n in ("lut256", "fold6", "fold10", "rfold10")] == [2, 2, 3, 3]
+    assert plan["fold10"][1] is aimed["fold10"] and plan["fold10"][2].name == CROSS
+
+
+def test_stimulus_identity_is_order_free_for_unions_and_exact_for_sets():
+    a = axis_sweep()
+    b = Stimulus(a.name, a.mode, a.theta, a.x.copy(), a.y)
+    assert stimulus_sha256(a) == stimulus_sha256(b)
+    b.x[7] += 1
+    assert stimulus_sha256(a) != stimulus_sha256(b)
+    assert union_sha256(["x", "y"]) == union_sha256(["y", "x"]) != union_sha256(["x", "x"])
+    parts = [model_result(Config.from_name("rfold8"), thin(s, 64)) for s in (a, unit_disk(SEED))]
+    row = error_row(concatenate("combined", parts), TARGET)
+    assert row["stimulus_sha256"] == union_sha256([stimulus_sha256(p.stimulus) for p in parts])
+
+
+def test_the_cordic_aimed_set_finds_a_larger_rotator_error_at_n10():
+    """F2 of the review, on the model (bit-exact with the RTL): the rotator's own
+    aimed set misses its worst tested input at N = 10; fold10's finds it."""
+    rotator, cordic = Config.from_name("rfold10"), Config.from_name("fold10")
+    own, other = peak(rotator, aimed_set(rotator)), peak(rotator, aimed_set(cordic))
+    assert other > own and (other - own) / E_OUT < 0.2
+    assert other <= computed_bound(rotator)
+
+
+def test_aimed_miss_sentence_names_the_configurations():
+    rows = [{"config": "rfold10", "measured_peak_aimed_pu": "1.980642e-3",
+             "measured_peak_aimed_cross_pu": "1.983322e-3"},
+            {"config": "fold10", "measured_peak_aimed_pu": "1.984336e-3",
+             "measured_peak_aimed_cross_pu": "1.980115e-3"},
+            {"config": "lut256", "measured_peak_aimed_pu": "6e-3", "measured_peak_aimed_cross_pu": ""}]
+    crossed, misses = cross_misses(rows)
+    assert [r["config"] for r in crossed] == ["rfold10", "fold10"] and list(misses) == ["rfold10"]
+    text = aimed_miss_text(crossed, misses)
+    assert "in 1 of 2: rfold10 (+0.088 half output LSB)" in text
+
+
+RESULTS = ROOT / "results" / "accuracy"
+
+
+def test_committed_comparison_is_on_identical_stimulus():
+    """The check that would have caught F1: every CORDIC/rotator pair at equal N in
+    the committed results ran the same vectors, and no winner is named without it."""
+    summary = read_csv(RESULTS / "accuracy_summary.csv")
+    if "stimulus_sha256" not in summary[0]:
+        pytest.skip("results/accuracy predates the stimulus identity")
+    union: dict[tuple[str, int], set[str]] = {}
+    for r in summary:
+        cfg = Config.from_name(r["config"])
+        if r["stimulus_set"] == "combined" and cfg.family in ("cordic", "rotator"):
+            union.setdefault((cfg.family, cfg.n_iter), set()).add(r["stimulus_sha256"])
+    shared = {n for f, n in union if f == "rotator"} & {n for f, n in union if f == "cordic"}
+    assert shared
+    for n in shared:
+        assert len(union[("cordic", n)] | union[("rotator", n)]) == 1, n
+    rows = read_csv(RESULTS / "rotator_vs_cordic.csv")
+    assert sorted(int(r["n_iter"]) for r in rows) == sorted(shared)
+    assert all(r["stimulus_identical"] == "yes" for r in rows)
+    for r in rows:
+        orders = {r[f"lower_on_{s}"] for s in ("axis_sweep", "unit_disk", "aimed", "combined")}
+        if r["more_accurate"] in ("rotator", "cordic"):
+            assert orders <= {r["more_accurate"], "equal"}
+        else:
+            assert r["more_accurate"] == TIE and {"rotator", "cordic"} <= orders
+    predictions = read_csv(RESULTS / "prediction_check.csv")
+    for r in predictions:
+        tested = [r[f"measured_peak_{k}_pu"] for k in ("axis", "disk", "aimed", "aimed_cross")]
+        assert float(r["measured_peak_combined_pu"]) == max(float(x) for x in tested if x)
 
 
 # --------------------------------------------------------------------------
@@ -487,13 +651,15 @@ def test_report_covers_the_extensions_and_writes_no_site_paths(tmp_path):
                 if v.label in ("rfold14u4", "rpipe14u7", "fold14u2", "rfold14 HOLD_COEF=0")]
     sets = [thin(axis_sweep(), 1), thin(unit_disk(SEED), 8), saturation_set()]
     aimed = {cfg.name: thin(aimed_set(cfg), 16) for cfg, _ in configs}
+    plan = accuracy.stimulus_plan([cfg for cfg, _ in configs], sets, aimed)
     results = {(cfg.name, s.name): model_result(cfg, s, role) for cfg, role in configs
-               for s in [*sets, aimed[cfg.name]]}
+               for s in plan[cfg.name]}
     vres = {(v.label, s.name): model_result(v.cfg, s, v.role) for v in variants
             for s in [*sets, aimed[v.reference.name]]}
     record = {"simulator": "integer model (test)", "command": "test", "python": "test",
               "packages": {}, "seeds": {"unit_disk": SEED},
-              "stimulus_sets": {**describe(), "aimed": "test"},
+              "stimulus_sets": {**describe(), "aimed": "test", CROSS: "test"},
+              "stimulus_sha256": "test encoding",
               "sources_sha256": accuracy.rtl_hashes(),
               "scoreboard": [*(accuracy.scoreboard_entry(r) for r in results.values()),
                              *(accuracy.scoreboard_entry(r, k[0]) for k, r in vres.items())]}
@@ -525,6 +691,12 @@ def test_report_covers_the_extensions_and_writes_no_site_paths(tmp_path):
                  "rfold and rpipe give bit-identical", "HOLD_COEF changes no output value",
                  "rfold: rfold14", "](word_length.png)"):
         assert text in readme, text
+    (versus,) = read_csv(out / "rotator_vs_cordic.csv")
+    assert versus["n_iter"] == "14" and versus["stimulus_identical"] == "yes"
+    assert versus["more_accurate"] in ("rotator", "cordic", "equal", TIE)
+    assert "on identical stimulus" in readme and "| `aimed_cross` | test |" in readme
+    assert {r["stimulus_set"] for r in read_csv(out / "accuracy_summary.csv")
+            if r["config"] == "rfold8"} == {"axis_sweep", "unit_disk", "aimed", "combined"}
     costs = {r["config"]: r for r in read_csv(out / "cost_accuracy.csv")}
     assert costs["fold14u2"]["accuracy_from"] == "fold14"
     assert costs["rfold14"]["synth_rtl"] == MEASURED

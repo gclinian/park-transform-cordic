@@ -10,10 +10,13 @@
 (or the names given with ``--configs``), all five architectures, on four
 stimulus sets with ``rtlsim.run_stream``: the axis sweep, the seeded unit-disk
 vectors and the directed saturation set of ``experiments/accuracy_stimulus.py``,
-and the configuration's own aimed set of ``experiments/accuracy_aimed.py``.  It
-checks every output bit for bit against the integer oracle of the
-configuration's architecture with ``scoreboard.check_stream`` and measures the
-RTL outputs against the float64 oracle.  It also runs the schedule variants of
+the configuration's own aimed set of ``experiments/accuracy_aimed.py`` and, for a
+coefficient CORDIC or rotator with a counterpart of the other family at the
+same N, that counterpart's aimed set (``aimed_cross``), so that the two
+families at equal N run identical vectors.  It checks every output bit for bit
+against the integer oracle of the configuration's architecture with
+``scoreboard.check_stream`` and measures the RTL outputs against the float64
+oracle.  It also runs the schedule variants of
 ``experiments/accuracy_schedule.py`` (the manifest rows with UNROLL > 1, and
 fold14 and rfold14 built with HOLD_COEF = 0) on their reference's four sets
 and compares the output sequences code for code.  It writes
@@ -53,7 +56,8 @@ import scoreboard
 from parkfx import Config, load_manifest
 
 from experiments import accuracy_plots, accuracy_readme, accuracy_wordlength
-from experiments.accuracy_aimed import AIMED, aimed_set, computed_bound, describe_aimed
+from experiments.accuracy_aimed import (AIMED, CROSS, aimed_set, computed_bound, cross_set,
+                                        describe_aimed, describe_cross)
 from experiments.accuracy_bounds import predicted_bounds
 from experiments.accuracy_compare import prediction_row
 from experiments.accuracy_cost import cost_rows, lowest_cost_rows
@@ -66,15 +70,16 @@ from experiments.accuracy_rotator import (BOUND_COLUMNS, COMPARISON_COLUMNS, bou
 from experiments.accuracy_schedule import (OUTPUT_ENCODING, SCHEDULE_COLUMNS, UNROLL, Variant,
                                            equivalence_row, identical_variants,
                                            schedule_variants, unroll_reference)
-from experiments.accuracy_stimulus import (AXIS_VECTORS, Stimulus, axis_sweep, describe,
-                                           saturation_set, unit_disk)
+from experiments.accuracy_stimulus import (AXIS_VECTORS, STIMULUS_ENCODING, Stimulus, axis_sweep,
+                                           describe, saturation_set, unit_disk)
 from experiments.accuracy_synth import read_synth, rtl_only
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_FILE = ROOT / "params" / "manifest.json"
 DEFAULT_OUT = ROOT / "results" / "accuracy"
 SYNTH_DIR = ROOT / "results" / "synth"
-MAIN_SETS = ("axis_sweep", "unit_disk", AIMED)     # the vectors of norm <= 1
+MAIN_SETS = ("axis_sweep", "unit_disk", AIMED)     # the vectors of norm <= 1, every configuration
+OPTIONAL_SETS = (CROSS,)                           # norm <= 1, where the configuration has one
 COMBINED = "combined"
 PACKAGES = ("numpy", "matplotlib")
 SCHEDULE_FILE = "schedule_equivalence.csv"
@@ -88,7 +93,7 @@ SUMMARY_COLUMNS = [
     "peak_abs_err_lsb", "rmse_pu", "target_pu", "meets_target", "worst_stimulus_set",
     "worst_mode", "worst_theta_code", "worst_theta_deg", "worst_x_code", "worst_y_code",
     "worst_component", "worst_ties", "worst_rtl_u_code", "worst_rtl_v_code", "worst_float_u_pu",
-    "worst_float_v_pu", "worst_err_pu"]
+    "worst_float_v_pu", "worst_err_pu", "stimulus_sha256"]
 SATURATION_COLUMNS = [
     *CONFIG_COLUMNS, "min_input_norm_pu", "max_input_norm_pu", "clipped_components",
     "clipped_and_required", "clipped_not_required", "required_not_clipped", "peak_clip_depth_pu",
@@ -100,7 +105,8 @@ PREDICTION_COLUMNS = [
     "measured_peak_disk_pu", "measured_peak_aimed_pu", "measured_peak_combined_pu",
     "measured_verdict", "axis_peak_within_lb_ub", "combined_peak_at_most_ub",
     "combined_peak_at_most_computed_bound", "axis_position_in_window", "lb_edge_predicted",
-    "axis_peak_at_lb_edge", "verdict_agrees", "combined_peak_over_ub"]
+    "axis_peak_at_lb_edge", "verdict_agrees", "combined_peak_over_ub",
+    "measured_peak_aimed_cross_pu"]
 DECOMPOSITION_COLUMNS = [
     "config", "arch", "role", "engine", "stimulus_set", "measured_peak_pu", "measured_rms_pu",
     *(f"{t}_{c}" for t in TERMS for c in TERM_COLUMNS if c not in ("term_at_worst_pu",
@@ -189,16 +195,29 @@ def simulate(cfg: Config, role: str, stim: Stimulus, sim: str,
 Results = dict[tuple[str, str], SetResult]
 
 
+def stimulus_plan(configs: list[Config], sets: list[Stimulus],
+                  aimed: dict[str, Stimulus]) -> dict[str, list[Stimulus]]:
+    """config name -> the sets it runs: the shared ``sets``, its own aimed set and,
+    where it has a counterpart of the other CORDIC family at the same N, the
+    cross-family set (``accuracy_aimed.cross_set``)."""
+    plan = {}
+    for cfg in configs:
+        cross = cross_set(cfg, configs, aimed)
+        plan[cfg.name] = [*sets, aimed[cfg.name], *([cross] if cross is not None else [])]
+    return plan
+
+
 def simulate_all(configs: list[tuple[Config, str]], variants: list[Variant],
                  sets: list[Stimulus], sim: str, jobs: int) -> tuple[Results, Results]:
-    """Every (configuration, set) stream, the shared ``sets`` and each configuration's
-    aimed set, and every variant on its reference's sets, concurrently; keyed by
-    (config name or variant label, set name)."""
+    """Every (configuration, set) stream of :func:`stimulus_plan`, and every variant
+    on its reference's shared sets and aimed set, concurrently; keyed by (config
+    name or variant label, set name)."""
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         aimed = dict(zip((cfg.name for cfg, _ in configs),
                          pool.map(aimed_set, (cfg for cfg, _ in configs))))
+        plan = stimulus_plan([cfg for cfg, _ in configs], sets, aimed)
         futures = {(cfg.name, stim.name): pool.submit(simulate, cfg, role, stim, sim)
-                   for cfg, role in configs for stim in [*sets, aimed[cfg.name]]}
+                   for cfg, role in configs for stim in plan[cfg.name]}
         variant_futures = {(v.label, stim.name): pool.submit(simulate, v.cfg, v.role, stim, sim,
                                                              v.extra_defines)
                            for v in variants for stim in [*sets, aimed[v.reference.name]]}
@@ -291,8 +310,9 @@ def run_record(configs: list[tuple[Config, str]], results: Results, sim: str, se
                                         "value": v.value, "reference_value": v.reference_value}
                               for v in variants},
         "outputs_sha256": OUTPUT_ENCODING,
+        "stimulus_sha256": STIMULUS_ENCODING,
         "seeds": {"unit_disk": seed},
-        "stimulus_sets": {**describe(), AIMED: describe_aimed()},
+        "stimulus_sets": {**describe(), AIMED: describe_aimed(), CROSS: describe_cross()},
         "sources_sha256": rtl_hashes(),
         "scoreboard": [*(scoreboard_entry(r) for r in results.values()),
                        *(scoreboard_entry(r, label) for (label, _), r in variant_results.items())],
@@ -306,6 +326,8 @@ def write_measurements(out: Path, configs: list[tuple[Config, str]], results: Re
     main_rows, sat_rows, archive = [], [], {}
     for cfg, _ in configs:
         parts = [results[(cfg.name, name)] for name in MAIN_SETS]
+        parts += [results[key] for key in ((cfg.name, name) for name in OPTIONAL_SETS)
+                  if key in results]
         for part in [*parts, concatenate(COMBINED, parts)]:
             main_rows.append(error_row(part, target))
         sat_rows.append(saturation_row(results[(cfg.name, "saturation")], predicted_bounds(cfg)))
@@ -337,8 +359,10 @@ def run(out: Path, names: list[str] | None, sim: str, jobs: int) -> None:
     write_measurements(out, configs, results, target, record, variants, variant_results)
     every = [*results.values(), *variant_results.values()]
     failures = sum(r.mismatches + r.latency_errors for r in every)
-    print(f"run: {len(configs)} configurations and {len(variants)} schedule variants x "
-          f"{len(sets) + 1} stimulus sets, {sum(len(r.stimulus) for r in every)} RTL "
+    crossed = sum(1 for cfg, _ in configs if (cfg.name, CROSS) in results)
+    print(f"run: {len(configs)} configurations x {len(sets) + 1} stimulus sets ({crossed} of them "
+          f"also on the other family's aimed set) and {len(variants)} schedule variants x "
+          f"{len(sets) + 1}, {sum(len(r.stimulus) for r in every)} RTL "
           f"transactions in {len(every)} runs, {failures} scoreboard failures -> "
           f"{portable(str(out))}/")
 
@@ -435,8 +459,7 @@ def report(out: Path, synth_dir: Path) -> None:
                       + unroll_cost_configs(schedule, by_set), synth)
     lowest = lowest_cost_rows(costs, synth.rows)
     bounds = bound_rows(configs)
-    comparison = comparison_rows({n: s[COMBINED] for n, s in by_set.items()},
-                                 {r["config"]: r for r in decomposition},
+    comparison = comparison_rows(by_set, {r["config"]: r for r in decomposition},
                                  {r["config"]: r for r in predictions}, axis)
 
     tables = {"prediction_check.csv": (predictions, PREDICTION_COLUMNS),
