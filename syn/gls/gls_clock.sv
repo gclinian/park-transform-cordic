@@ -22,8 +22,19 @@
 // otherwise make the testbench wait out its timeout for every request.  The
 // testbench flushes every event line, so the events up to that edge remain.
 //
+// The testbench's in_ready probe (docs/DESIGN.md 5) inverts the in_valid the
+// DUT sees for PROBE_NS = 1 ns from every falling edge of the clock: the
+// middle of the low phase of its own 10 ns clock.  Under a forced clock whose
+// low phase is shorter than that (below 2 ns) the window spans the next
+// rising edge, and the DUT would accept requests the testbench never made.
+// This module therefore holds the probe off, as the testbench itself does
+// while it dumps a VCD.  The functional runs of syn/gls/functional.py keep
+// the probe, at the testbench's own clock.
+//
 // SDF annotation is done at compile time (vcs -sdf), not here.
 module gls_clock;
+
+    initial force tb_park_core.probe_ready = 1'b0;
 
     longint unsigned period_ps;
     longint unsigned low_ps;
