@@ -39,8 +39,8 @@ import check_synth  # noqa: E402
 import fig_measured as fm  # noqa: E402
 import fig_overview  # noqa: E402
 import make_figures  # noqa: E402
-from fig_stages import (checked_plan, pipe_stage_steps, register_bits, stage_plan,  # noqa: E402
-                        unrolled_index)
+from fig_stages import (DATAPATH_BITS, checked_plan, pipe_stage_steps,  # noqa: E402
+                        register_bits, stage_plan, unrolled_index)
 from layout_check import check_layout  # noqa: E402
 from parkfx.config import Config, load_manifest, supported_configs  # noqa: E402
 
@@ -100,15 +100,17 @@ def test_unroll_figure_examples():
 def test_declared_register_bits_equal_the_synthesis_tracks_hand_count():
     """fig_stages counts declarations by role; syn/check_synth counts the
     DESIGN.md registers and subtracts the bits the RTL leaves out.  The two
-    were written independently and must agree on every baseline row."""
+    were written independently and must agree on every manifest row.  The
+    synthesis count includes the idle u_dp of the rotators (park_core
+    instantiates park_datapath for every ARCH); register_bits leaves it out."""
     manifest = json.loads((ROOT / "params" / "manifest.json").read_text())
-    rows = [r for r in manifest["configs"] if r["arch"] in ("lut", "fold", "pipe")]
-    assert len(rows) == 17 + 8          # baseline rows and the UNROLL rows of fold/pipe
+    rows = manifest["configs"]
+    assert len(rows) == 43
     for row in rows:
-        if row.get("unroll", 1) != 1:
-            continue
+        cfg = Config.from_name(row["name"])
+        idle_dp = 0 if cfg.has_datapath else DATAPATH_BITS
         expected = check_synth.design_md_count(row) - check_synth.rtl_omitted_bits(row)
-        assert register_bits(Config.from_name(row["name"]))["total_b"] == expected, row["name"]
+        assert register_bits(cfg)["total_b"] + idle_dp == expected, row["name"]
 
 
 def test_register_bits_by_role():

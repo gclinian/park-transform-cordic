@@ -24,7 +24,7 @@ Each figure is an `.svg` and a 200 dpi `.png` of the same name (`figures.csv`).
 
 ## Declared register bits
 
-Counted from the register declarations of the RTL by `fig_stages.register_bits` (`register_bits.csv`). These are design counts before synthesis, which removes bits that are constant or never read (`results/synth/ff_count_check.csv` compares them with the mapped flip-flops). *state*: what the engine computes on (ROM words and quadrant, or x, y, z of the rotation); *result*: the register after the engine (cos, sin, or the rotator's u, v); *alignment*: q, mode, x, y copies; *control*: cnt, busy, done of the folded cores; *valid*: valid flags; *park_datapath*: the D1 and D2 registers of ARCH 0..2 (the rotators' `u_dp` idles and synthesis removes it).
+Counted from the register declarations of the RTL by `fig_stages.register_bits` (`register_bits.csv`). These are design counts before synthesis, which removes bits that are constant or never read (`results/synth/ff_count_check.csv` compares them with the mapped flip-flops). *state*: what the engine computes on (ROM words and quadrant, or x, y, z of the rotation); *result*: the register after the engine (cos, sin, or the rotator's u, v); *alignment*: q, mode, x, y copies; *control*: cnt, busy, done of the folded cores; *valid*: valid flags; *park_datapath*: the D1 and D2 registers of ARCH 0..2. park_core instantiates park_datapath for every ARCH; in the rotators `u_dp` idles, synthesis removes it, and its 171 declared bits are not counted here. With them added, every one of the 43 manifest rows equals `syn/check_synth.py`'s independent count from DESIGN.md (`tests/test_figures.py`).
 
 | Configuration | state | result | alignment | control | valid | park_datapath | total |
 |---|---|---|---|---|---|---|---|
@@ -39,7 +39,7 @@ Counted from the register declarations of the RTL by `fig_stages.register_bits` 
 | rpipe14u2 | 568 | 32 | 0 | 0 | 9 | 0 | 609 |
 
 - **Pipelining costs registers, mostly for alignment.** pipe14 declares 1789 b against 354 b for fold14 (both including park_datapath's 171 b); 558 b of pipe14's are copies of q, mode, x and y carried beside the rotation, against 68 b in fold14 (`register_bits.csv`).
-- **The rotators carry nothing beside the rotation.** rfold14 declares 113 b and rpipe14 1134 b: no alignment register and no datapath, although their rotation words are 25 b instead of 24 b and rpipe14's R0 stores x, y and z (pipe14's P0 stores only z). rpipe14's 1134 b compare with 1618 b for pipe14's engine alone (`register_bits.csv`).
+- **The rotators carry nothing beside the rotation.** rfold14 declares 113 b and rpipe14 1134 b outside the idle u_dp: no alignment register and no datapath, although their rotation words are 25 b instead of 24 b and rpipe14's R0 stores x, y and z (pipe14's P0 stores only z). rpipe14's 1134 b compare with 1618 b for pipe14's engine alone (`register_bits.csv`).
 - **UNROLL = 2 halves the pipeline's stages, not the folded core's registers.** pipe14u2 declares 1033 b against 1789 b and rpipe14u2 609 b against 1134 b; fold14u2 keeps fold14's registers (353 b against 354 b, one counter bit fewer) and gains a second copy of the step, which is logic and not counted here (`register_bits.csv`).
 
 Area, clock and power follow from synthesis, not from these counts; the overview shows the measured areas when they exist.

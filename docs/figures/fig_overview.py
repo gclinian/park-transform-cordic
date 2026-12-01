@@ -22,7 +22,7 @@ import matplotlib.pyplot as plt
 
 import schematic as sc
 from fig_measured import AREA_CHANGES, AREA_PAIRS, AREA_PARTS, MULT_COLUMN, Measured
-from fig_stages import checked_plan, register_bits
+from fig_stages import DATAPATH_BITS, checked_plan, register_bits
 from fig_timing import cycle_formulas
 from parkfx.config import Config
 from parkfx.constants import sin_rom
@@ -140,8 +140,10 @@ def _cell(ax, cfg: Config, x0: float, top: float, row_h: float, lines: list[str]
 
 def cell_lines(cfg: Config, m: Measured | None) -> list[str]:
     """Text under a cell's diagram: the design line, then the measured ones."""
-    lines = [design_line(cfg),
-             f"registers declared in the RTL: {register_bits(cfg)['total_b']:,} b"]
+    regs = f"registers declared in the RTL: {register_bits(cfg)['total_b']:,} b"
+    if not cfg.has_datapath:
+        regs += f", idle u_dp {DATAPATH_BITS} b"
+    lines = [design_line(cfg), regs]
     if m is not None:
         lines += measured_lines(cfg, m) or ["area, clock: none for this RTL (notes below)"]
     return lines

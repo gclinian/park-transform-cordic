@@ -11,7 +11,7 @@ from pathlib import Path
 from fig_measured import (AREA_PAIRS, CURRENT, OVERVIEW_CONFIGS, PNR_ACHIEVED, SYNTH_RTL,
                           SYNTH_SUMMARY, TESTS_VERSIONS)
 from fig_rotators import GAIN_PRODUCT_BITS
-from fig_stages import REGISTER_FIELDS, register_bits
+from fig_stages import DATAPATH_BITS, REGISTER_FIELDS, register_bits
 from layout_check import ARROW_CLEARANCE_IN, MIN_PRINTED_PT, PAGE_WIDTH_IN
 from parkfx.config import Config
 from parkfx.fixed import CW, RW, W, XW
@@ -144,7 +144,8 @@ def _register_findings(bits: dict[str, dict]) -> list[str]:
         "q, mode, x and y carried beside the rotation, against "
         f"{t('fold14', 'alignment_b')} b in fold14 (`register_bits.csv`).",
         f"- **The rotators carry nothing beside the rotation.** rfold14 declares {t('rfold14')} b "
-        f"and rpipe14 {t('rpipe14')} b: no alignment register and no datapath, although their "
+        f"and rpipe14 {t('rpipe14')} b outside the idle u_dp: no alignment register and no "
+        "datapath, although their "
         f"rotation words are {RW} b instead of {XW} b and rpipe14's R0 stores x, y and z (pipe14's "
         f"P0 stores only z). rpipe14's {t('rpipe14')} b compare with {engine['pipe14']} b for "
         "pipe14's engine alone (`register_bits.csv`).",
@@ -299,7 +300,10 @@ def write_readme(outdir: Path, notes: list[str]) -> Path:
         "or x, y, z of the rotation); *result*: the register after the engine (cos, sin, or the "
         "rotator's u, v); *alignment*: q, mode, x, y copies; *control*: cnt, busy, done of the "
         "folded cores; *valid*: valid flags; *park_datapath*: the D1 and D2 registers of "
-        "ARCH 0..2 (the rotators' `u_dp` idles and synthesis removes it).",
+        "ARCH 0..2. park_core instantiates park_datapath for every ARCH; in the rotators "
+        f"`u_dp` idles, synthesis removes it, and its {DATAPATH_BITS} declared bits are not "
+        "counted here. With them added, every one of the 43 manifest rows equals "
+        "`syn/check_synth.py`'s independent count from DESIGN.md (`tests/test_figures.py`).",
         "",
     ]
     lines += _table(["Configuration", "state", "result", "alignment", "control", "valid",
