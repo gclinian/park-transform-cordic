@@ -358,8 +358,8 @@ def main() -> None:
       "result of the same netlist (columns `syn_*`).")
     w("")
     w("**Stage of every number.** Columns starting with `syn_` are post-synthesis numbers of the netlist a run "
-      "placed (Design Compiler, `syn/dc_synth.tcl` unchanged, at `syn_period_ns`, wire-load model, ideal "
-      "clock). Every other timing number is **post-route static timing in PrimeTime** on IC Compiler's routed "
+      "placed (Design Compiler with the synthesis track's `syn/dc_synth.tcl`, not modified by this track, the "
+      "version each run used named in `flow_record.txt`; at `syn_period_ns`, wire-load model, ideal clock). Every other timing number is **post-route static timing in PrimeTime** on IC Compiler's routed "
       "netlist with the parasitics IC Compiler extracted from the TLU+ data and a propagated clock, on two "
       "corners: setup, hold and the design rules (max capacitance, max transition, library limits) on the slow "
       "corner ss0p95v125c with Cmax parasitics, hold on the fast corner ff1p16vn40c with Cmin parasitics "
@@ -856,7 +856,8 @@ def main() -> None:
             ["Fillers", "SHFILL128/64/3/2/1_RVT without metal, then `route_zrt_eco`"],
             ["Checks in IC Compiler", "`verify_zrt_route` (routing DRC against the technology-file rules, opens; "
              "the EDK's IC Compiler antenna rules `saed32nm_ant_1p9m.tcl` are not loaded, so no antenna check), "
-             "`verify_pg_nets` (floating power shapes and pins), `verify_lvs` (opens, shorts)"],
+             "`verify_pg_nets` (floating power shapes and pins), `verify_lvs` (opens, shorts, shapes below a "
+             "layer's minimum area)"],
             ["Post-route STA", "PrimeTime: routed netlist, the run's SDC (`constraints.sdc`), "
              "`set_propagated_clock`; slow corner with the Cmax SPEF: setup, hold, `report_constraint "
              "-all_violators` (design rules with the library limits), worst path per block and per path group "
@@ -865,7 +866,7 @@ def main() -> None:
             ["Outcome", "a run is *met* when PrimeTime setup WNS (worst negative slack) and hold WNS on both "
              "corners are >= 0 (full precision), PrimeTime reports no design-rule violation, the router reports "
              "0 DRC violations and 0 open nets, `verify_pg_nets` finds no floating shape or pin and `verify_lvs` "
-             "no open or short (`pnr/parse_pnr.py`, `run_outcome`)"],
+             "no open, short or minimum-area error (`pnr/parse_pnr.py`, `run_outcome`)"],
         ]))
         w("")
 
@@ -1171,7 +1172,11 @@ def main() -> None:
             row("Worst setup slack ending in the rotator (ns)", "rot_worst_setup_slack_ns"),
             ["Routing DRCs / open nets", *[f"{c['route_drc_violations']} / {c['route_open_nets']}" for c in cols]],
             ["Floating power shapes / pins", *[f"{c['pg_floating_shapes']} / {c['pg_floating_pins']}" for c in cols]],
-            ["LVS opens / shorts", *[f"{c['lvs_open_nets']} / {c['lvs_short_nets']}" for c in cols]],
+            ["LVS opens / shorts / minimum-area errors",
+             *[f"{c['lvs_open_nets']} / {c['lvs_short_nets']} / {c.get('lvs_area_errors', '')}" for c in cols]],
+            ["Clock root net from the ideal clk port: capacitance (fF) / loads / flip-flops among them",
+             *[f"{c.get('clock_root_net_cap_ff', '')} / {c.get('clock_root_net_loads', '')} / "
+               f"{c.get('clock_root_net_flip_flops', '')}" for c in cols]],
             row("Vectorless power, dynamic + leakage (uW), *estimate*", "est_power_total_uw", um),
             row("  of which clock network (uW), *estimate*", "est_power_clock_network_uw", um),
         ]))
@@ -1426,10 +1431,10 @@ def main() -> None:
     if times:
         w("## Run times")
         w("")
-        w("Wall-clock seconds on a shared 48-core machine, with up to four tool processes per campaign and two "
-          "campaigns at a time (`run_times.csv`; per IC Compiler step there as well; campaign totals in "
-          "`flow_record.txt`). A run is synthesis + IC Compiler + PrimeTime; synthesis is shared by the runs of "
-          "a campaign at one period.")
+        w("Wall-clock seconds on a shared 48-core machine that other jobs used at the same time, with several "
+          "campaigns of this track side by side (each campaign's tool-process limit below; `run_times.csv`, per "
+          "IC Compiler step there as well; campaign totals in `flow_record.txt`). A run is synthesis + IC "
+          "Compiler + PrimeTime; synthesis is shared by the runs of a campaign at one period.")
         w("")
         trows = []
         for name in names:
@@ -1483,9 +1488,11 @@ def main() -> None:
       "period the synthesis track also ran differs from that run in cell area or worst slack, or in the "
       "netlist's SHA-256 where the synthesis track recorded one, if a row marked "
       "met has negative slack on either corner, PrimeTime design-rule violations, routing DRCs, opens, floating "
-      "power shapes or LVS errors, if re-rendering the committed placement data does not reproduce the PNGs "
+      "power shapes or LVS opens, shorts or minimum-area errors, if `sensitivity.csv` does not follow from the "
+      "summary or a rerun placed another netlist, if re-rendering the committed placement data does not reproduce the PNGs "
       "byte for byte, if a post-route simulation or power stream failed or is missing, if a net lacks switching "
-      "activity from the SAIF, or if any committed file names a site path, host, user or license server. "
+      "activity from the SAIF, if an achieved-period layout of campaign `ladder` was not simulated, or if any "
+      "committed file names a site path, host, user or license server. "
       "`tests/test_pnr_flow.py` runs it in `make test` and tests the parsers on fixtures.")
     w("")
     w("## Limitations")

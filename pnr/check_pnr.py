@@ -183,7 +183,7 @@ def check_settings(rows: list[dict]) -> None:
     raw = RESULTS_DIR / "raw"
     keys_icc = ("icc_version", "library", "min_library", "tech_file", "mw_reference_library", "tluplus_max",
                 "tluplus_min", "drv_cap_scale", "drv_tran_scale", "impl_hold_margin_ns", "power_plan", "util_target",
-                "aspect_target",
+                "aspect_target", "pin_layer", "pin_width_um", "pin_depth_um",
                 "sdc_setup_uncertainty_ns")
     current = parse_pnr.current_scripts()
     # runs grouped by flow version (the set of script hashes in runner.json)
