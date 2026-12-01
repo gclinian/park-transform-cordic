@@ -172,4 +172,5 @@ def test_claims_list_names_values_kind_and_sources():
 def test_no_site_path_or_user_name_in_the_deliverables(rendered):
     files, _ = rendered
     for rel, text in files.items():
-        assert not re.search(r"/(?:home|ibmnas|usr/cad|tmp)/", text), rel
+        # no absolute path of the machine the results were made on
+        assert not re.search(r"(?<![\w.])/(?:home|usr|tmp|mnt|net|opt|nfs)/", text), rel

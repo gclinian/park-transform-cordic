@@ -44,7 +44,7 @@ The argument, the verification, the limits and the comparison with published arc
 
 ## Run it
 
-**Requirements.** Python 3.12 with the packages pinned in [`requirements.txt`](requirements.txt) (`make setup` creates `.venv` from binary wheels). For the measurement targets: Synopsys VCS, Design Compiler, IC Compiler, PrimeTime and PrimePower, Cadence Xcelium (optional cross-check) and the SAED 32/28 nm EDK. `source env.sh` finds them; its header names the variables to set on another machine. No site path, host or license-server name is committed.
+**Requirements.** Python 3.12 with the packages pinned in [`requirements.txt`](requirements.txt) (`make setup` creates `.venv` from binary wheels). For the measurement targets: Synopsys VCS, Design Compiler, IC Compiler, PrimeTime and PrimePower, Cadence Xcelium (optional cross-check) and the SAED 32/28 nm EDK. `source env.sh` finds them; its header names the variables to set on another machine.
 
 | Target | What it does | Needs | Recorded run time |
 |---|---|---|---|
