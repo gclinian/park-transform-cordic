@@ -14,7 +14,14 @@
 // switching activity of tb_park_core.dut from 1 ps before rising edge
 // saif_from until 1 ps before rising edge saif_to (so exactly the clock
 // cycles saif_from .. saif_to-1) and writes it as a SAIF file.  The command
-// stream must keep the simulation running past edge saif_to.
+// stream must keep the simulation running past edge saif_to.  With
+// +lib_saif=<path> as well, it first reads that library forward SAIF (Design
+// Compiler's lib2saif of the cell library), so the SAIF holds state- and
+// path-dependent toggle counts and durations (COND and IOPATH entries) for
+// every cell whose power the library describes per condition, such as the
+// flip-flops' clock-pin power with D equal to or different from Q.  Without
+// it the SAIF holds only toggle counts and static probabilities per net, and
+// the power analysis has to assume that the pins of a cell are independent.
 //
 // With +max_x_edges=<n> it ends the simulation at the n-th rising edge, reset
 // edges not counted, at which in_ready or out_valid of the DUT is unknown.  A
@@ -57,6 +64,7 @@ module gls_clock;
 
     initial begin : activity
         string           saif_path;
+        string           lib_saif_path;
         longint unsigned saif_from;
         longint unsigned saif_to;
         if ($value$plusargs("saif=%s", saif_path)) begin
@@ -64,6 +72,10 @@ module gls_clock;
                 || !$value$plusargs("saif_to=%d", saif_to) || saif_to <= saif_from || saif_from < 1)
                 $fatal(1, "gls_clock: +saif needs +saif_from=<edge> >= 1 and +saif_to=<edge> > saif_from");
             #0;    // period_ps is read by the clock block in the same time step
+            if ($value$plusargs("lib_saif=%s", lib_saif_path)) begin
+                $read_lib_saif(lib_saif_path);
+                $display("gls_clock: library forward SAIF read");
+            end
             $set_gate_level_monitoring("on");
             $set_toggle_region(tb_park_core.dut);
             #(edge_time(saif_from) - 1);

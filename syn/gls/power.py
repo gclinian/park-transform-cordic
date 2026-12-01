@@ -22,6 +22,16 @@ syn/gls/timing.py's build, clocked at the common period, for two workloads:
           from the middle of the lift, re-quantised as robot/backends.py does.
           A lead-in tick, then --duty-ticks ticks inside the SAIF window.
 
+The simulator reads a library forward SAIF (lib2saif of the cell library)
+before it records, so each SAIF holds state- and path-dependent activity: for
+example how often a flip-flop's clock rose with D equal to Q and with D
+different from Q, which the library charges differently.  Without it Design
+Compiler has to take the pins of a cell as independent and computes such
+condition probabilities from each pin's static probability.  To show how much
+that matters, the stream is recorded a second time without the forward SAIF
+(workload stream_toggles: toggle counts and static probabilities only) and
+analysed the same way; every other number uses the state-dependent SAIF.
+
 Each run's events must equal the RTL run's (the RTL built with the design's
 HOLD_COEF).  Design Compiler then reads each
 SAIF onto the same netlist (syn/gls/dc_power.tcl): same library, operating
@@ -83,7 +93,14 @@ BASIS = ("estimate: DC report_power, gate-level switching activity, pre-layout w
 VECTORLESS_BASIS = "estimate: DC vectorless (default toggle rate 0.1, static probability 0.5)"
 REPORTS = ("power_vectorless", "power_vectorless_medium", "input_nets_vectorless", "clock_nets", "wire_load",
            "power_stream", "power_hier_stream", "input_nets_stream", "saif_stream", "parts_stream",
-           "power_duty", "power_hier_duty", "input_nets_duty", "saif_duty", "parts_duty", "parts", "area")
+           "power_duty", "power_hier_duty", "input_nets_duty", "saif_duty", "parts_duty", "parts", "area",
+           "power_stream_toggles", "saif_stream_toggles", "parts_stream_toggles")
+# The stream recorded without the library forward SAIF (net toggle counts and
+# static probabilities only), for comparison.
+TOGGLES_ONLY = "stream_toggles"
+# Wall-clock limit of one SAIF run: recording state- and path-dependent
+# activity makes the runs several times slower than plain toggle counting.
+SAIF_RUN_TIMEOUT_S = 4 * 3600.0
 # Largest relative difference allowed between the sum of the parts and
 # report_power's total of the same workload (each prints about 5 digits).
 PARTS_TOLERANCE = 0.005
@@ -203,6 +220,53 @@ def duty_window(cfg: Config, ticks: int, commands: list[tuple], rtl_events: list
 
 def power_dir(cfg: Config) -> Path:
     return glslib.BUILD / "power" / cfg.name
+
+
+def netlist_library(cfg: Config, period_ps: int) -> str:
+    """Target library of the synthesis run that wrote ``cfg``'s netlist (run_info.txt)."""
+    info = dict(line.split("=", 1) for line in
+                (glslib.netlist_dir(cfg, period_ps) / "run_info.txt").read_text().splitlines())
+    return info["library"]
+
+
+def lib_forward_saif(library: str) -> Path:
+    """The library forward SAIF of ``library`` (Design Compiler's lib2saif),
+    which the simulator reads before it records switching activity, so that
+    the SAIF carries state- and path-dependent counts (gls_clock.sv).  Written
+    once per library into build/gls/power/ and reused."""
+    out = glslib.BUILD / "power" / f"{library}.fwd.saif"
+    if out.is_file() and saif_direction(out.read_text(errors="replace")[:4096]) == "forward":
+        return out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    work = out.with_suffix(".work")
+    work.mkdir(exist_ok=True)
+    script = ("set_app_var search_path [list . [file join $::env(SAED32_ROOT) lib stdcell_rvt db_nldm]]; "
+              f"set_app_var target_library {{{library}.db}}; set_app_var link_library {{* {library}.db}}; "
+              f"lib2saif -output {{{out}}} {{{library}.db}}; exit")
+    argv = ["dc_shell", "-no_home_init", "-no_local_init", "-x", script]
+    with open(work / "lib2saif.log", "w") as handle:
+        subprocess.run(argv, cwd=work, stdout=handle, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                       timeout=600)
+    if not out.is_file() or saif_direction(out.read_text(errors="replace")[:4096]) != "forward":
+        raise SystemExit(f"lib2saif wrote no forward SAIF for {library}; see {work / 'lib2saif.log'}")
+    return out
+
+
+def saif_direction(text: str) -> str:
+    """DIRECTION of a SAIF file ("forward" for a library forward SAIF,
+    "backward" for recorded activity), or "" when it has none."""
+    m = re.search(r'\(DIRECTION\s+"(\w+)"\)', text)
+    return m.group(1) if m else ""
+
+
+_SAIF_COND = re.compile(r"\bCOND\b")          # not COND_DEFAULT
+_SAIF_IOPATH = re.compile(r"\bIOPATH\b")
+
+
+def saif_dependency_counts(text: str) -> dict[str, int]:
+    """Number of state-dependent (COND) and path-dependent (IOPATH) entries in
+    a recorded SAIF file; both are 0 when it holds net toggle counts only."""
+    return {"cond_entries": len(_SAIF_COND.findall(text)), "iopath_entries": len(_SAIF_IOPATH.findall(text))}
 
 
 def saif_path(cfg: Config, workload: str) -> Path:
@@ -448,7 +512,7 @@ def energy_columns(cfg: Config, period_ps: int, power: dict, window: Workload | 
     tick length."""
     ns = period_ps / 1000
     full = with_clock_net(power)
-    stream = window is not None and window.name == "stream"
+    stream = window is not None and window.name.startswith("stream")
     duty = window is not None and window.name == "duty"
     tick_cycles = (window.stop_edge - window.first_edge) * 2 / window.transforms if duty else 0
     return {
@@ -554,7 +618,7 @@ def energy_part_rows(cfg: Config, period_ps: int, workload: str, parts: dict[str
             raise SystemExit(f"{cfg.name} {workload}: the parts' {what} power {got:.1f} uW differs from "
                              f"report_power's {want:.1f} uW")
     total = power["total_uw"] + power["clock_net_switching_uw"]
-    pj = period_ps / 1000 * cfg.ii / 1000 if workload == "stream" else None
+    pj = period_ps / 1000 * cfg.ii / 1000 if workload.startswith("stream") else None
     rows = []
     entries = [(name, p["kind"], p["cells"], areas[name]["area_um2"], p["internal_uw"], p["switching_uw"],
                 p["leakage_uw"]) for name, p in parts.items()]
@@ -618,7 +682,9 @@ def analyse(cfg: Config, period_ps: int, reports: Path, windows: dict[str, Workl
     for name, window in windows.items():
         power = {**parse_power(read(f"power_{name}")),
                  **input_net_power(parse_net_power(read(f"input_nets_{name}")), clocks)}
-        rows.append(power_row(cfg, period_ps, name, f"SAIF of SDF-annotated gate-level simulation: "
+        kind = ("toggle counts and static probabilities only, for comparison" if name == TOGGLES_ONLY else
+                "state- and path-dependent")
+        rows.append(power_row(cfg, period_ps, name, f"SAIF ({kind}) of SDF-annotated gate-level simulation: "
                               f"{window.source}", power, window, parse_saif_coverage(read(f"saif_{name}"))))
         hier[name] = parse_power_hier(read(f"power_hier_{name}"))
         parts += energy_part_rows(cfg, period_ps, name, parse_parts_power(read(f"parts_{name}")), areas, power)
@@ -647,18 +713,23 @@ def analyse(cfg: Config, period_ps: int, reports: Path, windows: dict[str, Workl
 # --------------------------------------------------------------------------
 
 def run_config(cfg: Config, period_ps: int, simv: Path, stream_n: int, duty_ticks: int,
-               pool: ThreadPoolExecutor) -> ConfigResult:
+               pool: ThreadPoolExecutor, lib_saif: Path) -> ConfigResult:
     cycles = tick_cycles(period_ps)
     pairs, provenance = robot_requests(cfg, duty_ticks + 2)
     duty = duty_commands(cfg, pairs, cycles)
     stream_rtl = pool.submit(glsim.harness_events, cfg, stream_commands(stream_n))
     duty_rtl = pool.submit(glsim.harness_events, cfg, duty)
-    rtl = {"stream": stream_rtl.result(), "duty": duty_rtl.result()}
-    windows = {"stream": stream_workload(cfg, stream_n, rtl["stream"]),
-               "duty": duty_window(cfg, duty_ticks, duty, rtl["duty"], cycles, provenance)}
+    stream = stream_workload(cfg, stream_n, stream_rtl.result())
+    rtl = {"stream": stream_rtl.result(), "duty": duty_rtl.result(), TOGGLES_ONLY: stream_rtl.result()}
+    windows = {"stream": stream,
+               "duty": duty_window(cfg, duty_ticks, duty, rtl["duty"], cycles, provenance),
+               TOGGLES_ONLY: Workload(TOGGLES_ONLY, stream.commands, stream.first_edge, stream.stop_edge,
+                                      stream.transforms, stream.source + "; toggle counts only")}
     power_dir(cfg).mkdir(parents=True, exist_ok=True)
     sims = {name: pool.submit(glsim.with_license_retry, glsim.run_timing, cfg, simv, w.commands, period_ps,
-                              saif=glsim.SaifWindow(saif_path(cfg, name), w.first_edge, w.stop_edge))
+                              saif=glsim.SaifWindow(saif_path(cfg, name), w.first_edge, w.stop_edge,
+                                                    None if name == TOGGLES_ONLY else lib_saif),
+                              timeout=SAIF_RUN_TIMEOUT_S)
             for name, w in windows.items()}
     checks = {}
     for name, future in sims.items():
@@ -668,10 +739,17 @@ def run_config(cfg: Config, period_ps: int, simv: Path, stream_n: int, duty_tick
         if not check.ok or operational:
             raise SystemExit(f"{cfg.name} {name}: gate-level run differs from the RTL or violates "
                              f"timing ({check.difference or check.report.summary() if not check.ok else operational[0]})")
+        dependency = saif_dependency_counts(saif_path(cfg, name).read_text())
+        if bool(dependency["cond_entries"]) != (name != TOGGLES_ONLY):
+            raise SystemExit(f"{cfg.name} {name}: the SAIF holds {dependency['cond_entries']} state-dependent "
+                             "(COND) entries; every workload but the toggle-count comparison needs them, or "
+                             "the power analysis treats every cell's pins as independent")
         checks[name] = {"events_equal_rtl": True, "scoreboard_ok": True,
                         "transactions": check.report.accepted,
                         "operational_timing_violations": len(operational),
-                        "violations_at_reset_edges": len(at_reset)}
+                        "violations_at_reset_edges": len(at_reset),
+                        "saif_cond_entries": dependency["cond_entries"],
+                        "saif_iopath_entries": dependency["iopath_entries"]}
     # Through the pool, so that simulators and dc_shell together stay within --jobs.
     reports = pool.submit(dc_power, cfg, period_ps, list(windows)).result()
     result = analyse(cfg, period_ps, reports, windows)
@@ -700,8 +778,11 @@ def record(configs: list[Config], period_ps: int, stream_n: int, duty_ticks: int
                   "and not added; high_fanout_net_threshold 0, so the clock net gets wire-load and "
                   "pin capacitance like every other net",
         "clock_period_ps": period_ps,
-        "saif": "VCS $toggle_start/$toggle_stop/$toggle_report on tb_park_core.dut, "
-                "$set_gate_level_monitoring(\"on\"), SDF-annotated build of syn/gls/timing.py",
+        "saif": "VCS $read_lib_saif(<library forward SAIF>), $set_gate_level_monitoring(\"on\"), "
+                "$toggle_start/$toggle_stop/$toggle_report on tb_park_core.dut, SDF-annotated build of "
+                "syn/gls/timing.py; the stream_toggles workload without $read_lib_saif",
+        "lib_forward_saif": "dc_shell: lib2saif -output <library>.fwd.saif <library>.db (defaults: state- and "
+                            "path-dependent, not rise/fall-separated path-dependent; PWR-44)",
         "dc_command_first_config": glslib.scrub(" ".join(json.loads(first.read_text())["argv"])),
         "stream_transforms": stream_n, "duty_ticks": duty_ticks,
         "duty_tick_cycles": tick_cycles(period_ps),
@@ -724,10 +805,14 @@ def main() -> None:
     args = parser.parse_args()
     configs = sorted(glslib.select_configs(args.configs), key=glslib.config_order)
     period_ps = glslib.common_period_ps()
+    libraries = {netlist_library(cfg, period_ps) for cfg in configs}
+    if len(libraries) != 1:
+        raise SystemExit(f"the netlists were synthesised against different libraries: {sorted(libraries)}")
+    lib_saif = lib_forward_saif(libraries.pop())
     with ThreadPoolExecutor(args.jobs) as pool, ThreadPoolExecutor(len(configs)) as per_config:
         simv = {cfg: pool.submit(glsim.timing_build, cfg, glslib.netlist_files(cfg, period_ps)) for cfg in configs}
         results = {cfg: per_config.submit(run_config, cfg, period_ps, simv[cfg].result(),
-                                          args.stream_transforms, args.duty_ticks, pool)
+                                          args.stream_transforms, args.duty_ticks, pool, lib_saif)
                    for cfg in configs}
         done = {cfg: f.result() for cfg, f in results.items()}
     rows = [r for cfg in configs for r in done[cfg].power]

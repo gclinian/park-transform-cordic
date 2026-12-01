@@ -307,10 +307,13 @@ def sdf_annotation(cfg: Config) -> dict[str, int]:
 
 @dataclass(frozen=True)
 class SaifWindow:
-    """Record switching activity of clock cycles ``first_edge .. stop_edge - 1``."""
+    """Record switching activity of clock cycles ``first_edge .. stop_edge - 1``;
+    with ``lib_saif`` (a library forward SAIF of lib2saif) state- and
+    path-dependent activity as well (gls_clock.sv)."""
     path: Path
     first_edge: int
     stop_edge: int
+    lib_saif: Path | None = None
 
 
 @dataclass
@@ -333,6 +336,8 @@ def timing_plusargs(period_ps: int | str, *, saif: SaifWindow | None = None, max
     plusargs = [f"+period_ps={period_ps}"]
     if saif is not None:
         plusargs += [f"+saif={saif.path}", f"+saif_from={saif.first_edge}", f"+saif_to={saif.stop_edge}"]
+        if saif.lib_saif is not None:
+            plusargs.append(f"+lib_saif={saif.lib_saif}")
     if max_x_edges:
         plusargs.append(f"+max_x_edges={max_x_edges}")
     if edge_timeout is not None:
@@ -343,17 +348,17 @@ def timing_plusargs(period_ps: int | str, *, saif: SaifWindow | None = None, max
 
 
 def _run_simv(simv: Path, commands: list[tuple], plusargs: list[str], what: str,
-              wanted: Iterable[Path] = ()) -> SimResult:
+              wanted: Iterable[Path] = (), timeout: float = rtlsim.RUN_TIMEOUT) -> SimResult:
     """Run a built simulator over ``commands`` in a scratch directory and keep
-    its log.  ``wanted`` are files the run must write.  A failed run keeps the
-    directory."""
+    its log.  ``wanted`` are files the run must write; ``timeout`` in seconds.
+    A failed run keeps the directory."""
     (glslib.BUILD / "run").mkdir(parents=True, exist_ok=True)
     run_dir = Path(tempfile.mkdtemp(prefix=f"{what}-", dir=glslib.BUILD / "run"))
     cmd, rsp, log = run_dir / "cmd.txt", run_dir / "rsp.txt", run_dir / "sim.log"
     cmd.write_text(command_text(commands))
     argv = simv_argv(str(simv), str(cmd), str(rsp), plusargs, str(log))
     result = subprocess.run(argv, cwd=run_dir, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,
-                            stdin=subprocess.DEVNULL, timeout=rtlsim.RUN_TIMEOUT)
+                            stdin=subprocess.DEVNULL, timeout=timeout)
     text = log.read_text(errors="replace") if log.is_file() else ""
     if result.returncode != 0 or not rsp.is_file() or re.search(r"^(Fatal|Error)[:-]", text, re.M):
         raise rtlsim.RtlSimError(f"{what} run failed; kept {run_dir}")
@@ -369,12 +374,14 @@ def _run_simv(simv: Path, commands: list[tuple], plusargs: list[str], what: str,
 
 def run_timing(cfg: Config, simv: Path, commands: list[tuple], period_ps: int, *,
                saif: SaifWindow | None = None, max_x_edges: int = 0,
-               edge_timeout: int | None = None, vcd: Path | None = None) -> SimResult:
-    """One run of the SDF-annotated build at clock period ``period_ps``."""
+               edge_timeout: int | None = None, vcd: Path | None = None,
+               timeout: float = rtlsim.RUN_TIMEOUT) -> SimResult:
+    """One run of the SDF-annotated build at clock period ``period_ps``
+    (``timeout``: wall-clock limit in seconds)."""
     plusargs = timing_plusargs(period_ps, saif=saif, max_x_edges=max_x_edges,
                                edge_timeout=edge_timeout, vcd=vcd)
     return _run_simv(simv, commands, plusargs, f"sdf-{cfg.name}-{period_ps}",
-                     [saif.path] if saif is not None else [])
+                     [saif.path] if saif is not None else [], timeout=timeout)
 
 
 def run_harness_gls(cfg: Config, netlist: Path, commands: list[tuple],
