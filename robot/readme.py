@@ -504,6 +504,24 @@ def readme(out: Path, metrics: dict) -> str:
             f"{faults[0]['duration_s']:g} s, so the checks above would catch a loop that does not close "
             "through the core.")
         add("")
+        fm = [f["measured"] for f in faults]
+        if all("phase_codes_distinct" in m for m in fm):
+            codes = sorted({c for m in fm for c in m["phase_code_range"]})
+            most_codes = max(m["phase_codes_distinct"] for m in fm)
+            fwd_busy = max(m["ticks_nonzero_forward_input"] for m in fm)
+            inv_busy = max(m["ticks_nonzero_inverse_input"] for m in fm)
+            ticks = max(m["ticks"] for m in fm)
+            phase = (f"phase code {codes[0]} only" if most_codes == 1 and len(codes) == 1 else
+                     f"at most {most_codes} distinct phase codes ({codes[0]} to {codes[-1]})")
+            fwd_text = ("the forward input is zero in every tick" if fwd_busy == 0 else
+                        f"the forward input is nonzero in at most {fwd_busy:,} of {ticks:,} ticks")
+            add(f"A fault run exercises little of its core, because the link "
+                + ("does not move" if peak == 0 else "hardly moves")
+                + f": its transactions carry {phase}, {fwd_text}, and the inverse input is nonzero in at "
+                f"most {inv_busy:,} of {ticks:,} ticks (`metrics.md`). Each fault run shows that its loop "
+                "does not close without the voltages the core returns; it is not a check of the core's "
+                "arithmetic over its phase range, which the nominal runs above are.")
+            add("")
 
     # ---- revisions ------------------------------------------------------------
     add("### Revisions of the inputs")

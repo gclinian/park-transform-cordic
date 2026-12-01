@@ -167,6 +167,15 @@ def test_open_loop_difference_counts_lsb_against_park_int(short_runs):
     assert peaks["inv"] == max(abs(int(v)) for c in ("inv_x_code", "inv_y_code") for v in trace[c])
 
 
+def test_what_a_run_exercises(short_runs):
+    trace = short_runs["rfold14"]
+    seen = report._exercised(trace)
+    assert seen["phase_codes_distinct"] == len(set(trace["theta_code"].tolist())) > 1
+    assert seen["ticks_nonzero_forward_input"] == sum(
+        1 for x, y in zip(trace["fwd_x_code"], trace["fwd_y_code"]) if x or y)
+    assert seen["ticks"] == len(trace)
+
+
 def test_closed_loop_difference(short_runs):
     a = short_runs["fold14"]
     same = compare.closed_loop_difference(a, short_runs["pipe14"])
@@ -449,6 +458,11 @@ def test_report_tables_and_record(recorded):
     assert [f["config"] for f in record["fault_runs"]] == ["fold14", "rfold14"]
     assert all(f["passed"] for f in metrics["fault_injection_runs"])
     assert metrics["fault_injection"]["config"] == "fold14"    # params fault_config is not among them
+    # The link never moves under the fault: one phase code, no forward input.
+    for fault in metrics["fault_injection_runs"]:
+        m = fault["measured"]
+        assert m["phase_codes_distinct"] == 1 and m["phase_code_range"] == [0, 0]
+        assert m["ticks_nonzero_forward_input"] == 0 and m["ticks"] == 12000
     cores = report.read_csv_rows(recorded / "cores.csv")
     assert [c["config"] for c in cores] == ["fold14", "rfold14"]
     assert [c["cycles_per_tick_max"] for c in cores] == ["36", "32"]
@@ -460,6 +474,7 @@ def test_report_tables_and_record(recorded):
     assert all(int(c["fwd_input_peak_code"]) > 0 and int(c["inv_input_peak_code"]) > 0 for c in cores)
     readme = (recorded / "README.md").read_text()
     assert "% of the signed 16-bit range" in readme and "per transaction of this trajectory" in readme
+    assert "carry phase code 0 only" in readme and "not a check of the core's arithmetic" in readme
     for c in cores:
         assert f"| `{c['config']}` | {c['family']} |" in readme
     assert metrics["synthesis_inputs"]["files_sha256"]

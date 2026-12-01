@@ -40,6 +40,7 @@ import math
 import sys
 from pathlib import Path
 
+import numpy as np
 from parkfx import Config
 
 from . import checks, compare, synth_inputs
@@ -170,6 +171,18 @@ def run_metrics(params: RobotParams, trace: Trace, entry: dict, integrity: dict,
     return record
 
 
+def _exercised(trace: Trace) -> dict:
+    """Which inputs a run's transactions carried: distinct phase codes and
+    their range, and the ticks with a nonzero input pair per direction."""
+    theta = trace["theta_code"]
+    nonzero = {d: int(np.count_nonzero((trace[f"{d}_x_code"] != 0) | (trace[f"{d}_y_code"] != 0)))
+               for d in ("fwd", "inv")}
+    return {"phase_codes_distinct": int(np.unique(theta).size),
+            "phase_code_range": [int(theta.min()), int(theta.max())],
+            "ticks_nonzero_forward_input": nonzero["fwd"],
+            "ticks_nonzero_inverse_input": nonzero["inv"], "ticks": len(trace)}
+
+
 def fault_metrics(params: RobotParams, trace: Trace, entry: dict, integrity: dict) -> dict:
     follows = checks.check_follows_command(params, trace)
     transactions = checks.check_transactions(trace)
@@ -188,6 +201,8 @@ def fault_metrics(params: RobotParams, trace: Trace, entry: dict, integrity: dic
             "final_angle_deg": math.degrees(float(trace["theta_rad"][-1])),
             "current_limit_active_ticks": int(trace["iq_ref_limited"].sum()),
             "voltage_limit_active_ticks": int(trace["v_limited"].sum()),
+            # What the run exercises of the core: the link does not move.
+            **_exercised(trace),
         },
         "criterion": follows,
         "two_transactions_per_tick": transactions,
@@ -639,14 +654,19 @@ def metrics_markdown(metrics: dict, tuning: dict) -> str:
 
     out += ["", "## Fault injection (returned stationary voltages forced to zero)", "",
             "| Run | Duration (s) | Max angle (deg) | Lift window max err. (deg) | Lift completed "
-            "| Two transactions per tick | Transactions replay on the model | Expected outcome met |",
-            "|---|---|---|---|---|---|---|---|"]
+            "| Two transactions per tick | Transactions replay on the model | Expected outcome met "
+            "| Phase codes used | Ticks with nonzero forward input | Ticks with nonzero inverse input |",
+            "|---|---|---|---|---|---|---|---|---|---|---|"]
     for fault in metrics["fault_injection_runs"]:
         fm = fault["measured"]
+        low, high = fm["phase_code_range"]
+        codes = f"{fm['phase_codes_distinct']} ({low}" + ("" if low == high else f" to {high}") + ")"
         out.append(f"| {fault['run']} | {fault['duration_s']} | {_fmt(fm['max_angle_deg'])} "
                    f"| {_fmt(fm['lift_window_max_error_deg'])} | {'yes' if fault['lift_completed'] else 'no'} "
                    f"| {_check_cell(fault['two_transactions_per_tick'])} "
-                   f"| {_check_cell(fault['transactions_replay_on_model'])} | {_fmt(fault['passed'])} |")
+                   f"| {_check_cell(fault['transactions_replay_on_model'])} | {_fmt(fault['passed'])} "
+                   f"| {codes} | {fm['ticks_nonzero_forward_input']} of {fm['ticks']} "
+                   f"| {fm['ticks_nonzero_inverse_input']} of {fm['ticks']} |")
 
     conv = metrics["convergence"]
     out += ["", "## RK4 step-halving (float loop, measured)", "",
