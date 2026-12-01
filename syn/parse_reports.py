@@ -43,12 +43,13 @@ BUILD_DIR = REPO_ROOT / "build" / "syn"
 RESULTS_DIR = REPO_ROOT / "results" / "synth"
 MANIFEST = REPO_ROOT / "params" / "manifest.json"
 
-CAMPAIGNS = ("sweep", "common", "extension", "hold", "inputs", "netlists")
+CAMPAIGNS = ("sweep", "common", "extension", "hold", "inputs", "xinit", "netlists")
 # Path classes of the timing split (dc_synth.tcl timing_<class>.rpt); their
 # worst slacks together give the worst slack of the design.
 PATH_CLASSES = ("reg2reg", "in2reg", "reg2out", "in2out")
 # Cones of dc_synth.tcl's cones.rpt and the summary column of each.
-CONES = {"dp_products": "area_dp_products_um2", "dp_sums": "area_dp_sums_um2",
+CONES = {"dp_products": "area_dp_products_um2", "dp_products_fanin": "area_dp_products_fanin_um2",
+         "dp_sums": "area_dp_sums_um2",
          "in_xy": "area_in_xy_um2", "in_theta": "area_in_theta_um2",
          "rotation": "area_rotation_um2", "post": "area_post_um2"}
 # The register after the rotation of the folded cores, which HOLD_COEF holds
@@ -456,6 +457,82 @@ def parse_constraints(path: Path) -> dict[str, dict]:
     return out
 
 
+# Pipeline stage of a timing endpoint (a register data pin or an output port),
+# by the register names of the RTL (docs/DESIGN.md sections 3, 9): which stage
+# a failing path ends in.  First match wins.
+STAGES = (
+    ("mult", r"^u_dp/p_\w+_reg", "multiplier stage (u_dp product registers, D1)"),
+    ("dp_sum", r"^u_dp/", "datapath sum stage and control (u_dp u, v, out_valid, mode, valid)"),
+    ("lut_rom", r"^g_lut_u_trig/\w+_l1_reg", "LUT first stage (theta to ROM read, L1 registers)"),
+    ("coef", r"u_trig/out_\w+_reg", "engine coefficient register (L2 / post-rotation)"),
+    ("rotation", r"u_trig/rot\w*_reg", "engine rotation registers"),
+    ("engine_ctrl", r"u_trig/", "engine counter, tag and valid registers"),
+    ("rot_rotation", r"u_rot/rot\w*_reg", "rotator rotation registers"),
+    ("rot_out", r"u_rot/(u|v|out_valid)_reg", "rotator output register"),
+    ("rot_ctrl", r"u_rot/", "rotator counter and valid registers"),
+    ("output", r"^[^/]+$", "output port"),
+)
+STAGE_LABEL = {key: label for key, _, label in STAGES}
+# Slack differences smaller than this are treated as ties when the limiting
+# stage or path class of a run is named: half the 10 ps grid of the refined
+# ladder (run_synth.REFINE_GRID_PS), so a tie is a difference that a ladder
+# step could not resolve.
+TIE_NS = 0.005
+# A violation that report_timing prints as 0.000 (below its 1 ps resolution).
+SUB_PS_VIOLATION = -0.0004
+
+
+def endpoint_stage(endpoint: str) -> str:
+    """Stage key (STAGES) of a timing endpoint, given as a pin 'inst/reg/D' or a port."""
+    name = re.sub(r"/[A-Z]\w*$", "", endpoint) if "/" in endpoint else endpoint
+    for key, pattern, _ in STAGES:
+        if re.search(pattern, name):
+            return key
+    raise ValueError(f"no pipeline stage for timing endpoint {endpoint}")
+
+
+def parse_setup_violators(path: Path) -> list[tuple[str, float]]:
+    """Every setup-violating endpoint of report_constraint -all_violators with
+    its slack in ns (the max_delay/setup section; empty when timing is met).
+    A violation smaller than the report's resolution prints as 0.000; it is
+    kept as SUB_PS_VIOLATION, which prints as -0.000."""
+    out = []
+    section = None
+    for line in read(path).splitlines():
+        head = re.match(r"   ([a-z][a-z_/]*)(?:\s+\(.*\))?\s*$", line)
+        if head:
+            section = head.group(1)
+            continue
+        if section == "max_delay/setup" and "(VIOLATED" in line:
+            endpoint = line.split()[0]
+            slack = float(re.findall(r"-?\d+\.\d+", line.split("(VIOLATED")[0])[-1])
+            out.append((endpoint, slack if slack < 0 else SUB_PS_VIOLATION))
+    return out
+
+
+def stage_slacks(violators: list[tuple[str, float]]) -> dict[str, float]:
+    """Worst violating slack per stage key, worst first."""
+    worst: dict[str, float] = {}
+    for endpoint, slack in violators:
+        key = endpoint_stage(endpoint)
+        worst[key] = min(worst.get(key, 0.0), slack)
+    return dict(sorted(worst.items(), key=lambda kv: kv[1]))
+
+
+def stages_text(slacks: dict[str, float]) -> str:
+    """'mult:-0.019 lut_rom:-0.015': failing stages with their worst slack, worst first."""
+    return " ".join(f"{k}:{v:.3f}" for k, v in slacks.items())
+
+
+def tied_worst(slacks: dict[str, float], tie: float = TIE_NS) -> list[str]:
+    """Keys whose (negative) slack lies within ``tie`` of the worst one."""
+    failing = {k: v for k, v in slacks.items() if v < 0}
+    if not failing:
+        return []
+    worst = min(failing.values())
+    return [k for k, v in sorted(failing.items(), key=lambda kv: kv[1]) if v - worst < tie - 1e-9]
+
+
 def parse_reference(path: Path) -> list[dict]:
     rows = []
     for line in read(path).splitlines():
@@ -538,6 +615,7 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
     refs = parse_reference(rpt / "reference_flat.rpt")
     log = parse_dc_log(run_dir / "dc.log")
     viol = parse_constraints(rpt / "constraints.rpt")
+    setup_viol = parse_setup_violators(rpt / "constraints.rpt")
     design = parse_design(rpt / "design.rpt")
     runner = json.loads(read(run_dir / "runner.json")) if (run_dir / "runner.json").exists() else {}
     # Reports added with the extensions; a run of an earlier script lacks them.
@@ -575,6 +653,7 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
     drc_nets = {k: v["objects"] for k, v in viol.items() if k in DRC_TYPES}
     drc_union = set().union(*drc_nets.values())
     assert len(drc_union) == qor["drc_nets"], "violating nets differ from report_qor"
+    assert bool(setup_viol) == (not timing["met"]), "setup violators disagree with the worst path"
     for kind in ("max_transition", "max_capacitance"):
         assert len(drc_nets.get(kind, ())) == qor[f"drc_{kind}_nets"], f"{kind} nets differ from report_qor"
 
@@ -660,6 +739,8 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
         "constrain_inputs": info.get("constrain_inputs", "1"),
         "timing_stage": timing_stage(info, design["interconnect"]),
         "limiting_class": limiting_class(split),
+        "failing_endpoints": len(setup_viol),
+        "failing_stages": stages_text(stage_slacks(setup_viol)),
         **{f"{kind}_{field}": value for kind in PATH_CLASSES[2:]
            for field, value in (("worst_slack_ns", slack_text(split[kind]) if split[kind] else ""),)},
         **{f"{kind}_{field}": value for kind in PATH_CLASSES[:2] for field, value in (
@@ -695,6 +776,7 @@ def summarize_run(run_dir: Path, campaign: str, manifest: dict) -> dict:
         "_run_dir": run_dir,
         "_cfg": cfg,
         "_split": split,
+        "_stage_slacks": stage_slacks(setup_viol),
         "_registers": regs,
         "_elaborated": elab_regs,
         "_removed_names": log["removed_names"],
@@ -856,9 +938,30 @@ def achieved_clock(sweep_rows: list[dict], manifest: dict,
             "crit_arrival_at_achieved_ns": best["crit_path_arrival_ns"] if best else "",
             "crit_arrival_at_first_fail_ns": fail["crit_path_arrival_ns"] if fail else "",
             "reg2reg_arrival_at_first_fail_ns": fail["reg2reg_arrival_ns"] if fail else "",
-            "limiting_class_at_first_fail": fail["limiting_class"] if fail else "",
+            # What fails one ladder step below the achieved period: at the
+            # achieved period DC leaves many paths at exactly zero slack, so
+            # the worst path reported there names one of them at 1 ps
+            # resolution; the paths that fail at the first failing period
+            # show which stage and path class give way first.  Stages and
+            # classes whose worst slacks lie within TIE_NS of the worst are
+            # named together ("mult=lut_rom", "reg2reg=in2reg").
+            "limiting_class_at_first_fail": "=".join(first_fail_classes(fail)) if fail else "",
+            "reg2reg_slack_at_first_fail_ns": fail["reg2reg_worst_slack_ns"] if fail else "",
+            "in2reg_slack_at_first_fail_ns": fail["in2reg_worst_slack_ns"] if fail else "",
+            "limiting_stage_at_first_fail": "=".join(tied_worst(fail["_stage_slacks"])) if fail else "",
+            "failing_stages_at_first_fail": fail["failing_stages"] if fail else "",
+            "failing_endpoints_at_first_fail": fail["failing_endpoints"] if fail else "",
         })
     return out
+
+
+def first_fail_classes(row: dict) -> list[str]:
+    """Path classes of a failing run whose worst slack is negative and within
+    TIE_NS of the worst class slack, in PATH_CLASSES order."""
+    slacks = {k: v["slack_ns"] if v["met"] else min(v["slack_ns"], SUB_PS_VIOLATION)
+              for k, v in row["_split"].items() if v}
+    tied = set(tied_worst(slacks))
+    return [k for k in PATH_CLASSES if k in tied]
 
 
 def cell_type_rows(common_rows: list[dict]) -> list[dict]:
@@ -948,6 +1051,44 @@ def netlist_rows(runs: dict[str, list[dict]]) -> list[dict]:
                     "worst_slack_ns": r["worst_slack_ns"], "area_total_cell_um2": r["area_total_cell_um2"],
                     "ff_count": r["ff_count"], "netlist_sha256": r["netlist_sha256"],
                     "gls_directory": f"build/syn/gls/{r['config']}/"})
+    return out
+
+
+def xinit_rows(scrub) -> list[dict]:
+    """syn/check_xinit.py's gate-level runs of the xinit netlists (build/syn/xinit/
+    xinit_check.json): one row per netlist and start value of the flip-flops."""
+    path = BUILD_DIR / "xinit" / "xinit_check.json"
+    if not path.exists():
+        return []
+    rec = json.loads(read(path))
+    current = None
+    snapshot = BUILD_DIR / "xinit" / "rtl_snapshot" / "hashes.json"
+    out = []
+    for net in rec["netlists"]:
+        run_dir = BUILD_DIR / "xinit" / f"{net['config']}_{net['period_ps']}ps"
+        same_netlist = (run_dir / "park_core.v").exists() and netlist_sha256(run_dir / "park_core.v") == net["netlist_sha256"]
+        if current is None:
+            import run_synth  # noqa: E402
+            current = run_synth.current_rtl_hashes(REPO_ROOT)
+        for run in net["runs"]:
+            out.append({
+                "config": net["config"], "campaign": net["campaign"],
+                "period_constraint_ns": f"{net['period_ps'] / 1000:.3f}",
+                "simulator": rec["simulator"], "start": run["start"],
+                "compile_option": run["compile_option"], "run_option": run["run_option"],
+                "outcome": run["outcome"],
+                "transactions": run.get("transactions", ""), "mismatches": run.get("mismatches", ""),
+                "batch_outputs": run.get("batch_outputs", ""),
+                "batch_outputs_unknown": run.get("batch_outputs_unknown", ""),
+                "latency_cycles": " ".join(map(str, run.get("latency_cycles", []))),
+                "ii_cycles": " ".join(map(str, run.get("ii_cycles", []))),
+                "contract_latency_cycles": run.get("contract_latency_cycles", ""),
+                "contract_ii_cycles": run.get("contract_ii_cycles", ""),
+                "detail": scrub(run.get("detail", "")),
+                "netlist_sha256": net["netlist_sha256"],
+                "netlist_is_the_campaigns": "yes" if same_netlist else "no",
+                "rtl_is_current": "yes" if net["rtl_sha256"] == current else "no",
+            })
     return out
 
 
@@ -1080,7 +1221,9 @@ def flow_record(rows: list[dict], scrub) -> str:
         "",
         "Campaign commands (from the repository root, after `source env.sh`; the job limit is the one",
         "recorded in campaigns.csv; `make synth` runs exactly these):",
-        f"  python syn/run_synth.py sweep common hold inputs extension netlists --jobs {max(jobs.values() or [8])}",
+        f"  python syn/run_synth.py sweep common hold inputs extension xinit --jobs {max(jobs.values() or [8])}",
+        f"  python syn/run_synth.py netlists --jobs {max(jobs.values() or [8])}",
+        "  python syn/check_xinit.py      (VCS: the xinit netlists from unknown and from defined register values)",
         "  python syn/parse_reports.py",
         "  python syn/check_synth.py",
         "  python syn/analyse_synth.py",
@@ -1125,7 +1268,7 @@ def main() -> None:
     order = config_order(manifest)
     runs = collect_runs(manifest)
     all_rows = []
-    for campaign in ("common", "common-attempt", "sweep", "extension", "hold", "inputs", "netlists"):
+    for campaign in ("common", "common-attempt", "sweep", "extension", "hold", "inputs", "xinit", "netlists"):
         all_rows += sorted(runs[campaign], key=lambda r: (order[r["config"]], constraint_ns(r)))
     if not all_rows:
         sys.exit("no finished runs under build/syn/ (run syn/run_synth.py first)")
@@ -1158,6 +1301,7 @@ def main() -> None:
     csv_out("flow_sources.csv", flow_source_rows())
     csv_out("netlists.csv", netlist_rows(runs))
     csv_out("campaigns.csv", campaign_rows())
+    csv_out("xinit_check.csv", xinit_rows(scrub))
     (RESULTS_DIR / "flow_record.txt").write_text(flow_record(all_rows, scrub))
     outputs.append(RESULTS_DIR / "flow_record.txt")
     assert_clean(outputs)
