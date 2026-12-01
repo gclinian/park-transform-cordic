@@ -12,7 +12,10 @@ it coincides with.  Text is always ink, never a series colour.
     render_summary    six time-series panels: angle, tracking error, deviations
                       from the float run, i_q, v_q
     render_cores      the five-core comparison: tracking error, deviation from
-                      the float run, cycles per tick, differences between cores
+                      the float run, cycles per tick, time per tick at each
+                      core's achieved clock and cell area (both from
+                      results/synth, as the report read it), differences
+                      between cores
     render_animation  the arm beside its i_q trace, 1200 px wide, with a caption
                       that names the core and where its transforms came from
 """
@@ -26,6 +29,7 @@ import numpy as np
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 from matplotlib.patches import Polygon
+from matplotlib.ticker import FuncFormatter
 from parkfx import Config
 from PIL import Image
 
@@ -351,19 +355,32 @@ def _bar_panel(ax, names: list[str], values: list[float], colors: dict[str, str]
     ax.set_xlabel(xlabel, fontsize=9.5, color=INK_SECONDARY)
 
 
+def _unavailable(ax, title: str, reason: str) -> None:
+    """An empty panel that says why its numbers are missing."""
+    _style_axes(ax, title, "")
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.grid(False)
+    ax.text(0.02, 0.5, "not available:\n" + reason, transform=ax.transAxes, va="center", ha="left",
+            fontsize=9.5, color=INK_SECONDARY, wrap=True)
+
+
 def render_cores(path: Path, cores: list[dict], pairs: list[dict], reference: dict,
                  budget_note: str) -> None:
-    """Four panels comparing the cores of one demo run.
+    """Six panels comparing the cores of one demo run.
 
     ``cores``: per core ``config``, ``tracking_peak_deg``, ``tracking_rmse_deg``,
     ``dev_float_theta_peak_deg``, ``forward_latency_cycles``,
-    ``inverse_latency_cycles``; ``pairs``: ``config_a``, ``config_b``,
+    ``inverse_latency_cycles`` and, optional (None or absent when results/synth
+    gave none), ``transform_ns_per_tick_achieved``, ``clock_achieved_period_ns``,
+    ``area_um2``, ``area_period_ns`` with ``clock_achieved_note`` and
+    ``area_note`` saying why; ``pairs``: ``config_a``, ``config_b``,
     ``theta_peak_diff_deg``, ``closed_loop_values_identical``; ``reference``:
     the float run's ``tracking_peak_deg`` and ``tracking_rmse_deg``."""
     names = [c["config"] for c in cores]
     colors = series_colors(names)
-    fig = Figure(figsize=(12, 8.4), dpi=120, facecolor="white")
-    (ax_trk, ax_dev), (ax_cyc, ax_pair) = fig.subplots(2, 2)
+    fig = Figure(figsize=(12, 12.4), dpi=120, facecolor="white")
+    (ax_trk, ax_dev), (ax_cyc, ax_time), (ax_area, ax_pair) = fig.subplots(3, 2)
 
     _bar_panel(ax_trk, names, [c["tracking_peak_deg"] for c in cores], colors,
                [f"peak {c['tracking_peak_deg']:.4f}, RMS {c['tracking_rmse_deg']:.4f} deg" for c in cores],
@@ -385,6 +402,34 @@ def render_cores(path: Path, cores: list[dict], pairs: list[dict], reference: di
                "forward latency + inverse latency (cycles)")
     ax_cyc.text(0.0, -0.30, budget_note, transform=ax_cyc.transAxes, fontsize=9, color=INK_SECONDARY,
                 va="top")
+
+    time_title = "Time per control tick at each core's achieved clock\n(cycles x period, post-synthesis)"
+    if all(c.get("transform_ns_per_tick_achieved") for c in cores):
+        times = [c["transform_ns_per_tick_achieved"] for c in cores]
+        _bar_panel(ax_time, names, times, colors,
+                   [f"{t:.1f} ns = {n} x {c['clock_achieved_period_ns']:.3f} ns"
+                    for t, n, c in zip(times, total, cores)],
+                   time_title, "forward + inverse transform (ns)")
+        by_input = [c["config"] for c in cores
+                    if (c.get("clock_limiting_class_at_first_fail") or "").split("=")[0] == "in2reg"]
+        if by_input:
+            ax_time.text(0.0, -0.30, f"{', '.join(by_input)}: the path failing first one step below\n"
+                         "the achieved period starts at an input pin\n(results/synth/critical_paths.csv).",
+                         transform=ax_time.transAxes, fontsize=9, color=INK_SECONDARY, va="top")
+    else:
+        missing = next(c for c in cores if not c.get("transform_ns_per_tick_achieved"))
+        _unavailable(ax_time, time_title, str(missing.get("clock_achieved_note", "no achieved clock")))
+
+    area_title = "Cell area, post-synthesis"
+    if all(c.get("area_um2") for c in cores):
+        areas = [c["area_um2"] for c in cores]
+        _bar_panel(ax_area, names, areas, colors, [f"{a:,.0f} µm²" for a in areas],
+                   f"{area_title} at the common clock ({cores[0]['area_period_ns']} ns)",
+                   "cell area (µm²)")
+        ax_area.xaxis.set_major_formatter(FuncFormatter(lambda v, _pos: f"{v:,.0f}"))
+    else:
+        missing = next(c for c in cores if not c.get("area_um2"))
+        _unavailable(ax_area, area_title, str(missing.get("area_note", "no area")))
 
     n = len(names)
     grid = np.full((n, n), np.nan)
@@ -417,7 +462,7 @@ def render_cores(path: Path, cores: list[dict], pairs: list[dict], reference: di
     ax_pair.set_title("Joint angle between cores, peak difference\n"
                       "(microdegree; same = bit-identical values)", loc="left", fontsize=10, color=INK)
 
-    fig.suptitle(f"Robot joint, {n} Park cores in the closed loop: tracking, deviation and cycles",
+    fig.suptitle(f"Robot joint, {n} Park cores in the closed loop: tracking, deviation, cycles and cost",
                  x=0.01, ha="left", fontsize=13, color=INK)
-    fig.tight_layout(rect=(0, 0.02, 1, 0.95), h_pad=3.0)
+    fig.tight_layout(rect=(0, 0.02, 1, 0.965), h_pad=3.0)
     FigureCanvasAgg(fig).print_png(str(path), metadata=PNG_METADATA)

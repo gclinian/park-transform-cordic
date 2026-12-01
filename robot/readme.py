@@ -32,6 +32,22 @@ def _ma(text: str) -> str:
     return "n/a" if text == "" else f"{1e3 * float(text):.3g}"
 
 
+def _period(text: str) -> str:
+    """A period or slack in ns as synthesis writes it (three decimals, sign kept)."""
+    return "n/a" if text in ("", None) else f"{float(text):.3f}"
+
+
+def _ns(text: str) -> str:
+    """A time in ns without trailing zeros: cycles times a period is exact to 1 ps."""
+    if text in ("", None):
+        return "n/a"
+    return f"{float(text):.3f}".rstrip("0").rstrip(".")
+
+
+def _area(text: str) -> str:
+    return "n/a" if text in ("", None) else f"{float(text):,.2f}"
+
+
 def _names(items: list[str]) -> str:
     if len(items) <= 1:
         return "".join(items)
@@ -70,6 +86,12 @@ def readme(out: Path, metrics: dict) -> str:
     tick_us = 1e6 / params_note["sample_rate_hz"]
     sim = metrics["provenance"]["versions"].get("simulator", "the simulator")
     names = [c["config"] for c in cores]
+    synth = metrics["synthesis_inputs"]
+    thresholds = synth.get("variation_thresholds_pct") or {}
+    period_pct, area_pct = thresholds.get("period_pct"), thresholds.get("area_pct")
+    agreement = synth.get("agreement_with_synthesis_tables") or {}
+    agree_all = bool(agreement) and all(a["passed"] for a in agreement.values())
+    stage = synth.get("timing_stage")
     lines: list[str] = []
     add = lines.append
 
@@ -232,26 +254,27 @@ def readme(out: Path, metrics: dict) -> str:
     add("### Cycles per tick and the architecture trade-off (`cores.csv`)")
     add("")
     add("| Core | Latency (cycles) | II (cycles) | Cycles per tick | Tick span (cycles) | Time per tick at "
-        "100 MHz, assumed (ns) | Achieved clock, post-synthesis (MHz) | Time per tick at it (ns) "
-        "| Share of the tick at it (%) | Cell area, post-synthesis (µm²) |")
-    add("|---|---|---|---|---|---|---|---|---|---|")
+        "100 MHz, assumed (ns) | Achieved clock, post-synthesis (MHz) | Achieved period (ns) "
+        "| Time per tick at it (ns) | Share of the tick at it (%) | Cell area, post-synthesis (µm²) |")
+    add("|---|---|---|---|---|---|---|---|---|---|---|")
     for c in cores:
         add(f"| `{c['config']}` | {c['latency_contract']} | {c['ii_contract']} | {c['cycles_per_tick_max']} "
             f"| {c['tick_span_cycles']} | {_f(c['transform_ns_per_tick_assumed'])} "
-            f"| {_f(c['clock_achieved_mhz'])} | {_f(c['transform_ns_per_tick_achieved'])} "
-            f"| {_f(c['budget_share_pct_achieved'], 3)} | {_f(c['area_um2'], 6)} |")
+            f"| {_f(c['clock_achieved_mhz'])} | {_period(c['clock_achieved_period_ns'])} "
+            f"| {_ns(c['transform_ns_per_tick_achieved'])} "
+            f"| {_f(c['budget_share_pct_achieved'], 3)} | {_area(c['area_um2'])} |")
     add("")
     add(f"Latency and II are the contract values (docs/DESIGN.md 9.3); the cycles per tick were "
         f"{'measured in the RTL simulation' if rtl else 'synthesised by the integer model from the contract latency'} "
         "and equal twice the latency for every core. The achieved clock is the highest clock of the "
-        "synthesis summary at which the core met timing (post-synthesis static timing, slow corner, "
-        "before placement; `results/synth`), and the cell area is the post-synthesis area at the common "
-        "clock period of the synthesis results (`results/synth/campaigns.csv`); both are read when the "
-        "report runs and used only from synthesis runs of the RTL simulated here.")
-    if any(c["family"] == "rotator" and c["clock_achieved_mhz"] for c in cores):
-        add(" A rotator's achieved clock includes the path from the input pins through its pre-scaling "
-            "multiplier to the first register, which the other cores do not have (docs/DESIGN.md 9.2); "
-            "`results/synth` gives the register-to-register and input-to-register timing separately.")
+        "synthesis summary at which the core met timing, and the time per tick at it is cycles per tick "
+        "times that period. The cell area is the post-synthesis area at the common clock period of the "
+        "synthesis results (`results/synth/campaigns.csv`). Both are read from `results/synth` when the "
+        "report runs and used only from synthesis runs of the RTL simulated here; their stage is "
+        + (f"{stage}." if stage else "post-synthesis static timing, before placement.")
+        + (" The achieved period and area equal those of the synthesis track's own tables "
+           "(`results/synth/achieved_clock*.csv`, `area_common.csv`) for every core "
+           "(`metrics.md`)." if agree_all else ""))
     add("")
     gaps: dict[str, list[str]] = {}
     for c in cores:
@@ -259,14 +282,84 @@ def readme(out: Path, metrics: dict) -> str:
             gaps.setdefault(f"achieved clock: {c['clock_achieved_note']}", []).append(c["config"])
         if c["area_um2"] == "":
             gaps.setdefault(f"area: {c['area_note']}", []).append(c["config"])
+        if c["clock_achieved_mhz"] != "" and c["clock_limiting_class_at_first_fail"] == "":
+            gaps.setdefault(f"what limits the clock: {c['clock_limit_note']}", []).append(c["config"])
+    if any(c["synthesis_tables_agree"] == "no" for c in cores):
+        gaps.setdefault("the achieved period or area found here DIFFERS from the synthesis track's tables "
+                        "(`metrics.md`)", []).extend(
+            c["config"] for c in cores if c["synthesis_tables_agree"] == "no")
     if gaps:
         add("Not available, with the reason the report found:")
         add("")
         for reason, configs in gaps.items():
             add(f"- {_names([f'`{n}`' for n in configs])}: {reason}.")
         add("")
+
+    limited = [c for c in cores if c["clock_limiting_class_at_first_fail"]]
+    if limited:
+        add("What sets each achieved clock, as the synthesis track measured it one step below the achieved "
+            "period on its ladder of trial periods (`results/synth/critical_paths.csv`, "
+            "`achieved_clock*.csv`, `inputs_ablation.csv`). *reg2reg*: a path from one register to the "
+            "next; *in2reg*: a path from an input pin to the first register; `a=b`: both fail within the "
+            "synthesis track's tie margin; *bracket*: how much shorter the first failing period is, i.e. "
+            "the resolution of the achieved period. A slack written -0.000 is a violation smaller than "
+            "0.5 ps.")
+        add("")
+        add("| Core | Achieved period (ns) | First failing period (ns) | Bracket (%) | Fails first: path class "
+            "| Fails first: stage | Worst reg2reg slack there (ns) | Worst in2reg slack there (ns) "
+            "| Achieved period with input paths untimed (ns) |")
+        add("|---|---|---|---|---|---|---|---|---|")
+        for c in limited:
+            add(f"| `{c['config']}` | {_period(c['clock_achieved_period_ns'])} "
+                f"| {_period(c['clock_first_fail_below_ns'])} | {_f(c['clock_bracket_pct'], 2)} "
+                f"| {c['clock_limiting_class_at_first_fail']} | {c['clock_limiting_stage_at_first_fail']} "
+                f"| {_period(c['reg2reg_slack_at_first_fail_ns'])} "
+                f"| {_period(c['in2reg_slack_at_first_fail_ns'])} "
+                f"| {_period(c['clock_period_inputs_untimed_ns']) if c['clock_period_inputs_untimed_ns'] else 'not run'} |")
+        add("")
+        by_class: dict[str, list[str]] = {}
+        for c in limited:
+            by_class.setdefault(c["clock_limiting_class_at_first_fail"], []).append(f"`{c['config']}`")
+        text = ("The path class that fails first is "
+                + "; ".join(f"{cls} for {_names(n)}" for cls, n in by_class.items()) + ".")
+        inputs_first = [c for c in limited if c["family"] == "rotator"
+                        and c["clock_limiting_class_at_first_fail"].split("=")[0] == "in2reg"]
+        tied = [c for c in limited if c["family"] != "rotator"
+                and "in2reg" in c["clock_limiting_class_at_first_fail"].split("=")]
+        if inputs_first:
+            untimed = [c for c in inputs_first if c["clock_period_inputs_untimed_ns"]]
+            add(text + f" For {_names([f'`{c['config']}`' for c in inputs_first])} the input path crosses "
+                "the pre stage in front of the first rotation register: the constant multiplication by X0, "
+                "its rounding and the quarter-turn selection (docs/DESIGN.md 9.2), which the cores with the "
+                "multiplier datapath do not have"
+                + (f" (in {_names([f'`{c['config']}`' for c in tied])} an input path ties with a register "
+                   "path)" if tied else "")
+                + (". With every input path declared false the synthesis track closes "
+                   + _names([f"`{c['config']}` at {_period(c['clock_period_inputs_untimed_ns'])} ns"
+                             for c in untimed])
+                   + " (`results/synth/inputs_ablation.csv`). That is another constraint set: it shows how "
+                   "much of the rotators' period the input path takes, not a clock this design meets with "
+                   "its inputs timed" if untimed else "") + ".")
+        else:
+            add(text)
+        add("")
+
     fold = next((c for c in cores if c["arch"] == "fold"), None)
     pipe = next((c for c in cores if c["arch"] == "pipe"), None)
+    rf = next((c for c in cores if c["arch"] == "rfold"), None)
+    rp = next((c for c in cores if c["arch"] == "rpipe"), None)
+
+    def area_text(a: dict, b: dict) -> str:
+        """'x µm² against y µm² (ratio; beyond / within the area variation)'."""
+        x, y = float(a["area_um2"]), float(b["area_um2"])
+        change = 100.0 * (x - y) / y
+        within = area_pct is not None and abs(change) < area_pct
+        return (f"{x:,.0f} µm² against {y:,.0f} µm² for `{b['config']}` ({change:+.1f} %"
+                + ("" if area_pct is None else
+                   f"; {'within' if within else 'beyond'} the {area_pct:g} % area variation of "
+                   "`results/synth/variation.csv`")
+                + f"; post-synthesis, {a['area_period_ns']} ns)")
+
     if fold and pipe:
         sentence = (f"In this loop each tick is two dependent transactions (the inverse transform needs the "
                     "forward result through the controller), so only latency counts and the initiation "
@@ -274,9 +367,7 @@ def readme(out: Path, metrics: dict) -> str:
                     f"`{fold['config']}` (II {fold['ii_contract']}) both take {pipe['cycles_per_tick_max']} "
                     "cycles per tick")
         if pipe["area_um2"] and fold["area_um2"]:
-            a_p, a_f = float(pipe["area_um2"]), float(fold["area_um2"])
-            sentence += (f", while the pipelined engine costs {a_p:,.0f} µm² against {a_f:,.0f} µm² "
-                         f"({a_p / a_f:.2f} times; post-synthesis, {pipe['area_period_ns']} ns). Pipelining buys "
+            sentence += (f", while the pipelined engine costs {area_text(pipe, fold)}. Pipelining buys "
                          "throughput that a single feedback loop cannot use")
         else:
             sentence += ("; the area each costs is not quoted here (no synthesis result of the simulated RTL "
@@ -285,30 +376,66 @@ def readme(out: Path, metrics: dict) -> str:
             "overlap, which two dependent transforms per tick cannot (`results/cycle/workload.md` "
             "treats streams of independent transforms).")
         add("")
-    rf = next((c for c in cores if c["arch"] == "rfold"), None)
     if rf and fold:
         sentence = (f"The folded rotator `{rf['config']}` needs {rf['cycles_per_tick_max']} cycles per tick, "
                     f"{int(fold['cycles_per_tick_max']) - int(rf['cycles_per_tick_max'])} fewer than "
                     f"`{fold['config']}`, because no multiply-and-add datapath follows its rotation "
                     "(latency C + 2 instead of C + 4, docs/DESIGN.md 9.3)")
         if rf["area_um2"] and fold["area_um2"]:
-            sentence += (f", at {float(rf['area_um2']):,.0f} µm² against {float(fold['area_um2']):,.0f} µm² "
-                         f"for `{fold['config']}` (post-synthesis, {rf['area_period_ns']} ns)")
+            sentence += f", at {area_text(rf, fold)}"
         add(sentence + f". Its joint angle deviates from the float64 run by at most "
             f"{_udeg(rf['dev_float_theta_peak_deg'])} microdegree, against "
             f"{_udeg(fold['dev_float_theta_peak_deg'])} for `{fold['config']}`.")
+        add("")
+        if rf["clock_achieved_period_ns"] and fold["clock_achieved_period_ns"]:
+            t_r, t_f = float(rf["transform_ns_per_tick_achieved"]), float(fold["transform_ns_per_tick_achieved"])
+            p_r, p_f = float(rf["clock_achieved_period_ns"]), float(fold["clock_achieved_period_ns"])
+            n_r, n_f = int(rf["cycles_per_tick_max"]), int(fold["cycles_per_tick_max"])
+            dp = 100.0 * (p_r - p_f) / p_f
+            resolved = period_pct is not None and abs(dp) >= period_pct
+            add(f"At each one's own achieved clock a tick's two transforms take {_ns(t_r)} ns on "
+                f"`{rf['config']}` against {_ns(t_f)} ns on `{fold['config']}` ({100.0 * (t_r - t_f) / t_f:+.1f} %): "
+                f"{abs(n_f - n_r)} {'fewer' if n_r < n_f else 'more'} cycles ({100.0 * (n_r - n_f) / n_f:+.1f} %, "
+                f"exact) at a period {abs(dp):.1f} % {'longer' if dp > 0 else 'shorter'} "
+                f"({_period(rf['clock_achieved_period_ns'])} against {_period(fold['clock_achieved_period_ns'])} ns)"
+                + ("" if period_pct is None else
+                   (f", a period difference {'above' if resolved else 'below'} the {period_pct:g} % that the "
+                    "synthesis track measured between runs that should reach the same period "
+                    "(`results/synth/variation.csv`)"
+                    + ("" if resolved else ", so only the cycle difference is resolved")))
+                + ".")
+            add("")
+    if rp and pipe and rp["area_um2"] and pipe["area_um2"]:
+        add(f"The same holds for the pipelined pair: `{rp['config']}` takes {rp['cycles_per_tick_max']} cycles "
+            f"per tick against {pipe['cycles_per_tick_max']} for `{pipe['config']}`, at {area_text(rp, pipe)}.")
+        add("")
+    with_area = [c for c in cores if c["area_um2"]]
+    if len(with_area) == len(cores) and cores:
+        small = min(cores, key=lambda c: float(c["area_um2"]))
+        quick = min(cores, key=lambda c: int(c["cycles_per_tick_max"]))
+        peaks = {f"{float(c['tracking_peak_deg']):.4g}" for c in cores}
+        add(f"Of the {len(cores)} cores, `{small['config']}` is the smallest ({_area(small['area_um2'])} µm² at "
+            f"{small['area_period_ns']} ns) and `{quick['config']}` needs the fewest cycles per tick "
+            f"({quick['cycles_per_tick_max']}); "
+            + (f"the peak tracking error is {peaks.pop()} deg with every one of them, so in this loop the "
+               "choice between them is a choice of cost, not of control quality."
+               if len(peaks) == 1 else "their peak tracking errors differ (table above)."))
         add("")
     if cores:
         slowest = max(cores, key=lambda c: int(c["cycles_per_tick_max"]))
         share = float(slowest["transform_ns_per_tick_assumed"]) / (tick_us * 1e3) * 100
         need = int(slowest["cycles_per_tick_max"]) * params_note["sample_rate_hz"]
+        at_achieved = ""
+        if slowest["transform_ns_per_tick_achieved"]:
+            at_achieved = (f" ({_ns(slowest['transform_ns_per_tick_achieved'])} ns, "
+                           f"{_f(slowest['budget_share_pct_achieved'], 2)} %, at its achieved clock)")
         add(f"Against the {tick_us:g} µs tick every core is far from the limit: the slowest, "
             f"`{slowest['config']}` with {slowest['cycles_per_tick_max']} cycles, uses "
             f"{float(slowest['transform_ns_per_tick_assumed']):g} ns ({share:.2g} % of the tick) at the "
-            f"assumed 100 MHz, and a clock of {need / 1e3:g} kHz would still meet the budget. For one joint "
-            "at this tick rate the cores therefore differ in what they cost (area, and power, which is not "
-            "measured here), not in anything the loop can use; cycles per tick start to matter only when "
-            "one core serves many joints or a much faster loop.")
+            f"assumed 100 MHz{at_achieved}, and a clock of {need / 1e3:g} kHz would still meet the budget. "
+            "For one joint at this tick rate the cores therefore differ in what they cost (area, and power, "
+            "which is not measured here), not in anything the loop can use; cycles per tick start to matter "
+            "only when one core serves many joints or a much faster loop.")
         add("")
 
     # ---- fault injection -------------------------------------------------------
@@ -359,9 +486,13 @@ def readme(out: Path, metrics: dict) -> str:
     add("")
     add("- One trajectory and one plant, with no sensor noise, no PWM current ripple and no "
         "quantisation of the angle sensor beyond the 16-bit phase code.")
+    brackets = [float(c["clock_bracket_pct"]) for c in cores if c.get("clock_bracket_pct")]
     add("- Time per tick uses an assumed clock or the post-synthesis clock (pre-layout, slow corner); "
         "power and layout are in `results/gls` and `results/pnr`, not here. Gate-level netlists are not "
-        "in the loop.")
+        "in the loop."
+        + (f" The achieved clock is a point of the synthesis track's ladder of trial periods: the core's "
+           f"limit lies between it and the first failing period, {min(brackets):g} to {max(brackets):g} % "
+           "shorter." if brackets else ""))
     add("- Cycles per tick exclude the software controller and the transfers to and from the core.")
     add("- Other precisions and `UNROLL` > 1 were not run in the loop: their values equal their "
         "`UNROLL = 1` member (docs/DESIGN.md 9.1), only their latency changes (C + 4 or C + 2, "
@@ -379,8 +510,8 @@ def readme(out: Path, metrics: dict) -> str:
     add("| `metrics.json`, `metrics.md` | every metric and check of the report step |")
     add("| `cores.csv`, `core_pairs.csv` | the tables above, one row per core and per pair of cores |")
     add("| `summary.png` | time series of every run: angle, tracking error, deviations, i_q, v_q |")
-    add("| `cores.png` | the cores compared: tracking error, deviation from float64, cycles per tick, "
-        "differences between cores |")
+    add("| `cores.png` | the cores compared: tracking error, deviation from float64, cycles per tick, time "
+        "per tick at the achieved clock, cell area (both from `results/synth`), differences between cores |")
     for a in metrics.get("animations", []):
         add(f"| `{Path(a['gif']).name}`, `{Path(a['mp4']).name}` | the arm with `{a['config']}` in the loop, "
             f"{a['video_size_px'][0]} x {a['video_size_px'][1]} px, {a['frames']} frames at {a['fps']} fps |")

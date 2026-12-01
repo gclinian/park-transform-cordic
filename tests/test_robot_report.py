@@ -479,6 +479,15 @@ def test_cores_figure_renders(tmp_path):
     render_cores(tmp_path / "c.png", cores, pairs, {"tracking_peak_deg": 0.36, "tracking_rmse_deg": 0.16},
                  "note")
     assert Image.open(tmp_path / "c.png").size[0] >= 1200
+    # With the post-synthesis panels filled (results/synth of the simulated RTL).
+    for c in cores:
+        cycles = 2 * Config.from_name(c["config"]).latency
+        c |= {"clock_achieved_period_ns": 1.85, "transform_ns_per_tick_achieved": cycles * 1.85,
+              "area_um2": 9057.44, "area_period_ns": "1.900",
+              "clock_limiting_class_at_first_fail": "in2reg" if c["config"] in ROTATORS else "reg2reg"}
+    render_cores(tmp_path / "d.png", cores, pairs, {"tracking_peak_deg": 0.36, "tracking_rmse_deg": 0.16},
+                 "note")
+    assert Image.open(tmp_path / "d.png").size == Image.open(tmp_path / "c.png").size
 
 
 # --------------------------------------------------------------------------
