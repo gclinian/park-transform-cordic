@@ -1,0 +1,80 @@
+ 
+****************************************
+Report : constraint
+        -all_violators
+Design : park_core
+Version: V-2023.12
+Date   : Tue Dec  1 07:10:20 2026
+****************************************
+
+
+   max_delay/setup ('clk' group)
+
+                             Required        Actual
+   Endpoint                 Path Delay     Path Delay        Slack
+   -----------------------------------------------------------------
+   u_dp/p_yc_reg_27_/D         1.601          1.620 r       -0.019  (VIOLATED)
+   u_dp/p_yc_reg_31_/D         1.601          1.620 r       -0.019  (VIOLATED)
+   u_dp/p_yc_reg_26_/D         1.601          1.620 r       -0.019  (VIOLATED)
+   u_dp/p_ys_reg_32_/D         1.601          1.619 r       -0.018  (VIOLATED)
+   u_dp/p_ys_reg_25_/D         1.601          1.619 r       -0.018  (VIOLATED)
+   u_dp/p_ys_reg_29_/D         1.601          1.619 r       -0.018  (VIOLATED)
+   u_dp/p_ys_reg_27_/D         1.601          1.619 r       -0.018  (VIOLATED)
+   u_dp/p_ys_reg_26_/D         1.601          1.619 r       -0.018  (VIOLATED)
+   u_dp/p_ys_reg_31_/D         1.601          1.619 r       -0.018  (VIOLATED)
+   u_dp/p_yc_reg_24_/D         1.601          1.618 r       -0.017  (VIOLATED)
+   u_dp/p_yc_reg_28_/D         1.601          1.618 r       -0.017  (VIOLATED)
+   u_dp/p_xc_reg_30_/D         1.601          1.618 r       -0.017  (VIOLATED)
+   u_dp/p_yc_reg_30_/D         1.601          1.618 r       -0.017  (VIOLATED)
+   u_dp/p_ys_reg_28_/D         1.601          1.617 r       -0.016  (VIOLATED)
+   u_dp/p_xc_reg_27_/D         1.601          1.617 r       -0.016  (VIOLATED)
+   u_dp/p_xc_reg_29_/D         1.601          1.617 r       -0.016  (VIOLATED)
+   u_dp/p_xc_reg_25_/D         1.601          1.617 r       -0.016  (VIOLATED)
+   u_dp/p_xc_reg_32_/D         1.601          1.617 r       -0.016  (VIOLATED)
+   u_dp/p_xc_reg_31_/D         1.601          1.617 r       -0.016  (VIOLATED)
+   u_dp/p_xc_reg_26_/D         1.601          1.617 r       -0.016  (VIOLATED)
+   u_dp/p_xc_reg_24_/D         1.601          1.617 r       -0.016  (VIOLATED)
+   u_dp/p_xc_reg_28_/D         1.601          1.617 r       -0.016  (VIOLATED)
+   u_dp/p_xs_reg_26_/D         1.601          1.616 r       -0.015  (VIOLATED)
+   u_dp/p_xs_reg_31_/D         1.601          1.616 r       -0.015  (VIOLATED)
+   u_dp/p_xs_reg_29_/D         1.601          1.616 r       -0.015  (VIOLATED)
+   u_dp/p_xs_reg_32_/D         1.601          1.616 r       -0.015  (VIOLATED)
+   u_dp/p_xs_reg_24_/D         1.601          1.616 r       -0.015  (VIOLATED)
+   u_dp/p_xs_reg_28_/D         1.601          1.616 r       -0.015  (VIOLATED)
+   u_dp/p_yc_reg_32_/D         1.601          1.616 r       -0.015  (VIOLATED)
+   g_lut_u_trig/b_l1_reg_13_/D    1.605       1.619 r       -0.015  (VIOLATED)
+   g_lut_u_trig/b_l1_reg_14_/D    1.605       1.619 r       -0.015  (VIOLATED)
+   u_dp/p_ys_reg_30_/D         1.601          1.615 r       -0.014  (VIOLATED)
+   u_dp/p_xs_reg_27_/D         1.601          1.613 r       -0.012  (VIOLATED)
+   g_lut_u_trig/b_l1_reg_5_/D    1.601        1.612 r       -0.011  (VIOLATED)
+   u_dp/p_ys_reg_24_/D         1.601          1.610 r       -0.009  (VIOLATED)
+   g_lut_u_trig/b_l1_reg_12_/D    1.601       1.610 r       -0.008  (VIOLATED)
+   u_dp/u_reg_11_/D            1.600          1.608 r       -0.008  (VIOLATED)
+   u_dp/u_reg_13_/D            1.600          1.608 r       -0.008  (VIOLATED)
+   u_dp/u_reg_14_/D            1.600          1.608 r       -0.008  (VIOLATED)
+   g_lut_u_trig/b_l1_reg_11_/D    1.601       1.609 r       -0.008  (VIOLATED)
+   u_dp/p_yc_reg_29_/D         1.601          1.608 r       -0.008  (VIOLATED)
+   u_dp/p_yc_reg_25_/D         1.601          1.608 r       -0.007  (VIOLATED)
+   u_dp/p_yc_reg_22_/D         1.601          1.608 r       -0.007  (VIOLATED)
+   u_dp/u_reg_12_/D            1.600          1.606 r       -0.006  (VIOLATED)
+   g_lut_u_trig/b_l1_reg_3_/D    1.619        1.625 f       -0.006  (VIOLATED)
+   u_dp/v_reg_15_/D            1.602          1.606 r       -0.004  (VIOLATED)
+   u_dp/v_reg_14_/D            1.600          1.602 r       -0.003  (VIOLATED)
+   u_dp/v_reg_13_/D            1.600          1.602 r       -0.003  (VIOLATED)
+   u_dp/p_xs_reg_30_/D         1.601          1.603 r       -0.002  (VIOLATED)
+   u_dp/u_reg_10_/D            1.600          1.601 r       -0.002  (VIOLATED)
+   u_dp/u_reg_9_/D             1.600          1.601 r       -0.001  (VIOLATED)
+   u_dp/p_xs_reg_25_/D         1.601          1.602 r       -0.001  (VIOLATED)
+   u_dp/p_ys_reg_21_/D         1.601          1.601 r        0.000  (VIOLATED: increase significant digits)
+   g_lut_u_trig/b_l1_reg_6_/D    1.601        1.602 r        0.000  (VIOLATED: increase significant digits)
+
+
+   max_leakage_power
+
+                             Required        Actual
+   Design                   Leakage Power  Leakage Power     Slack
+   -----------------------------------------------------------------
+   park_core                   0.000       1165366784.000 -1165366784.000 (VIOLATED)
+
+
+1
