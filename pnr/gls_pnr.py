@@ -2,7 +2,9 @@
 """Post-route gate-level simulation of the placed-and-routed park_core netlists.
 
 For every configuration of the ladder campaign at its common period (the runs
-the layout figures show; build/pnr/ladder/campaign.json), this simulates IC
+the layout figures show) and at its achieved period (the fastest at which it
+closes, a separate layout; build/pnr/ladder/campaign.json), each at its own
+clock period, this simulates IC
 Compiler's post-route netlist with its SDF on the project's own harness
 (docs/DESIGN.md sections 5 and 6: tb/tb_park_core.sv, sim/rtlsim.py,
 sim/scoreboard.py, the integer oracle in model/parkfx, which dispatches on the
@@ -112,19 +114,35 @@ SDF_CORNERS = {"max": ("MAXIMUM", "ss0p95v125c, Cmax"), "min": ("MINIMUM", "ff1p
 SAIF_SCOPE = "tb_park_core/dut/u_pnr"
 
 
-def figure_targets() -> list[tuple[str, str, str, str]]:
-    """(campaign, run, config, period) of every configuration of the ladder
-    campaign at its common period: the runs the layout figures show."""
-    record = parse_pnr.ladder_record("ladder")
+# Why a run is simulated (gls.csv column run_role).
+ROLE_COMMON = "common period"
+ROLE_ACHIEVED = "achieved period"
+
+
+def figure_targets(record: dict | None = None) -> list[tuple[str, str, str, str, str]]:
+    """(campaign, run, config, period, role) of every configuration of the
+    ladder campaign at its common period (the runs the layout figures and the
+    power analysis use) and at its achieved period, the fastest at which it
+    closes (a different layout, from the netlist synthesised at that period),
+    each simulated at its own clock period.  A run that is both is listed once,
+    with both roles."""
+    record = parse_pnr.ladder_record("ladder") if record is None else record
     common = record.get("common_ps")
     if not common:
         sys.exit("build/pnr/ladder has no common period (run pnr/run_pnr.py ladder first)")
+    achieved = record.get("achieved_ps", {})
     targets = []
     for config in record["configs"]:
-        run = f"{config}_{common}ps"
-        if not parse_pnr.run_outcome(parse_pnr.BUILD_DIR / "ladder" / run)["met"]:
-            sys.exit(f"ladder/{run} did not close")
-        targets.append(("ladder", run, config, f"{common / 1000:.3f}"))
+        periods = {common: [ROLE_COMMON]}
+        if achieved.get(config):
+            periods.setdefault(achieved[config], []).append(ROLE_ACHIEVED)
+        else:
+            sys.exit(f"build/pnr/ladder/campaign.json has no achieved period for {config}")
+        for period, roles in sorted(periods.items()):
+            run = f"{config}_{period}ps"
+            if not parse_pnr.run_outcome(parse_pnr.BUILD_DIR / "ladder" / run)["met"]:
+                sys.exit(f"ladder/{run} did not close")
+            targets.append(("ladder", run, config, f"{period / 1000:.3f}", " and ".join(roles)))
     return targets
 
 
@@ -259,7 +277,7 @@ def main() -> None:
         for spec in args.run:
             campaign, run_name = spec.split("/")
             config, period_ps = run_name.rsplit("_", 1)
-            targets.append((campaign, run_name, config, f"{int(period_ps[:-2]) / 1000:.3f}"))
+            targets.append((campaign, run_name, config, f"{int(period_ps[:-2]) / 1000:.3f}", "requested"))
         out_dir = BUILD_DIR
     else:
         targets = figure_targets()
@@ -267,9 +285,10 @@ def main() -> None:
     scrub = parse_pnr.make_scrubber()
     out_rows, log_lines = [], []
     import numpy as np
-    for (campaign, run_name, config, period_text), corner in [(tg, c) for tg in targets for c in args.corners]:
+    for (campaign, run_name, config, period_text, role), corner in [(tg, c) for tg in targets for c in args.corners]:
         run_dir = parse_pnr.BUILD_DIR / campaign / run_name
-        row = {"campaign": campaign, "config": config, "period_constraint_ns": period_text, "sdf_corner": corner}
+        row = {"campaign": campaign, "config": config, "period_constraint_ns": period_text, "sdf_corner": corner,
+               "run_role": role}
         period = float(period_text)
         runner = json.loads((run_dir / "runner.json").read_text())["config"]
         try:
@@ -294,7 +313,7 @@ def main() -> None:
         rep = scoreboard.check_events(cfg, events)
         logs = list(captured)
         out_rows.append({**result_row(row, "protocol (tests/test_harness.py)", kind, rep, logs, time.time() - t0),
-                         **sdf_stats(work / "sdf_annotate.log")})
+                         **sdf_stats(work / "sdf_annotate.log"), **role_col(row)})
         print(f"{run_name} {corner}: protocol {'ok' if rep.ok else 'FAILED'}\n{rep.summary()}")
 
         rng = np.random.default_rng(seed)
@@ -310,11 +329,12 @@ def main() -> None:
             rep = scoreboard.check_stream(cfg, mode, theta, x, y, stream)
             out_rows.append({**result_row(row, f"random ({n} transactions, seed {seed}, gaps 0..2)", kind, rep,
                                           list(captured), time.time() - t0),
-                             **sdf_stats(work / "sdf_annotate.log")})
+                             **sdf_stats(work / "sdf_annotate.log"), **role_col(row)})
             print(f"{run_name} {corner}: random {'ok' if rep.ok else 'FAILED'}\n{rep.summary()}")
         except rtlsim.RtlSimError as exc:
             out_rows.append({**base_cols(row), "scenario": f"random ({n} transactions, seed {seed})",
-                             "simulation": kind, "ok": "no", "error": scrub(str(exc).splitlines()[0])})
+                             "simulation": kind, "ok": "no", "error": scrub(str(exc).splitlines()[0]),
+                             **role_col(row)})
             print(f"{run_name} {corner}: random FAILED: {exc}")
         for text in captured or logs:
             for line in text.splitlines():
@@ -359,6 +379,11 @@ def sdf_stats(log: Path) -> dict:
 def base_cols(row: dict) -> dict:
     return {"campaign": row["campaign"], "config": row["config"],
             "period_constraint_ns": row["period_constraint_ns"], "sdf_corner": row["sdf_corner"]}
+
+
+def role_col(row: dict) -> dict:
+    """run_role, appended after the original columns of gls.csv."""
+    return {"run_role": row["run_role"]}
 
 
 def result_row(row: dict, scenario: str, kind: str, rep, logs: list[str], wall: float) -> dict:

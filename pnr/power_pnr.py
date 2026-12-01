@@ -147,7 +147,8 @@ def main() -> None:
     test_random = load_test_random(root)
     commands, stimulus = stream_commands(test_random, rtlsim, args.transforms)
     failures = []
-    targets = gls_pnr.figure_targets() if not args.run else [
+    # the common-period runs (the layout figures), not the achieved-period runs gls_pnr.py also simulates
+    targets = [t[:4] for t in gls_pnr.figure_targets() if gls_pnr.ROLE_COMMON in t[4]] if not args.run else [
         (spec.split("/")[0], spec.split("/")[1], spec.split("/")[1].rsplit("_", 1)[0],
          f"{int(spec.rsplit('_', 1)[1][:-2]) / 1000:.3f}") for spec in args.run]
     for campaign, run_name, config, period_text in targets:
