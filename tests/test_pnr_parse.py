@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import getpass
 import json
+import os
 import socket
 import sys
 from pathlib import Path
@@ -334,18 +335,187 @@ def test_the_wrapper_records_activity_over_whole_cycles(tmp_path):
 
 
 # ---------------------------------------------------------------- scrubbing
-def test_the_scrubber_removes_site_paths_hosts_users_and_license_servers(tmp_path):
+# Install paths come from the environment (env.sh sets SAED32_ROOT) or are
+# synthetic; no site path is written into this file.
+SYNTHETIC_INSTALL = "/opt/example-eda/SAED32_EDK"
+
+
+def test_the_scrubber_removes_site_paths_hosts_users_and_license_servers(tmp_path, monkeypatch):
+    saed = os.environ.get("SAED32_ROOT") or SYNTHETIC_INSTALL
     scrub = parse_pnr.make_scrubber()
     host = socket.gethostname().split(".")[0]
     user = getpass.getuser()
     run_dir = parse_pnr.BUILD_DIR / "ladder" / "rfold14_1900ps"
     text = (f"Information: Checked out license 'PrimePower' (PT-019)\nLicense path:  26585@{host}-lic:27000@srv2\n"
-            f"Reading {run_dir}/icc/park_core_pnr.v\nlibrary /usr/cad/synopsys/SAED32_EDK/lib/x.db\n"
+            f"Reading {run_dir}/icc/park_core_pnr.v\nlibrary {saed}/lib/x.db\n"
+            f"other {SYNTHETIC_INSTALL}/tech/y.tf\n"
             f"user {user} on {host}\nhome {Path.home()}/x\nrepo {ROOT}/pnr/pt_power.tcl\n")
     out = tmp_path / "report.rpt"
     out.write_text(scrub(text, run_dir))
     parse_pnr.assert_clean([out])
     cleaned = out.read_text()
     assert "PrimePower" in cleaned and "Reading park_core_pnr.v" in cleaned
-    for leaked in (host, user, "/usr/cad", str(ROOT)):
+    for leaked in (host, user, saed, SYNTHETIC_INSTALL, str(ROOT)):
         assert leaked not in cleaned
+
+
+# ---------------------------------------------------------------- verify_lvs
+def test_verify_lvs_minimum_area_errors_are_counted():
+    """lut256 with the default minimum-width square pins: six M3 pins no wire
+    covers (theta[5:0]) are below M3's minimum area (scrubbed real report)."""
+    lvs = parse_pnr.parse_lvs(FIX / "lvs_lut256_area_errors.rpt")
+    assert lvs["open_nets"] == lvs["short_nets"] == 0
+    assert lvs["area_errors"] == 6 and lvs["area_error_layers"] == {3: 6}
+
+
+def test_a_verify_lvs_report_without_its_area_lines_says_so(tmp_path):
+    rpt = tmp_path / "lvs.rpt"
+    rpt.write_text("** Total SHORT Nets are 0.\n** Total OPEN Nets are 0.\n"
+                   "** Total Electrical Equivalent Error are 0.\n")
+    assert parse_pnr.parse_lvs(rpt)["area_errors"] is None
+
+
+def test_the_raw_lvs_copy_keeps_every_area_total():
+    text = (FIX / "lvs_lut256_area_errors.rpt").read_text()
+    kept = parse_pnr.lvs_raw_text(text, keep=2)
+    assert kept.count("Total area error in layer") == text.count("Total area error in layer") == 16
+    assert kept.count("ERROR : area") == 2 and "[4 more 'ERROR :' lines" in kept
+    assert parse_pnr.lvs_raw_text(text) == text.rstrip("\n") + "\n"     # six errors: nothing left out
+
+
+# ---------------------------------------------------------------- tool noise and firm clocks
+def _run(campaign, config, period, met, wns, **kw):
+    return {"campaign": campaign, "flow": "current", "config": config, "period_constraint_ns": period,
+            "met": met, "outcome": "met" if met == "yes" else "setup violated", "setup_wns_exact_ns": wns,
+            "setup_wns_ns": f"{float(wns):.3f}", "outcome_reason": "" if met == "yes" else "setup",
+            "hold_wns_ns": kw.pop("hold", "0.150"), "hold_fast_wns_ns": kw.pop("hold_fast", "0.040"),
+            "area_std_cells_um2": kw.pop("area", "1000.00"), "wirelength_um": kw.pop("wl", "500.0"),
+            "impl_margin_ns": kw.pop("margin", "0.050"), "syn_netlist_sha256": kw.pop("sha", "h-" + config),
+            "icc_setup_wns_with_margin_ns": kw.pop("icc", "-0.010"), **kw}
+
+
+def test_sensitivity_compares_reruns_with_the_ladder_run():
+    rows = [_run("ladder", "a", "2.000", "yes", "0.030000"),
+            _run("repeat", "a", "2.000", "yes", "0.030000"),
+            _run("perturb_m049", "a", "2.000", "yes", "0.012500", margin="0.049", area="1010.00"),
+            _run("perturb_m051", "a", "2.000", "yes", "0.041000", margin="0.051", hold_fast="0.043"),
+            _run("perturb_m049", "b", "2.000", "no", "-0.001", sha="other")]       # no ladder run of b
+    sens = parse_pnr.sensitivity_rows(rows)
+    assert [s["campaign"] for s in sens] == ["repeat", "perturb_m049", "perturb_m051"]
+    rep, low, high = sens
+    assert rep["setup_wns_delta_ps"] == "0.0" and rep["perturbation"] == "none (identical inputs)"
+    assert rep["columns_identical"].split(" of ")[0] == rep["columns_identical"].split(" of ")[1]
+    assert low["setup_wns_delta_ps"] == "-17.5" and low["area_delta_pct"] == "1.00"
+    assert high["hold_fast_wns_delta_ps"] == "3.0" and high["same_netlist"] == "yes"
+    noise = parse_pnr.tool_noise(sens)
+    assert noise["setup_ns"] == pytest.approx(0.0175) and noise["hold_ns"] == pytest.approx(0.003)
+    assert noise["runs"] == 2
+    assert parse_pnr.tool_noise([rep]) is None
+
+
+def test_achieved_range_widens_only_where_a_deciding_run_is_within_the_noise():
+    noise = {"setup_ns": 0.020, "hold_ns": 0.005}
+    ladder = [1700, 1800, 1900, 2000]
+    best = _run("ladder", "a", "1.800", "yes", "0.019000")
+    fail = _run("ladder", "a", "1.700", "no", "-0.064000")
+    assert parse_pnr.achieved_range([], best, fail, ladder, noise) == (
+        "1.800..1.900", "meets 1.800 ns with setup slack 19.0 ps")
+    fail_close = _run("ladder", "a", "1.700", "no", "-0.012000")
+    best_firm = _run("ladder", "a", "1.800", "yes", "0.050000")
+    assert parse_pnr.achieved_range([], best_firm, fail_close, ladder, noise) == (
+        "1.700..1.800", "fails 1.700 ns by 12.0 ps")
+    best_hold = _run("ladder", "a", "1.800", "yes", "0.050000", hold_fast="0.004")
+    assert parse_pnr.achieved_range([], best_hold, None, ladder, noise)[0] == "1.800..1.900"
+    assert parse_pnr.achieved_range([], best, fail, ladder, None) == ("", "")
+
+
+def test_a_failing_step_whose_netlist_closes_elsewhere_is_flow_limited():
+    rows = [_run("ladder", "a", "2.000", "yes", "0.034", sha="H"),
+            _run("ladder_nomargin", "a", "2.000", "no", "-0.023", sha="H"),
+            _run("ladder_nomargin", "a", "2.100", "no", "-0.007", sha="K"),
+            _run("ladder_nomargin", "a", "2.400", "yes", "0.027", sha="L")]
+    failing = [r for r in rows[1:] if r["met"] == "no"]
+    assert parse_pnr.closed_elsewhere(rows, "ladder_nomargin", failing) == ["2.000 (ladder)"]
+    assert parse_pnr.closed_elsewhere(rows, "ladder", [rows[0]]) == []
+
+
+def test_setup_slack_reversal_is_the_largest_rise_towards_shorter_periods():
+    rows = [_run("x", "p", p, "no", w) for p, w in
+            (("1.900", "-0.0156"), ("2.000", "-0.0257"), ("2.100", "-0.0380"), ("2.200", "-0.0214"))]
+    assert parse_pnr.setup_reversal(rows) == pytest.approx(0.0224)
+    mono = [_run("x", "p", p, "yes", w) for p, w in (("1.800", "0.001"), ("1.900", "0.035"))]
+    assert parse_pnr.setup_reversal(mono) == 0.0
+    assert parse_pnr.setup_reversal(mono[:1]) is None
+
+
+def test_achieved_rows_blank_the_degradation_of_a_flow_limited_campaign(tmp_path, monkeypatch):
+    record = {"configs": ["lut256"], "common_ps": 2400, "ladder_ps": [1900, 2000, 2400]}
+    monkeypatch.setattr(parse_pnr, "ladder_record", lambda campaign="ladder": record)
+    monkeypatch.setattr(parse_pnr, "SYNTH_RESULTS", _synth_dir(tmp_path, RTL))
+    rows = [_run("ladder", "lut256", "2.000", "yes", "0.034", sha="H"),
+            _run("ladder_nomargin", "lut256", "2.000", "no", "-0.023", sha="H"),
+            _run("ladder_nomargin", "lut256", "2.400", "yes", "0.027", sha="L")]
+    for r in rows:
+        r["syn_period_ns"] = r["period_constraint_ns"]
+    (row,) = parse_pnr.achieved_rows(rows, {}, "ladder_nomargin", rtl=RTL)
+    assert row["achieved_period_ns"] == "2.400"
+    assert row["clock_status"] == "flow-limited: the same netlist closes at 2.000 (ladder)"
+    assert row["clock_degradation_min_pct"] == row["clock_degradation_max_pct"] == ""
+    assert row["icc_setup_wns_failing_ns"] == "2.000:-0.010"
+
+
+# ---------------------------------------------------------------- post-route simulation targets
+def test_simulation_targets_are_the_common_and_achieved_period_layouts(monkeypatch):
+    monkeypatch.setattr(parse_pnr, "run_outcome", lambda run_dir: {"met": True})
+    record = {"common_ps": 2000, "configs": ["lut256", "rfold14"], "achieved_ps": {"lut256": 1800, "rfold14": 2000}}
+    assert gls_pnr.figure_targets(record) == [
+        ("ladder", "lut256_1800ps", "lut256", "1.800", gls_pnr.ROLE_ACHIEVED),
+        ("ladder", "lut256_2000ps", "lut256", "2.000", gls_pnr.ROLE_COMMON),
+        ("ladder", "rfold14_2000ps", "rfold14", "2.000", f"{gls_pnr.ROLE_COMMON} and {gls_pnr.ROLE_ACHIEVED}")]
+
+
+# ---------------------------------------------------------------- nets PrimePower leaves out
+def test_port_driven_nets_are_estimated_with_primepowers_own_factor(tmp_path):
+    rpt = tmp_path / "port_nets.rpt"
+    rpt.write_text("# net cap_max_ff toggle_rate_per_ns primepower_switching_w\n"
+                   "clk 145.797607 1 0\nx[3] 7.415781 0.0168701224 0\n")
+    nets = parse_pnr.parse_port_nets(rpt)
+    assert [n["net"] for n in nets] == ["clk", "x[3]"]
+    # 0.5 x 145.8 fF x 0.95 V^2 x 1 toggle/ns
+    assert parse_pnr.excluded_net_power_uw(nets[0], 0.9025) == pytest.approx(65.79, abs=0.01)
+    assert parse_pnr.excluded_net_power_uw(nets[1], 0.9025) == pytest.approx(0.0565, abs=1e-3)
+
+
+def test_power_row_adds_the_excluded_nets_as_estimates(tmp_path):
+    run = _power_run(tmp_path)
+    info = run / "power" / "run_info.txt"
+    info.write_text(info.read_text() + "clock_root_net=clk\nclock_port_driving_cell=\n"
+                    "switching_v2_factor=0.9025\nswitching_v2_factor_min=0.90249\n"
+                    "switching_v2_factor_max=0.90251\n")
+    (run / "power" / "reports" / "port_nets.rpt").write_text("clk 100.0 1 0\nx[0] 10.0 0.02 0\n")
+    row = parse_pnr.power_row(run, "ladder")
+    assert row["clock_port_driving_cell"] == "none (ideal source)"
+    assert row["est_excluded_clock_root_uw"] == "45.1" and row["est_excluded_data_input_nets_uw"] == "0.1"
+    assert float(row["est_excluded_clock_root_energy_per_transform_pj"]) == pytest.approx(45.125 * 1.9 * 15 / 1000,
+                                                                                          abs=0.006)
+    (run / "power" / "reports" / "port_nets.rpt").write_text("clk 100.0 1 1e-5\n")
+    with pytest.raises(ValueError, match="port-driven net"):
+        parse_pnr.power_row(run, "ladder")
+
+
+# ---------------------------------------------------------------- README helpers
+def test_clock_pairs_are_resolved_only_by_disjoint_ranges():
+    rows = [{"config": "a", "achieved_range_ns": "1.800..1.900"}, {"config": "b", "achieved_range_ns": "1.900..1.900"},
+            {"config": "c", "achieved_range_ns": "2.000..2.100"}]
+    res, unres = write_readme.resolved_pairs(rows)
+    assert [(x["config"], y["config"]) for x, y in res] == [("a", "c"), ("b", "c")]
+    assert [(x["config"], y["config"]) for x, y in unres] == [("a", "b")]
+    assert write_readme.range_text(rows[1]) == "1.900 ns" and write_readme.range_text(rows[0]) == "1.800 to 1.900 ns"
+
+
+def test_the_layout_caption_says_what_closing_means():
+    achieved = {("ladder", "lut256"): {"impl_margin_ns": "0.050", "achieved_period_ns": "1.800"}}
+    ext = {"run": "ladder/lut256_2000ps", "config": "lut256"}
+    note = render_layout.signoff_note(achieved, ext)
+    assert "post-route sign-off" in note and "ss0p95v125c" in note and "0.05 ns setup margin" in note
+    assert "margin 0.05 ns" in render_layout.signoff_note(achieved, ext, short=True)
