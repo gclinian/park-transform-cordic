@@ -330,7 +330,7 @@ def _distinct_archs(members: dict[str, list[dict]]) -> list[tuple[str, list[str]
 
 SHORT_TERM = {"lut": {"phase": "phase truncation", "word": "ROM word rounding",
                       "output": "output rounding"},
-              "cordic": {"phase": "residual angle", "word": "internal word length",
+              "cordic": {"phase": "residual angle", "word": "Q2.22 arithmetic + Q2.16 rounding",
                          "output": "output rounding"},
               "rotator": {"phase": "residual angle", "word": "word arithmetic (Q3.22)",
                           "output": "output rounding"}}

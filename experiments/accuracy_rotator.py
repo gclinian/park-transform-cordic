@@ -44,7 +44,8 @@ BOUND_COLUMNS = [
     "eps_max_rad", "eps_star_rad", "atan_table_error_rad", "angle_term_pu", "gain_error",
     "scaling_rounding_pu", "shift_error_pu", "output_rounding_pu", "rotator_ub_pu",
     "rotator_lb_axis_pu", "cordic_ub_pu", "cordic_coefficient_rounding_pu",
-    "ub_difference_cordic_minus_rotator_pu"]
+    "ub_difference_cordic_minus_rotator_pu", "source"]
+BOUND_SOURCE = "computed from the design constants: a prediction, not a measurement"
 COMPARISON_COLUMNS = [
     "n_iter", "cordic_configs", "rotator_configs", "cordic_peak_pu", "rotator_peak_pu",
     "difference_cordic_minus_rotator_pu", "difference_half_output_lsb", "difference_pct_of_cordic",
@@ -87,7 +88,8 @@ def bound_rows(configs: list[Config]) -> list[dict]:
                      "rotator_ub_pu": e(t["ub_pu"]),
                      "rotator_lb_axis_pu": e(t["lb_pu"]) if t["lb_pu"] > 0 else "none",
                      "cordic_ub_pu": e(cordic.ub), "cordic_coefficient_rounding_pu": e(E_COEF),
-                     "ub_difference_cordic_minus_rotator_pu": e(cordic.ub - t["ub_pu"])})
+                     "ub_difference_cordic_minus_rotator_pu": e(cordic.ub - t["ub_pu"]),
+                     "source": BOUND_SOURCE})
     return rows
 
 

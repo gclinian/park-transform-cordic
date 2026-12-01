@@ -734,8 +734,10 @@ rounding (steps R3 and R4 below) to the enumerated linear term.
 **Computed, not measured:** the predicted bounds and the computed bound
 (`prediction_check.csv`, `rotator_bounds.csv`), the phase and word terms of
 the decomposition (`error_decomposition.csv`), the CORDIC-without-rounding
-comparison of `rotator_vs_cordic.csv` and the whole word-length study
-(`word_length_sweep.csv`) come from the design constants and integer models.
+comparison of `rotator_vs_cordic.csv` (columns `model_*`; its UB columns are
+`*_predicted_ub_pu`) and the whole word-length study (`word_length_sweep.csv`,
+column `source`) come from the design constants and integer models;
+`rotator_bounds.csv` says so in its `source` column.
 **Taken from another experiment:** cell areas, from
 `results/synth/synth_summary.csv`, read when the report runs
 (`synth_inputs.json` records the SHA-256 of each file read). Latency and II columns named `*_contract`
@@ -1277,6 +1279,31 @@ def contract_agreement(summary: list[dict], combined: dict[str, dict]) -> str:
     return text + "."
 
 
+FLOOR_RESIDUE = 0.1   # half output LSB: a floor further above phase + half LSB has another term
+
+
+def held_word_text(row: dict, summary: list[dict], excess: float) -> str:
+    """What makes a sweep's floor exceed its phase term plus half an output LSB: a
+    word held at its contract value during the sweep, shown by that word's own sweep
+    of the same configuration (its peak at the contract equals this floor, and it
+    falls lower only with a wider word)."""
+    if excess <= FLOOR_RESIDUE:
+        return ""
+    floor = float(row["floor_pu"])
+    held = [s for s in summary if s["config"] == row["config"]
+            and s["parameter"] != row["parameter"] and float(s["floor_pu"]) < floor]
+    if not held:
+        return (f" The remaining {excess:+.2f} half LSB is a term this study does not sweep for "
+                f"{row['config']}.")
+    parts = [f"{s['parameter']} = {s['contract_bits']} ({s['title']}), held at its contract "
+             "value during this sweep: "
+             f"its own sweep has its peak at {s['contract_bits']} bits equal to "
+             f"{short(s['peak_combined_pu'])} ({(float(s['peak_combined_pu']) - floor) / E_OUT:+.2f}"
+             f" half LSB from this floor) and comes down to {short(s['floor_pu'])} only with a "
+             f"wider word" for s in held]
+    return f" The remaining {excess:+.2f} half LSB is the rounding at " + "; ".join(parts) + "."
+
+
 def section_wordlength(rows: list[dict], decomposition: list[dict],
                        figures: dict[str, str | None], combined: dict[str, dict]) -> str:
     if not rows:
@@ -1304,14 +1331,15 @@ def section_wordlength(rows: list[dict], decomposition: list[dict],
         if not d or not d.get("phase_term_peak_pu"):
             continue
         floor, phase = float(row["floor_pu"]), float(d["phase_term_peak_pu"])
+        excess = round((floor - phase - E_OUT) / E_OUT, 2) + 0.0
         sources.append(
             f"- {row['config']}, {row['title']}: floor {short(row['floor_pu'])} p.u.; the phase "
             f"term ({term_labels(Config.from_name(row['config']))['phase']}) alone peaks at "
             f"{short(d['phase_term_peak_pu'])} (axis sweep at the contract, "
             f"`error_decomposition.csv`), and that plus half an output LSB is "
-            f"{short(str(phase + E_OUT))}, {round((floor - phase - E_OUT) / E_OUT, 2) + 0.0:+.2f} "
-            f"half LSB from the floor. Knee {row['knee_bits']} bits; the contract's "
-            f"{row['contract_bits']} bits "
+            f"{short(str(phase + E_OUT))}, {excess:+.2f} "
+            f"half LSB from the floor.{held_word_text(row, summary, excess)} Knee "
+            f"{row['knee_bits']} bits; the contract's {row['contract_bits']} bits "
             f"lie {row['contract_bits_beyond_knee']} beyond it and "
             f"{float(row['above_floor_half_lsb']):.2f} half LSB above the floor.")
     return f"""## Word length against error (model study, not RTL)
@@ -1330,9 +1358,12 @@ the first word length from which every peak is within 2^-15 p.u. (half an
 output LSB) of the floor. {contract_agreement(summary, combined)} Below the knee the error grows quickly: the
 coefficient rounding (2^-(cf+1) per coefficient), or the floor shifts and
 input rounding at 2^-xf, 2^-rf per step, overtake the angle error. Above it,
-the floor is what the word length cannot remove: the LUT's phase truncation
-to the 256-interval grid, and for N = 14 the residual angle of the
-micro-rotations, each plus the final rounding to Q2.14:
+the floor is what the swept word length cannot remove: the phase term (the
+LUT's phase truncation to the 256-interval grid; for N = 14 the residual angle
+of the micro-rotations), the final rounding to Q2.14, and the rounding of any
+word held at its contract value during the sweep. Per sweep, the floor
+against the phase term plus half an output LSB, and what makes up the rest
+when it is more than {FLOOR_RESIDUE:g} half LSB:
 
 {chr(10).join(sources)}
 

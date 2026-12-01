@@ -449,8 +449,70 @@ def test_sweep_rows_mark_the_contract_and_the_knee():
                                                                    rel=1e-12)
     assert {r["knee_bits"] for r in rows if r["config"] == "rfold8"} == {22}
     assert set(rows[0]) == set(wl.COLUMNS)
+    # Model values are labelled as such in the CSV itself (F6 of the review).
+    assert {r["source"] for r in rows} == {wl.SOURCE} and "not RTL" in wl.SOURCE
     with pytest.raises(ValueError, match="misses the contract point"):
         wl.sweep_rows(SEED, TARGET, (dataclasses.replace(sweeps[0], bits=(12, 13)),))
+
+
+def _wl_row(config: str, parameter: str, title: str, floor: float, contract_peak: float,
+            contract_bits: int) -> dict:
+    return {"config": config, "parameter": parameter, "title": title, "floor_pu": f"{floor:.12e}",
+            "peak_combined_pu": f"{contract_peak:.12e}", "contract_bits": str(contract_bits)}
+
+
+def test_word_length_floor_names_the_word_held_at_the_contract():
+    """F4 of the review: the fold14 xf floor is 0.26 half LSB above the residual
+    angle plus half an output LSB because cf stays at 16 during that sweep."""
+    from experiments.accuracy_readme import held_word_text
+    cf = _wl_row("fold14", "cf", "coefficient fraction bits (Q2.cf)", 1.523e-4, 1.602e-4, 16)
+    xf = _wl_row("fold14", "xf", "CORDIC internal fraction bits (Q2.xf)", 1.602e-4, 1.602e-4, 22)
+    lut = _wl_row("lut256", "cf", "coefficient fraction bits (Q2.cf)", 6.070e-3, 6.078e-3, 16)
+    text = held_word_text(xf, [lut, cf, xf], 0.26)
+    assert text.startswith(" The remaining +0.26 half LSB is the rounding at cf = 16 "
+                           "(coefficient fraction bits (Q2.cf)), held at its contract value "
+                           "during this sweep")
+    assert "peak at 16 bits equal to 1.602e-04 (+0.00 half LSB from this floor)" in text
+    assert "comes down to 1.523e-04 only with a wider word" in text
+    assert held_word_text(cf, [lut, cf, xf], 0.0) == ""
+    assert "a term this study does not sweep" in held_word_text(lut, [lut], 0.5)
+
+
+def test_committed_word_length_section_explains_every_floor():
+    sweep = read_csv(RESULTS / "word_length_sweep.csv")
+    if "source" not in sweep[0]:
+        pytest.skip("results/accuracy predates the floor attribution")
+    rows = [r for r in sweep if r["config"] == "fold14" and r["parameter"] == "xf"]
+    assert rows and all(r["source"] == wl.SOURCE for r in sweep)
+    readme = (RESULTS / "README.md").read_text()
+    (bullet,) = [line for line in readme.splitlines()
+                 if line.startswith("- fold14, CORDIC internal fraction bits")]
+    assert "is the rounding at cf = 16 (coefficient fraction bits (Q2.cf))" in bullet
+
+
+def test_figure_and_csv_labels_say_what_is_computed():
+    """F6, F7 of the review: the CORDIC word term includes the Q2.16 rounding, and
+    model or predicted columns carry the label in their name."""
+    from experiments.accuracy_plots import SHORT_TERM
+    from experiments.accuracy_rotator import BOUND_COLUMNS, COMPARISON_COLUMNS, BOUND_SOURCE
+    assert "Q2.16" in SHORT_TERM["cordic"]["word"]
+    assert all(c.startswith("model_") for c in COMPARISON_COLUMNS if "unrounded" in c)
+    assert all("predicted" in c for c in COMPARISON_COLUMNS if c.endswith("_ub_pu"))
+    assert "source" in BOUND_COLUMNS and "prediction" in BOUND_SOURCE
+    (row,) = bound_rows([Config.from_name("rfold14")])
+    assert row["source"] == BOUND_SOURCE
+
+
+def test_phase_term_equality_is_stated_as_a_relative_tolerance():
+    row = {"n_iter": "14", "more_accurate": "rotator", "stimulus_identical": "yes",
+           "difference_cordic_minus_rotator_pu": "7.5e-6", "difference_half_output_lsb": "+0.245",
+           "difference_pct_of_cordic": "+4.67", "cordic_peak_pu": "1.602e-4",
+           "rotator_peak_pu": "1.527e-4", "cordic_phase_term_peak_pu": "1.217e-4",
+           "rotator_phase_term_peak_pu": "1.217e-4", "cordic_word_term_peak_pu": "8.7e-6",
+           "rotator_word_term_peak_pu": "1.6e-6", "axis_identical_to_cordic_rtl_pct": "77.17",
+           "model_axis_identical_to_cordic_unrounded_pct": "98.80"}
+    (text,) = finding_rotator_vs_cordic([row])
+    assert "phase-term peaks equal to within a relative 1e-9 at every N" in text
 
 
 # --------------------------------------------------------------------------

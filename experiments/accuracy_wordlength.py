@@ -28,7 +28,7 @@ not ask how many integer bits a narrower or wider word needs.
 At the contract's word lengths the copy reproduces ``parkfx.park_int_vec``,
 the model the RTL matches bit for bit: :func:`validate` checks it on every
 stimulus set of the study before any row is written, and
-``tests/test_accuracy_wordlength.py`` on more configurations.
+``tests/test_accuracy_extensions.py`` on more configurations.
 
 Each point is measured on the model over the stimulus sets of the RTL
 experiment: the axis sweep, the seeded unit-disk vectors and an aimed set
@@ -103,7 +103,8 @@ COLUMNS = [
     "coef_frac_bits", "cordic_frac_bits", "rotator_frac_bits", "peak_axis_sweep_pu",
     "peak_unit_disk_pu", "peak_aimed_pu", "peak_combined_pu", "rmse_unit_disk_pu",
     "meets_target", "floor_pu", "above_floor_half_lsb", "knee_bits", "is_knee",
-    "contract_bits_beyond_knee", "matches_contract_model"]
+    "contract_bits_beyond_knee", "matches_contract_model", "source"]
+SOURCE = "integer model (experiments/accuracy_wordlength.py), not RTL"   # every row
 
 
 # --------------------------------------------------------------------------
@@ -253,7 +254,7 @@ def point_row(sweep: Sweep, bits: int, shared: list[Stimulus], target: float) ->
             "peak_axis_sweep_pu": e(pa), "peak_unit_disk_pu": e(pd), "peak_aimed_pu": e(pm),
             "peak_combined_pu": e(peak), "rmse_unit_disk_pu": e(rd),
             "meets_target": "pass" if peak <= target else "fail",
-            "matches_contract_model": "yes" if contract else ""}
+            "matches_contract_model": "yes" if contract else "", "source": SOURCE}
 
 
 def knee_bits(bits: list[int], peaks: list[float]) -> int:
