@@ -438,7 +438,8 @@ def readme(out: Path, metrics: dict) -> str:
     if cores:
         slowest = max(cores, key=lambda c: int(c["cycles_per_tick_max"]))
         share = float(slowest["transform_ns_per_tick_assumed"]) / (tick_us * 1e3) * 100
-        need = int(slowest["cycles_per_tick_max"]) * params_note["sample_rate_hz"]
+        longest = max(cores, key=lambda c: int(c["tick_span_cycles"]))
+        need = int(longest["tick_span_cycles"]) * params_note["sample_rate_hz"]
         at_achieved = ""
         if slowest["transform_ns_per_tick_achieved"]:
             at_achieved = (f" ({_ns(slowest['transform_ns_per_tick_achieved'])} ns, "
@@ -446,7 +447,10 @@ def readme(out: Path, metrics: dict) -> str:
         add(f"Against the {tick_us:g} µs tick every core is far from the limit: the slowest, "
             f"`{slowest['config']}` with {slowest['cycles_per_tick_max']} cycles, uses "
             f"{float(slowest['transform_ns_per_tick_assumed']):g} ns ({share:.2g} % of the tick) at the "
-            f"assumed 100 MHz{at_achieved}, and a clock of {need / 1e3:g} kHz would still meet the budget. "
+            f"assumed 100 MHz{at_achieved}. The longest measured tick span, {longest['tick_span_cycles']} "
+            f"edges from forward input to inverse output on `{longest['config']}` (both latencies and the "
+            f"one-edge hand-off), would fill the tick exactly at {need / 1e3:g} kHz: any faster clock "
+            "meets the budget, as long as the controller's own computing time is not counted. "
             "For one joint at this tick rate the cores therefore differ in what they cost (area, and power, "
             "which is not measured here), not in anything the loop can use; cycles per tick start to matter "
             "only when one core serves many joints or a much faster loop.")

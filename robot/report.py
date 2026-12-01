@@ -388,6 +388,8 @@ def _policy(params: RobotParams) -> dict:
                                        "input transfer edge, summed); excludes software controller "
                                        "time, the turnaround between the two dependent transactions "
                                        "and transfer time to and from the core"),
+        "budget_check_definition": ("missed ticks and the slowest clock meeting the budget use the "
+                                    + checks.BUDGET_BASIS),
         "clock_assumptions": [{k: v for k, v in vars(c).items() if v is not None} for c in params.clocks],
     }
 
@@ -542,14 +544,18 @@ def metrics_markdown(metrics: dict, tuning: dict) -> str:
             "## RTL cycles and the one-tick transform budget", "",
             f"Budget per tick: {_fmt(metrics['policy']['transform_budget_s'])} s. Cycles per tick = "
             "forward latency + inverse latency; software controller time, the turnaround between the "
-            "two dependent transactions and transfer time are excluded. The achieved post-synthesis "
+            "two dependent transactions and transfer time are excluded. Missed ticks and the slowest "
+            "clock meeting the budget use the tick span instead (forward input transfer to inverse "
+            "output transfer, which includes the turnaround); at that slowest clock the longest span "
+            "fills the tick exactly. The achieved post-synthesis "
             "clock of a configuration is the highest frequency among its rows of the synthesis summary "
             "that met timing, counted only for synthesis campaigns of the simulated RTL; budget cycles "
             "and times use the period constraint of that row (the frequency column is rounded to "
             "0.1 MHz).", "",
             "| Run | Cycles per tick | Cycle source | Clock | Clock kind | Clock (MHz) "
-            "| Budget (cycles) | Missed ticks | Slowest clock meeting budget (kHz) | Period (ns) |",
-            "|---|---|---|---|---|---|---|---|---|---|"]
+            "| Budget (cycles) | Missed ticks | Slowest clock meeting budget (kHz) | Period (ns) "
+            "| Tick span (cycles) |",
+            "|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in runs:
         if "cycles" not in r:
             continue
@@ -564,7 +570,8 @@ def metrics_markdown(metrics: dict, tuning: dict) -> str:
                       _fmt(1e9 / clk["frequency_hz"]) if clk["available"] else "n/a")
             out.append(f"| {r['run']} | {span} | {source} | {clk['clock']} | {clk['kind']} | {freq} "
                        f"| {_fmt(clk['budget_cycles'], 6)} | {_fmt(clk['missed_ticks'])} "
-                       f"| {_fmt(r['budget']['slowest_clock_meeting_budget_hz'] / 1e3)} | {period} |")
+                       f"| {_fmt(r['budget']['slowest_clock_meeting_budget_hz'] / 1e3)} | {period} "
+                       f"| {r['budget']['slowest_clock_basis_cycles']} |")
     clip = [(r["run"], r["measured"]["quantisation_clip_ticks"]) for r in runs
             if "quantisation_clip_ticks" in r["measured"]]
     out += ["", "Quantisation clipping (ticks with a saturated input code): "

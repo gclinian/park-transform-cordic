@@ -150,6 +150,19 @@ def cycles_per_tick(trace: Trace) -> np.ndarray:
             (trace["inv_output_cycle"] - trace["inv_accept_cycle"]))
 
 
+def tick_span(trace: Trace) -> np.ndarray:
+    """Edges from the forward input transfer to the inverse output transfer of
+    each tick: both latencies plus the hand-off between the forward result and
+    the dependent inverse request.  This is what one tick's transform pair
+    occupies, so the budget is checked against it."""
+    return trace["inv_output_cycle"] - trace["fwd_accept_cycle"]
+
+
+BUDGET_BASIS = ("tick span: forward input transfer edge to inverse output transfer edge, both "
+                "latencies plus the hand-off between the dependent transactions; the controller's "
+                "software time and transfers to and from the core are excluded")
+
+
 def cycle_metrics(trace: Trace) -> dict:
     """Latencies, their sum per tick, and the span of a tick's two transactions
     (forward input transfer to inverse output transfer, which adds the hand-off
@@ -157,7 +170,7 @@ def cycle_metrics(trace: Trace) -> dict:
     cycles = cycles_per_tick(trace)
     lat_f = trace["fwd_output_cycle"] - trace["fwd_accept_cycle"]
     lat_i = trace["inv_output_cycle"] - trace["inv_accept_cycle"]
-    span = trace["inv_output_cycle"] - trace["fwd_accept_cycle"]
+    span = tick_span(trace)
     return {"cycles_per_tick_min": int(cycles.min()), "cycles_per_tick_max": int(cycles.max()),
             "forward_latency_min": int(lat_f.min()), "forward_latency_max": int(lat_f.max()),
             "inverse_latency_min": int(lat_i.min()), "inverse_latency_max": int(lat_i.max()),
@@ -224,7 +237,11 @@ def resolve_clock(clock: ClockAssumption, config: str, root: Path = REPO_ROOT,
 
 def budget_metrics(params: RobotParams, trace: Trace, root: Path = REPO_ROOT,
                    rtl: dict[str, str] | None = None) -> dict:
-    cycles = cycles_per_tick(trace)
+    """Per declared clock: the budget in cycles, the ticks whose span
+    (:func:`tick_span`) exceeds it, and the time and budget share of the
+    cycles per tick (both latencies, without the hand-off); and the slowest
+    clock at which the longest measured span still fits the budget."""
+    cycles, span = cycles_per_tick(trace), tick_span(trace)
     fs, budget_ticks = params.timing.sample_rate_hz, params.timing.budget_ticks
     clocks = []
     for clock in params.clocks:
@@ -233,13 +250,13 @@ def budget_metrics(params: RobotParams, trace: Trace, root: Path = REPO_ROOT,
             # The synthesised period (exact) rather than its rounded frequency.
             period_s, budget_s = entry["period_ns"] * 1e-9, budget_ticks / fs
             entry["budget_cycles"] = budget_s / period_s
-            entry["missed_ticks"] = int(np.sum(cycles * period_s > budget_s))
+            entry["missed_ticks"] = int(np.sum(span * period_s > budget_s))
             entry["transform_time_per_tick_max_s"] = float(cycles.max()) * period_s
             entry["budget_share_max_pct"] = 100.0 * float(cycles.max()) * period_s / budget_s
         elif entry["available"]:
             f = entry["frequency_hz"]
             entry["budget_cycles"] = f * budget_ticks / fs
-            entry["missed_ticks"] = int(np.sum(cycles * fs > f * budget_ticks))
+            entry["missed_ticks"] = int(np.sum(span * fs > f * budget_ticks))
             entry["transform_time_per_tick_max_s"] = float(cycles.max()) / f
             entry["budget_share_max_pct"] = 100.0 * float(cycles.max()) * fs / (f * budget_ticks)
         else:
@@ -247,7 +264,10 @@ def budget_metrics(params: RobotParams, trace: Trace, root: Path = REPO_ROOT,
             entry["missed_ticks"] = None
         clocks.append(entry)
     return {"transform_budget_s": params.timing.budget_s, "clocks": clocks,
-            "slowest_clock_meeting_budget_hz": float(cycles.max()) * fs / budget_ticks}
+            "missed_ticks_basis": BUDGET_BASIS,
+            # At this clock the longest span fills the tick exactly (zero margin).
+            "slowest_clock_meeting_budget_hz": float(span.max()) * fs / budget_ticks,
+            "slowest_clock_basis_cycles": int(span.max())}
 
 
 STAMP_COLUMNS = ("fwd_accept_cycle", "fwd_output_cycle", "inv_accept_cycle", "inv_output_cycle")
