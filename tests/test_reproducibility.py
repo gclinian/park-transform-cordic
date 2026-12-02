@@ -157,3 +157,11 @@ def test_the_committed_record_regenerates_and_explains_every_difference(tmp_path
     assert rep.report(work) == []
     for rel in (rep.FILES_CSV, rep.REPORT_MD):
         assert (work / rel).read_bytes() == (ROOT / rel).read_bytes(), f"{rel} is stale: make reproducibility-report"
+
+
+def test_tool_versions_are_read_from_the_records(tmp_path):
+    (tmp_path / "results" / "pnr").mkdir(parents=True)
+    (tmp_path / "results" / "pnr" / "flow_record.txt").write_text(
+        "Place and route        icc_shell V-2023.12 (IC Compiler, Milkyway flow, Zroute)\n"
+        "Post-route STA         pt_shell T-2022.03 (PrimeTime), pnr/pt_signoff.tcl\n")
+    assert rep.tool_versions(tmp_path) == {"IC Compiler": "V-2023.12", "PrimeTime and PrimePower": "T-2022.03"}

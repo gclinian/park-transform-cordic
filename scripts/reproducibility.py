@@ -380,10 +380,11 @@ def tool_versions(root: Path) -> dict[str, str]:
         out["cell library"] = first.get("library", "")
     record = root / "results/pnr/flow_record.txt"
     if record.is_file():
-        for line in record.read_text().splitlines():
-            m = re.match(r"\s*(IC Compiler|PrimeTime|PrimePower)\b.*?\b([A-Z]-\d{4}\.\d{2}\S*)", line)
-            if m and m.group(1) not in out:
-                out[m.group(1)] = m.group(2)
+        text = record.read_text()
+        for tool, label in (("icc_shell", "IC Compiler"), ("pt_shell", "PrimeTime and PrimePower")):
+            m = re.search(rf"\b{tool} ([A-Z]-\d{{4}}\.\d{{2}}[\w.-]*)", text)
+            if m:
+                out[label] = m.group(1)
     return {k: v for k, v in out.items() if v}
 
 
