@@ -73,14 +73,23 @@ DATE_IN_LINE = re.compile(
 DURATION_IN_LINE = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?\s?(?:s|sec|min|h)\b")
 # A whole value that is a date or a clock time.
 DATE_VALUE = re.compile(rf"^(?:{DATE_IN_LINE.pattern})$")
-# Whole lines that are a date stamp or a run-time report of a tool or of pytest.
+# Whole lines that are a date stamp, a run-time report or the machine's load
+# at the time: Design Compiler's "CPU Load: 67%, Ram Free: ..." and the
+# compile-time lines of qor.rpt, IC Compiler's elapsed time and process
+# memory, a runner's "<step>_seconds=97" or "step_seconds_place=86".
 VOLATILE_LINE = re.compile(
     r"^\s*(\*+\s*)?Date\s*:|^\s*//\s*Date|^#?\s*(Generated|Created|Written) (on|at)\b|"
-    r"\b(CPU|Elapsed|Wall|Real)[ -]?[Tt]ime\b|^=+ .* in [\d.]+s( \(\d+:\d{2}:\d{2}\))? =+$|"
-    r"^\s*(Mem|Memory) usage|\bcpu[ _]time\b|^Information: .*(CPU|Elapsed|seconds)")
+    r"\b(CPU|Elapsed|Wall|Real)[ -]?[Tt]ime\b|"
+    r"^\s*(Mem|Memory) usage|\bcpu[ _]time\b|^Information: .*(CPU|Elapsed|seconds)|"
+    r"^CPU Load: \d+%|^CPU usage for this session|^\s*(Resource Sharing|Logic Optimization|Mapping Optimization|"
+    r"Overall Compile( Wall Clock)? Time):\s+[\d.]+\s*$|^\w*(_seconds(_\w+)?|wall_s)=[\d.]+\s*$|"
+    r"\bTotal Proc Memory\(MB\)|\b[Ee]lapsed real time\b|\bCumulative run time\b")
 # Values that are a run time with its unit ("5,635 s", "4 min", "0:03:08").
 DURATION_VALUE = re.compile(r"^[\d,]+(\.\d+)?\s?(s|sec|min|h)$|^\d+:\d{2}:\d{2}$|^[\d.]+s$")
-HEX64 = re.compile(r"^[0-9a-f]{64}$")
+# A SHA-256, or a prefix of one that a report prints (at least 12 digits).
+HEX64 = re.compile(r"^[0-9a-f]{12,64}$")
+# Padding that a line's length decides (pytest's "==== 9 passed in 1.2s ====").
+PADDING = re.compile(r"([=\-*#])\1{2,}")
 TOKEN = re.compile(r"(\s+|[,|;=()\[\]{}<>\"'`])")
 EXAMPLE_LEN = 160
 
@@ -125,7 +134,8 @@ class Diff:
             self.fields[DATE] += 1
         elif DURATION_VALUE.match(old.strip()) and DURATION_VALUE.match(new.strip()):
             self.fields[RUN_TIME] += 1
-        elif HEX64.match(old.strip()) and HEX64.match(new.strip()):
+        elif (HEX64.match(old.strip()) and HEX64.match(new.strip())
+              and len(old.strip()) == len(new.strip())):
             self.hashes.append((old.strip(), new.strip()))
         else:
             self.other.append(f"{where}: {old!r} -> {new!r}")
@@ -133,6 +143,12 @@ class Diff:
 
 def compare_lines(diff: Diff, old: str, new: str, label: str = "line") -> None:
     a, b = old.splitlines(), new.splitlines()
+    if len(a) == len(b):
+        # Same length: line k against line k (a report whose values changed),
+        # which an alignment of the common lines could pair otherwise.
+        for k, (x, y) in enumerate(zip(a, b)):
+            compare_line(diff, f"{label} {k + 1}", x, y)
+        return
     matcher = difflib.SequenceMatcher(a=a, b=b, autojunk=False)
     for op, i1, i2, j1, j2 in matcher.get_opcodes():
         if op == "equal":
@@ -162,6 +178,7 @@ def compare_line(diff: Diff, where: str, old: str, new: str) -> None:
         if pattern.findall(old) != pattern.findall(new):
             diff.fields[field] += 1
         old, new = pattern.sub(mark, old), pattern.sub(mark, new)
+    old, new = PADDING.sub(r"\1\1\1", old), PADDING.sub(r"\1\1\1", new)
     if old == new:
         return
     ta, tb = TOKEN.split(old), TOKEN.split(new)
@@ -298,7 +315,16 @@ def classify(old: dict[str, bytes], new: dict[str, bytes]) -> list[dict]:
         else:
             diffs[path] = compare_file(path, old[path], new[path])
         rows[path] = row
-    by_pair = {(old_sha[p], new_sha[p]): p for p in old_sha if p in new_sha and old_sha[p] != new_sha[p]}
+    changed_files = [(old_sha[p], new_sha[p], p) for p in old_sha if p in new_sha and old_sha[p] != new_sha[p]]
+    full = {(o, n): p for o, n, p in changed_files}
+
+    def of(pair: tuple[str, str]) -> str | None:
+        """The file whose old and new SHA-256 the pair is (or begins) with."""
+        if pair in full:
+            return full[pair]
+        return next((p for o, n, p in changed_files if o.startswith(pair[0]) and n.startswith(pair[1])),
+                    None)
+    by_pair = {pair: of(pair) for d in diffs.values() for pair in d.hashes}
     volatile: set[str] = set()
     changed = True
     while changed:
@@ -314,12 +340,12 @@ def classify(old: dict[str, bytes], new: dict[str, bytes]) -> list[dict]:
         fields = Counter(d.fields)
         unresolved = []
         for pair in d.hashes:
-            of = by_pair.get(pair)
-            if of in volatile:
-                fields[HASH + of] += 1
+            target = by_pair.get(pair)
+            if target in volatile:
+                fields[HASH + target] += 1
             else:
                 unresolved.append(f"SHA-256 {pair[0][:12]}... -> {pair[1][:12]}..."
-                                  + (f" (of {of}, which differs in more than volatile fields)" if of
+                                  + (f" (of {target}, which differs in more than volatile fields)" if target
                                      else " (of no file of the tree)"))
         others = d.other + unresolved
         row["status"] = VOLATILE if path in volatile else DIFFERENT
@@ -368,7 +394,8 @@ def compare(before: str, steps: Path, root: Path = ROOT) -> None:
     with open(steps, newline="") as fh:
         step_rows = [{k: r.get(k, "") for k in STEP_FIELDS} for r in csv.DictReader(fh)]
     write_csv(root / STEPS_CSV, STEP_FIELDS, step_rows)
-    run = {"before_commit": before, "compared_trees": list(TREES),
+    classified_at = git("rev-parse", "HEAD", root=root).decode().strip()
+    run = {"before_commit": before, "compared_trees": list(TREES), "classified_at_commit": classified_at,
            "command": "make all (Makefile ALL_STEPS, then make reproducibility)",
            "tool_versions": tool_versions(root)}
     (root / RUN_JSON).write_text(json.dumps(run, indent=1, sort_keys=True) + "\n")
@@ -445,7 +472,9 @@ def report(root: Path = ROOT) -> list[dict]:
         "regenerates `results/` and `docs/figures`, in the dependency order the Makefile and "
         "docs/DESIGN.md section 8 give, then `make check`. Afterwards every file under "
         f"{' and '.join(f'`{t}/`' for t in run['compared_trees'])} was compared with that commit "
-        "(the record itself excepted).",
+        "(the record itself excepted)"
+        + (f", by `scripts/reproducibility.py` as of commit `{run['classified_at_commit']}`"
+           if run.get("classified_at_commit") else "") + ".",
         "",
     ]
     lines += md_table(["Step", "Command", "Started (UTC)", "Wall time", "Exit status"],

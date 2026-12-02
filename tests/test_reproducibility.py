@@ -32,8 +32,22 @@ def test_dates_and_run_times_are_volatile_measured_numbers_are_not():
     assert d.fields == {rep.DATE: 1} and not d.other
     d = diff_of(rep.compare_lines, "| sweep | 255 | 5,635 s |\n", "| sweep | 255 | 5,700 s |\n")
     assert d.fields == {rep.RUN_TIME: 1} and not d.other
-    d = diff_of(rep.compare_lines, "=== 9 passed in 18.81s (0:00:18) ===\n", "=== 9 passed in 20.01s (0:00:20) ===\n")
+    d = diff_of(rep.compare_lines, "=== 9 passed in 8.81s (0:00:08) ====\n", "=== 9 passed in 20.01s (0:00:20) ===\n")
     assert not d.other
+    # The counts of a pytest summary line are not masked with its run time.
+    d = diff_of(rep.compare_lines, "==== 2950 passed, 37 skipped in 717.69s (0:11:57) ====\n",
+                "==== 2949 passed, 38 skipped in 666.55s (0:11:06) ====\n")
+    assert d.other == ["line 1: '2950' -> '2949'", "line 1: '37' -> '38'"]
+    # Tool run times and the machine's load are volatile lines.
+    d = diff_of(rep.compare_lines,
+                "CPU Load: 67%, Ram Free: 100 GB\n  Overall Compile Time:               94.70\ncompile_seconds=97\n"
+                "CPU usage for this session 200 seconds ( 0.06 hours ).\n",
+                "CPU Load: 152%, Ram Free: 114 GB\n  Overall Compile Time:              109.96\ncompile_seconds=112\n"
+                "CPU usage for this session 228 seconds ( 0.06 hours ).\n")
+    assert not d.other and d.fields == {rep.RUN_TIME: 4}
+    d = diff_of(rep.compare_lines, "step_seconds_place=86\n    Total Proc Memory(MB): 2502\n",
+                "step_seconds_place=119\n    Total Proc Memory(MB): 2501\n")
+    assert not d.other and d.fields == {rep.RUN_TIME: 2}
     # A measured number, even a four-digit one next to a unit, is a difference.
     d = diff_of(rep.compare_lines, "area 1142.50 um^2 at 1.900 ns\n", "area 1143.50 um^2 at 1.900 ns\n")
     assert d.other == ["line 1: '1142.50' -> '1143.50'"]
@@ -80,6 +94,11 @@ def test_a_hash_is_volatile_only_when_it_is_of_a_file_with_volatile_differences(
     assert rows["results/a/same.txt"]["status"] == rep.IDENTICAL
     assert rows["results/a/gone.txt"]["status"] == rep.REMOVED
     assert rows["results/a/new.txt"]["status"] == rep.ADDED
+    # A printed prefix of a hash resolves like the whole one.
+    md_old = f"record {rep.sha256(rec_old)[:16]}\n".encode()
+    md_new = f"record {rep.sha256(rec_new)[:16]}\n".encode()
+    rows = {r["path"]: r for r in rep.classify({**old, "results/a/m.md": md_old}, {**new, "results/a/m.md": md_new})}
+    assert rows["results/a/m.md"]["status"] == rep.VOLATILE
     # Only the volatile hash: the file is volatile, by a fixed point over the tree.
     only = dict(new)
     only["results/a/index.json"] = json.dumps({"record": rep.sha256(rec_new),
