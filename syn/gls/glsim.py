@@ -328,6 +328,15 @@ class SimResult:
 PROBE_OFF = "+probe=0"
 
 
+def simulated_sources_sha256(with_clock: bool) -> dict[str, str]:
+    """SHA-256 of the testbench files a step simulates, by repository path: the
+    harness's testbench, and gls_clock.sv for the SDF-annotated build.  The
+    step's record carries them, and tests/test_provenance.py fails while they
+    differ from the files in the tree (results describing another testbench)."""
+    files = [rtlsim.TESTBENCH, *([GLS_CLOCK] if with_clock else [])]
+    return {glslib.relative(path): glslib.sha256_file(path) for path in files}
+
+
 def simv_argv(simv: str, cmd: str, rsp: str, plusargs: list[str], log: str) -> list[str]:
     """Command line of one simulator run: the harness's plusargs, then
     ``plusargs``; the run waits for a license instead of failing."""

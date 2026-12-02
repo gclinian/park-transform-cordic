@@ -1090,6 +1090,7 @@ def xinit_rows(scrub) -> list[dict]:
                 "netlist_sha256": net["netlist_sha256"],
                 "netlist_is_the_campaigns": "yes" if same_netlist else "no",
                 "rtl_is_current": "yes" if net["rtl_sha256"] == current else "no",
+                "testbench_sha256": rec.get("testbench_sha256", ""),
             })
     return out
 

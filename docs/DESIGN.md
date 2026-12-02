@@ -483,7 +483,13 @@ simulates, the cores of `make demo`, and `make demo-model` runs the loop on
 the integer model into `build/robot-model`, never `results/robot`) and `make
 figures`. A report step records the SHA-256 of every file of
 another track it read, and a stale-input test fails when one of them changed
-since. `make all` regenerates everything from an empty `build/` and `make
+since. Every step that simulates records the SHA-256 of the testbench it ran
+(with `syn/gls/gls_clock.sv` for the SDF-annotated runs) and, where it is
+not recorded elsewhere, of the RTL; `tests/test_provenance.py` fails while
+one of them differs from the tree, and when a record that names the
+testbench carries no hash. Records quote simulator build directories by
+names that do not depend on where the repository is checked out
+(`sim/rtlsim.py` `build_dir`). `make all` regenerates everything from an empty `build/` and `make
 check` runs every inexpensive check (generated constants, figures, the
 layout checks of `pnr/check_pnr.py`, the synthesis and stale-input tests and
 the rest of the model-only suite, `pytest -m "not rtl"`; no simulator or

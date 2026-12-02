@@ -204,7 +204,9 @@ def main() -> None:
         sys.exit("no xinit campaign under build/syn (python syn/run_synth.py xinit)")
     rec = json.loads(rec_path.read_text())
     scrub = scrubber()
-    out = {"simulator": rtlsim.simulator_version(SIM), "starts": list(STARTS), "netlists": []}
+    out = {"simulator": rtlsim.simulator_version(SIM), "starts": list(STARTS), "netlists": [],
+           # the testbench the runs simulate (tests/test_provenance.py checks it)
+           "testbench_sha256": hashlib.sha256(rtlsim.TESTBENCH.read_bytes()).hexdigest()}
     for name in rec["configs"]:
         period = rec["periods_ps"][name]
         run_dir = XINIT_DIR / f"{name}_{period}ps"

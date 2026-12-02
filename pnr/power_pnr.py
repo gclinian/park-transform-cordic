@@ -209,6 +209,7 @@ def main() -> None:
             "pt_license_retries": pt["license_retries"], "licenses_checked_out": pt["licenses"],
             "scripts_sha256": {rel: run_synth.sha256(REPO_ROOT / rel)
                                for rel in ("pnr/pt_power.tcl", "pnr/power_pnr.py", "pnr/gls_pnr.py")},
+            "sources_sha256": gls_pnr.testbench_sha256(tb_original),
         }
         (out / "window.json").write_text(json.dumps(record, indent=1, sort_keys=True) + "\n")
         ok = record["stream_ok"] and record["saif_run_events_equal"] and sdf["sdf_annotated"] == "yes" \

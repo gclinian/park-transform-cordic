@@ -273,6 +273,7 @@ def record(configs: list[Config], common_ps: int, coarse_ps: int, fine_ps: int) 
             glsim.timing_plusargs("<period>", max_x_edges=MAX_X_EDGES,
                                   edge_timeout="<4 x (latency + II)>"), "<run>/sim.log")),
         "build_directory": "build/gls/vcs/<config>-sdf",
+        "sources_sha256": glsim.simulated_sources_sha256(with_clock=True),
         "sdf_corner": f"{glsim.SDF_CORNER}: the max-analysis field of DC's min:typ:max triples, "
                       "all of the single ss0p95v125c corner",
         "stimulus": "glsim.protocol_commands() + glsim.random_commands(cfg): the protocol "

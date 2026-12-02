@@ -1616,7 +1616,7 @@ def main() -> None:
          "implementation margin 1 ps off (`perturb_*`), against campaign `ladder`: the tool noise"],
         ["`run_times.csv`", "wall-clock seconds per stage and per IC Compiler step of every run"],
         ["`probes.csv`, `probes_log.txt`", "tool-choice, power-plan, timing-closure and margin probes"],
-        ["`gls.csv`, `gls_log.txt`", "post-route gate-level simulation"],
+        ["`gls.csv`, `gls_log.txt`, `gls_record.json`", "post-route gate-level simulation; the testbench it simulated (SHA-256)"],
         ["`flow_record.txt`", "tool versions, settings, exact commands, campaign wall times"],
         ["`raw/<campaign>/<run>/`", "scrubbed raw reports (DC, IC Compiler, PrimeTime, PrimePower), IC Compiler's "
          "cell table, runner record, power window record; long IC Compiler reports cut to their summary"],

@@ -66,6 +66,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import importlib.util
 import json
 import re
@@ -217,6 +218,12 @@ def write_wrapper(netlist_path: Path, sdf_path: Path, out_dir: Path, period_ns: 
     return out
 
 
+def testbench_sha256(tb_src: Path) -> dict[str, str]:
+    """SHA-256 of the harness's testbench the runs copy, under its repository
+    path (results records carry it; tests/test_provenance.py checks it)."""
+    return {"tb/tb_park_core.sv": hashlib.sha256(Path(tb_src).read_bytes()).hexdigest()}
+
+
 def write_testbench(tb_src: Path, out_dir: Path, period_ns: float) -> Path:
     text = tb_src.read_text()
     if text.count(TB_CLOCK_LINE) != 1:
@@ -353,7 +360,14 @@ def main() -> None:
     (out_dir / "gls_log.txt").write_text(
         "Simulator lines about SDF annotation and timing checks (pnr/gls_pnr.py, scrubbed)\n"
         + "\n".join(dict.fromkeys(log_lines)) + "\n")
-    parse_pnr.assert_clean([out_dir / "gls.csv", out_dir / "gls_log.txt"])
+    (out_dir / "gls_record.json").write_text(json.dumps(
+        {"step": "post-route functional check (pnr/gls_pnr.py)",
+         "runs": [f"{t[0]}/{t[1]} {c}" for t in targets for c in args.corners],
+         "sources_sha256": testbench_sha256(tb_original),
+         "testbench_copy": "the clock lines only (write_testbench); every run passes "
+                           f"{PROBE_OFF} through the harness's run_args"},
+        indent=1, sort_keys=True) + "\n")
+    parse_pnr.assert_clean([out_dir / "gls.csv", out_dir / "gls_log.txt", out_dir / "gls_record.json"])
     bad = [r for r in out_rows if r["ok"] != "yes"]
     if bad:
         sys.exit(f"{len(bad)} gate-level check(s) failed; see results/pnr/gls.csv")

@@ -814,6 +814,7 @@ def record(configs: list[Config], period_ps: int, stream_n: int, duty_ticks: int
                   "and not added; high_fanout_net_threshold 0, so the clock net gets wire-load and "
                   "pin capacitance like every other net",
         "clock_period_ps": period_ps,
+        "sources_sha256": glsim.simulated_sources_sha256(with_clock=True),
         "saif": "VCS $read_lib_saif(<library forward SAIF>), $set_gate_level_monitoring(\"on\"), "
                 "$toggle_start/$toggle_stop/$toggle_report on tb_park_core.dut, SDF-annotated build of "
                 "syn/gls/timing.py; the stream_toggles workload without $read_lib_saif",
