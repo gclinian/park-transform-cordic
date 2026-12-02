@@ -661,12 +661,18 @@ def single_loop_finding(s: Sources) -> str:
     if overall["config"] != worst["config"]:
         text += (f"; over all {len(s.load_rows('assumed'))} configurations it is "
                  f"{float(overall['tick_share_pct']):g} % ({overall_names})")
+    handoff = ""
+    if worst.get("max_control_rate_handoff_khz"):
+        handoff = (f", or {_num(worst['max_control_rate_handoff_khz'], 1)} kHz with the one-edge "
+                   f"hand-offs between dependent transforms ({worst['joint_period_handoff_cycles']}-cycle "
+                   "loop period; the closed-loop finding below compares that turnaround with the robot loop)")
     return text + (
-        f". If the transforms were the only cost, even the slowest of the five for one loop "
+        f". Counting the transforms only, even the slowest of the five for one loop "
         f"({worst_names}) could close one joint's loop at "
-        f"{_num(worst['max_control_rate_khz'], 1)} kHz. Software controller time and "
+        f"{_num(worst['max_control_rate_khz'], 1)} kHz{handoff}. Software controller time and "
         "processor-core transfers are not included. (`workload.csv`: `joint_update_cycles`, "
-        "`joint_update_ns`, `tick_share_pct`, `max_control_rate_khz`)")
+        "`joint_update_ns`, `tick_share_pct`, `max_control_rate_khz`"
+        + (", `max_control_rate_handoff_khz`" if handoff else "") + ")")
 
 
 def idle_finding(s: Sources) -> str:
