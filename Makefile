@@ -190,7 +190,7 @@ ALL_STEPS  := gen-check netlists test test-xrun synth demo gls pnr accuracy cycl
 ALL_DIR    := build/all
 ALL_RECORD := $(ALL_DIR)/steps.csv
 
-all: ## every result from an empty build/, in dependency order (about 10 h), then check and compare
+all: ## every result from an empty build/, in dependency order (hours: each step's time of the last run is in results/REPRODUCIBILITY.md), then check and compare
 	@if [ -d build ] && [ -n "$$(ls -A build)" ]; then \
 	    echo "make all starts from an empty build/; run 'make clean' first" >&2; exit 2; fi
 	mkdir -p $(ALL_DIR)
