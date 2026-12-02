@@ -20,7 +20,11 @@ fix this file in the same commit as the code.
 `source env.sh` puts the tools and `.venv` on `PATH` and sets
 `PYTHONPATH=model:sim:.`. Scripts must take tool locations from the environment
 (`VCS_HOME`, `SYN_HOME`, `SAED32_ROOT`, ...), never from hard-coded site paths,
-and must never write license-server names into committed files.
+and must never write license-server names into committed files. `env.sh`
+itself takes the site's tool tree from `CAD_ROOT`, set in the environment or
+in `env.local.sh` next to it (git-ignored, one line per checkout); no
+committed file names the site, which `tests/test_repository.py` checks
+against this machine's host, user, home, checkout and tool roots.
 
 ## 2. Mathematics
 
