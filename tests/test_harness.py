@@ -747,6 +747,25 @@ def test_the_probe_plusarg_switches_the_probe_off(ready_follows_valid_probe_off_
     assert errors, "the stand-in's drain still times out"
 
 
+def test_gate_level_build_directory_does_not_depend_on_the_checkout_location(tmp_path, monkeypatch):
+    """results/gls records quote the harness's gate-level build directory, so
+    its name must be the same in every checkout of the repository: the
+    netlist's digest is of its repository-relative path."""
+    names = []
+    for checkout in (tmp_path / "a", tmp_path / "b" / "deeper"):
+        netlist = checkout / "build" / "syn" / "gls" / "lut256" / "park_core.v"
+        netlist.parent.mkdir(parents=True)
+        netlist.write_text("module park_core; endmodule\n")
+        monkeypatch.setattr(rtlsim, "ROOT", checkout)
+        monkeypatch.setattr(rtlsim, "BUILD_ROOT", checkout / "build")
+        names.append(rtlsim.build_dir(LUT256, "vcs", netlist).name)
+        other = checkout / "build" / "syn" / "gls" / "fold14" / "park_core.v"
+        assert rtlsim.build_dir(LUT256, "vcs", other).name != names[-1]
+    assert names[0] == names[1] and names[0].startswith("lut256-gls-")
+    outside = tmp_path / "elsewhere.v"
+    assert rtlsim._portable_path(outside) == str(outside.resolve())
+
+
 def test_extra_compile_and_run_arguments_reach_the_command_lines(tmp_path, monkeypatch):
     """The harness's public compile_args and run_args (docs/DESIGN.md 6): appended
     to the compile or elaboration and to every run, a build with compile

@@ -253,17 +253,30 @@ def build_dir(cfg: Config, sim: str = "vcs", gls_netlist: Path | str | None = No
     """``build/<sim>/<config>/``; a gate-level build gets its own directory per
     netlist, a build with extra defines one per set of them
     (``build/<sim>/<config>-HOLD_COEF0/``), a build with extra compile
-    arguments one per list of them (``-args<digest>``)."""
+    arguments one per list of them (``-args<digest>``).
+
+    The netlist's digest is of its path relative to the repository (absolute
+    only outside it), so the directory name, which results records quote, is
+    the same in every checkout."""
     _check_sim(sim)
     name = cfg.name
     if gls_netlist is not None:
-        digest = hashlib.sha1(str(Path(gls_netlist).resolve()).encode()).hexdigest()[:8]
+        digest = hashlib.sha1(_portable_path(gls_netlist).encode()).hexdigest()[:8]
         name = f"{name}-gls-{digest}"
     name += "".join(f"-{key}{value}" for key, value in sorted((extra_defines or {}).items()))
     args = _arg_list(compile_args, "compile_args")
     if args:
         name += "-args" + hashlib.sha1("\0".join(args).encode()).hexdigest()[:8]
     return BUILD_ROOT / sim / name
+
+
+def _portable_path(path: Path | str) -> str:
+    """``path`` relative to the repository when it lies inside it, else absolute."""
+    resolved = Path(path).resolve()
+    try:
+        return resolved.relative_to(ROOT).as_posix()
+    except ValueError:
+        return str(resolved)
 
 
 def _arg_list(args: Iterable[str] | None, what: str) -> list[str]:

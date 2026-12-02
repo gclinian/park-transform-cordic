@@ -477,6 +477,14 @@ def report(root: Path = ROOT) -> list[dict]:
         + (f", by `scripts/reproducibility.py` as of commit `{run['classified_at_commit']}`"
            if run.get("classified_at_commit") else "") + ".",
         "",
+        "Conditions: both the starting commit's results and this run come from one checkout location "
+        "on one shared machine, so the comparison does not show that a checkout elsewhere gives the "
+        "same bytes. The records name files relative to the repository and simulator build "
+        "directories by names that do not depend on its location (`sim/rtlsim.py` `build_dir`, "
+        "checked by `tests/test_harness.py`); a run in another location has not been compared. Steps "
+        "with a wall-clock limit (IC Compiler's, in place and route) can end at a different point "
+        "under another load.",
+        "",
     ]
     lines += md_table(["Step", "Command", "Started (UTC)", "Wall time", "Exit status"],
                       [[s["step"], f"`{s['command']}`", s["start_utc"], hms(int(s["wall_s"] or 0)),
