@@ -475,19 +475,29 @@ def readme(out: Path, metrics: dict) -> str:
                if len(peaks) == 1 else "their peak tracking errors differ (table above)."))
         add("")
     if cores:
-        slowest = max(cores, key=lambda c: int(c["cycles_per_tick_max"]))
+        most = max(int(c["cycles_per_tick_max"]) for c in cores)
+        slow = [c for c in cores if int(c["cycles_per_tick_max"]) == most]
+        slowest = slow[0]
         share = float(slowest["transform_ns_per_tick_assumed"]) / (tick_us * 1e3) * 100
-        longest = max(cores, key=lambda c: int(c["tick_span_cycles"]))
-        need = int(longest["tick_span_cycles"]) * params_note["sample_rate_hz"]
+        span = max(int(c["tick_span_cycles"]) for c in cores)
+        longest = [c for c in cores if int(c["tick_span_cycles"]) == span]
+        need = span * params_note["sample_rate_hz"]
         at_achieved = ""
-        if slowest["transform_ns_per_tick_achieved"]:
-            at_achieved = (f" ({_ns(slowest['transform_ns_per_tick_achieved'])} ns, "
-                           f"{_f(slowest['budget_share_pct_achieved'], 2)} %, at its achieved clock)")
+        if all(c["transform_ns_per_tick_achieved"] for c in slow):
+            at_achieved = (" (" + "; ".join(
+                f"{_ns(c['transform_ns_per_tick_achieved'])} ns, "
+                f"{_f(c['budget_share_pct_achieved'], 2)} %, at "
+                + (f"`{c['config']}`'s" if len(slow) > 1 else "its") + " achieved clock"
+                for c in slow) + ")")
+        names = " and ".join(f"`{c['config']}`" for c in slow)
         add(f"Against the {tick_us:g} µs tick every core is far from the limit: the slowest, "
-            f"`{slowest['config']}` with {slowest['cycles_per_tick_max']} cycles, uses "
+            + (f"{names}, tied" if len(slow) > 1 else names)
+            + f" with {slowest['cycles_per_tick_max']} cycles, use{'' if len(slow) > 1 else 's'} "
             f"{float(slowest['transform_ns_per_tick_assumed']):g} ns ({share:.2g} % of the tick) at the "
-            f"assumed 100 MHz{at_achieved}. The longest measured tick span, {longest['tick_span_cycles']} "
-            f"edges from forward input to inverse output on `{longest['config']}` (both latencies and the "
+            f"assumed 100 MHz{at_achieved}. The longest measured tick span, {span} "
+            f"edges from forward input to inverse output on "
+            + " and ".join(f"`{c['config']}`" for c in longest)
+            + " (both latencies and the "
             f"one-edge hand-off), would fill the tick exactly at {need / 1e3:g} kHz: any faster clock "
             "meets the budget, as long as the controller's own computing time is not counted. "
             "For one joint at this tick rate the cores therefore differ in what they cost (area, and power, "

@@ -684,3 +684,18 @@ def test_a_bare_run_simulates_every_core_that_make_demo_writes():
     makefile = (Path(__file__).resolve().parents[1] / "Makefile").read_text()
     demo = _re.search(r"^DEMO_CONFIGS\s*:=\s*(.+)$", makefile, _re.MULTILINE).group(1).split()
     assert list(PARAMS.default_configs) == demo
+
+
+def test_tick_budget_sentence_names_every_core_that_ties():
+    """fold14 and pipe14 both take 36 cycles per tick and span 37 edges; the
+    README names both instead of calling one of them the slowest."""
+    import csv
+    path = REPO_ROOT / "results" / "robot" / "cores.csv"
+    if not path.is_file():
+        pytest.skip("no committed robot results")
+    cores = list(csv.DictReader(open(path)))
+    most = max(int(c["cycles_per_tick_max"]) for c in cores)
+    slow = [c["config"] for c in cores if int(c["cycles_per_tick_max"]) == most]
+    readme = (REPO_ROOT / "results" / "robot" / "README.md").read_text()
+    sentence = next(line for line in readme.splitlines() if line.startswith("Against the"))
+    assert all(f"`{name}`" in sentence.split(" with ")[0] for name in slow)
