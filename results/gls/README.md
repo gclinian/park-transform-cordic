@@ -173,9 +173,8 @@ a second top-level module that forces `tb_park_core.clk` to a clock of
 -negdelay`. These runs switch the testbench's in_ready probe off
 (`+probe=0`, docs/DESIGN.md 5): it restores `in_valid` at 60 % of the period,
 which leaves `in_valid`'s paths 40 % of it instead of the 80 % the synthesis
-constraint grants an input, and with it on rfold14's run at the common clock
-fails with setup violations. The functional runs of section 2, at the
-testbench's own clock, keep it. Command protocol, event stream, edge
+constraint grants an input. Each common-period run (1900 ps) was repeated with the probe on (`probe_check.csv`): rfold14 then fails (rfold14 76,010 setup and 0 hold violations at non-reset edges, 35,486 mismatches, 35,486 unknown outputs and 9 testbench errors, against 0 setup violations and a pass without the probe), while lut256, fold14, fold14-hold0, pipe14, rfold14-hold0 and rpipe14 pass either way. It passes without the probe, so the failure comes from the probe's pulse, not from the netlist at this clock, and every timing run keeps the probe off. The functional runs of section 2,
+at the testbench's own clock, keep it. Command protocol, event stream, edge
 convention, scoreboard and
 the RTL comparison are those of section 2; the stimulus is the protocol
 scenario followed by both random parts in one run. A run passes when the
@@ -888,6 +887,7 @@ not known.
 | `netlist_check.csv`, `netlists_record.json` | rerun against the committed synthesis result; DC command and version |
 | `functional.csv`, `x_census.csv`, `functional_record.json` | functional gate-level runs, X census, compile commands and seeds |
 | `timing_runs.csv`, `timing_summary.csv`, `timing_annotation.csv`, `timing_record.json` | every timing-annotated run, the period search against static timing, SDF annotation counts |
+| `probe_check.csv` | each common-period timing run with the in_ready probe off (as every timing run) and repeated with it on |
 | `sdf_delay_check.csv`, `sdf_path_check.csv` | simulated cell delays against the SDF, per cell type; the worst static paths arc by arc, as the simulator times them |
 | `power.csv`, `power_blocks.csv`, `power_record.json` | power and energy estimates (workloads stream, duty and, for comparison, stream_toggles), per block, workload windows, robot slice, clock nets |
 | `block_energy.csv`, `datapath_inputs.csv`, `port_toggles.csv` | energy per transform of each block split into leakage, idle and data-dependent parts; datapath input and core port toggles per transform |

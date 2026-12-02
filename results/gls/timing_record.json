@@ -60,6 +60,7 @@
   "fine_step_ps": 10,
   "floor_fraction": 0.5
  },
+ "probe_check": "probe_check.csv: each netlist's common-period run repeated with the testbench's in_ready probe on (the same command without +probe=0)",
  "python": "3.12.13",
  "run_command": "<build>/simv +cmd=<run>/cmd.txt +rsp=<run>/rsp.txt +period_ps=<period> +probe=0 +max_x_edges=100 +timeout=<4 x (latency + II)> +vcs+lic+wait -l <run>/sim.log",
  "sdf_corner": "max: the max-analysis field of DC's min:typ:max triples, all of the single ss0p95v125c corner",
@@ -69,6 +70,10 @@
   "unit_disk": 314159
  },
  "simulator": "VCS Q-2020.03",
+ "sources_sha256": {
+  "syn/gls/gls_clock.sv": "860bf84c7e1a6cdcca2b9f1dc6571b1a0548e47997d0af57005c0a388f920243",
+  "tb/tb_park_core.sv": "fe63aac3451b1dcb36f7cb873a5f0a3bffe23688a938f13abf14d2043326847a"
+ },
  "static_timing": "reports/timing_reg2reg.rpt and timing_in2reg.rpt of each netlist's Design Compiler run (build/syn/gls-netlists/<config>_<period>ps)",
  "step": "timing-annotated gate-level simulation",
  "stimulus": "glsim.protocol_commands() + glsim.random_commands(cfg): the protocol scenario of tests/test_harness.py, then both random parts of tests/test_random.py with 10000 requests per mode each"
