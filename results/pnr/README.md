@@ -417,7 +417,7 @@ Wall-clock seconds on a shared 48-core machine that other jobs used at the same 
 
 Campaign wall-clock times (`raw/<campaign>/campaign.json`, one entry per invocation of the runner; an invocation stopped before its end leaves none, so the tool time of the runs, from `run_times.csv`, synthesis included, is given as well): `ladder` 37 min (4 tool processes at most, 0 license retries), its 14 runs 142 min of tool time; `ladder_nomargin` 94 min (4 tool processes at most, 0 license retries), its 37 runs 278 min of tool time; `perturb_m049` 11 min (4 tool processes at most, 0 license retries), its 5 runs 43 min of tool time; `perturb_m051` 11 min (4 tool processes at most, 0 license retries), its 5 runs 41 min of tool time; `repeat` 11 min (4 tool processes at most, 0 license retries), its 5 runs 41 min of tool time.
 
-Beyond the campaigns: post-route simulations 11 min (`gls.csv`, `wall_s`); power streams and PrimePower 15 min (`power.csv`); probes 108 min of tool time (`probes.csv`, `wall_s`).
+Beyond the campaigns: post-route simulations 14 min (`gls.csv`, `wall_s`); power streams and PrimePower 18 min (`power.csv`); probes 108 min of tool time (`probes.csv`, `wall_s`).
 
 ## Checks
 
@@ -446,7 +446,7 @@ Beyond the campaigns: post-route simulations 11 min (`gls.csv`, `wall_s`); power
 | `sensitivity.csv` | the common-period runs rerun with identical inputs (`repeat`) and with the implementation margin 1 ps off (`perturb_*`), against campaign `ladder`: the tool noise |
 | `run_times.csv` | wall-clock seconds per stage and per IC Compiler step of every run |
 | `probes.csv`, `probes_log.txt` | tool-choice, power-plan, timing-closure and margin probes |
-| `gls.csv`, `gls_log.txt` | post-route gate-level simulation |
+| `gls.csv`, `gls_log.txt`, `gls_record.json` | post-route gate-level simulation; the testbench it simulated (SHA-256) |
 | `flow_record.txt` | tool versions, settings, exact commands, campaign wall times |
 | `raw/<campaign>/<run>/` | scrubbed raw reports (DC, IC Compiler, PrimeTime, PrimePower), IC Compiler's cell table, runner record, power window record; long IC Compiler reports cut to their summary |
 | `raw/<campaign>/syn/<run>/` | the synthesis record of the placed netlist: DC reports and `netlist_sha256.txt` |
