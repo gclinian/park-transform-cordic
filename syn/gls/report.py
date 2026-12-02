@@ -582,9 +582,8 @@ a second top-level module that forces `tb_park_core.clk` to a clock of
 -negdelay`. These runs switch the testbench's in_ready probe off
 (`+probe=0`, docs/DESIGN.md 5): it restores `in_valid` at 60 % of the period,
 which leaves `in_valid`'s paths 40 % of it instead of the 80 % the synthesis
-constraint grants an input, and with it on rfold14's run at the common clock
-fails with setup violations. The functional runs of section 2, at the
-testbench's own clock, keep it. Command protocol, event stream, edge
+constraint grants an input. {probe_text()} The functional runs of section 2,
+at the testbench's own clock, keep it. Command protocol, event stream, edge
 convention, scoreboard and
 the RTL comparison are those of section 2; the stimulus is the protocol
 scenario followed by both random parts in one run. A run passes when the
@@ -663,6 +662,36 @@ per register and edge; aborted = stopped after {MAX_X_EDGES} edges with X on
 {table(["Config", "Period (ps)", "Stage", "Pass", "Mismatches", "X outputs", "Aborted", "Setup",
         "Hold", "Other", "At reset edges", "First violation"], run_body)}
 """
+
+
+def probe_text() -> str:
+    """What the in_ready probe does to the common-period SDF runs
+    (probe_check.csv, timing.py's repeat of each with the probe on)."""
+    rows = optional_csv("probe_check.csv")
+    if not rows:
+        return "No run with the probe on was made (`probe_check.csv` is absent)."
+    on = [r for r in rows if r["in_ready_probe"] == "on"]
+    off = {r["config"]: r for r in rows if r["in_ready_probe"] != "on"}
+    period = on[0]["period_ps"]
+    failed = [r for r in on if r["pass"] != "yes"]
+    passed = [r["config"] for r in on if r["pass"] == "yes"]
+    if not failed:
+        return (f"Repeated with the probe on, every common-period run ({period} ps) still passes "
+                "(`probe_check.csv`), so switching it off changes no outcome here.")
+    detail = "; ".join(
+        f"{r['config']}: {r['setup_violations']} setup and {r['hold_violations']} hold violations at "
+        f"non-reset edges, {r['mismatches']} mismatches, {r['x_outputs']} unknown outputs, "
+        f"{r['testbench_errors']} testbench errors"
+        + (", stopped on unknown control signals" if r["aborted_on_x_control"] == "yes" else "")
+        + f" (without the probe: {off[r['config']]['setup_violations']} setup violations, "
+        f"pass {off[r['config']]['pass']})" for r in failed)
+    return (f"Each common-period run ({period} ps) was repeated with the probe on (`probe_check.csv`): "
+            f"{names([r['config'] for r in failed])} then fail{'s' if len(failed) == 1 else ''} ({detail})"
+            + (f", while {names(passed)} pass{'es' if len(passed) == 1 else ''} either way" if passed else "")
+            + (". Each of them passes without the probe, so the failure comes from the probe's pulse, not "
+               "from the netlist at this clock, and every timing run keeps the probe off."
+               if all(off[r["config"]]["pass"] == "yes" for r in failed) else
+               ". Not every one of them passes without the probe either (table of section 3)."))
 
 
 def below_limit_text(check: dict | None, passing: int, step: int) -> str:
@@ -1704,6 +1733,7 @@ def files() -> str:
 | `netlist_check.csv`, `netlists_record.json` | rerun against the committed synthesis result; DC command and version |
 | `functional.csv`, `x_census.csv`, `functional_record.json` | functional gate-level runs, X census, compile commands and seeds |
 | `timing_runs.csv`, `timing_summary.csv`, `timing_annotation.csv`, `timing_record.json` | every timing-annotated run, the period search against static timing, SDF annotation counts |
+| `probe_check.csv` | each common-period timing run with the in_ready probe off (as every timing run) and repeated with it on |
 | `sdf_delay_check.csv`, `sdf_path_check.csv` | simulated cell delays against the SDF, per cell type; the worst static paths arc by arc, as the simulator times them |
 | `power.csv`, `power_blocks.csv`, `power_record.json` | power and energy estimates (workloads stream, duty and, for comparison, stream_toggles), per block, workload windows, robot slice, clock nets |
 | `block_energy.csv`, `datapath_inputs.csv`, `port_toggles.csv` | energy per transform of each block split into leakage, idle and data-dependent parts; datapath input and core port toggles per transform |

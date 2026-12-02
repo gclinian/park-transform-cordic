@@ -892,3 +892,20 @@ def test_duty_trace_note_names_each_core_s_own_trace():
             assert (ROOT / trace).is_file()
             assert f"no closed-loop RTL trace of {config}" not in readme
 
+
+def test_probe_check_text_follows_the_runs(monkeypatch):
+    """Section 3 states what the in_ready probe does to the SDF runs only from
+    probe_check.csv (timing.py), never as an unrecorded measurement."""
+    row = {"config": "rfold14", "period_ps": "1900", "pass": "yes", "setup_violations": "0",
+           "hold_violations": "0", "mismatches": "0", "x_outputs": "0", "testbench_errors": "0",
+           "aborted_on_x_control": "no"}
+    rows = [{**row, "in_ready_probe": "off (+probe=0)"},
+            {**row, "in_ready_probe": "on", "pass": "no", "setup_violations": "12"},
+            {**row, "config": "lut256", "in_ready_probe": "off (+probe=0)"},
+            {**row, "config": "lut256", "in_ready_probe": "on"}]
+    monkeypatch.setattr(report, "optional_csv", lambda name: rows if name == "probe_check.csv" else [])
+    text = report.probe_text()
+    assert "rfold14 then fails" in text and "12 setup" in text and "lut256 passes either way" in text
+    assert "comes from the probe's pulse" in text
+    monkeypatch.setattr(report, "optional_csv", lambda name: [])
+    assert "No run with the probe on" in report.probe_text()

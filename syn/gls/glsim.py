@@ -344,19 +344,20 @@ def simv_argv(simv: str, cmd: str, rsp: str, plusargs: list[str], log: str) -> l
 
 
 def timing_plusargs(period_ps: int | str, *, saif: SaifWindow | None = None, max_x_edges: int = 0,
-                    edge_timeout: int | str | None = None, vcd: Path | None = None) -> list[str]:
+                    edge_timeout: int | str | None = None, vcd: Path | None = None,
+                    probe: bool = False) -> list[str]:
     """Plusargs of a run of the SDF-annotated build (gls_clock.sv and the testbench).
 
     Every such run switches the testbench's in_ready probe off (``+probe=0``,
-    docs/DESIGN.md 5).  The probe restores in_valid at 60 % of the period,
-    which leaves in_valid's paths 40 % of it instead of the 80 % the synthesis
-    constraint grants an input: with the probe on, rfold14's run at the common
-    clock (1.900 ns) fails with setup violations that the run without it does
-    not have.  In an activity run the probe's pulses would also be counted as
-    switching the core never sees.  The rule is checked on these netlists by
-    the zero-delay runs at the testbench's own clock (functional.py,
-    tests/test_gls.py)."""
-    plusargs = [f"+period_ps={period_ps}", PROBE_OFF]
+    docs/DESIGN.md 5); ``probe`` keeps it on, for timing.py's run that
+    measures what it does (results/gls/probe_check.csv).  The probe restores
+    in_valid at 60 % of the period, which leaves in_valid's paths 40 % of it
+    instead of the 80 % the synthesis constraint grants an input, so a run
+    with it on can fail where the core meets its constraints.  In an activity
+    run the probe's pulses would also be counted as switching the core never
+    sees.  The rule is checked on these netlists by the runs at the
+    testbench's own clock without SDF (functional.py, tests/test_gls.py)."""
+    plusargs = [f"+period_ps={period_ps}", *([] if probe else [PROBE_OFF])]
     if saif is not None:
         plusargs += [f"+saif={saif.path}", f"+saif_from={saif.first_edge}", f"+saif_to={saif.stop_edge}"]
         if saif.lib_saif is not None:
@@ -398,12 +399,12 @@ def _run_simv(simv: Path, commands: list[tuple], plusargs: list[str], what: str,
 def run_timing(cfg: Config, simv: Path, commands: list[tuple], period_ps: int, *,
                saif: SaifWindow | None = None, max_x_edges: int = 0,
                edge_timeout: int | None = None, vcd: Path | None = None,
-               timeout: float = rtlsim.RUN_TIMEOUT) -> SimResult:
+               timeout: float = rtlsim.RUN_TIMEOUT, probe: bool = False) -> SimResult:
     """One run of the SDF-annotated build at clock period ``period_ps``
-    (``timeout``: wall-clock limit in seconds)."""
+    (``timeout``: wall-clock limit in seconds; ``probe``: in_ready probe on)."""
     plusargs = timing_plusargs(period_ps, saif=saif, max_x_edges=max_x_edges,
-                               edge_timeout=edge_timeout, vcd=vcd)
-    return _run_simv(simv, commands, plusargs, f"sdf-{cfg.name}-{period_ps}",
+                               edge_timeout=edge_timeout, vcd=vcd, probe=probe)
+    return _run_simv(simv, commands, plusargs, f"sdf-{cfg.name}-{period_ps}{'-probe' if probe else ''}",
                      [saif.path] if saif is not None else [], timeout=timeout)
 
 
