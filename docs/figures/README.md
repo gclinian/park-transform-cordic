@@ -63,7 +63,7 @@ Area, clock and power follow from synthesis, not from these counts; the overview
 | `results/pnr/achieved_clock.csv` | 0c365038df7d0cdb | campaign ladder: this revision | lut256 post-route period; fold14 post-route period; pipe14 post-route period; rfold14 post-route period; rpipe14 post-route period |
 | `results/pnr/raw/ladder/rtl_hashes.json` | c5e7fa8003380d3a | campaign ladder: this revision | RTL check of the place-and-route campaign ladder |
 | `results/tests/summary_vcs.csv` | 87a7ed7019579639 | regression (vcs): this revision | lut256 latency and II; fold14 latency and II; pipe14 latency and II; rfold14 latency and II; rpipe14 latency and II |
-| `results/tests/versions_vcs.json` | 831b220c3c2eb6c9 | regression (vcs): this revision | RTL check of the regression |
+| `results/tests/versions_vcs.json` | 75e40c43f87f4a2f | regression (vcs): this revision | RTL check of the regression |
 
 Every number `architectures_overview` and the bars of `architectures_area` draw (`overview_values.csv`). *measured*: read from a tool report by the track named; *derived*: computed here from measured and designed values; *constraint*: a target given to the tool; *condition*: a setting under which the numbers were measured.
 

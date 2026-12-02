@@ -5,7 +5,7 @@ simulators: VCS Q-2020.03, xrun 22.03-s003
 rootdir: .
 configfile: pytest.ini
 testpaths: tests
-collecting ... collected 2987 items / 2743 deselected / 244 selected
+collecting ... collected 2988 items / 2744 deselected / 244 selected
 
 tests/test_arith.py::test_directed_run_matches_integer_oracle[xrun-lut256] PASSED [  0%]
 tests/test_arith.py::test_directed_run_matches_integer_oracle[xrun-fold14] PASSED [  0%]
@@ -255,4 +255,4 @@ tests/test_random.py::test_unit_disk_stream_matches_integer_oracle_and_never_cli
 =========================== short test summary info ============================
 SKIPPED [1] tests/test_gls.py:148: no gate-level netlist build/syn/gls/pipe14u4/park_core.v (make netlists writes the netlists the regression simulates)
 SKIPPED [1] tests/test_gls.py:148: no gate-level netlist build/syn/gls/rpipe14u4/park_core.v (make netlists writes the netlists the regression simulates)
-========= 242 passed, 2 skipped, 2743 deselected in 106.06s (0:01:46) ==========
+========== 242 passed, 2 skipped, 2744 deselected in 84.99s (0:01:24) ==========
