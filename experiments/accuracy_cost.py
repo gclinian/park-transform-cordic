@@ -33,12 +33,16 @@ judged on evidence from the same synthesis results:
   UNROLL = 1 member of the family that was synthesised, measured for
   accuracy or not.  When its slope is not significantly different from zero
   (two-sided p >= ``TREND_P``), the family's area does not measurably depend
-  on precision, and a single-run difference between two members is not an
-  architectural difference.
+  on precision, so a margin between two members is not a cost of precision.
 
-The cheapest point is "resolved" only when its margin over the runner-up
-exceeds the tie threshold and the family area tracks precision.  Without the
-threshold (no ``variation.csv`` of the measured RTL) no family is resolved.
+The cheapest point is "resolved" when its margin over the runner-up exceeds
+the tie threshold: the one tie rule of every report (docs/DESIGN.md 8), so
+that this report and results/synth judge the same areas alike.  The trend is
+reported beside it, not as a second criterion: members that differ in
+something other than their precision number (the rotators' constant X0[N]
+and angle table) can differ in area by more than the tie without a trend.
+Without the threshold (no ``variation.csv`` of the measured RTL) no family is
+resolved.
 """
 from __future__ import annotations
 
@@ -150,12 +154,12 @@ def _yes_no(flag: bool) -> str:
 def runner_up_fields(best: dict, runner: dict, trend: dict, tie: dict | None = None) -> dict:
     """The next qualifying configuration by area and whether the margin to it is
     resolved: beyond the area tie threshold of ``tie``
-    (``accuracy_synth.area_variation``, compared exactly), and the family's
-    area tracks precision; never without a threshold."""
+    (``accuracy_synth.area_variation``, compared exactly); never without a
+    threshold.  ``trend`` (the family trend) is reported, not a criterion."""
     margin = float(runner[AREA]) - float(best[AREA])
     threshold = area_tie_threshold(tie or {})
     above_tie = threshold is not None and not threshold.within(runner[AREA], best[AREA])
-    resolved = above_tie and trend.get("family_area_tracks_precision") != "no"
+    resolved = above_tie
     return {"runner_up": runner["config"], "runner_up_area_um2": runner[AREA],
             "runner_up_peak_pu": runner["measured_peak_pu"],
             "margin_to_runner_up_um2": f"{margin:.2f}",

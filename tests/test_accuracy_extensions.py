@@ -673,7 +673,8 @@ def test_area_tie_comes_from_the_one_definition_of_the_thresholds():
 
 def test_rotator_and_datapath_margins_are_judged_with_the_same_area_tie():
     """rfold12's 318 um^2 (3.6 %) margin over rfold16 lies above the 3.4 % tie of
-    identical RTL; whether it is resolved then rests on the family trend."""
+    identical RTL, so it is resolved, as results/synth judges areas: the
+    family trend is reported, not a second criterion."""
     tie = area_variation(VARIATION)[1]
     best = {"config": "rfold12", "area_total_cell_um2": "8732.64", "measured_peak_pu": "5e-4"}
     runner = {"config": "rfold16", "area_total_cell_um2": "9051.08", "measured_peak_pu": "6e-5"}
@@ -681,7 +682,7 @@ def test_rotator_and_datapath_margins_are_judged_with_the_same_area_tie():
     row = runner_up_fields(best, runner, tracks, tie)
     assert row["margin_exceeds_synth_area_tie"] == "yes" and row["cheapest_resolved"] == "yes"
     flat = {"family_area_tracks_precision": "no"}
-    assert runner_up_fields(best, runner, flat, tie)["cheapest_resolved"] == "no"
+    assert runner_up_fields(best, runner, flat, tie)["cheapest_resolved"] == "yes"
     assert runner_up_fields(best, runner, tracks)["margin_exceeds_synth_area_tie"] == NO_ESTIMATE
     assert runner_up_fields(best, runner, tracks)["cheapest_resolved"] == "no"
     # Exactly at the set's own ratio is a tie, compared unrounded.
@@ -694,26 +695,33 @@ def test_rotator_and_datapath_margins_are_judged_with_the_same_area_tie():
     assert runner_up_fields(best, edge, tracks, tie)["margin_exceeds_synth_area_tie"] in ("yes", "no")
 
 
-def test_unresolved_rotator_sentence_names_the_tie_and_the_trend():
+def test_rotator_sentences_name_the_tie_and_the_trend_without_a_second_rule():
+    """A margin above the tie is resolved whatever the trend; a family without a
+    trend is never said to cost 'the same within synthesis noise' (a second tie
+    rule that contradicted results/synth)."""
     row = {"family": "rfold", "cheapest_qualifying": "rfold12", "runner_up": "rfold16",
+           "runner_up_peak_pu": "6.2e-05",
            "margin_to_runner_up_um2": "318.44", "margin_to_runner_up_pct": "3.6",
            "synth_area_tie_pct": "3.4", "margin_exceeds_synth_area_tie": "yes",
            "synth_area_tie_set": "u_dp at a clock constraint of 5.000 ns",
            "family_area_tracks_precision": "no",
            "family_points": "5", "family_slope_um2_per_unit": "-15.3",
            "family_slope_stderr_um2": "30.4", "family_fit_r2": "0.0780",
-           "family_slope_p_value": "0.65", "cheapest_resolved": "no",
+           "family_slope_p_value": "0.65", "cheapest_resolved": "yes",
            "area_total_cell_um2": "8732.64", "area_vs_cheapest_family_pct": "0.0",
            "ii_contract": "13", "latency_contract": "14", "common_period_ns": "1.900",
            "qualifying_by_area": "rfold12 rfold16", "non_qualifying": "", "not_synthesised": ""}
-    text = next(t for t in finding_cost([row], "0.01") if t.startswith("rfold: total area"))
-    assert ("rfold12 is the cheapest by single-run area only: 318 um^2 (3.6 %) below rfold16, "
-            "above the 3.4 % area variation of identical RTL that every report calls a tie "
-            "(`results/synth/variation.csv`)") in text
-    assert "datapath spread" not in text and "own members" not in text
-    within = {**row, "margin_exceeds_synth_area_tie": "no"}
-    text = next(t for t in finding_cost([within], "0.01") if t.startswith("rfold: total area"))
-    assert "below rfold16, within the 3.4 % area variation" in text
+    text = next(t for t in finding_cost([row], "0.01") if t.startswith("rfold: "))
+    assert ("rfold12 is resolved as the cheapest: the next qualifying configuration, rfold16 "
+            "(peak 6.200e-05 p.u.), costs 318 um^2 (3.6 %) more, above the 3.4 % area variation of "
+            "identical RTL that every report calls a tie") in text
+    assert "no significant trend with precision" in text and "p = 0.65" in text
+    assert "synthesis noise" not in text and "datapath spread" not in text
+    within = {**row, "margin_exceeds_synth_area_tie": "no", "cheapest_resolved": "no",
+              "margin_to_runner_up_um2": "100.00", "margin_to_runner_up_pct": "1.1"}
+    text = next(t for t in finding_cost([within], "0.01") if t.startswith("rfold: "))
+    assert "below rfold16, within the 3.4 % area variation" in text and "not resolved" in text
+    assert "synthesis noise" not in text
 
 
 def test_area_tie_is_read_only_with_a_measured_common_campaign(tmp_path):
@@ -735,6 +743,31 @@ def test_committed_area_tie_matches_the_synthesis_readme_threshold():
     area, tie = area_variation(read_csv(SYNTH / "variation.csv"))
     assert area and tie["threshold_pct"] == max(float(r["spread_pct"]) for r in area)
     assert all(r["set"].startswith("u_dp at a clock constraint of ") for r in area)
+
+
+def test_committed_cost_verdicts_agree_with_the_synthesis_report():
+    """results/accuracy and results/synth judge the same areas by the same tie
+    rule: a family's cheapest point is resolved exactly when its runner-up's
+    area at the common clock (area_common.csv) lies outside the area variation
+    of syn/variation.py, and neither report applies another rule."""
+    import sys
+    sys.path.insert(0, str(ROOT / "syn"))
+    import variation as tie_rule
+    lowest = RESULTS / "lowest_cost_qualifying.csv"
+    if not (lowest.is_file() and (SYNTH / "variation.csv").is_file()):
+        pytest.skip("results/accuracy or results/synth is not committed")
+    area = tie_rule.read(SYNTH / "variation.csv")[tie_rule.AREA]
+    common = {r["config"]: r["area_total_cell_um2"] for r in read_csv(SYNTH / "area_common.csv")}
+    for r in read_csv(lowest):
+        if not r.get("runner_up"):
+            continue
+        assert common[r["cheapest_qualifying"]] == r["area_total_cell_um2"]
+        resolved = not area.within(common[r["runner_up"]], common[r["cheapest_qualifying"]])
+        assert r["cheapest_resolved"] == ("yes" if resolved else "no"), r["family"]
+    readme = (RESULTS / "README.md").read_text()
+    assert "within synthesis noise" not in readme
+    smallest = min(common, key=lambda c: float(common[c]))
+    assert f"the smallest is {smallest}" in (SYNTH / "README.md").read_text()
 
 
 def test_read_synth_without_rtl_record_or_files(tmp_path):

@@ -364,7 +364,7 @@ TIE = {"threshold_pct": 3.5, "set": "u_dp at a clock constraint of 5.000 ns", "m
        "min": "100.00", "min_config": "a", "max": "103.50", "max_config": "b"}
 
 
-def test_lowest_cost_rows_compare_the_margin_with_the_area_tie_and_need_a_trend():
+def test_lowest_cost_rows_compare_the_margin_with_the_area_tie():
     areas = {"lut64": 100, "lut256": 120, "lut512": 150, "lut1024": 210,
              "fold6": 133, "fold8": 130, "fold10": 129, "fold14": 136}
     rows = [_cost(n, a, "no" if n in ("lut64", "fold6") else "yes") for n, a in areas.items()]
@@ -379,12 +379,14 @@ def test_lowest_cost_rows_compare_the_margin_with_the_area_tie_and_need_a_trend(
     assert fold["family_area_tracks_precision"] == "no"
 
 
-def test_a_margin_above_the_tie_is_unresolved_when_area_does_not_track_precision():
+def test_a_margin_above_the_tie_is_resolved_whether_or_not_area_tracks_precision():
+    """One tie rule for every report (docs/DESIGN.md 8): the family trend is
+    reported beside the verdict, not as a second criterion."""
     areas = {"fold6": 140, "fold8": 120, "fold10": 150, "fold12": 125}
     rows = [_cost(n, a, "yes") for n, a in areas.items()]
     (fold,) = lowest_cost_rows(rows, _synth(areas), TIE)
     assert fold["margin_exceeds_synth_area_tie"] == "yes"
-    assert fold["family_area_tracks_precision"] == "no" and fold["cheapest_resolved"] == "no"
+    assert fold["family_area_tracks_precision"] == "no" and fold["cheapest_resolved"] == "yes"
 
 
 def test_without_a_tie_threshold_no_family_is_resolved():
