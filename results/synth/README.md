@@ -39,15 +39,15 @@ Every campaign ran a copy of `syn/dc_synth.tcl` taken when it started; `flow_sou
 
 | Campaign | Finished runs | Launched | Job limit | Peak | License retries | Failed | Wall time (first start to last end) | Sum of run wall times | Shared pool |
 |---|---|---|---|---|---|---|---|---|---|
-| sweep | 255 | 255 | 8 | 8 | 0 | 0 | 5,635 s | 44,268 s | sweep common hold inputs extension xinit |
-| extension | 228 | 228 | 8 | 8 | 0 | 0 | 13,380 s | 79,890 s | sweep common hold inputs extension xinit |
-| inputs | 29 | 29 | 8 | 8 | 0 | 0 | 2,035 s | 4,424 s | sweep common hold inputs extension xinit |
-| hold | 21 | 21 | 8 | 8 | 0 | 0 | 1,009 s | 2,914 s | sweep common hold inputs extension xinit |
-| common | 27 | 27 | 8 | 8 | 0 | 0 | 1,142 s | 5,275 s | sweep common hold inputs extension xinit |
-| xinit | 1 | 1 | 8 | 1 | 0 | 0 | 246 s | 246 s | sweep common hold inputs extension xinit |
-| netlists | 6 | 6 | 8 | 6 | 0 | 0 | 258 s | 930 s | netlists |
+| sweep | 255 | 255 | 8 | 8 | 0 | 0 | 10,077 s | 79,402 s | sweep common hold inputs extension xinit |
+| extension | 228 | 228 | 8 | 8 | 0 | 0 | 18,629 s | 109,118 s | sweep common hold inputs extension xinit |
+| inputs | 29 | 29 | 8 | 8 | 0 | 0 | 3,049 s | 6,677 s | sweep common hold inputs extension xinit |
+| hold | 21 | 21 | 8 | 8 | 0 | 0 | 1,533 s | 4,598 s | sweep common hold inputs extension xinit |
+| common | 27 | 27 | 8 | 8 | 0 | 0 | 1,372 s | 6,202 s | sweep common hold inputs extension xinit |
+| xinit | 1 | 1 | 8 | 1 | 0 | 0 | 470 s | 470 s | sweep common hold inputs extension xinit; xinit netlists |
+| netlists | 6 | 6 | 8 | 7 | 0 | 0 | 454 s | 1,652 s | netlists; xinit netlists |
 
-(`campaigns.csv`.) Campaigns named on one command line share one pool of `dc_shell` processes, so their wall times overlap; the sum of run wall times is the work each campaign took. `make synth` runs sweep, common, extension, hold, inputs and xinit in one pool, then netlists in a pool of its own, so that its wall time is what `make netlists` takes on its own.
+(`campaigns.csv`.) Campaigns named on one command line share one pool of `dc_shell` processes, so their wall times overlap; the sum of run wall times is the work each campaign took. `make synth` runs sweep, common, extension, hold, inputs, xinit and netlists in one pool.
 
 - **sweep**: the 17 configurations of the brief over the ladder 5.0, 4.0, 3.0, 2.5, 2.2, 2.0, 1.9, 1.8, 1.7, 1.6, 1.5, 1.4, 1.2, 1.0 ns; then each configuration's ladder is refined (on a 10 ps grid) until its smallest passing period and the largest failing period below it are within 5 % of each other (`achieved_clock.csv`).
 - **extension**: the 26 arch-extension rows; each walks the same ladder downwards from 5.0 ns and stops two failing points below its smallest passing period (a row that fails at 5.0 ns is tried at 1.5 times its largest period until one passes), then refines like the sweep (`achieved_clock_extension.csv`).
@@ -446,7 +446,7 @@ Each micro-rotation added to the chain lengthens the period by 0.563 to 0.620 ns
 | rfold14 | 1.900 | build/syn/common/campaign.json | yes | 0.000 | 9057.44 | 113 |
 | rpipe14 | 1.900 | build/syn/common/campaign.json | yes | 0.000 | 27685.43 | 1063 |
 
-(`netlists.csv`; the campaign took 258 s of wall time with up to 6 concurrent runs.) The netlists of fold14 and rfold14 with HOLD_COEF = 0 at the common clock are in the hold campaign (`build/syn/hold/<config>-hold0_<period>ps/park_core.v`, rows `fold14-hold0` and `rfold14-hold0` of `synth_summary.csv`, campaign `hold`); `python syn/run_synth.py netlists --configs fold14-hold0 rfold14-hold0` builds them by name, and `run_synth.config_row` resolves such a name for the gate-level track's own runner.
+(`netlists.csv`; the campaign took 454 s of wall time with up to 7 concurrent runs.) The netlists of fold14 and rfold14 with HOLD_COEF = 0 at the common clock are in the hold campaign (`build/syn/hold/<config>-hold0_<period>ps/park_core.v`, rows `fold14-hold0` and `rfold14-hold0` of `synth_summary.csv`, campaign `hold`); `python syn/run_synth.py netlists --configs fold14-hold0 rfold14-hold0` builds them by name, and `run_synth.config_row` resolves such a name for the gate-level track's own runner.
 
 **fold14u4 starts the regression from registers at 0.** Its netlist meets timing at its achieved period, but from the testbench's unknown start its outputs stay unknown: DC maps part of the rotation register's load path onto `MUX21X1_RVT` cells whose select comes from that register's own data, which starts unknown (the data registers have no reset, docs/DESIGN.md 4.1), and the library's simulation primitive `s_mux21x1` has no table row for an unknown select with equal data inputs, so such a multiplexer whose two inputs are both 0 still drives X. The xinit campaign therefore hands it to `build/syn/gls/` marked `register_start` 0, and `tests/test_gls.py` simulates it with every register bit of the netlist and the cell models at 0 (`rtlsim.INITIAL_ZERO`); every other netlist of the regression starts unknown (docs/DESIGN.md 8).
 

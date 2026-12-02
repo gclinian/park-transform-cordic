@@ -6,7 +6,7 @@ What was done: the five default designs of `park_core` (`lut256`, `fold14`, `pip
 
 **Stage of every number.** Columns starting with `syn_` are post-synthesis numbers of the netlist a run placed (Design Compiler with the synthesis track's `syn/dc_synth.tcl`, not modified by this track, the version each run used named in `flow_record.txt`; at `syn_period_ns`, wire-load model, ideal clock). Every other timing number is **post-route static timing in PrimeTime** on IC Compiler's routed netlist with the parasitics IC Compiler extracted from the TLU+ data and a propagated clock, on two corners: setup, hold and the design rules (max capacitance, max transition, library limits) on the slow corner ss0p95v125c with Cmax parasitics, hold on the fast corner ff1p16vn40c with Cmin parasitics (columns `hold_fast_*`). Areas, wire lengths, via counts, routing DRC counts and clock-tree cell counts are IC Compiler's post-route reports. Power in `power.csv` is a **post-route power analysis** (PrimePower) of the switching activity that a gate-level simulation of the routed netlist recorded: a tool estimate for that stimulus, not a silicon measurement. `est_*` power columns of `pnr_summary.csv` are IC Compiler's vectorless **estimates** (default switching activity), kept for comparison. The only targets are the clock periods of the ladder (`period_constraint_ns`) and the floorplan targets (`util_target`, `aspect_target`); the implementation margins (`icc_*_uncertainty_ns`, `icc_max_*_scale`) are settings of IC Compiler only.
 
-**RTL and inputs from other tracks.** Every campaign implemented the RTL of this checkout (SHA-256 of `rtl/files.f` and every file it lists, `raw/<campaign>/rtl_hashes.json`; `pnr/check_pnr.py`, check 3b). Post-synthesis achieved clocks come from `results/synth/`, read when this file is written: results/synth (campaign common) describes the same RTL as this campaign (`results/synth/rtl_sources.csv` SHA-256 `87fe8875d8c5`; `results/synth/synth_summary.csv` SHA-256 `61a94c1170a9`; `results/synth/achieved_clock.csv` SHA-256 `4991b527fd83`; `results/synth/achieved_clock_extension.csv` SHA-256 `12d1679f8871`; `results/synth/variation.csv` SHA-256 `6dad5926c66f`).
+**RTL and inputs from other tracks.** Every campaign implemented the RTL of this checkout (SHA-256 of `rtl/files.f` and every file it lists, `raw/<campaign>/rtl_hashes.json`; `pnr/check_pnr.py`, check 3b). Post-synthesis achieved clocks come from `results/synth/`, read when this file is written: results/synth (campaign common) describes the same RTL as this campaign (`results/synth/rtl_sources.csv` SHA-256 `87fe8875d8c5`; `results/synth/synth_summary.csv` SHA-256 `2d18f1d3717b`; `results/synth/achieved_clock.csv` SHA-256 `4991b527fd83`; `results/synth/achieved_clock_extension.csv` SHA-256 `12d1679f8871`; `results/synth/variation.csv` SHA-256 `6dad5926c66f`).
 
 ## Findings
 
@@ -191,7 +191,7 @@ Post-synthesis achieved periods (column `post_synth_source` says where each come
 
 Not monotonic: pipe14 in `ladder_nomargin` closes at 2.400 ns but fails at 2.600 ns (failed (icc)); pipe14 in `ladder_nomargin` closes at 2.400 ns but fails at 2.800 ns by 1.1 ps; pipe14 in `ladder_nomargin` closes at 2.400 ns but fails at 3.000 ns by 11.1 ps; rpipe14 in `ladder_nomargin` closes at 2.000 ns but fails at 2.400 ns by 9.3 ps; rpipe14 in `ladder_nomargin` closes at 2.000 ns but fails at 2.800 ns by 2.9 ps; rpipe14 in `ladder_nomargin` closes at 2.000 ns but fails at 3.000 ns by 9.6 ps (`setup_wns_exact_ns`). Near zero slack a 100 ps longer period, with its own netlist and placement, can end on either side of zero; the common period is therefore searched upwards from the slowest achieved period until all configurations close at the same period (`raw/<campaign>/campaign.json`, `common_attempts`); campaign `ladder_nomargin` found none up to the end of the ladder.
 
-IC Compiler did not finish pipe14 at 2.600 ns (campaign `ladder_nomargin`): icc stopped at its 1200 s time limit (run_pnr.py STAGE_TIMEOUT_S), in step `route` after 8 detail-routing iterations of the signal nets, with 15,326 routing violations after the first complete iteration and 14,100 after the last (fewest 14,100) (`icc_last_step`, `icc_route_violations_last`; `raw/<campaign>/<run>/icc/progress.txt`). Such a run counts as not met; it is a router that did not converge on that netlist, not a timing result.
+IC Compiler did not finish pipe14 at 2.600 ns (campaign `ladder_nomargin`): icc stopped at its 1200 s time limit (run_pnr.py STAGE_TIMEOUT_S), in step `route` after 5 detail-routing iterations of the signal nets, with 15,326 routing violations after the first complete iteration and 14,318 after the last (fewest 14,233) (`icc_last_step`, `icc_route_violations_last`; `raw/<campaign>/<run>/icc/progress.txt`). Such a run counts as not met; it is a router that did not converge on that netlist, not a timing result.
 
 ## Implementation margin
 
@@ -409,15 +409,15 @@ Wall-clock seconds on a shared 48-core machine that other jobs used at the same 
 
 | Config | Runs | Mean synthesis (s) | Mean IC Compiler (s) | Mean PrimeTime (s) | Layout and sign-off, all runs (min) |
 |---|---|---|---|---|---|
-| lut256 | 14 | 146 | 134 | 13 | 44 |
-| fold14 | 14 | 142 | 137 | 13 | 44 |
-| pipe14 | 14 | 159 | 260 | 15 | 73 |
-| rfold14 | 12 | 124 | 101 | 12 | 36 |
-| rpipe14 | 12 | 141 | 156 | 14 | 41 |
+| lut256 | 14 | 208 | 203 | 19 | 58 |
+| fold14 | 14 | 206 | 202 | 19 | 56 |
+| pipe14 | 14 | 230 | 345 | 21 | 103 |
+| rfold14 | 12 | 171 | 149 | 17 | 47 |
+| rpipe14 | 12 | 211 | 228 | 19 | 53 |
 
-Campaign wall-clock times (`raw/<campaign>/campaign.json`, one entry per invocation of the runner; an invocation stopped before its end leaves none, so the tool time of the runs, from `run_times.csv`, synthesis included, is given as well): `ladder` 27 min (4 tool processes at most, 0 license retries), its 14 runs 97 min of tool time; `ladder_nomargin` 32 min (4 tool processes at most, 0 license retries), its 37 runs 201 min of tool time; `perturb_m049` 10 min (3 tool processes at most, 0 license retries), its 5 runs 36 min of tool time; `perturb_m051` 8 min (3 tool processes at most, 0 license retries), its 5 runs 31 min of tool time; `repeat` 9 min (3 tool processes at most, 0 license retries), its 5 runs 30 min of tool time.
+Campaign wall-clock times (`raw/<campaign>/campaign.json`, one entry per invocation of the runner; an invocation stopped before its end leaves none, so the tool time of the runs, from `run_times.csv`, synthesis included, is given as well): `ladder` 37 min (4 tool processes at most, 0 license retries), its 14 runs 142 min of tool time; `ladder_nomargin` 94 min (4 tool processes at most, 0 license retries), its 37 runs 278 min of tool time; `perturb_m049` 11 min (4 tool processes at most, 0 license retries), its 5 runs 43 min of tool time; `perturb_m051` 11 min (4 tool processes at most, 0 license retries), its 5 runs 41 min of tool time; `repeat` 11 min (4 tool processes at most, 0 license retries), its 5 runs 41 min of tool time.
 
-Beyond the campaigns: post-route simulations 26 min (`gls.csv`, `wall_s`); power streams and PrimePower 26 min (`power.csv`); probes 63 min of tool time (`probes.csv`, `wall_s`).
+Beyond the campaigns: post-route simulations 11 min (`gls.csv`, `wall_s`); power streams and PrimePower 15 min (`power.csv`); probes 108 min of tool time (`probes.csv`, `wall_s`).
 
 ## Checks
 

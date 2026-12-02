@@ -583,9 +583,9 @@ measured RTL. The RTL the accuracy run measured equals the checkout:
 
 | File read | SHA-256 |
 |---|---|
-| `results/synth/campaigns.csv` | 6130f9a9db86fe8b99b1f15f101e4343cf92e95fd0d25e48565a6d7c81e139da |
+| `results/synth/campaigns.csv` | d28253ce61d5a48f4af188fb43a173bf47f8babca1330df3963cbf70a86260b0 |
 | `results/synth/rtl_sources.csv` | 87fe8875d8c54c30fa5884a610b2359a13710cd6c1e7b5101bc5d4e64523b4fc |
-| `results/synth/synth_summary.csv` | 61a94c1170a904183096f08e39e71e5ee653363d4339d887957a85acf78c07df |
+| `results/synth/synth_summary.csv` | 2d18f1d3717bc21cdcac80f1c8cbb4d49f90978af649c2c3afccab31c927877d |
 | `results/synth/variation.csv` | 6dad5926c66f9526caadbc7a131dd492d2626e99897cdc545093e44a7b35a89d |
 
 | Campaign | RTL = measured RTL | RTL = checkout | Files differing from the measured RTL |

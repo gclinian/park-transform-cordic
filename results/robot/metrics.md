@@ -49,7 +49,7 @@ Budget per tick: 0.0001 s. Cycles per tick = forward latency + inverse latency; 
 
 Quantisation clipping (ticks with a saturated input code): lut256_rtl forward 0, inverse 0; fold14_rtl forward 0, inverse 0; pipe14_rtl forward 0, inverse 0; rfold14_rtl forward 0, inverse 0; rpipe14_rtl forward 0, inverse 0.
 
-Synthesis files read (SHA-256): `results/synth/synth_summary.csv` 61a94c1170a90418; `results/synth/rtl_sources.csv` 87fe8875d8c54c30; `results/synth/campaigns.csv` 6130f9a9db86fe8b; `results/synth/achieved_clock.csv` 4991b527fd83fbfa; `results/synth/achieved_clock_extension.csv` 12d1679f8871978e; `results/synth/critical_paths.csv` 1f21d6e0ae24d86c; `results/synth/inputs_ablation.csv` e1c65e51a49cc629; `results/synth/variation.csv` 6dad5926c66f9526; `results/synth/area_common.csv` 57530384afe927d3.
+Synthesis files read (SHA-256): `results/synth/synth_summary.csv` 2d18f1d3717bc21c; `results/synth/rtl_sources.csv` 87fe8875d8c54c30; `results/synth/campaigns.csv` d28253ce61d5a48f; `results/synth/achieved_clock.csv` 4991b527fd83fbfa; `results/synth/achieved_clock_extension.csv` 12d1679f8871978e; `results/synth/critical_paths.csv` 1f21d6e0ae24d86c; `results/synth/inputs_ablation.csv` e1c65e51a49cc629; `results/synth/variation.csv` 6dad5926c66f9526; `results/synth/area_common.csv` 57530384afe927d3.
 
 ### Same numbers as the synthesis track's tables
 

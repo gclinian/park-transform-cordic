@@ -2,7 +2,7 @@
 # set to 2.4 ns and the 85 input/output delays to 0.2 x 2.4 ns; nothing else changed.
 ###################################################################
 
-# Created by write_sdc on Tue Dec  1 20:01:40 2026
+# Created by write_sdc on Wed Dec  2 16:48:46 2026
 
 ###################################################################
 set sdc_version 2.1

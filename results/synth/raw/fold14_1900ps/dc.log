@@ -182,7 +182,7 @@ Current design is 'park_core'.
 
 Using operating conditions 'ss0p95v125c' found in library 'saed32rvt_ss0p95v125c'.
 Information: Performing leakage power optimization. (PWR-850)
-CPU Load: 73%, Ram Free: 100 GB, Swap Free: 31 GB, Work Disk Free: 106 GB, Tmp Disk Free: 106 GB
+CPU Load: 152%, Ram Free: 114 GB, Swap Free: 26 GB, Work Disk Free: 94 GB, Tmp Disk Free: 94 GB
 Alib files are up-to-date.
 Information: Evaluating DesignWare library utilization. (UISN-27)
 
@@ -222,7 +222,7 @@ Information: There are 45 potential problems in your design. Please run 'check_d
   Simplifying Design 'park_core'
 
 Loaded alib file './alib/alib-52/saed32rvt_ss0p95v125c.db.alib'
-CPU Load: 73%, Ram Free: 100 GB, Swap Free: 31 GB, Work Disk Free: 106 GB, Tmp Disk Free: 106 GB
+CPU Load: 151%, Ram Free: 114 GB, Swap Free: 26 GB, Work Disk Free: 94 GB, Tmp Disk Free: 94 GB
 Information: State dependent leakage is now switched from on to off.
 
   Beginning Pass 1 Mapping
@@ -233,7 +233,7 @@ Information: Added key list 'DesignWare' to design 'trig_cordic_folded_14_1_1'. 
   Processing 'park_datapath'
  Implement Synthetic for 'park_datapath'.
   Processing 'park_core'
-CPU Load: 76%, Ram Free: 100 GB, Swap Free: 31 GB, Work Disk Free: 106 GB, Tmp Disk Free: 106 GB
+CPU Load: 151%, Ram Free: 114 GB, Swap Free: 26 GB, Work Disk Free: 94 GB, Tmp Disk Free: 94 GB
 
   Updating timing information
 Information: Updating design information... (UID-85)
@@ -259,7 +259,7 @@ Information: Added key list 'DesignWare' to design 'park_datapath'. (DDB-72)
     TIME      AREA      SLACK     COST    RULE COST         ENDPOINT            POWER  
   --------- --------- --------- --------- --------- ------------------------- ---------
     0:00:26   22854.7      0.09       6.7    3128.9                           2001610496.0000
-    0:00:26   22854.7      0.09       6.7    3128.9                           2001610496.0000
+    0:00:27   22854.7      0.09       6.7    3128.9                           2001610496.0000
 
 Threshold voltage group cell usage:
 >> saed32cell_svt 100.00%
@@ -318,10 +318,10 @@ Threshold voltage group cell usage:
 
   Beginning Delay Optimization
   ----------------------------
-    0:00:32   19724.4      0.18      12.2    3404.4                           1104814592.0000
+    0:00:33   19724.4      0.18      12.2    3404.4                           1104814592.0000
     0:00:44   20116.5      0.00       0.0    2658.1                           1151914752.0000
     0:00:44   20116.5      0.00       0.0    2658.1                           1151914752.0000
-    0:00:45   20110.9      0.00       0.0    2686.5                           1151759872.0000
+    0:00:46   20110.9      0.00       0.0    2686.5                           1151759872.0000
 
 Threshold voltage group cell usage:
 >> saed32cell_svt 100.00%
@@ -330,13 +330,13 @@ Threshold voltage group cell usage:
 
   Beginning WLM Backend Optimization
   --------------------------------------
-    0:00:51   19248.6      0.10       4.2    3171.1                           1054515904.0000
-    0:00:52   19264.4      0.06       2.2    3109.0                           1059390336.0000
-    0:00:52   19264.4      0.06       2.2    3109.0                           1059390336.0000
-    0:00:52   19264.4      0.06       2.2    3109.0                           1059390336.0000
-    0:00:52   19264.4      0.06       2.2    3109.0                           1059390336.0000
-    0:00:53   19229.0      0.06       1.9    3050.9                           1052342400.0000
-    0:00:53   19229.0      0.06       1.9    3050.9                           1052342400.0000
+    0:00:52   19248.6      0.10       4.2    3171.1                           1054515904.0000
+    0:00:53   19264.4      0.06       2.2    3109.0                           1059390336.0000
+    0:00:53   19264.4      0.06       2.2    3109.0                           1059390336.0000
+    0:00:53   19264.4      0.06       2.2    3109.0                           1059390336.0000
+    0:00:53   19264.4      0.06       2.2    3109.0                           1059390336.0000
+    0:00:54   19229.0      0.06       1.9    3050.9                           1052342400.0000
+    0:00:54   19229.0      0.06       1.9    3050.9                           1052342400.0000
     0:01:18   19530.5      0.00       0.0    2808.8                           1109536512.0000
     0:01:18   19530.5      0.00       0.0    2808.8                           1109536512.0000
     0:01:18   19530.5      0.00       0.0    2808.8                           1109536512.0000
@@ -367,8 +367,8 @@ Threshold voltage group cell usage:
   Global Optimization (Phase 32)
   Global Optimization (Phase 33)
   Global Optimization (Phase 34)
-    0:01:21   19604.4      0.00       0.0       1.4                           1107247360.0000
-    0:01:21   19604.4      0.00       0.0       1.4                           1107247360.0000
+    0:01:20   19604.4      0.00       0.0       1.4                           1107247360.0000
+    0:01:20   19604.4      0.00       0.0       1.4                           1107247360.0000
 
 Threshold voltage group cell usage:
 >> saed32cell_svt 100.00%
@@ -381,10 +381,10 @@ Threshold voltage group cell usage:
    ELAPSED            WORST NEG   SETUP    DESIGN                              LEAKAGE 
     TIME      AREA      SLACK     COST    RULE COST         ENDPOINT            POWER  
   --------- --------- --------- --------- --------- ------------------------- ---------
-    0:01:21   19604.4      0.00       0.0       1.4                           1107247360.0000
-    0:01:21   19604.4      0.00       0.0       1.4                           1107247360.0000
-    0:01:21   19604.4      0.00       0.0       1.4                           1107247360.0000
-    0:01:21   19604.4      0.00       0.0       1.4                           1107247360.0000
+    0:01:20   19604.4      0.00       0.0       1.4                           1107247360.0000
+    0:01:20   19604.4      0.00       0.0       1.4                           1107247360.0000
+    0:01:20   19604.4      0.00       0.0       1.4                           1107247360.0000
+    0:01:20   19604.4      0.00       0.0       1.4                           1107247360.0000
     0:01:22   19497.4      0.00       0.0       1.4                           1063816512.0000
     0:01:22   19497.4      0.00       0.0       1.4                           1063816512.0000
     0:01:22   19497.4      0.00       0.0       1.4                           1063816512.0000
@@ -410,18 +410,18 @@ Threshold voltage group cell usage:
     TIME      AREA      SLACK     COST    RULE COST         ENDPOINT            POWER  
   --------- --------- --------- --------- --------- ------------------------- ---------
     0:01:22   19497.4      0.00       0.0       1.4                           1063816512.0000
-    0:01:24   19084.4      0.03       0.5       1.4                           982262976.0000
-    0:01:24   19076.8      0.00       0.0       1.4                           981195904.0000
-    0:01:24   19076.8      0.00       0.0       1.4                           981195904.0000
-    0:01:25   19075.5      0.00       0.0       1.4                           980442752.0000
-    0:01:27   19000.8      0.00       0.1       1.4                           966538112.0000
-    0:01:28   19004.9      0.00       0.0       1.4                           968839424.0000
-    0:01:28   19004.9      0.00       0.0       1.4                           968839424.0000
-    0:01:28   19004.9      0.00       0.0       1.4                           968839424.0000
-    0:01:28   19004.9      0.00       0.0       1.4                           968839424.0000
-    0:01:28   19004.9      0.00       0.0       1.4                           968839424.0000
-    0:01:29   18972.1      0.00       0.0       1.4                           956617472.0000
-CPU Load: 78%, Ram Free: 100 GB, Swap Free: 31 GB, Work Disk Free: 106 GB, Tmp Disk Free: 106 GB
+    0:01:25   19084.4      0.03       0.5       1.4                           982262976.0000
+    0:01:25   19076.8      0.00       0.0       1.4                           981195904.0000
+    0:01:25   19076.8      0.00       0.0       1.4                           981195904.0000
+    0:01:26   19075.5      0.00       0.0       1.4                           980442752.0000
+    0:01:30   19000.8      0.00       0.1       1.4                           966538112.0000
+    0:01:31   19004.9      0.00       0.0       1.4                           968839424.0000
+    0:01:31   19004.9      0.00       0.0       1.4                           968839424.0000
+    0:01:31   19004.9      0.00       0.0       1.4                           968839424.0000
+    0:01:31   19004.9      0.00       0.0       1.4                           968839424.0000
+    0:01:31   19004.9      0.00       0.0       1.4                           968839424.0000
+    0:01:33   18972.1      0.00       0.0       1.4                           956617472.0000
+CPU Load: 151%, Ram Free: 113 GB, Swap Free: 26 GB, Work Disk Free: 94 GB, Tmp Disk Free: 94 GB
 Loading db file '$SAED32_ROOT/lib/stdcell_rvt/db_nldm/saed32rvt_ss0p95v125c.db'
 
 
@@ -432,7 +432,7 @@ Note: Symbol # after min delay cost means estimated hold TNS across all active s
   ---------------------
 Information: State dependent leakage is now switched from off to on.
 Information: Propagating switching activity (low effort zero delay simulation). (PWR-6)
-CPU Load: 78%, Ram Free: 100 GB, Swap Free: 31 GB, Work Disk Free: 106 GB, Tmp Disk Free: 106 GB
+CPU Load: 151%, Ram Free: 113 GB, Swap Free: 26 GB, Work Disk Free: 94 GB, Tmp Disk Free: 94 GB
 Information: Total number of MV cells in the design.
 ----------------------------------------------------------------------------------------------------
  MV Cells                                           Total Number                                   
@@ -466,7 +466,7 @@ Information: Added key list 'DesignWare' to design 'park_core'. (DDB-72)
 
 Memory usage for this session 210 Mbytes.
 Memory usage for this session including child processes 210 Mbytes.
-CPU usage for this session 202 seconds ( 0.06 hours ).
-Elapsed time for this session 209 seconds ( 0.06 hours ).
+CPU usage for this session 218 seconds ( 0.06 hours ).
+Elapsed time for this session 224 seconds ( 0.06 hours ).
 
 Thank you...
