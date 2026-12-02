@@ -907,3 +907,49 @@ def test_a_post_route_clock_is_drawn_with_its_tool_noise_range(tmp_path):
     second = Config.from_name(rows[1]["config"])
     assert "clock 2.500 ns post-route (2.4–2.5 within tool noise)" in fig_overview.measured_lines(first, m)
     assert "clock 2.500 ns post-route" in fig_overview.measured_lines(second, m)
+
+
+def test_only_inputs_of_another_or_unrecorded_revision_are_called_stale():
+    """The README's 'another revision' sentence lists the inputs that describe
+    another or an unrecorded revision; the synthesis flow record describes no
+    revision and is not one of them (it used to trigger the sentence)."""
+    import fig_readme
+    rows = [{"file": "rtl digest", "sha256": "a", "describes": fm.CURRENT},
+            {"file": "results/synth/flow_record.txt", "sha256": "b",
+             "describes": "the synthesis flow of every campaign"},
+            {"file": "results/synth/synth_summary.csv", "sha256": "c",
+             "describes": f"campaign common: {fm.CURRENT}; campaign sweep: {fm.OTHER}"},
+            {"file": "results/tests/summary_vcs.csv", "sha256": "d",
+             "describes": f"regression (vcs): {fm.UNRECORDED}"},
+            {"file": "results/pnr/achieved_clock.csv", "sha256": "", "describes": fm.ABSENT}]
+    assert fig_readme.other_revision_inputs(rows) == ["results/synth/synth_summary.csv",
+                                                       "results/tests/summary_vcs.csv"]
+    committed = list(csv.DictReader(open(FIG_DIR / "overview_inputs.csv")))
+    readme = (FIG_DIR / "README.md").read_text()
+    stale = fig_readme.other_revision_inputs(committed)
+    assert ("describe another revision of the RTL" in readme) == bool(stale)
+
+
+def test_readme_states_the_post_route_clocks_it_draws(tmp_path):
+    """When the overview draws post-route clocks, 'What the overview figures'
+    numbers show' quotes them with their tool-noise ranges, and its Limits
+    bullet no longer says that no number is after layout."""
+    import fig_readme
+    tree = make_tree(tmp_path)
+    rows = list(csv.DictReader(open(tree / fm.PNR_ACHIEVED)))
+    rows = [{**r, "achieved_range_ns": "2.400..2.500", "achieved_range_why": "fails 2.400 ns by 9.0 ps",
+             "impl_margin_ns": "0.050", "tool_noise_setup_ns": "0.0154"} for r in rows]
+    rows += [{**rows[0], "config": n, "achieved_range_ns": "2.500..2.500"} for n in OVERVIEW[3:]]
+    _write_csv(tree / fm.PNR_ACHIEVED, rows)
+    m = fm.read_measured(tree)
+    values = [{"config": v.config, "quantity": v.quantity, "value": v.value, "unit": v.unit,
+               "kind": v.kind, "conditions": v.conditions, "source": v.source, "row": v.row}
+              for v in m.values]
+    text = "\n".join(fig_readme._overview_findings(values, []))
+    assert "**Post-route clock.**" in text and "2.400 to 2.500 within tool noise" in text
+    assert "setup margin of 0.050 ns" in text and "15.4 ps" in text
+    assert "no post-route number is drawn" not in text
+    committed = (FIG_DIR / "README.md").read_text()
+    if any(r["quantity"] == "postroute_period_ns"
+           for r in csv.DictReader(open(FIG_DIR / "overview_values.csv"))):
+        assert "**Post-route clock.**" in committed and "not after layout; no post-route" not in committed

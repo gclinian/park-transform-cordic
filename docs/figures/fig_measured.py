@@ -410,6 +410,21 @@ def read_measured(root: Path = ROOT) -> Measured:
                                       f"route ({row.get('achieved_range_why') or 'no other period'})",
                                       PNR_ACHIEVED, f"campaign {PNR_CAMPAIGN}, config {cfg.name}, "
                                       "achieved_range_ns"))
+        # The conditions under which every post-route clock above closes: the
+        # setup margin IC Compiler optimises to, and the measured tool noise.
+        drawn = [r for r in rows if r["config"] in {c.name for c in OVERVIEW_CONFIGS}
+                 and _default_hold(r) and r.get("achieved_period_ns")]
+        if pnr_status == CURRENT and drawn:
+            first = drawn[0]
+            for quantity, column, kind, what in (
+                    ("postroute_impl_margin_ns", "impl_margin_ns", "condition",
+                     "setup margin over sign-off that IC Compiler optimises to"),
+                    ("postroute_tool_noise_setup_ns", "tool_noise_setup_ns", "measured",
+                     "largest setup-slack change from a change that should not matter (the "
+                     "margin 1 ps off; tool noise of place and route, a lower bound)")):
+                if all(r.get(column) == first.get(column) for r in drawn) and first.get(column):
+                    m.values.append(Value("-", quantity, first[column], "ns", kind, what,
+                                          PNR_ACHIEVED, f"campaign {PNR_CAMPAIGN}, {column}"))
     else:
         m.notes.append(f"No post-route clock: {PNR_ACHIEVED} is absent.")
 

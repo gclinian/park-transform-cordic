@@ -8,8 +8,9 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
-from fig_measured import (AREA_CHANGES, AREA_PAIRS, CURRENT, OVERVIEW_CONFIGS, PNR_ACHIEVED,
-                          SYNTH_RTL, SYNTH_SUMMARY, TESTS_VERSIONS, Measured, Value)
+from fig_measured import (AREA_CHANGES, AREA_PAIRS, CURRENT, OTHER, OVERVIEW_CONFIGS,
+                          PNR_ACHIEVED, PNR_CAMPAIGN, SYNTH_RTL, SYNTH_SUMMARY, TESTS_VERSIONS,
+                          UNRECORDED, Measured, Value)
 from fig_overview import failing_parts
 from fig_rotators import GAIN_SHIFT, GAIN_SUM_BITS
 from fig_stages import DATAPATH_BITS, REGISTER_FIELDS, register_bits
@@ -285,6 +286,33 @@ def _area_findings(values: list[dict], constraints: list[dict]) -> list[str]:
     return out
 
 
+def _postroute_finding(v, names: list[str]) -> str:
+    """The post-route clocks with the periods the measured tool noise does not
+    separate (overview_values.csv, from results/pnr/achieved_clock.csv)."""
+    if not all(v(n, "postroute_period_ns") for n in names):
+        return ""
+    cells = []
+    for n in names:
+        span = v(n, "postroute_period_range_ns") or ""
+        lo, _, hi = span.partition("..")
+        cells.append(f"{n} {v(n, 'postroute_period_ns')}"
+                     + (f" ({lo} to {hi} within tool noise)" if lo and lo != hi else ""))
+    margin, noise = v("-", "postroute_impl_margin_ns"), v("-", "postroute_tool_noise_setup_ns")
+    text = (f"- **Post-route clock.** Smallest period of each core's place-and-route ladder that "
+            f"closes after routing (sign-off on both corners, propagated clock, extracted "
+            f"parasitics): {', '.join(cells)} ns (`results/pnr/achieved_clock.csv`, campaign "
+            f"{PNR_CAMPAIGN})")
+    if margin:
+        text += f"; IC Compiler optimises to a setup margin of {margin} ns over sign-off"
+    if noise:
+        text += (f". A change that should not matter (the margin 1 ps off) moves the setup slack by "
+                 f"up to {float(noise) * 1000:.1f} ps (tool noise, a lower bound), so a core that "
+                 "misses one ladder step lower by less than that may close there too: the ranges "
+                 "above, and only cores whose ranges do not overlap are separated by the post-route "
+                 "clock")
+    return text + ". These are a different stage from the post-synthesis clocks above."
+
+
 def _clock_findings(values: list[dict]) -> list[str]:
     """Clocks, what fails below them, and the rotators' input path, from
     overview_values.csv."""
@@ -328,6 +356,9 @@ def _clock_findings(values: list[dict]) -> list[str]:
                      f"span (`results/synth/variation.csv`, {lo['config']} "
                      f"{lo['value']} to {hi['config']} {hi['value']} ns).")
     out = [line]
+    routed = _postroute_finding(v, names)
+    if routed:
+        out.append(routed)
     m = _as_measured(values)
     lim, named = [], []
     for n in names:
@@ -376,6 +407,14 @@ def _clock_findings(values: list[dict]) -> list[str]:
     return out
 
 
+def other_revision_inputs(inputs: list[dict]) -> list[str]:
+    """Files of overview_inputs.csv (after its first row, this revision's RTL
+    digest) whose numbers describe another or an unrecorded revision; a file
+    that describes no revision at all (the synthesis flow record) is not one."""
+    return [r["file"] for r in inputs[1:]
+            if r["sha256"] and (OTHER in r["describes"] or UNRECORDED in r["describes"])]
+
+
 def _overview_findings(values: list[dict], constraints: list[dict]) -> list[str]:
     """What the overview figures' numbers say about the architectures, every
     number read from overview_values.csv and area_constraints.csv; empty when
@@ -406,13 +445,19 @@ def _overview_findings(values: list[dict], constraints: list[dict]) -> list[str]
     out += _area_findings(values, constraints)
     out += _clock_findings(values)
     if out:
-        out += ["- **Limits.** Areas and clocks are post-synthesis at the slow corner with a "
-                "wire-load model and an ideal clock, not after layout; no post-route number is "
-                "drawn unless `results/pnr/` describes this RTL. The area comparisons hold at the "
-                "constraints of the table. The u_dp spread estimates from one block what "
-                "synthesis does to identical RTL; whole cores may vary more. Clocks are points of "
-                "a ladder: the achieved period and the first failing one below it differ by one "
-                "step. Accuracy, power and latency in time are not part of these figures.", ""]
+        routed = all(v(n, "postroute_period_ns") for n in names)
+        stages = ("Areas are post-synthesis cell areas, not after layout. The achieved clocks are "
+                  "post-synthesis, at the slow corner with a wire-load model and an ideal clock; "
+                  + ("the post-route clocks come from routed layouts (propagated clock, extracted "
+                     "parasitics, sign-off on both corners) and are a different stage, not compared "
+                     "with them here. "
+                     if routed else
+                     "no post-route number is drawn unless `results/pnr/` describes this RTL. "))
+        out += ["- **Limits.** " + stages + "The area comparisons hold at the constraints of the "
+                "table. The u_dp spread estimates from one block what synthesis does to identical "
+                "RTL; whole cores may vary more. Clocks are points of a ladder: the achieved period "
+                "and the first failing one below it differ by one step. Accuracy, power and latency "
+                "in time are not part of these figures.", ""]
         out = ["## What the overview figures' numbers show", "",
                "Generated from `overview_values.csv` and `area_constraints.csv`; the conditions of "
                "each number are in its row.", ""] + out
@@ -548,10 +593,12 @@ def write_readme(outdir: Path, notes: list[str]) -> Path:
         lines += ["The overview draws no measured number for this revision.", ""]
     if notes:
         lines += ["Left out:", ""] + [f"- {n}" for n in notes] + [""]
-    if any(r["sha256"] and CURRENT not in r["describes"] for r in inputs[1:]):
-        lines += ["Some of these results describe another revision of the RTL. Once their "
-                  "tracks have rerun on this one, `make figures` draws their numbers, and "
-                  "`make figures-check` fails until it has.", ""]
+    other = other_revision_inputs(inputs)
+    if other:
+        lines += [f"These results describe another revision of the RTL, or an unrecorded one: "
+                  f"{', '.join(f'`{f}`' for f in other)}. Once their tracks have rerun on this "
+                  "one, `make figures` draws their numbers (and `make figures-check` fails until "
+                  "it has run).", ""]
     lines += _overview_findings(values, constraints)
 
     printed_pt = FS_SMALL * PAGE_WIDTH_IN / (SHEET_W * UNIT_IN)

@@ -106,6 +106,8 @@ rfold14,postroute_period_ns,2.000,ns,measured,"post-route (PrimeTime setup and h
 rfold14,postroute_period_range_ns,2.000..2.000,ns,measured,achieved periods within the measured tool noise of place and route (no other period),results/pnr/achieved_clock.csv,"campaign ladder, config rfold14, achieved_range_ns"
 rpipe14,postroute_period_ns,1.900,ns,measured,"post-route (PrimeTime setup and hold on both corners and design rules, extracted parasitics, propagated clock), zero routing DRC, clean power nets",results/pnr/achieved_clock.csv,"campaign ladder, config rpipe14"
 rpipe14,postroute_period_range_ns,1.900..1.900,ns,measured,achieved periods within the measured tool noise of place and route (no other period),results/pnr/achieved_clock.csv,"campaign ladder, config rpipe14, achieved_range_ns"
+-,postroute_impl_margin_ns,0.050,ns,condition,setup margin over sign-off that IC Compiler optimises to,results/pnr/achieved_clock.csv,"campaign ladder, impl_margin_ns"
+-,postroute_tool_noise_setup_ns,0.0154,ns,measured,"largest setup-slack change from a change that should not matter (the margin 1 ps off; tool noise of place and route, a lower bound)",results/pnr/achieved_clock.csv,"campaign ladder, tool_noise_setup_ns"
 lut256,latency_observed,4,cycles,measured,"RTL simulation (VCS regression), every transaction of the configuration",results/tests/summary_vcs.csv,config lut256
 lut256,ii_observed,1,cycles,measured,"RTL simulation (VCS regression), every transaction of the configuration",results/tests/summary_vcs.csv,config lut256
 fold14,latency_observed,18,cycles,measured,"RTL simulation (VCS regression), every transaction of the configuration",results/tests/summary_vcs.csv,config fold14
