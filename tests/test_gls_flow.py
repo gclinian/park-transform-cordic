@@ -905,7 +905,7 @@ def test_probe_check_text_follows_the_runs(monkeypatch):
             {**row, "config": "lut256", "in_ready_probe": "on"}]
     monkeypatch.setattr(report, "optional_csv", lambda name: rows if name == "probe_check.csv" else [])
     text = report.probe_text()
-    assert "rfold14 then fails" in text and "12 setup" in text and "lut256 passes either way" in text
+    assert "rfold14 then fails (rfold14 12 setup" in text and "lut256 passes either way" in text
     assert "comes from the probe's pulse" in text
     monkeypatch.setattr(report, "optional_csv", lambda name: [])
     assert "No run with the probe on" in report.probe_text()

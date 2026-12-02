@@ -679,17 +679,20 @@ def probe_text() -> str:
         return (f"Repeated with the probe on, every common-period run ({period} ps) still passes "
                 "(`probe_check.csv`), so switching it off changes no outcome here.")
     detail = "; ".join(
-        f"{r['config']}: {r['setup_violations']} setup and {r['hold_violations']} hold violations at "
-        f"non-reset edges, {r['mismatches']} mismatches, {r['x_outputs']} unknown outputs, "
-        f"{r['testbench_errors']} testbench errors"
+        f"{r['config']} {int(r['setup_violations']):,} setup and {int(r['hold_violations']):,} hold "
+        f"violations at non-reset edges, {int(r['mismatches']):,} mismatches, {int(r['x_outputs']):,} "
+        f"unknown outputs and {r['testbench_errors']} testbench errors"
         + (", stopped on unknown control signals" if r["aborted_on_x_control"] == "yes" else "")
-        + f" (without the probe: {off[r['config']]['setup_violations']} setup violations, "
-        f"pass {off[r['config']]['pass']})" for r in failed)
+        + f", against {int(off[r['config']]['setup_violations']):,} setup violations and "
+        + ("a pass" if off[r["config"]]["pass"] == "yes" else "a failure") + " without the probe"
+        for r in failed)
+    one = len(failed) == 1
     return (f"Each common-period run ({period} ps) was repeated with the probe on (`probe_check.csv`): "
-            f"{names([r['config'] for r in failed])} then fail{'s' if len(failed) == 1 else ''} ({detail})"
+            f"{names([r['config'] for r in failed])} then fail{'s' if one else ''} ({detail})"
             + (f", while {names(passed)} pass{'es' if len(passed) == 1 else ''} either way" if passed else "")
-            + (". Each of them passes without the probe, so the failure comes from the probe's pulse, not "
-               "from the netlist at this clock, and every timing run keeps the probe off."
+            + ((". " + ("It passes" if one else "Each of them passes") + " without the probe, so the failure "
+                "comes from the probe's pulse, not from the netlist at this clock, and every timing run keeps "
+                "the probe off.")
                if all(off[r["config"]]["pass"] == "yes" for r in failed) else
                ". Not every one of them passes without the probe either (table of section 3)."))
 
