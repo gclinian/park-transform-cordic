@@ -63,3 +63,19 @@ def test_committed_place_and_route_results_pass_their_checks():
                             capture_output=True, text=True)
     assert result.returncode == 0, result.stdout[-4000:] + result.stderr[-2000:]
     assert "all place-and-route checks passed" in result.stdout
+
+
+def test_post_route_testbench_copy_changes_only_the_clock(tmp_path):
+    """pnr/gls_pnr.py's testbench copy changes the clock lines and nothing else
+    (the in_ready probe is switched off by plusarg, not by editing), and the
+    README describes it so."""
+    import gls_pnr
+    tb = ROOT / "tb" / "tb_park_core.sv"
+    copy = gls_pnr.write_testbench(tb, tmp_path, 1.9)
+    before, after = tb.read_text().splitlines(), copy.read_text().splitlines()
+    assert len(before) == len(after)
+    changed = [old for old, new in zip(before, after) if old != new]
+    assert changed == [gls_pnr.TB_CLOCK_LINE, gls_pnr.TB_CLOCK_INIT]
+    readme = (ROOT / "results" / "pnr" / "README.md").read_text()
+    assert f"Every run passes `{gls_pnr.PROBE_OFF}`" in readme
+    assert "whose only change is its clock" in readme and "fixed 1 ns window" not in readme
