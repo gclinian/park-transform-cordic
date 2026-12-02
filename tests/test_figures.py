@@ -868,7 +868,11 @@ def test_generated_text_names_no_site_path_host_or_user(tmp_path):
                            make_figures.register_rows())
     make_figures.write_readme(out, m.notes)
     host, user = socket.gethostname().split(".")[0], getpass.getuser()
-    identity = re.compile(rf"(\b{re.escape(host)}\b|\b{re.escape(user)}\b|/ibmnas|/home/|/tmp/|"
+    # The checkout's top-level mount and the home directory, as found at run
+    # time: the site's names are never written into this file.
+    mount, home = "/" + ROOT.resolve().parts[1], str(Path.home())
+    identity = re.compile(rf"(\b{re.escape(host)}\b|\b{re.escape(user)}\b|{re.escape(mount)}/|"
+                          rf"{re.escape(home)}|/home/|/tmp/|"
                           rf"{re.escape(str(ROOT))}|{re.escape(str(tmp_path))})")
     for path in [*out.iterdir(), *(FIG_DIR / n for n in ("README.md", "figures.csv",
                                                        "register_bits.csv", "overview_inputs.csv",
