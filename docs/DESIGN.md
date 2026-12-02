@@ -348,13 +348,13 @@ synthesis constraint grants an input 80 %: `syn/gls/timing.py` repeats each
 common-clock run with the probe on, and rfold14's then fails with setup
 violations that the run without it does not have
 (`results/gls/probe_check.csv`); in the switching-activity runs of
-`syn/gls/power.py` its pulses would also be counted as activity. The post-route runs of `pnr/gls_pnr.py` and
-`pnr/power_pnr.py` also delay every input by the sign-off input delay
-(0.2 x period), an inertial delay that filters a pulse shorter than itself.
-The rule is therefore checked by simulation on every synthesised netlist
-(without SDF), not on the timing-annotated or the routed ones; statically, no
-synthesis run has any input-to-output path (`results/synth`, path class
-in2out).
+`syn/gls/power.py` its pulses would also be counted as activity. The
+post-route runs of `pnr/gls_pnr.py` and `pnr/power_pnr.py` also delay every
+input by the sign-off input delay (0.2 x period), an inertial delay that
+filters a pulse shorter than itself. The rule is therefore checked by
+simulation on every synthesised netlist (without SDF), not on the
+timing-annotated or the routed ones; statically, no synthesis run has any
+input-to-output path (`results/synth`, path class in2out).
 
 Commands:
 
