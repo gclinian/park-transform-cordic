@@ -190,13 +190,19 @@ The coefficient register and its aligned `mode, x, y` copies load only at
 `E+N+1`, the edge at which `done` is high, and hold the result until the next
 one (`HOLD_COEF = 1`, the default of `park_core`). Loaded on every edge
 instead, they hand each intermediate rotation state to the four multipliers
-of `park_datapath`: the gate-level power analysis of fold14 at 1.9 ns, full
-rate, measures 170.90 coefficient-input toggles and 102.14 pJ of datapath
-energy per transform at `HOLD_COEF = 0`, against 17.94 toggles and 42.58 pJ
-with the hold (`results/gls/hold.csv`, `block_energy.csv`; pipe14's datapath
-takes 11.75 pJ, at an initiation interval of 1 instead of 15). `HOLD_COEF = 0`
-keeps the every-edge loading, with only `valid` gated, so the saving is
-measured with the same source. The setting changes no output
+of `park_datapath`: the gate-level analysis of fold14 at 1.9 ns, full rate,
+measures 170.90 coefficient-input toggles per transform at `HOLD_COEF = 0`
+against 17.94 with the hold, and estimates the datapath energy at 102.14
+against 42.58 pJ per transform (Design Compiler's power analysis of the
+simulated activity; `results/gls/hold.csv`, `block_energy.csv`; pipe14's
+datapath takes 11.75 pJ, at an initiation interval of 1 instead of 15).
+`HOLD_COEF = 0` keeps the every-edge loading, with only `valid` gated, so
+both settings are measured and estimated with the same source and analysis.
+The hold is the default for that energy at full rate, not for the robot
+loop: at its duty (two transforms per 100 us tick) the parts the hold
+changes draw 21.3 uW more (estimate, the leakage of its multiplexers), and
+the hold lowers the average power only above about 370,000 transforms per
+second (`results/gls/hold_rate.csv`). The setting changes no output
 value and no cycle: `out_valid` marks the same edges, and the registers hold
 the same values there. `tests/test_hold.py` checks both halves: in a
 waveform, the register changes only on edges at which `out_valid` rises
@@ -750,13 +756,17 @@ otherwise it, and the pins `u`, `v`, follow every intermediate rotation state.
 and `tests/test_hold.py` checks both settings as in section 3.5.
 Here no multiplier follows, so the saving is the switching of the 32 output
 flip-flops and of whatever the pins drive. The gate-level analysis of rfold14
-measures it (`results/gls/hold.csv`): the output toggles fall from 144.45 to
-16.08 per transform, but on the parts the hold changes it saves only 0.74 pJ
-per transform and costs 94.29 um^2 of multiplexers (1.04 % of the core), whose
-leakage raises the average power at the robot's duty; the hold pays only
-above a transform rate that `results/gls/hold_rate.csv` extrapolates. The
-whole-core differences between the two settings lie within what synthesis
-alone moves identical RTL (section 8, tie thresholds).
+(`results/gls/hold.csv`) measures the output toggles falling from 144.45 to
+16.08 per transform, but on the parts the hold changes it estimates a saving
+of only 0.74 pJ per transform, at a cost of 94.29 um^2 of multiplexers (1.04 %
+of the core), whose leakage raises the average power at the robot's duty by
+3.32 uW (estimate); the hold pays only above a transform rate that
+`results/gls/hold_rate.csv` extrapolates. The whole-core differences between
+the two settings (-1.71 pJ, +30.75 um^2, +0.20 uW) do not measure the hold:
+the rest of the core, the same RTL with the same activity in both settings,
+differs by at least half as much (`results/gls/hold.csv`). The area
+difference is also within the area tie of section 8; that tie defines no
+threshold for energy or power.
 
 **Pipelined rotator**: stage `R0` registers `pre` (accept edge), stages
 `R1 .. RC` register the rotation cycles (the last one drops `z`), stage
