@@ -9,6 +9,7 @@ the netlist has not been built (python syn/gls/netlists.py lut256).
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -875,3 +876,19 @@ def test_lut256_netlist_events_equal_the_rtl_events():
     assert not operational and "V C S   S i m u l a t i o n   R e p o r t" in gls.log
     assert check.latency_observed == [LUT256.latency] and check.ii_observed == [LUT256.ii]
     assert np.all(np.asarray(check.rtl_latency) == LUT256.latency)
+
+
+def test_duty_trace_note_names_each_core_s_own_trace():
+    """The rotator section says which closed-loop trace drives each core's
+    duty workload; it must not deny a trace that power_record.json used."""
+    assert report.own_trace("rfold14", "results/robot/trace_rfold14_rtl.csv")
+    assert report.own_trace("fold14-hold0", "results/robot/trace_fold14_rtl.csv")
+    assert not report.own_trace("rfold14", "results/robot/trace_float.csv")
+    record = json.loads((ROOT / "results" / "gls" / "power_record.json").read_text())
+    readme = (ROOT / "results" / "gls" / "README.md").read_text()
+    for config, meta in record["configs"].items():
+        trace = meta["robot_slice"]["trace"]
+        if report.own_trace(config, trace):
+            assert (ROOT / trace).is_file()
+            assert f"no closed-loop RTL trace of {config}" not in readme
+

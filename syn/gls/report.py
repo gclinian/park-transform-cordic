@@ -1489,6 +1489,13 @@ transform per II cycles):
 """
 
 
+def own_trace(config: str, trace: str | None) -> bool:
+    """Whether a duty workload's trace is ``config``'s own closed-loop RTL run
+    (results/robot/trace_<config>_rtl.csv, robot/run_demo.py; a -hold0
+    variant reads its base configuration's, power.robot_trace)."""
+    return trace == f"results/robot/trace_{config.split('-')[0]}_rtl.csv"
+
+
 def rotator_section() -> str:
     rows = optional_csv("rotator.csv")
     if not rows:
@@ -1528,8 +1535,10 @@ def rotator_section() -> str:
         if trace.get(rot) != trace.get(mult):
             data = max(float(power_rows[c, "duty"]["est_data_dynamic_uw"]) for c in (rot, mult))
             trace_notes.append(
-                f"{mult} reads `{trace.get(mult)}`, {rot} `{trace.get(rot)}` (no closed-loop RTL trace of {rot} is "
-                f"in `results/robot`), so their duty inputs differ; the data switching they drive is at most "
+                f"{mult} reads `{trace.get(mult)}`, {rot} `{trace.get(rot)}`, "
+                + ("each core's own closed-loop RTL trace, " if all(own_trace(c, trace.get(c)) for c in (rot, mult))
+                   else "")
+                + "so their duty inputs differ; the data switching they drive is at most "
                 f"{data:.2f} uW in either core (`power.csv`, `est_data_dynamic_uw`), which bounds the effect")
     for comp in comparisons:
         rot, mult = comp.split(" vs ")
