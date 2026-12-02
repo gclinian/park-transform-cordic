@@ -574,3 +574,35 @@ def test_the_unknown_start_is_counted_output_by_output():
     text = write_readme.xstart_text(row)
     assert text.startswith("From unknown flip-flops 2 of the 3 outputs") and "all u = v = 0" in text
     assert "harness stops" in write_readme.xstart_text({**row, "outputs_unknown": "3"})
+
+
+def test_pareto_pairs_say_which_way_each_test_went():
+    """mark_ties is one-sided (other <= member x (1 + threshold)); the README
+    says per pair whether the other configuration is faster or slower and
+    smaller or larger, instead of 'each within' both thresholds."""
+    member = {"config": "rfold12", "time_per_transform_ns": "24.050", "area_um2": "8916.64"}
+    faster = {"config": "rfold8", "time_per_transform_ns": "17.100", "area_um2": "9203.32"}
+    text = write_readme.pareto_pair(member, faster, 5.714, 3.383)
+    assert text == ("rfold12 is not separated from rfold8 (rfold8: faster per transform; "
+                    "3.2 % larger, within the 3.4 % area variation)")
+    lut64 = {"config": "lut64", "time_per_transform_ns": "1.750", "area_um2": "16439.30"}
+    lut128 = {"config": "lut128", "time_per_transform_ns": "1.800", "area_um2": "16594.33"}
+    assert "2.9 % slower per transform, within the 5.7 % period variation; 0.9 % larger" in \
+        write_readme.pareto_pair(lut64, lut128, 5.714, 3.383)
+    readme = (ROOT / "results" / "synth" / "README.md").read_text()
+    front = next(line for line in readme.splitlines() if line.startswith("- **Pareto front**"))
+    assert "each within" not in front
+
+
+def test_readme_quotes_the_makefile_commands_of_synth_and_netlists():
+    """The make targets are quoted from the Makefile's recipes, so they cannot
+    drift from it; a campaign run by two command lines lists both pools."""
+    synth = write_readme.make_commands("synth")
+    netlists = write_readme.make_commands("netlists")
+    assert netlists == ["python syn/run_synth.py xinit netlists --jobs $(JOBS)"]
+    assert len(synth) == 2 and synth[1] == "python syn/run_synth.py netlists --jobs $(JOBS)"
+    assert write_readme.pools("netlists; xinit netlists") == [["netlists"], ["xinit", "netlists"]]
+    readme = (ROOT / "results" / "synth" / "README.md").read_text()
+    for command in synth + netlists:
+        assert f"`{command}`" in readme
+    assert "in one pool." not in readme and "(`python syn/run_synth.py netlists`)" not in readme

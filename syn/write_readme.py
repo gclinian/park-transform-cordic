@@ -100,6 +100,68 @@ def pct(a: float, b: float) -> str:
     return f"{100 * (a - b) / b:+.1f} %"
 
 
+def make_commands(target: str, makefile: Path = REPO_ROOT / "Makefile") -> list[str]:
+    """The run_synth.py command lines of a Makefile target's recipe, as written
+    there without the env.sh prefix (quoted in the README, so they cannot drift)."""
+    lines, inside = makefile.read_text().splitlines(), False
+    out = []
+    for line in lines:
+        if re.match(rf"^{re.escape(target)}:", line):
+            inside = True
+            continue
+        if inside and not line.startswith("\t"):
+            break
+        if inside and "run_synth.py" in line:
+            out.append(line.strip().removeprefix("$(ENV)").strip())
+    return out
+
+
+def pools(pool_column: str) -> list[list[str]]:
+    """campaigns.csv 'pool': the campaigns of each command line that ran the
+    campaign, one list per invocation (separated by '; ')."""
+    return [p.split() for p in pool_column.split(";") if p.strip()]
+
+
+def common_smallest(area: list[dict], threshold) -> str:
+    """The smallest configuration at the common clock (area_common.csv, every
+    core at one constraint, the comparison results/accuracy makes) and which
+    others lie within the area variation of it, by the same tie rule."""
+    met = [r for r in area if r.get("met") == "yes"]
+    if not met or threshold is None:
+        return ""
+    best = min(met, key=lambda r: float(r["area_total_cell_um2"]))
+    others = sorted((r for r in met if r is not best), key=lambda r: float(r["area_total_cell_um2"]))
+    near = [r["config"] for r in others if threshold.within(r["area_total_cell_um2"], best["area_total_cell_um2"])]
+    nxt = others[0] if others else None
+    text = (f" At the common {best['period_constraint_ns']} ns clock (`area_common.csv`, every core at one "
+            f"constraint, as results/accuracy compares cost) the smallest is {best['config']} "
+            f"({num(best['area_total_cell_um2'])} um^2)")
+    if near:
+        return text + f"; within the area variation also {joined(near)}."
+    if nxt:
+        gap = 100 * (float(nxt["area_total_cell_um2"]) / float(best["area_total_cell_um2"]) - 1)
+        text += (f", smaller than every other configuration by more than the area variation (next: "
+                 f"{nxt['config']}, +{gap:.1f} %)")
+    return text + "."
+
+
+def pareto_pair(r: dict, other: dict, pt: float, pa: float) -> str:
+    """Why front member ``r`` is not separated from ``other``: ``other``'s time
+    per transform and area against ``r``'s, each within its tie threshold
+    (analyse_synth.mark_ties tests other <= r x (1 + threshold) in both)."""
+    def side(mine: str, theirs: str, better: str, worse: str, tie: float, what: str) -> str:
+        a, b = float(mine), float(theirs)
+        if b < a:
+            return better
+        if b == a:
+            return f"equal in {what}"
+        return f"{100 * (b / a - 1):.1f} % {worse}, within the {tie:.1f} % {what} variation"
+    time = side(r["time_per_transform_ns"], other["time_per_transform_ns"], "faster per transform",
+                "slower per transform", pt, "period")
+    area = side(r["area_um2"], other["area_um2"], "smaller", "larger", pa, "area")
+    return f"{r['config']} is not separated from {other['config']} ({other['config']}: {time}; {area})"
+
+
 def joined(items: list[str]) -> str:
     items = list(items)
     return ", ".join(items[:-1]) + " and " + items[-1] if len(items) > 1 else (items[0] if items else "")
@@ -332,15 +394,14 @@ def main() -> None:
     w(table(["Campaign", "Finished runs", "Launched", "Job limit", "Peak", "License retries", "Failed",
              "Wall time (first start to last end)", "Sum of run wall times", "Shared pool"], rows))
     w()
-    pools = {c["campaign"]: c["pool"] for c in campaigns.values()}
-    shared = [k for k, v in pools.items() if len(v.split()) > 1]
-    alone = [k for k, v in pools.items() if len(v.split()) == 1]
+    invocations = list(dict.fromkeys(" ".join(p) for c in campaigns.values() for p in pools(c["pool"])))
     w(f"({cite('campaigns.csv')}.) Campaigns named on one command line share one pool of `dc_shell` "
       "processes, so their wall times overlap; the sum of run wall times is the work each campaign took. "
-      + (f"`make synth` runs {joined(shared)} in one pool" if shared else "")
-      + (f", then {joined(alone)} in a pool of its own, so that its wall time is what `make netlists` takes "
-         "on its own" if alone == ["netlists"] else (f"; {joined(alone)} ran alone" if alone else ""))
-      + ".")
+      "`make synth` runs " + " then ".join(f"`{c}`" for c in make_commands("synth"))
+      + "; `make netlists` runs " + " and ".join(f"`{c}`" for c in make_commands("netlists"))
+      + " (Makefile). Column *Shared pool* lists the campaigns of each command line that ran a campaign, "
+      "separated by `;` when more than one did"
+      + (f" (here: {'; '.join(invocations)})" if invocations else "") + ".")
     w()
     w("- **sweep**: the 17 configurations of the brief over the ladder 5.0, 4.0, 3.0, 2.5, 2.2, 2.0, 1.9, "
       "1.8, 1.7, 1.6, 1.5, 1.4, 1.2, 1.0 ns; then each configuration's ladder is refined (on a 10 ps grid) "
@@ -490,17 +551,21 @@ def main() -> None:
           f"{joined(exact)}" + (f"; within the period variation also {joined(near)}, so these "
                                 f"{len(exact) + len(near)} configurations are not separated by speed" if near else "")
           + ".")
-        w(f"- **Smallest**: {smallest['config']} ({num(smallest['area_um2'])} um^2)"
-          + (f"; within the area variation also {joined(small)}" if small else "") + ".")
+        w(f"- **Smallest** at each configuration's own achieved clock: {smallest['config']} "
+          f"({num(smallest['area_um2'])} um^2)"
+          + (f"; within the area variation also {joined(small)}" if small else "") + "."
+          + common_smallest(area, th.get(tie_rule.AREA)))
         w(f"- **Smallest area x time**: {best_at['config']} ({num(best_at['area_time_um2_ns'])} um^2 ns)"
           + (f"; within the variation also {joined(at)}" if at else "") + ".")
         unresolved = [r for r in front if r["pareto_not_separated_from"]]
+        by_name = {r["config"]: r for r in perf}
         w(f"- **Pareto front** (no other configuration is both smaller and faster per transform, compared "
           "exactly): " + joined([f"{r['config']} ({r['time_per_transform_ns']} ns, {num(r['area_um2'])} um^2)"
                                  for r in sorted(front, key=lambda r: float(r["time_per_transform_ns"]))])
           + ". " + ("Within the variation, " + "; ".join(
-              f"{r['config']} is not separated from {joined(r['pareto_not_separated_from'].split())} (each within "
-              f"{pt:.1f} % in time and {pa:.1f} % in area)" for r in unresolved)
+              pareto_pair(r, by_name[o], pt, pa) for r in unresolved for o in r["pareto_not_separated_from"].split())
+              + ": within the variation each of these could be as fast and as small as the front member, so "
+              "that member's place on the front is not resolved"
               + (f"; no other configuration comes within the variation of "
                  f"{joined([r['config'] for r in front if not r['pareto_not_separated_from']])} in both time and area"
                  if len(unresolved) < len(front) else "") + "." if unresolved else
@@ -967,8 +1032,10 @@ def main() -> None:
     w()
     w("## 7. Gate-level netlists for the regression")
     w()
-    w("`make netlists` (`python syn/run_synth.py netlists`) synthesises exactly the netlists "
-      "`tests/test_gls.py` simulates, in parallel, and copies each to `build/syn/gls/<config>/` "
+    w("`make netlists` (" + " and ".join(f"`{c}`" for c in make_commands("netlists")) + ") synthesises "
+      "the netlists `tests/test_gls.py` simulates, in parallel: the netlists campaign the rows of the table "
+      "below, the xinit campaign fold14u4 (the paragraph after it). Each is copied to "
+      "`build/syn/gls/<config>/` "
       "(`park_core.v`, `.sdf`, `.sdc`, and `rtl_sources.json` with the campaign, period and RTL hashes). "
       "Periods: the common clock for UNROLL = 1 rows, the achieved period for the others, taken from the "
       "campaigns under `build/syn` when they synthesised the current RTL, else from this directory. Where "
