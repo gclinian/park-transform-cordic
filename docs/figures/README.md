@@ -52,7 +52,7 @@ Area, clock and power follow from synthesis, not from these counts; the overview
 | File | SHA-256 (first 16 hex digits) | Numbers of | Used for |
 |---|---|---|---|
 | rtl/files.f and the files it lists | aa5ab67c7355b2bf | this revision | SHA-256 over the sorted 'path sha256' lines: the revision drawn |
-| `results/synth/synth_summary.csv` | 2d18f1d3717bc21c | campaign common: this revision; campaign sweep: this revision; campaign extension: this revision; campaign hold: this revision; campaign inputs: this revision; campaign xinit: this revision; campaign netlists: this revision | lut256 areas (common); fold14 areas (common); pipe14 areas (common); rfold14 areas (common); rpipe14 areas (common); areas of the five and of u_dp at 7 constraints |
+| `results/synth/synth_summary.csv` | 8b0247597fff50d3 | campaign common: this revision; campaign sweep: this revision; campaign extension: this revision; campaign hold: this revision; campaign inputs: this revision; campaign xinit: this revision; campaign netlists: this revision | lut256 areas (common); fold14 areas (common); pipe14 areas (common); rfold14 areas (common); rpipe14 areas (common); areas of the five and of u_dp at 7 constraints |
 | `results/synth/achieved_clock.csv` | 4991b527fd83fbfa | campaign sweep: this revision | lut256 achieved period; fold14 achieved period; pipe14 achieved period |
 | `results/synth/achieved_clock_extension.csv` | 12d1679f8871978e | campaign extension: this revision | rfold14 achieved period; rpipe14 achieved period |
 | `results/synth/achieved_clock_ablation.csv` | b6ba0ec1159e6387 | campaign inputs: this revision | rfold14 achieved period with untimed inputs; rpipe14 achieved period with untimed inputs |
@@ -63,7 +63,7 @@ Area, clock and power follow from synthesis, not from these counts; the overview
 | `results/pnr/achieved_clock.csv` | 0c365038df7d0cdb | campaign ladder: this revision | lut256 post-route period; fold14 post-route period; pipe14 post-route period; rfold14 post-route period; rpipe14 post-route period |
 | `results/pnr/raw/ladder/rtl_hashes.json` | c5e7fa8003380d3a | campaign ladder: this revision | RTL check of the place-and-route campaign ladder |
 | `results/tests/summary_vcs.csv` | 87a7ed7019579639 | regression (vcs): this revision | lut256 latency and II; fold14 latency and II; pipe14 latency and II; rfold14 latency and II; rpipe14 latency and II |
-| `results/tests/versions_vcs.json` | f417585526d86ce3 | regression (vcs): this revision | RTL check of the regression |
+| `results/tests/versions_vcs.json` | 9c51a74513ea3921 | regression (vcs): this revision | RTL check of the regression |
 
 Every number `architectures_overview` and the bars of `architectures_area` draw (`overview_values.csv`). *measured*: read from a tool report by the track named; *derived*: computed here from measured and designed values; *constraint*: a target given to the tool; *condition*: a setting under which the numbers were measured.
 
