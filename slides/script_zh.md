@@ -1,6 +1,6 @@
 # 講稿（草稿，繁體中文）
 
-**這是草稿，請同學改寫成自己的說法。** 本檔由 `make slides` 從 `slides/content.py` 產生；所有數字都由 `report/claims.py` 從量測結果計算而來，與英文講稿使用同一組數字（每個數字的來源見 `slides/numbers.csv`）。以每分鐘約 240 個音節估計，唸完約需 7:35，以較慢的每分鐘 200 個音節約需 9:06；各頁時間預算合計 8:07，課程上限為 10:00。方括號內是需要團隊自行填寫的地方。
+**這是草稿，請同學改寫成自己的說法。** 本檔由 `make slides` 從 `slides/content.py` 產生；所有數字都由 `report/claims.py` 從量測結果計算而來，與英文講稿使用同一組數字（每個數字的來源見 `slides/numbers.csv`）。以每分鐘約 240 個音節估計，唸完約需 7:36，以較慢的每分鐘 200 個音節約需 9:07；各頁時間預算合計 8:07，課程上限為 10:00。方括號內是需要團隊自行填寫的地方。
 
 ## 第 1 頁：Table, folded or pipelined CORDIC: what a robot-joint Park transform costs in hardware
 
@@ -28,9 +28,9 @@ Park 轉換把量到的電流向量依電氣角旋轉到轉子座標，反轉換
 
 ## 第 5 頁：Every regression, experiment and robot run matched the bit-exact integer model
 
-*時間預算 30 秒；本段約 26 秒。數字來源：lim.xinit, ver.experiments, ver.gate, ver.regression, ver.robot。*
+*時間預算 30 秒；本段約 27 秒。數字來源：lim.xinit, ver.experiments, ver.gate, ver.regression, ver.robot。*
 
-兩個參考模型：float64 旋轉量精度，每個架構的整數模型逐位元比對。回歸測試在 VCS 跑了 580 萬筆交易，Xcelium 92 萬筆，精度掃描再 3,225 萬筆，全部相符；閘級、佈局後和機器人也一樣。唯一缺口：fold14u4 的網表從未知初值開始時輸出未知。
+兩個參考模型：float64 旋轉量精度，每個架構的整數模型逐位元比對。回歸測試在 VCS 跑了 581 萬筆交易，Xcelium 93.4 萬筆，精度掃描再 3,225 萬筆，全部相符；閘級、佈局後和機器人也一樣。唯一缺口：fold14u4 的網表從未知初值開始時輸出未知。
 
 ## 第 6 頁：Table depth and iteration count set the error
 
@@ -42,7 +42,7 @@ Park 轉換把量到的電流向量依電氣角旋轉到轉子座標，反轉換
 
 *時間預算 36 秒；本段約 35 秒。數字來源：ans.conditions, ans.cost_conditions, lim.ties, rq1.brief_order, rq1.cheapest.fold, rq1.target。*
 
-同精度的代價，全在 1.9 奈秒的時脈下合成：最便宜的查表 lut256 要 1.76 萬平方微米；摺疊式 CORDIC 都在 1.89 萬到 1.91 萬平方微米；最便宜的管線化 pipe8 要 2.56 萬平方微米。每一級差距都超過 百分之 5.4 的平手門檻。但這不是通則：時脈 5 奈秒時查表和摺疊式打平，精度目標減半時摺疊式最小。
+同精度的代價，全在 1.9 奈秒的時脈下合成：最便宜的查表 lut256 要 1.76 萬平方微米；摺疊式 CORDIC 都在 1.89 萬到 1.91 萬平方微米；最便宜的管線化 pipe8 要 2.56 萬平方微米。每一級差距都超過 百分之 3.4 的平手門檻。但這不是通則：時脈 5 奈秒時查表和摺疊式打平，精度目標減半時摺疊式最小。
 
 ## 第 8 頁：Folding keeps ×0.52 of the pipelined CORDIC's area and raises the II from 1 to 15
 
@@ -96,7 +96,7 @@ RTL 接在模擬馬達與手臂的迴路裡，每次轉換都由核心的模擬�
 
 *時間預算 26 秒；本段約 23 秒。數字來源：lim.estimates, lim.ladder, lim.scope, lim.ties, pnr.closure, rq1.cheapest.fold。*
 
-我們的限制。合成重跑結果相同，但理應同面積的組態之間差到 百分之 5.39，更小的差距都算平手。只用了教學元件庫的一個慢速角落，功耗是沒重複過的工具估計，機器人最多只用到輸入字長的 百分之 9.5。
+我們的限制。合成重跑結果相同，但理應同面積的組態之間差到 百分之 3.38，更小的差距都算平手。只用了教學元件庫的一個慢速角落，功耗是沒重複過的工具估計，機器人最多只用到輸入字長的 百分之 9.5。
 
 ## 第 17 頁：Use of AI tools
 

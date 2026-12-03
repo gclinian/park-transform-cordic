@@ -1092,21 +1092,31 @@ def _conn_precision(ctx):
 # ============================================================================
 
 @claim("lim.xinit", "lim", MEASURED, "gls_sim",
-       [XINIT + ": config, start, outcome, outputs, outputs_unknown, mismatches, transactions"],
+       [XINIT + ": config, start, outcome, outputs, outputs_unknown, mismatches, transactions",
+        SUMMARY_VCS + ": checks.measured.netlist_sha256, register_start, transactions, mismatches"],
        "one unrolled folded netlist cannot be simulated from unknown register values, although it is correct from "
-       "every defined start tried")
+       "every defined start tried; the regression starts that netlist alone from registers at 0")
 def _xinit(ctx):
     rows = ctx.csv(XINIT)
     x = next(r for r in rows if r["start"] == "x")
     defined = [r for r in rows if r["start"] != "x"]
     holds = int(x["outputs_unknown"]) > 0 and all(r["outcome"] == "oracle" and int(r["mismatches"]) == 0
                                                    for r in defined)
+    gate = [c["measured"] for c in ctx.json(SUMMARY_VCS)["checks"]
+            if isinstance(c.get("measured"), dict) and "register_start" in c["measured"]]
+    zero = [g for g in gate if g["register_start"] == "0"]
+    holds = (holds and len(zero) == 1 and zero[0]["netlist_sha256"] == x["netlist_sha256"]
+             and all(g["mismatches"] == 0 for g in gate)
+             and all(g["register_start"] == "unknown" for g in gate if g is not zero[0]))
+    src = {(SUMMARY_VCS, "checks.measured.register_start")}
     text = (f"A gate-level limit: started from unknown register values, the netlist of {x['config']} gives unknown "
             f"outputs for {cnt(ctx.cv(XINIT, x, 'outputs_unknown'))} of its {cnt(ctx.cv(XINIT, x, 'outputs'))} "
             f"outputs (the synthesis track traced this by hand to the library's multiplexer model, which keeps an "
             f"unknown select unknown; no script tests that cause); from each of {len(defined)} defined starts all "
-            f"{cnt(ctx.cv(XINIT, defined[0], 'transactions'))} transactions match the integer model. It is therefore "
-            f"not among the regression's gate-level netlists.")
+            f"{cnt(ctx.cv(XINIT, defined[0], 'transactions'))} transactions match the integer model. The regression "
+            f"therefore starts this netlist from registers at 0 and the other "
+            f"{cnt(Val(len(gate) - 1, src))} gate-level netlists from unknown values; all "
+            f"{cnt(Val(len(gate), src))} match the integer model.")
     return holds, text, {"config": x["config"], "unknown": ctx.cv(XINIT, x, "outputs_unknown"),
                          "outputs": ctx.cv(XINIT, x, "outputs")}
 
@@ -1190,6 +1200,41 @@ def _times(ctx):
                f"campaigns are in results/pnr/README.md)" if pnr_min is not None else "")
             + f"; the robot loop's {len(sim['runs']) + len(sim.get('fault_runs', []))} runs, fault runs included, "
               f"{num(robot, '.0f', 's')} of simulation.")
+    return holds, text, {}
+
+
+REPRO_FILES = "results/reproducibility.csv"
+REPRO_STEPS = "results/reproducibility_steps.csv"
+
+
+@claim("repro.clean_run", "repro", PROVENANCE, "records",
+       [REPRO_STEPS + ": step, wall_s, exit_status", REPRO_FILES + ": path, status, explanation",
+        "results/REPRODUCIBILITY.md (the same record as prose)"],
+       "one make all from an empty build directory exited 0 in every step, and every file that differs in more than "
+       "dates, run times or hashes has a recorded cause: the regression's place in the step order or the "
+       "place-and-route run a time limit stops")
+def _clean_run(ctx):
+    steps = ctx.csv(REPRO_STEPS)
+    files = ctx.csv(REPRO_FILES)
+    by = {k: [r for r in files if r["status"] == k] for k in ("identical", "volatile", "different")}
+    diff = by["different"]
+    holds = (bool(steps) and all(r["exit_status"] == "0" for r in steps)
+             and len(files) == sum(len(v) for v in by.values())
+             and all(r["explanation"].strip() for r in diff)
+             and all(r["path"].startswith(("results/tests/", "results/pnr/")) for r in diff))
+    wall = sum(int(r["wall_s"]) for r in steps)
+    src_files = {(REPRO_FILES, "status")}
+    text = (f"One `make all` from an empty build directory regenerated every result: all "
+            f"{cnt(Val(len(steps), {(REPRO_STEPS, 'exit_status')}))} steps exited 0, in "
+            f"{tag(f'{wall // 3600} h {wall % 3600 // 60:02d} min', {(REPRO_STEPS, 'wall_s')})} of wall time on the "
+            f"shared machine. Of the {cnt(Val(len(files), {(REPRO_FILES, 'path')}))} files under `results/` and "
+            f"`docs/figures`, {cnt(Val(len(by['identical']), src_files))} are byte-identical to the ones the run "
+            f"started from, {cnt(Val(len(by['volatile']), src_files))} differ only in dates, run times or hashes "
+            f"of such files, and {cnt(Val(len(diff), src_files))} differ in more. Each of those has a recorded "
+            f"cause, and there are two: the regression runs before the gate-level step and so skips one test, and "
+            f"one place-and-route run is stopped by a time limit, so how far it got depends on the machine's load "
+            f"while its outcome (failed) is the same. No measured table changed otherwise. The comparison was made "
+            f"in one checkout location on one machine (results/REPRODUCIBILITY.md).")
     return holds, text, {}
 
 

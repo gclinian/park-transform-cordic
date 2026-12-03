@@ -620,8 +620,8 @@
     "ver.robot": "computes what the integer model computes",
     "lim.xinit": "one unrolled folded netlist cannot be simulated from unknown register values"
    },
-   "notes_en": "Two oracles: a float64 rotation for accuracy, and a bit-exact integer model of each architecture. The regression ran ⟦5.8 million‖ver.regression:vcs_tx|big⟧ transactions on VCS and ⟦920 thousand‖ver.regression:xrun_tx|big⟧ on Xcelium, the accuracy sweep another ⟦32.3 million‖ver.experiments:acc_tx|big⟧: no mismatch, loss or stale result, nor at gate level, after layout or in the robot. One gap: from unknown register values the fold14u4 netlist gives unknown outputs.",
-   "notes_zh": "兩個參考模型：float64 旋轉量精度，每個架構的整數模型逐位元比對。回歸測試在 VCS 跑了 ⟦580 萬‖ver.regression:vcs_tx|big⟧筆交易，Xcelium ⟦92 萬‖ver.regression:xrun_tx|big⟧筆，精度掃描再 ⟦3,225 萬‖ver.experiments:acc_tx|big⟧筆，全部相符；閘級、佈局後和機器人也一樣。唯一缺口：fold14u4 的網表從未知初值開始時輸出未知。",
+   "notes_en": "Two oracles: a float64 rotation for accuracy, and a bit-exact integer model of each architecture. The regression ran ⟦5.8 million‖ver.regression:vcs_tx|big⟧ transactions on VCS and ⟦934 thousand‖ver.regression:xrun_tx|big⟧ on Xcelium, the accuracy sweep another ⟦32.3 million‖ver.experiments:acc_tx|big⟧: no mismatch, loss or stale result, nor at gate level, after layout or in the robot. One gap: from unknown register values the fold14u4 netlist gives unknown outputs.",
+   "notes_zh": "兩個參考模型：float64 旋轉量精度，每個架構的整數模型逐位元比對。回歸測試在 VCS 跑了 ⟦581 萬‖ver.regression:vcs_tx|big⟧筆交易，Xcelium ⟦93.4 萬‖ver.regression:xrun_tx|big⟧筆，精度掃描再 ⟦3,225 萬‖ver.experiments:acc_tx|big⟧筆，全部相符；閘級、佈局後和機器人也一樣。唯一缺口：fold14u4 的網表從未知初值開始時輸出未知。",
    "shapes": [
     {
      "kind": "title",
@@ -694,7 +694,7 @@
        "space_before": 6,
        "runs": [
         {
-         "text": "Regression: ⟦5,798,704‖ver.regression:vcs_tx|big⟧ transactions on VCS, ⟦920,040‖ver.regression:xrun_tx|big⟧ on Xcelium, ⟦0‖ver.regression:mismatches|int⟧ mismatches",
+         "text": "Regression: ⟦5,812,759‖ver.regression:vcs_tx|big⟧ transactions on VCS, ⟦934,095‖ver.regression:xrun_tx|big⟧ on Xcelium, ⟦0‖ver.regression:mismatches|int⟧ mismatches",
          "size": 20,
          "bold": false,
          "color": "191919"
@@ -956,8 +956,8 @@
     "lim.ties": "spreads between configurations expected to cost the same, not run-to-run noise",
     "rq1.cheapest.fold": "every qualifying fold configuration costs the same within the area variation"
    },
-   "notes_en": "Cost at equal accuracy, all synthesised at a ⟦1.9 nanoseconds‖ans.conditions:period|ns3⟧ clock: the cheapest table, lut256, ⟦17.6 thousand square micrometres‖rq1.brief_order:lut|area⟧; every folded CORDIC ⟦18.9 thousand‖rq1.brief_order:fold_min|areak⟧ to ⟦19.1 thousand square micrometres‖rq1.brief_order:fold_max|area⟧; the cheapest pipelined, pipe8, ⟦25.6 thousand square micrometres‖rq1.brief_order:pipe|area⟧. Each step exceeds the ⟦5.4 percent‖rq1.brief_order:area_thr|pct1⟧ tie threshold. But the order is not general: at ⟦5 nanoseconds‖ans.cost_conditions:p_hi|ns3⟧ the table and folded CORDIC tie, and at half the target the folded CORDIC is smallest.",
-   "notes_zh": "同精度的代價，全在 ⟦1.9 奈秒‖ans.conditions:period|ns3⟧的時脈下合成：最便宜的查表 lut256 要 ⟦1.76 萬平方微米‖rq1.brief_order:lut|area⟧；摺疊式 CORDIC 都在 ⟦1.89 萬‖rq1.brief_order:fold_min|areak⟧到 ⟦1.91 萬平方微米‖rq1.brief_order:fold_max|area⟧；最便宜的管線化 pipe8 要 ⟦2.56 萬平方微米‖rq1.brief_order:pipe|area⟧。每一級差距都超過 ⟦百分之 5.4‖rq1.brief_order:area_thr|pct1⟧ 的平手門檻。但這不是通則：時脈 ⟦5 奈秒‖ans.cost_conditions:p_hi|ns3⟧時查表和摺疊式打平，精度目標減半時摺疊式最小。",
+   "notes_en": "Cost at equal accuracy, all synthesised at a ⟦1.9 nanoseconds‖ans.conditions:period|ns3⟧ clock: the cheapest table, lut256, ⟦17.6 thousand square micrometres‖rq1.brief_order:lut|area⟧; every folded CORDIC ⟦18.9 thousand‖rq1.brief_order:fold_min|areak⟧ to ⟦19.1 thousand square micrometres‖rq1.brief_order:fold_max|area⟧; the cheapest pipelined, pipe8, ⟦25.6 thousand square micrometres‖rq1.brief_order:pipe|area⟧. Each step exceeds the ⟦3.4 percent‖rq1.brief_order:area_thr|pct1⟧ tie threshold. But the order is not general: at ⟦5 nanoseconds‖ans.cost_conditions:p_hi|ns3⟧ the table and folded CORDIC tie, and at half the target the folded CORDIC is smallest.",
+   "notes_zh": "同精度的代價，全在 ⟦1.9 奈秒‖ans.conditions:period|ns3⟧的時脈下合成：最便宜的查表 lut256 要 ⟦1.76 萬平方微米‖rq1.brief_order:lut|area⟧；摺疊式 CORDIC 都在 ⟦1.89 萬‖rq1.brief_order:fold_min|areak⟧到 ⟦1.91 萬平方微米‖rq1.brief_order:fold_max|area⟧；最便宜的管線化 pipe8 要 ⟦2.56 萬平方微米‖rq1.brief_order:pipe|area⟧。每一級差距都超過 ⟦百分之 3.4‖rq1.brief_order:area_thr|pct1⟧ 的平手門檻。但這不是通則：時脈 ⟦5 奈秒‖ans.cost_conditions:p_hi|ns3⟧時查表和摺疊式打平，精度目標減半時摺疊式最小。",
    "shapes": [
     {
      "kind": "title",
@@ -1030,7 +1030,7 @@
        "space_before": 6,
        "runs": [
         {
-         "text": "Each step is larger than the ⟦5.4 %‖rq1.brief_order:area_thr|pct1⟧ area tie threshold (see the limits)",
+         "text": "Each step is larger than the ⟦3.4 %‖rq1.brief_order:area_thr|pct1⟧ area tie threshold (see the limits)",
          "size": 20,
          "bold": false,
          "color": "191919"
@@ -2437,8 +2437,8 @@
     "lim.scope": "a small part of the input word",
     "rq1.cheapest.fold": "every qualifying fold configuration costs the same"
    },
-   "notes_en": "Our limits. Synthesis reruns are identical, but configurations that should cost the same differ by up to ⟦5.39 percent‖lim.ties:area_thr|pct2⟧ in area, so smaller differences are ties. We used one slow corner of an educational library, power is an unrepeated tool estimate, and the robot used at most ⟦9.5 percent‖lim.scope:fwd_pct|pct1⟧ of the input word.",
-   "notes_zh": "我們的限制。合成重跑結果相同，但理應同面積的組態之間差到 ⟦百分之 5.39‖lim.ties:area_thr|pct2⟧，更小的差距都算平手。只用了教學元件庫的一個慢速角落，功耗是沒重複過的工具估計，機器人最多只用到輸入字長的 ⟦百分之 9.5‖lim.scope:fwd_pct|pct1⟧。",
+   "notes_en": "Our limits. Synthesis reruns are identical, but configurations that should cost the same differ by up to ⟦3.38 percent‖lim.ties:area_thr|pct2⟧ in area, so smaller differences are ties. We used one slow corner of an educational library, power is an unrepeated tool estimate, and the robot used at most ⟦9.5 percent‖lim.scope:fwd_pct|pct1⟧ of the input word.",
+   "notes_zh": "我們的限制。合成重跑結果相同，但理應同面積的組態之間差到 ⟦百分之 3.38‖lim.ties:area_thr|pct2⟧，更小的差距都算平手。只用了教學元件庫的一個慢速角落，功耗是沒重複過的工具估計，機器人最多只用到輸入字長的 ⟦百分之 9.5‖lim.scope:fwd_pct|pct1⟧。",
    "shapes": [
     {
      "kind": "title",
@@ -2499,7 +2499,7 @@
        "space_before": 6,
        "runs": [
         {
-         "text": "Ties: within ⟦5.39 %‖lim.ties:area_thr|pct2⟧ in area or ⟦5.71 %‖lim.ties:period_thr|pct2⟧ in period, the spreads of configurations expected equal",
+         "text": "Ties: within ⟦3.38 %‖lim.ties:area_thr|pct2⟧ in area or ⟦5.71 %‖lim.ties:period_thr|pct2⟧ in period, the spreads of configurations expected equal",
          "size": 20,
          "bold": false,
          "color": "191919"

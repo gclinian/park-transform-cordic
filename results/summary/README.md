@@ -31,17 +31,17 @@ Conventions: a value is copied as its source file writes it or computed here fro
 Comparable accuracy means meeting the same target; cost is cell area at one common clock constraint unless a sentence says otherwise.
 
 - Against the common target of 0.01 p.u. peak component error (RTL outputs against the float64 oracle, every tested vector of norm <= 1), 4 of the 43 configurations fail: lut64 (2.448e-02 p.u.), lut128 (1.221e-02 p.u.), fold6 (3.126e-02 p.u.) and pipe6 (3.126e-02 p.u.). The other 39 meet it, every rotator configuration among them. [`rq1.target`; measured]
-- lut (quarter-wave table): the smallest configuration that meets the target at the common clock is lut256, 17,568 um^2 (peak 6.078e-03 p.u., latency 4 cycles, II 1); the next one, lut512, costs 16.5 % more, beyond the 5.4 % area variation. [`rq1.cheapest.lut`; measured]
-- fold (folded CORDIC): the smallest configuration that meets the target at the common clock is fold12, 18,937 um^2 (peak 5.261e-04 p.u., latency 16 cycles, II 13), but fold14, fold8, fold16 and fold10 lie within the 5.4 % area variation of it (largest difference 1.1 %): every qualifying fold configuration costs the same within the variation, and the cheapest is not resolved. [`rq1.cheapest.fold`; measured]
-- pipe (pipelined CORDIC): the smallest configuration that meets the target at the common clock is pipe8, 25,573 um^2 (peak 7.838e-03 p.u., latency 12 cycles, II 1); the next one, pipe10, costs 14.5 % more, beyond the 5.4 % area variation. [`rq1.cheapest.pipe`; measured]
-- Of the three architectures of the brief, at the common clock and each meeting the target, the quarter-wave table is the smallest (lut256, 17,568 um^2), the folded CORDIC follows (18,937 um^2 to 19,150 um^2 for every qualifying N, 7.8 % or more above lut256) and the pipelined CORDIC is the largest (pipe8, 25,573 um^2, 33.5 % above the largest folded one); each step exceeds the 5.4 % area variation. [`rq1.brief_order`; measured]
-- rfold (folded rotator): the smallest configuration that meets the target at the common clock is rfold12, 8,733 um^2 (peak 5.191e-04 p.u., latency 14 cycles, II 13), but rfold16, rfold14, rfold10 and rfold8 lie within the 5.4 % area variation of it (largest difference 5.4 %): every qualifying rfold configuration costs the same within the variation, and the cheapest is not resolved. The area variation is this architecture's own spread over N, so it cannot separate two of its members by construction. [`rq1.cheapest.rfold`; measured]
-- rpipe (pipelined rotator): the smallest configuration that meets the target at the common clock is rpipe8, 17,980 um^2 (peak 7.840e-03 p.u., latency 10 cycles, II 1); the next one, rpipe10, costs 17.4 % more, beyond the 5.4 % area variation. [`rq1.cheapest.rpipe`; measured]
-- Beyond the brief, the rotators replace the four multipliers by a constant gain correction: every qualifying folded rotator (8,733 um^2 to 9,203 um^2) needs 0.50 to 0.52 of lut256's area, and the cheapest pipelined rotator, rpipe8 (17,980 um^2, II 1), differs from lut256 by 2.3 %, inside the 5.4 % area variation: a tie. [`rq1.rotators`; measured]
+- lut (quarter-wave table): the smallest configuration that meets the target at the common clock is lut256, 17,568 um^2 (peak 6.078e-03 p.u., latency 4 cycles, II 1); the next one, lut512, costs 16.5 % more, beyond the 3.4 % area variation. [`rq1.cheapest.lut`; measured]
+- fold (folded CORDIC): the smallest configuration that meets the target at the common clock is fold12, 18,937 um^2 (peak 5.261e-04 p.u., latency 16 cycles, II 13), but fold14, fold8, fold16 and fold10 lie within the 3.4 % area variation of it (largest difference 1.1 %): every qualifying fold configuration costs the same within the variation, and the cheapest is not resolved. [`rq1.cheapest.fold`; measured]
+- pipe (pipelined CORDIC): the smallest configuration that meets the target at the common clock is pipe8, 25,573 um^2 (peak 7.838e-03 p.u., latency 12 cycles, II 1); the next one, pipe10, costs 14.5 % more, beyond the 3.4 % area variation. [`rq1.cheapest.pipe`; measured]
+- Of the three architectures of the brief, at the common clock and each meeting the target, the quarter-wave table is the smallest (lut256, 17,568 um^2), the folded CORDIC follows (18,937 um^2 to 19,150 um^2 for every qualifying N, 7.8 % or more above lut256) and the pipelined CORDIC is the largest (pipe8, 25,573 um^2, 33.5 % above the largest folded one); each step exceeds the 3.4 % area variation. [`rq1.brief_order`; measured]
+- rfold (folded rotator): the smallest configuration that meets the target at the common clock is rfold12, 8,733 um^2 (peak 5.191e-04 p.u., latency 14 cycles, II 13); the next one, rfold16, costs 3.6 % more, beyond the 3.4 % area variation. [`rq1.cheapest.rfold`; measured]
+- rpipe (pipelined rotator): the smallest configuration that meets the target at the common clock is rpipe8, 17,980 um^2 (peak 7.840e-03 p.u., latency 10 cycles, II 1); the next one, rpipe10, costs 17.4 % more, beyond the 3.4 % area variation. [`rq1.cheapest.rpipe`; measured]
+- Beyond the brief, the rotators replace the four multipliers by a constant gain correction: every qualifying folded rotator (8,733 um^2 to 9,203 um^2) needs 0.50 to 0.52 of lut256's area, and the cheapest pipelined rotator, rpipe8 (17,980 um^2, II 1), differs from lut256 by 2.3 %, inside the 3.4 % area variation: a tie. [`rq1.rotators`; measured]
 - The five default designs meet the target with different margins: peak error 6.078e-03 p.u. for lut256 against 1.602e-04 p.u. for fold14 and pipe14 (bit-identical outputs) and 1.527e-04 p.u. for rfold14 and rpipe14, so lut256's error is 38 times the CORDIC's. Comparing them at their defaults compares different accuracies; the cheapest qualifying points above compare equal targets. [`rq1.defaults_accuracy`; measured]
-- At each configuration's own achieved post-synthesis clock, among the 39 configurations that meet the target, no other configuration is better beyond the variation in one of time per transform and area while tied or better in the other than lut256 (1.750 ns, 18,319 um^2) and rfold8 (17.100 ns, 9,203 um^2); rpipe8 (1.850 ns, 18,423 um^2) is tied with lut256 in both. rfold12 lies on the exact front only because rfold8's area is 3.2 % above its own, inside the 5.4 % area variation, while rfold8 is better beyond the variation in time per transform (17.100 ns against 24.050 ns). The other 35 are dominated beyond the variation. [`rq1.front_time`; derived from measured values]
-- At the common clock, with II in cycles (exact), among the 25 configurations that meet the target, no other configuration is better beyond the variation in one of II and area while tied or better in the other than lut256 (II 1, 17,568 um^2) and rfold8 (II 9, 9,203 um^2); rpipe8 (II 1, 17,980 um^2) is tied with lut256 in both. rfold10 lies on the exact front only because rfold8's area is 1.6 % above its own, inside the 5.4 % area variation, while rfold8 is better beyond the variation in II (II 9 against II 11). rfold12 lies on the exact front only because rfold8's area is 5.4 % above its own, inside the 5.4 % area variation, while rfold8 is better beyond the variation in II (II 9 against II 13). The other 20 are dominated beyond the variation. [`rq1.front_ii`; derived from measured values]
-- For one isolated transform (latency in ns at each configuration's own achieved clock), among the 39 configurations that meet the target, no other configuration is better beyond the variation in one of latency and area while tied or better in the other than lut256 (latency 7.0 ns, 18,319 um^2) and rfold8 (latency 19.0 ns, 9,203 um^2). rfold12 lies on the exact front only because rfold8's area is 3.2 % above its own, inside the 5.4 % area variation, while rfold8 is better beyond the variation in latency (latency 19.0 ns against latency 25.9 ns). The other 36 are dominated beyond the variation. [`rq1.front_latency`; derived from measured values]
+- At each configuration's own achieved post-synthesis clock, among the 39 configurations that meet the target, no other configuration is better beyond the variation in one of time per transform and area while tied or better in the other than lut256 (1.750 ns, 18,319 um^2) and rfold8 (17.100 ns, 9,203 um^2); rpipe8 (1.850 ns, 18,423 um^2) is tied with lut256 in both. rfold12 lies on the exact front only because rfold8's area is 3.2 % above its own, inside the 3.4 % area variation, while rfold8 is better beyond the variation in time per transform (17.100 ns against 24.050 ns). The other 35 are dominated beyond the variation. [`rq1.front_time`; derived from measured values]
+- At the common clock, with II in cycles (exact), among the 25 configurations that meet the target, no other configuration is better beyond the variation in one of II and area while tied or better in the other than lut256 (II 1, 17,568 um^2), rfold8 (II 9, 9,203 um^2) and rfold12 (II 13, 8,733 um^2); rpipe8 (II 1, 17,980 um^2) is tied with lut256 in both. rfold10 lies on the exact front only because rfold8's area is 1.6 % above its own, inside the 3.4 % area variation, while rfold8 is better beyond the variation in II (II 9 against II 11). The other 20 are dominated beyond the variation. [`rq1.front_ii`; derived from measured values]
+- For one isolated transform (latency in ns at each configuration's own achieved clock), among the 39 configurations that meet the target, no other configuration is better beyond the variation in one of latency and area while tied or better in the other than lut256 (latency 7.0 ns, 18,319 um^2) and rfold8 (latency 19.0 ns, 9,203 um^2). rfold12 lies on the exact front only because rfold8's area is 3.2 % above its own, inside the 3.4 % area variation, while rfold8 is better beyond the variation in latency (latency 19.0 ns against latency 25.9 ns). The other 36 are dominated beyond the variation. [`rq1.front_latency`; derived from measured values]
 
 ![Area against time per transform, every configuration at its own achieved clock](design_space.png)
 
@@ -65,7 +65,7 @@ Comparable accuracy means meeting the same target; cost is cell area at one comm
 ## 2. What each class technique bought and cost here
 
 - Folding reuses one micro-rotation stage for all N iterations of the iterated datapath. fold14 against pipe14: area x0.52 (18,972 um^2 against 36,454 um^2), 354 against 1619 flip-flops, II 15 against 1 at the same latency of 18 cycles; energy per transform x3.21 before and x3.32 after layout, robot-duty power x0.29 (estimates); rfold14 against rpipe14: area x0.33, 113 against 1063 flip-flops, energy x2.66 and x2.96, duty power x0.16. A folded core pays its clock, registers and leakage for II cycles per transform: it is smaller but spends more energy per transform. The robot-duty power is that of an ungated core clocked at 1.900 ns for two transforms per tick: idle clocking and leakage make up 99.9 % or more of it in each of the five designs, so a duty-power ratio is close to the flip-flop ratio; clock gating, which this flow does not insert (no -gate_clock in syn/dc_synth.tcl), would remove most of it. [`tech.folding`; per number (stated with each value)]
-- At the common clock, the fold configurations span 1.1 % over N = 6 to 16, the rfold configurations span 5.4 % over N = 8 to 16, the pipe configurations grow by 1,852 um^2 per micro-rotation (straight-line fit, R^2 0.9996) and the rpipe configurations grow by 1,618 um^2 per micro-rotation (straight-line fit, R^2 0.9991): a folded core's area does not change with N beyond the 5.4 % area variation, while each pipeline stage adds its registers and adders. [`tech.scaling`; derived from measured values]
+- At the common clock, the fold configurations span 1.1 % over N = 6 to 16, the rfold configurations span 5.4 % over N = 8 to 16 with no trend in N (straight-line fit, R^2 0.08; the smallest is rfold12, the largest rfold8), the pipe configurations grow by 1,852 um^2 per micro-rotation (straight-line fit, R^2 0.9996) and the rpipe configurations grow by 1,618 um^2 per micro-rotation (straight-line fit, R^2 0.9991): the folded CORDIC's area does not change with N beyond the 3.4 % area variation and the folded rotator's does not grow with N, while each pipeline stage adds its registers and adders. [`tech.scaling`; derived from measured values]
 - Unfolding chains UNROLL (U) micro-rotations in one clock period, so a folded core needs C = ceil(N / U) rotation cycles plus its load cycle: II = C + 1, while the chained micro-rotations lengthen the period. At each row's achieved clock: fold14: II 15, 8, 5, 3 and 2 for UNROLL 1, 2, 4, 7 and 14; 27.000 ns per transform at UNROLL 1, shortest 17.820 ns at UNROLL 7 (-34.0 %), tied within the 5.7 % period variation with UNROLL 14; area 19,215 um^2 -> 28,803 um^2 (+49.9 %); area x time per transform lowest at UNROLL 2, within the combined area and period variation of UNROLL 4; rfold14: II 15, 8, 5, 3 and 2 for UNROLL 1, 2, 4, 7 and 14; 27.750 ns per transform at UNROLL 1, shortest 18.750 ns at UNROLL 7 (-32.4 %), tied within the 5.7 % period variation with UNROLL 2 and 14; area 9,184 um^2 -> 21,339 um^2 (+132.4 %); area x time per transform lowest at UNROLL 2. The time per transform reaches a plateau, not a single optimum: the load cycle stays and the period grows as the rotation cycles shrink. [`tech.unfold_folded`; derived from measured values]
 - For the pipelined cores UNROLL is coarser pipelining: II stays 1, and only the stage count and the clock change. pipe14u2 closes at 1.800 ns against 1.800 ns for pipe14 (a tie), latency 32.4 ns -> 19.8 ns, flip-flops 1620 -> 959; UNROLL 4, 7 and 14 close at 3.120 ns, 5.000 ns and 8.910 ns; rpipe14u2 closes at 1.900 ns against 1.850 ns for rpipe14 (a tie), latency 29.6 ns -> 17.1 ns, flip-flops 1063 -> 581; UNROLL 4, 7 and 14 close at 3.250 ns, 5.160 ns and 9.380 ns. A second micro-rotation per stage fits in the period the multiplier stage or the input path already sets; more do not. [`tech.unfold_pipelined`; derived from measured values]
 - Rotating the input vector itself instead of a unit vector, as a rotation-mode CORDIC does (a known technique: the Rotate configuration of [2], [3]), removes the coefficient datapath and its four general multipliers; the CORDIC gain is then corrected by multiplying both inputs by a constant, which synthesis builds from shifts and adds. rfold14 against fold14: area -52.3 %, latency 2 cycles shorter, energy per transform x0.62 before and x0.66 after layout (estimates), clock 1.850 ns against 1.800 ns, a tie; rpipe14 against pipe14: area -24.1 %, latency 2 cycles shorter, energy per transform x0.75 before and x0.74 after layout (estimates), clock 1.850 ns against 1.800 ns, a tie. That input scaling takes 49.8 % of rfold14's area and 16.2 % of rpipe14's, and its path from the pins sets the rotators' clock: with every input path untimed, another constraint set, rfold14 closes at 1.550 ns and rpipe14 closes at 1.100 ns. After layout rfold14 closes last of the five, at 2.000 ns against 1.900 ns for fold14 (lim.ladder). [`tech.rotator`; per number (stated with each value)]
@@ -79,13 +79,13 @@ Comparable accuracy means meeting the same target; cost is cell area at one comm
 
 ## 3. What the measurements cannot decide
 
-- Ties. Synthesis is deterministic: 39 of 39 repeated runs of one configuration gave identical area, cells, slack and netlist (results/synth/rerun_check.csv). The tie thresholds are therefore the largest spreads results/synth/variation.csv found between configurations expected to cost the same, not run-to-run noise: 5.39 % in area, the spread of rfold N = 8, 10, 12, 14, 16, whole core at the common clock, and 5.71 % in achieved period, the spread of the achieved period of the UNROLL = 1 configurations with the datapath whose first failing path ends in the multiplier stage. A difference no larger than these is a tie. At these thresholds the cheapest qualifying fold and rfold configurations are not resolved, and the front status of rfold10, rfold12 and rpipe8 rests on a tie. A smaller threshold resolves some of these ties, and the build stops at every claim whose statement then changes. The area threshold's set is not identical RTL: for a rotator N also selects the gain constant of its input scaling (4 different values of X0 over N = 8 to 16, rtl/gen/park_const_pkg.sv), and the input-scaling logic alone spans 4,036 um^2 to 4,792 um^2 over the set. Part of that spread is a design difference, so the threshold is conservative, and it cannot separate two rfold configurations by construction. [`lim.ties`; derived from measured values]
+- Ties. Synthesis is deterministic: 39 of 39 repeated runs of one configuration gave identical area, cells, slack and netlist (results/synth/rerun_check.csv). The tie thresholds are therefore the largest spreads results/synth/variation.csv found between configurations expected to cost the same, not run-to-run noise: 3.38 % in area, the spread of u_dp at a clock constraint of 5.000 ns, and 5.71 % in achieved period, the spread of the achieved period of the UNROLL = 1 configurations with the datapath whose first failing path ends in the multiplier stage. A difference no larger than these is a tie. At these thresholds the cheapest qualifying fold configuration is not resolved, and the front status of rfold10, rfold12 and rpipe8 rests on a tie. A smaller threshold resolves some of these ties, and the build stops at every claim whose statement then changes. [`lim.ties`; derived from measured values]
 - Clock resolution. A post-synthesis achieved period is the smallest passing point of a ladder; the true limit lies within a bracket of 2.6 % to 5.0 % below it. After layout, allowing for the tool noise results/pnr measured, 4 of the 10 pairs of the five designs are ordered (lut256 faster than rfold14, fold14 faster than rfold14, pipe14 faster than rfold14 and rpipe14 faster than rfold14), and results/pnr calls even these weak because the noise is a lower bound. [`lim.ladder`; measured]
 - Input timing. In 16 of the 43 configurations the input-to-register path fails or has zero slack one ladder step below the achieved period (lut256, lut1024, lut128, lut512, rfold14u2, rpipe14u2 and all 10 rotators with UNROLL = 1), so their achieved clocks, and every time derived from them here, may depend on the input delay the synthesis flow assumes (a fixed share of the period). lut256's latency lead in a single loop is among them. [`lim.input_path`; measured]
-- Estimates. Every power and energy number is a tool estimate from simulated switching activity: Design Compiler on the pre-layout netlist at the synthesis common clock (results/gls) and PrimePower on the routed netlist at the place-and-route common period (results/pnr), both at the slow corner. The post-route energy per transform is 1.10 to 1.22 times the pre-layout one, and both order the five designs lut256 < rpipe14 < pipe14 < rfold14 < fold14. Neither analysis was repeated, so its own variation is not known. The robot-duty inputs of rfold14 and rpipe14 came from the float64 loop, not from their own RTL loop (results/gls). [`lim.estimates`; estimated]
+- Estimates. Every power and energy number is a tool estimate from simulated switching activity: Design Compiler on the pre-layout netlist at the synthesis common clock (results/gls) and PrimePower on the routed netlist at the place-and-route common period (results/pnr), both at the slow corner. The post-route energy per transform is 1.10 to 1.22 times the pre-layout one, and both order the five designs lut256 < rpipe14 < pipe14 < rfold14 < fold14. Neither analysis was repeated, so its own variation is not known. [`lim.estimates`; estimated]
 - Scope. One library corner (the slow corner named in every stage above), one educational standard-cell library, one robot trajectory and one load: the largest forward input code was 3,124 and the largest inverse input code 928 of 32,768 (9.5 % and 2.8 % of the signed 16-bit range), so the finding that the choice of core does not change the tracking holds for this load only. [`lim.scope`; measured]
-- A gate-level limit: started from unknown register values, the netlist of fold14u4 gives unknown outputs for 3,455 of its 3,479 outputs (the synthesis track traced this by hand to the library's multiplexer model, which keeps an unknown select unknown; no script tests that cause); from each of 4 defined starts all 3,494 transactions match the integer model. It is therefore not among the regression's gate-level netlists. [`lim.xinit`; measured]
-- Provenance. Every results directory recorded the RTL it measured; all 13 records equal the RTL of this checkout (section 5), so the joined table describes one revision. Some tracks recorded other tracks' files with hashes that differ from the files as they are now, so their own reports were built from older inputs (the joined values are not affected: every track measured the same RTL): cycle: results/robot/metrics.json, results/robot/trace_fold14_rtl.csv, results/robot/trace_lut256_rtl.csv and results/robot/trace_pipe14_rtl.csv; gls: results/robot/trace_float.csv, results/robot/trace_fold14_rtl.csv, results/robot/trace_lut256_rtl.csv and results/robot/trace_pipe14_rtl.csv.
+- A gate-level limit: started from unknown register values, the netlist of fold14u4 gives unknown outputs for 3,455 of its 3,479 outputs (the synthesis track traced this by hand to the library's multiplexer model, which keeps an unknown select unknown; no script tests that cause); from each of 4 defined starts all 3,494 transactions match the integer model. The regression therefore starts this netlist from registers at 0 and the other 6 gate-level netlists from unknown values; all 7 match the integer model. [`lim.xinit`; measured]
+- Provenance. Every results directory recorded the RTL it measured; all 13 records equal the RTL of this checkout (section 5), so the joined table describes one revision. Every hash one track recorded for another track's file equals the file as it is now.
 
 ## 4. Tables
 
@@ -93,11 +93,11 @@ Comparable accuracy means meeting the same target; cost is cell area at one comm
 
 | Architecture | Cheapest | Area (um^2) | Peak error (p.u.) | Latency (cycles) | II (cycles) | Next | Next costs more by (%) | Area variation (%) | Resolved | Tied with | Fail the target |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| lut | lut256 | 17568.47 | 6.078216906052e-03 | 4 | 1 | lut512 | 16.52 | 5.39 | yes |  | lut64 lut128 |
-| fold | fold12 | 18936.52 | 5.261014729154e-04 | 16 | 13 | fold14 | 0.19 | 5.39 | no | fold14 fold8 fold16 fold10 | fold6 |
-| pipe | pipe8 | 25572.73 | 7.837638912595e-03 | 12 | 1 | pipe10 | 14.50 | 5.39 | yes |  | pipe6 |
-| rfold | rfold12 | 8732.64 | 5.191380591744e-04 | 14 | 13 | rfold16 | 3.65 | 5.39 | no | rfold16 rfold14 rfold10 rfold8 |  |
-| rpipe | rpipe8 | 17980.18 | 7.839558848514e-03 | 10 | 1 | rpipe10 | 17.36 | 5.39 | yes |  |  |
+| lut | lut256 | 17568.47 | 6.078216906052e-03 | 4 | 1 | lut512 | 16.52 | 3.38 | yes |  | lut64 lut128 |
+| fold | fold12 | 18936.52 | 5.261014729154e-04 | 16 | 13 | fold14 | 0.19 | 3.38 | no | fold14 fold8 fold16 fold10 | fold6 |
+| pipe | pipe8 | 25572.73 | 7.837638912595e-03 | 12 | 1 | pipe10 | 14.50 | 3.38 | yes |  | pipe6 |
+| rfold | rfold12 | 8732.64 | 5.191380591744e-04 | 14 | 13 | rfold16 | 3.65 | 3.38 | yes |  |  |
+| rpipe | rpipe8 | 17980.18 | 7.839558848514e-03 | 10 | 1 | rpipe10 | 17.36 | 3.38 | yes |  |  |
 
 Area at the common clock, post-synthesis; accuracy measured on the RTL. *Resolved*: no other qualifying configuration of the architecture lies within the area variation of the cheapest.
 
@@ -108,35 +108,35 @@ Area at the common clock, post-synthesis; accuracy measured on the RTL. *Resolve
 | lut256 | 1 | 1.750 | 1.750 | 18318.70 | pass | front |  | rpipe8 |
 | rfold8 | 9 | 1.900 | 17.100 | 9203.32 | pass | front |  |  |
 | rpipe8 | 1 | 1.850 | 1.850 | 18423.41 | pass | tied with the front |  | lut256 |
-| rfold12 | 13 | 1.850 | 24.050 | 8916.64 | pass | front by a tie | rfold8 rfold10 |  |
+| rfold12 | 13 | 1.850 | 24.050 | 8916.64 | pass | front by a tie | rfold8 |  |
 | lut512 | 1 | 1.750 | 1.750 | 21007.03 | pass | dominated | lut256 rpipe8 |  |
-| pipe8 | 1 | 1.750 | 1.750 | 26551.69 | pass | dominated | lut256 lut512 rpipe8 rpipe12 | lut1024 rpipe14 |
+| pipe8 | 1 | 1.750 | 1.750 | 26551.69 | pass | dominated | lut256 lut1024 lut512 rpipe8 rpipe12 |  |
 | pipe10 | 1 | 1.750 | 1.750 | 30226.11 | pass | dominated | lut256 lut1024 lut512 pipe8 rpipe8 rpipe12 rpipe14 | rpipe16 |
 | pipe12 | 1 | 1.750 | 1.750 | 34092.40 | pass | dominated | lut256 lut1024 pipe10 lut512 pipe8 rpipe8 rpipe12 rpipe14 rpipe16 |  |
 | pipe16 | 1 | 1.750 | 1.750 | 41575.42 | pass | dominated | lut256 lut1024 pipe10 pipe14 lut512 pipe8 pipe12 pipe14u2 rpipe8 rpipe12 rpipe14 rpipe16 |  |
-| lut1024 | 1 | 1.800 | 1.800 | 25510.97 | pass | dominated | lut256 lut512 rpipe8 rpipe10 | pipe8 rpipe12 |
+| lut1024 | 1 | 1.800 | 1.800 | 25510.97 | pass | dominated | lut256 lut512 rpipe8 rpipe10 rpipe12 |  |
 | pipe14u2 | 1 | 1.800 | 1.800 | 36876.29 | pass | dominated | lut256 lut1024 pipe10 lut512 pipe8 pipe12 rpipe14u2 rpipe8 rpipe10 rpipe12 rpipe14 rpipe16 | pipe14 |
 | pipe14 | 1 | 1.800 | 1.800 | 37250.90 | pass | dominated | lut256 lut1024 pipe10 lut512 pipe8 pipe12 rpipe14u2 rpipe8 rpipe10 rpipe12 rpipe14 rpipe16 | pipe14u2 |
-| rpipe12 | 1 | 1.850 | 1.850 | 24299.47 | pass | dominated | lut256 lut512 rpipe8 rpipe10 | lut1024 |
-| rpipe14 | 1 | 1.850 | 1.850 | 27843.51 | pass | dominated | lut256 lut1024 lut512 rpipe8 rpipe10 rpipe12 | pipe8 rpipe14u2 |
+| rpipe12 | 1 | 1.850 | 1.850 | 24299.47 | pass | dominated | lut256 lut512 rpipe8 rpipe10 |  |
+| rpipe14 | 1 | 1.850 | 1.850 | 27843.51 | pass | dominated | lut256 lut1024 lut512 pipe8 rpipe8 rpipe10 rpipe12 |  |
 | rpipe16 | 1 | 1.850 | 1.850 | 31196.18 | pass | dominated | lut256 lut1024 lut512 pipe8 rpipe14u2 rpipe8 rpipe10 rpipe12 rpipe14 | pipe10 |
 | rpipe10 | 1 | 1.900 | 1.900 | 21101.07 | pass | dominated | lut256 lut512 rpipe8 |  |
-| rpipe14u2 | 1 | 1.900 | 1.900 | 29168.62 | pass | dominated | lut256 lut1024 pipe10 lut512 pipe8 rpipe8 rpipe10 rpipe12 | rpipe14 |
+| rpipe14u2 | 1 | 1.900 | 1.900 | 29168.62 | pass | dominated | lut256 lut1024 lut512 pipe8 rpipe8 rpipe10 rpipe12 rpipe14 |  |
 | pipe14u4 | 1 | 3.120 | 3.120 | 30487.62 | pass | dominated | lut256 lut1024 pipe10 lut512 pipe8 rpipe14u2 rpipe14u4 rpipe8 rpipe10 rpipe12 rpipe14 rpipe16 |  |
 | rpipe14u4 | 1 | 3.250 | 3.250 | 26416.49 | pass | dominated | lut256 lut1024 lut512 pipe8 rpipe8 rpipe10 rpipe12 |  |
 | pipe14u7 | 1 | 5.000 | 5.000 | 28470.48 | pass | dominated | lut256 lut1024 lut512 pipe8 rpipe14u2 rpipe14u4 rpipe14u7 rpipe8 rpipe10 rpipe12 rpipe14 |  |
 | rpipe14u7 | 1 | 5.160 | 5.160 | 24825.29 | pass | dominated | lut256 lut1024 lut512 rpipe8 rpipe10 rpipe12 |  |
-| pipe14u14 | 1 | 8.910 | 8.910 | 32423.18 | pass | dominated | lut256 lut1024 pipe10 lut512 pipe8 pipe12 pipe14u4 pipe14u7 rpipe14u2 rpipe14u4 rpipe14u7 rpipe14u14 rpipe8 rpipe10 rpipe12 rpipe14 rpipe16 |  |
-| rpipe14u14 | 1 | 9.380 | 9.380 | 26626.92 | pass | dominated | lut256 lut1024 lut512 pipe8 rpipe14u4 rpipe14u7 rpipe8 rpipe10 rpipe12 rpipe14 |  |
+| pipe14u14 | 1 | 8.910 | 8.910 | 32423.18 | pass | dominated | lut256 lut1024 pipe10 lut512 pipe8 pipe14u4 pipe14u7 rpipe14u2 rpipe14u4 rpipe14u7 rpipe14u14 rpipe8 rpipe10 rpipe12 rpipe14 rpipe16 |  |
+| rpipe14u14 | 1 | 9.380 | 9.380 | 26626.92 | pass | dominated | lut256 lut1024 lut512 pipe8 rpipe14u4 rpipe14u7 rpipe8 rpipe10 rpipe12 |  |
 | fold8 | 9 | 1.750 | 15.750 | 19554.60 | pass | dominated | lut256 rpipe8 |  |
-| fold14u7 | 3 | 5.940 | 17.820 | 28803.16 | pass | dominated | lut256 lut1024 pipe10 lut512 fold8 pipe8 pipe14u7 rfold14u7 rpipe14u2 rpipe14u4 rpipe14u7 rpipe14u14 rfold8 rpipe8 rpipe10 rpipe12 rpipe14 |  |
+| fold14u7 | 3 | 5.940 | 17.820 | 28803.16 | pass | dominated | lut256 lut1024 lut512 fold8 pipe8 pipe14u7 rfold14u7 rpipe14u2 rpipe14u4 rpipe14u7 rpipe14u14 rfold8 rpipe8 rpipe10 rpipe12 rpipe14 |  |
 | rfold14u7 | 3 | 6.250 | 18.750 | 21339.46 | pass | dominated | lut256 fold10 lut512 fold8 rfold14u2 rfold8 rpipe8 rpipe10 |  |
 | fold14u14 | 2 | 9.380 | 18.760 | 37168.81 | pass | dominated | lut256 lut1024 fold10 pipe10 pipe14 lut512 fold8 pipe8 pipe12 fold14u7 pipe14u2 pipe14u4 pipe14u7 pipe14u14 rfold14u2 rfold14u7 rfold14u14 rpipe14u2 rpipe14u4 rpipe14u7 rpipe14u14 rfold8 rpipe8 rpipe10 rpipe12 rpipe14 rpipe16 |  |
-| fold10 | 11 | 1.750 | 19.250 | 19752.33 | pass | dominated | lut256 fold8 rfold14u2 rfold14u4 rfold8 rfold10 rpipe8 | fold14u2 |
+| fold10 | 11 | 1.750 | 19.250 | 19752.33 | pass | dominated | lut256 fold8 rfold14u2 rfold14u4 rfold8 rfold10 rpipe8 |  |
 | rfold14u2 | 8 | 2.420 | 19.360 | 11694.69 | pass | dominated | rfold8 rfold10 |  |
-| rfold14u14 | 2 | 9.850 | 19.700 | 29871.07 | pass | dominated | lut256 lut1024 fold10 pipe10 lut512 fold8 pipe8 fold14u2 fold14u4 fold14u7 pipe14u4 pipe14u7 rfold14u2 rfold14u4 rfold14u7 rpipe14u2 rpipe14u4 rpipe14u7 rpipe14u14 rfold8 rfold10 rpipe8 rpipe10 rpipe12 rpipe14 rpipe16 |  |
+| rfold14u14 | 2 | 9.850 | 19.700 | 29871.07 | pass | dominated | lut256 lut1024 fold10 pipe10 lut512 fold8 pipe8 fold14u2 fold14u4 fold14u7 pipe14u4 pipe14u7 rfold14u2 rfold14u4 rfold14u7 rpipe14u2 rpipe14u4 rpipe14u7 rpipe14u14 rfold8 rfold10 rpipe8 rpipe10 rpipe12 rpipe14 |  |
 | rfold14u4 | 5 | 4.000 | 20.000 | 15009.24 | pass | dominated | rfold14u2 rfold8 rfold10 |  |
-| fold14u2 | 8 | 2.500 | 20.000 | 20815.66 | pass | dominated | lut256 lut512 fold8 rfold14u2 rfold14u4 rfold14u7 rfold8 rfold10 rpipe8 rpipe10 | fold10 |
+| fold14u2 | 8 | 2.500 | 20.000 | 20815.66 | pass | dominated | lut256 fold10 lut512 fold8 rfold14u2 rfold14u4 rfold14u7 rfold8 rfold10 rpipe8 rpipe10 |  |
 | fold14u4 | 5 | 4.000 | 20.000 | 22225.91 | pass | dominated | lut256 fold10 lut512 fold8 fold14u2 rfold14u2 rfold14u4 rfold14u7 rfold8 rfold10 rpipe8 rpipe10 |  |
 | rfold10 | 11 | 1.850 | 20.350 | 9254.15 | pass | dominated | rfold8 |  |
 | fold12 | 13 | 1.750 | 22.750 | 19689.30 | pass | dominated | lut256 fold10 fold8 rfold14u2 rfold14u4 rfold8 rfold10 rfold12 rpipe8 |  |
@@ -157,9 +157,9 @@ Status (`analysis/pareto.py`): *front*: on the exact Pareto front and dominated 
 |---|---|---|---|---|---|
 | lut256 | 1 | 17568.47 | front |  | rpipe8 |
 | rfold8 | 9 | 9203.32 | front |  |  |
+| rfold12 | 13 | 8732.64 | front |  |  |
 | rpipe8 | 1 | 17980.18 | tied with the front |  | lut256 |
 | rfold10 | 11 | 9058.96 | front by a tie | rfold8 |  |
-| rfold12 | 13 | 8732.64 | front by a tie | rfold8 rfold10 |  |
 
 The configurations not listed are dominated beyond the variation, fail the target or (II table) have no run at the common clock; the CSV lists all of them.
 
@@ -169,7 +169,7 @@ The configurations not listed are dominated beyond the variation, fail the targe
 |---|---|---|---|---|---|
 | lut256 | 7.000 | 18318.70 | front |  |  |
 | rfold8 | 19.000 | 9203.32 | front |  |  |
-| rfold12 | 25.900 | 8916.64 | front by a tie | rfold8 rfold10 |  |
+| rfold12 | 25.900 | 8916.64 | front by a tie | rfold8 |  |
 
 The configurations not listed are dominated beyond the variation, fail the target or (II table) have no run at the common clock; the CSV lists all of them.
 
@@ -183,9 +183,9 @@ The configurations not listed are dominated beyond the variation, fail the targe
 | fold14 | post-route | 2.000 | 20090.59 | 30.000 | 138.12 | 103.53 | 4604.1 |  |
 | pipe14 | post-synthesis | 1.900 | 36454.16 | 1.900 | 37.04 | 33.43 | 19494.7 | 7702.6 |
 | pipe14 | post-route | 2.000 | 37098.16 | 2.000 | 41.55 | 37.29 | 20772.6 |  |
-| rfold14 | post-synthesis | 1.900 | 9057.44 | 28.500 | 74.01 | 61.44 | 2596.8 | 850.6 |
+| rfold14 | post-synthesis | 1.900 | 9057.44 | 28.500 | 74.01 | 61.44 | 2596.8 | 850.5 |
 | rfold14 | post-route | 2.000 | 10383.82 | 30.000 | 90.51 | 71.56 | 3017.0 |  |
-| rpipe14 | post-synthesis | 1.900 | 27685.43 | 1.900 | 27.84 | 25.27 | 14653.6 | 5176.0 |
+| rpipe14 | post-synthesis | 1.900 | 27685.43 | 1.900 | 27.84 | 25.27 | 14653.6 | 5176.3 |
 | rpipe14 | post-route | 2.000 | 27945.42 | 2.000 | 30.58 | 27.50 | 15289.9 |  |
 
 Post-synthesis: the netlist at the synthesis common clock, power by Design Compiler from its gate-level simulation (results/gls). Post-route: the layout at the place-and-route common period, power by PrimePower from the routed netlist's simulation (results/pnr). Empty: not measured.
@@ -230,15 +230,15 @@ Post-synthesis: the netlist at the synthesis common clock, power by Design Compi
 | rfold8 |  | 7.839558848514e-03 | pass | itself | 10 | 9 | 9203.32 | 112 | 1.900 | rot_rotation | 17.100 |  |  |  |  |  |
 | rfold10 |  | 1.983321674290e-03 | pass | itself | 12 | 11 | 9058.96 | 113 | 1.850 | rot_rotation | 20.350 |  |  |  |  |  |
 | rfold12 |  | 5.191380591744e-04 | pass | itself | 14 | 13 | 8732.64 | 113 | 1.850 | rot_rotation | 24.050 |  |  |  |  |  |
-| rfold14 |  | 1.527132691616e-04 | pass | itself | 16 | 15 | 9057.44 | 113 | 1.850 | rot_rotation | 27.750 | 74.01 | 850.6 | 2.000 | 10383.82 | 90.51 |
+| rfold14 |  | 1.527132691616e-04 | pass | itself | 16 | 15 | 9057.44 | 113 | 1.850 | rot_rotation | 27.750 | 74.01 | 850.5 | 2.000 | 10383.82 | 90.51 |
 | rfold16 |  | 6.211725972494e-05 | pass | itself | 18 | 17 | 9051.08 | 113 | 1.900 | rot_rotation | 32.300 |  |  |  |  |  |
 | rpipe8 |  | 7.839558848514e-03 | pass | itself | 10 | 1 | 17980.18 | 622 | 1.850 | rot_rotation | 1.850 |  |  |  |  |  |
 | rpipe10 |  | 1.983321674290e-03 | pass | itself | 12 | 1 | 21101.07 | 770 | 1.900 | rot_rotation | 1.900 |  |  |  |  |  |
 | rpipe12 |  | 5.191380591744e-04 | pass | itself | 14 | 1 | 24073.79 | 915 | 1.850 | rot_rotation | 1.850 |  |  |  |  |  |
-| rpipe14 |  | 1.527132691616e-04 | pass | itself | 16 | 1 | 27685.43 | 1063 | 1.850 | rot_rotation | 1.850 | 27.84 | 5176.0 | 1.900 | 27945.42 | 30.58 |
+| rpipe14 |  | 1.527132691616e-04 | pass | itself | 16 | 1 | 27685.43 | 1063 | 1.850 | rot_rotation | 1.850 | 27.84 | 5176.3 | 1.900 | 27945.42 | 30.58 |
 | rpipe16 |  | 6.211725972494e-05 | pass | itself | 18 | 1 | 30867.57 | 1214 | 1.850 | rot_rotation | 1.850 |  |  |  |  |  |
 | fold14-hold0 | HOLD_COEF = 0 | 1.601993135958e-04 | pass | fold14 | 18 | 15 | 18514.64 | 354 | 1.800 | mult | 27.000 | 178.70 | 2188.2 |  |  |  |
-| rfold14-hold0 | HOLD_COEF = 0 | 1.527132691616e-04 | pass | rfold14 | 16 | 15 | 9026.69 | 113 | 1.900 | rot_rotation | 28.500 | 75.72 | 850.5 |  |  |  |
+| rfold14-hold0 | HOLD_COEF = 0 | 1.527132691616e-04 | pass | rfold14 | 16 | 15 | 9026.69 | 113 | 1.900 | rot_rotation | 28.500 | 75.72 | 850.3 |  |  |  |
 | rfold14-inputs0 | input paths untimed | 1.527132691616e-04 | pass | rfold14 | 16 | 15 | 7125.44 | 113 | 1.550 | rot_rotation | 23.250 |  |  |  |  |  |
 | rpipe14-inputs0 | input paths untimed | 1.527132691616e-04 | pass | rpipe14 | 16 | 1 | 25284.53 | 1061 | 1.100 | rot_rotation | 1.100 |  |  |  |  |  |
 
@@ -385,7 +385,7 @@ The stage of every column is in the CSV; the stages are:
 | results/pnr/power.csv | every row | 5 | yes | post-route power at the common period |
 | results/robot/cores.csv | every row | 5 | yes | the five designs in the closed loop |
 
-**Files read** (`sources.csv`): 73 files, each with its SHA-256 as read in this build. **Cross-track inputs** (`cross_track_inputs.csv`): every hash one results directory recorded for another's file, against that file now.
+**Files read** (`sources.csv`): 75 files, each with its SHA-256 as read in this build. **Cross-track inputs** (`cross_track_inputs.csv`): every hash one results directory recorded for another's file, against that file now.
 
 ## Files
 

@@ -209,6 +209,7 @@ FILE_RULES = [
     (r"^results/cycle/", None, MEASURED, "rtl_cycles"),
     (r"^results/robot/simulation_record\.json$", r"wall_s", PROVENANCE, "records"),
     (r"^results/robot/", None, MEASURED, "robot"),
+    (r"^results/reproducibility", None, PROVENANCE, "records"),
     (r"^results/tests/versions", None, PROVENANCE, "records"),
     (r"^results/tests/pytest", None, PROVENANCE, "records"),
     (r"^results/tests/", None, MEASURED, "rtl_regression"),
@@ -565,7 +566,7 @@ def _target(ctx):
 
 
 EXPECT_CHEAPEST = {"lut": ("lut256", True), "fold": (None, False), "pipe": ("pipe8", True),
-                   "rfold": (None, False), "rpipe": ("rpipe8", True)}
+                   "rfold": ("rfold12", True), "rpipe": ("rpipe8", True)}
 
 
 def _cheapest_claim(arch: str):
@@ -717,7 +718,7 @@ _front_claim("rq1.front_time", "pareto_time", "time_per_transform_ns", "syn_ach_
              "At each configuration's own achieved post-synthesis clock",
              lambda ctx, r: ns(ctx.tv(r, "time_per_transform_ns")))
 _front_claim("rq1.front_ii", "pareto_ii", "cyc_ii_cycles", "syn_common_area_um2", "II", "area",
-             {"lut256", "rfold8", "rpipe8"}, {"rfold10", "rfold12"},
+             {"lut256", "rfold8", "rfold12", "rpipe8"}, {"rfold10"},
              "At the common clock, with II in cycles (exact)", lambda ctx, r: f"II {r['cyc_ii_cycles']}")
 _front_claim("rq1.front_latency", "pareto_latency", "latency_ns", "syn_ach_area_um2", "latency", "area",
              {"lut256", "rfold8"}, {"rfold12"},
@@ -953,27 +954,42 @@ def _fit(xs, ys):
 
 @claim("tech.scaling", "tech", DERIVED, "syn",
        [DESIGNS + ": arch, precision, unroll, syn_common_area_um2", "results/synth/variation.csv"],
-       "the folded cores' area does not change with N beyond the variation; the pipelined cores' area grows "
-       "linearly with N")
+       "the folded CORDIC's area does not change with N beyond the variation; the folded rotator's area varies "
+       "by more than the variation but follows no trend in N; the pipelined cores' area grows linearly with N")
 def _scaling(ctx):
     rows = [r for r in ctx.manifest() if r["unroll"] == "1" and r["syn_common_met"] == "yes"]
     out, holds = [], True
     for arch in ("fold", "rfold"):
-        a = [ctx.v(r["config"], "syn_common_area_um2") for r in rows if r["arch"] == arch]
+        mine = [r for r in rows if r["arch"] == arch]
+        a = [ctx.v(r["config"], "syn_common_area_um2") for r in mine]
         lo, hi = min(a, key=float), max(a, key=float)
         spread = 100 * (hi - lo) / lo
-        holds &= spread <= ctx.th.area_pct + 1e-9
-        out.append(f"the {arch} configurations span {pct(spread)} over N = "
-                   f"{min(int(r['precision']) for r in rows if r['arch'] == arch)} to "
-                   f"{max(int(r['precision']) for r in rows if r['arch'] == arch)}")
+        part = (f"the {arch} configurations span {pct(spread)} over N = "
+                f"{min(int(r['precision']) for r in mine)} to {max(int(r['precision']) for r in mine)}")
+        if arch == "fold":
+            holds &= spread <= ctx.th.area_pct + 1e-9
+        else:
+            # Beyond the tie, but not a growth with N: a straight line explains little of it and the
+            # smallest and the largest configuration are not the ones with the fewest and the most
+            # micro-rotations.
+            _, r2 = _fit([int(r["precision"]) for r in mine], a)
+            small = min(mine, key=lambda r: float(ctx.v(r["config"], "syn_common_area_um2")))
+            large = max(mine, key=lambda r: float(ctx.v(r["config"], "syn_common_area_um2")))
+            n_lo, n_hi = min(int(r["precision"]) for r in mine), max(int(r["precision"]) for r in mine)
+            holds &= (spread > ctx.th.area_pct and r2 < 0.5
+                      and int(small["precision"]) != n_lo and int(large["precision"]) != n_hi)
+            part += (f" with no trend in N (straight-line fit, R^2 {num(r2, '.2f')}; the smallest is "
+                     f"{small['config']}, the largest {large['config']})")
+        out.append(part)
     for arch in ("pipe", "rpipe"):
         mine = [r for r in rows if r["arch"] == arch]
         slope, r2 = _fit([int(r["precision"]) for r in mine], [ctx.v(r["config"], "syn_common_area_um2") for r in mine])
         holds &= slope > 0 and r2 >= 0.98
         out.append(f"the {arch} configurations grow by {num(slope, ',.0f', 'um^2')} per micro-rotation (straight-line "
                    f"fit, R^2 {num(r2, '.4f')})")
-    text = ("At the common clock, " + names(out) + f": a folded core's area does not change with N beyond the "
-            f"{thr_area(ctx)} area variation, while each pipeline stage adds its registers and adders.")
+    text = ("At the common clock, " + names(out) + f": the folded CORDIC's area does not change with N beyond "
+            f"the {thr_area(ctx)} area variation and the folded rotator's does not grow with N, while each pipeline "
+            f"stage adds its registers and adders.")
     return holds, text, {}
 
 

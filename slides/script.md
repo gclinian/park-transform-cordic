@@ -30,7 +30,7 @@ All three engines feed cosine and sine to one datapath of four multipliers with 
 
 *Budget 30 s; this text about 30 s. Claims: lim.xinit, ver.experiments, ver.gate, ver.regression, ver.robot.*
 
-Two oracles: a float64 rotation for accuracy, and a bit-exact integer model of each architecture. The regression ran 5.8 million transactions on VCS and 920 thousand on Xcelium, the accuracy sweep another 32.3 million: no mismatch, loss or stale result, nor at gate level, after layout or in the robot. One gap: from unknown register values the fold14u4 netlist gives unknown outputs.
+Two oracles: a float64 rotation for accuracy, and a bit-exact integer model of each architecture. The regression ran 5.8 million transactions on VCS and 934 thousand on Xcelium, the accuracy sweep another 32.3 million: no mismatch, loss or stale result, nor at gate level, after layout or in the robot. One gap: from unknown register values the fold14u4 netlist gives unknown outputs.
 
 ## Slide 6: Table depth and iteration count set the error
 
@@ -42,7 +42,7 @@ Accuracy is the RTL output against the float64 rotation over all 65,536 angle co
 
 *Budget 36 s; this text about 36 s. Claims: ans.conditions, ans.cost_conditions, lim.ties, rq1.brief_order, rq1.cheapest.fold, rq1.target.*
 
-Cost at equal accuracy, all synthesised at a 1.9 nanoseconds clock: the cheapest table, lut256, 17.6 thousand square micrometres; every folded CORDIC 18.9 thousand to 19.1 thousand square micrometres; the cheapest pipelined, pipe8, 25.6 thousand square micrometres. Each step exceeds the 5.4 percent tie threshold. But the order is not general: at 5 nanoseconds the table and folded CORDIC tie, and at half the target the folded CORDIC is smallest.
+Cost at equal accuracy, all synthesised at a 1.9 nanoseconds clock: the cheapest table, lut256, 17.6 thousand square micrometres; every folded CORDIC 18.9 thousand to 19.1 thousand square micrometres; the cheapest pipelined, pipe8, 25.6 thousand square micrometres. Each step exceeds the 3.4 percent tie threshold. But the order is not general: at 5 nanoseconds the table and folded CORDIC tie, and at half the target the folded CORDIC is smallest.
 
 ## Slide 8: Folding keeps ×0.52 of the pipelined CORDIC's area and raises the II from 1 to 15
 
@@ -96,7 +96,7 @@ Published figures count FPGA resources, so we compare directions only. Folding s
 
 *Budget 26 s; this text about 24 s. Claims: lim.estimates, lim.ladder, lim.scope, lim.ties, pnr.closure, rq1.cheapest.fold.*
 
-Our limits. Synthesis reruns are identical, but configurations that should cost the same differ by up to 5.39 percent in area, so smaller differences are ties. We used one slow corner of an educational library, power is an unrepeated tool estimate, and the robot used at most 9.5 percent of the input word.
+Our limits. Synthesis reruns are identical, but configurations that should cost the same differ by up to 3.38 percent in area, so smaller differences are ties. We used one slow corner of an educational library, power is an unrepeated tool estimate, and the robot used at most 9.5 percent of the input word.
 
 ## Slide 17: Use of AI tools
 

@@ -1,16 +1,16 @@
 config,arch,unroll,default_design,syn_common_period_ns,syn_common_campaign,acc_peak_err_pu,acc_meets_target,exact_front,status,not_excluded,dominated_beyond_variation_by,tied_in_both_with,cyc_ii_cycles,syn_common_area_um2
 lut256,lut,,yes,1.900,common,6.078216906052e-03,pass,yes,front,yes,,rpipe8,1,17568.47
 rfold8,rfold,1,no,1.900,common,7.839558848514e-03,pass,yes,front,yes,,,9,9203.32
+rfold12,rfold,1,no,1.900,common,5.191380591744e-04,pass,yes,front,yes,,,13,8732.64
 rpipe8,rpipe,1,no,1.900,common,7.839558848514e-03,pass,no,tied with the front,yes,,lut256,1,17980.18
 rfold10,rfold,1,no,1.900,common,1.983321674290e-03,pass,yes,front by a tie,no,rfold8,,11,9058.96
-rfold12,rfold,1,no,1.900,common,5.191380591744e-04,pass,yes,front by a tie,no,rfold8 rfold10,,13,8732.64
 lut512,lut,,no,1.900,common,3.012109854372e-03,pass,no,dominated,no,lut256 rpipe8,rpipe10,1,20470.03
 rpipe10,rpipe,1,no,1.900,common,1.983321674290e-03,pass,no,dominated,no,lut256 rpipe8,lut512,1,21101.07
 rpipe12,rpipe,1,no,1.900,common,5.191380591744e-04,pass,no,dominated,no,lut256 lut512 rpipe8 rpipe10,lut1024,1,24073.79
-lut1024,lut,,no,1.900,common,1.476049100886e-03,pass,no,dominated,no,lut256 lut512 rpipe8 rpipe10,pipe8 rpipe12,1,24733.04
-pipe8,pipe,1,no,1.900,common,7.837638912595e-03,pass,no,dominated,no,lut256 lut512 rpipe8 rpipe10 rpipe12,lut1024,1,25572.73
-rpipe14,rpipe,1,yes,1.900,common,1.527132691616e-04,pass,no,dominated,no,lut256 lut1024 lut512 pipe8 rpipe8 rpipe10 rpipe12,rpipe14u2,1,27685.43
-rpipe14u2,rpipe,2,no,1.900,extension,1.527132691616e-04,pass,no,dominated,no,lut256 lut1024 lut512 pipe8 rpipe8 rpipe10 rpipe12,pipe10 rpipe14,1,29168.62
+lut1024,lut,,no,1.900,common,1.476049100886e-03,pass,no,dominated,no,lut256 lut512 rpipe8 rpipe10,rpipe12,1,24733.04
+pipe8,pipe,1,no,1.900,common,7.837638912595e-03,pass,no,dominated,no,lut256 lut1024 lut512 rpipe8 rpipe10 rpipe12,,1,25572.73
+rpipe14,rpipe,1,yes,1.900,common,1.527132691616e-04,pass,no,dominated,no,lut256 lut1024 lut512 pipe8 rpipe8 rpipe10 rpipe12,,1,27685.43
+rpipe14u2,rpipe,2,no,1.900,extension,1.527132691616e-04,pass,no,dominated,no,lut256 lut1024 lut512 pipe8 rpipe8 rpipe10 rpipe12 rpipe14,pipe10,1,29168.62
 pipe10,pipe,1,no,1.900,common,1.984336267189e-03,pass,no,dominated,no,lut256 lut1024 lut512 pipe8 rpipe8 rpipe10 rpipe12 rpipe14,rpipe14u2,1,29279.68
 rpipe16,rpipe,1,no,1.900,common,6.211725972494e-05,pass,no,dominated,no,lut256 lut1024 pipe10 lut512 pipe8 rpipe14u2 rpipe8 rpipe10 rpipe12 rpipe14,,1,30867.57
 pipe12,pipe,1,no,1.900,common,5.261014729154e-04,pass,no,dominated,no,lut256 lut1024 pipe10 lut512 pipe8 rpipe14u2 rpipe8 rpipe10 rpipe12 rpipe14 rpipe16,,1,32981.03

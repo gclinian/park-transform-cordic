@@ -199,6 +199,7 @@ def readme_blocks(R: dict[str, Result]) -> dict[str, str]:
                                                     "ans.throughput", "rq2.answer")),
         "conditions": "**Conditions.** " + cite(R["ans.conditions"], d),
         "run-times": cite(R["repro.times"], d),
+        "clean-run": cite(R["repro.clean_run"], d),
         "versions": cite(R["repro.versions"], d),
     }
 
