@@ -185,7 +185,7 @@ DOCTOR = {
     "rq1.cheapest.lut": C(D, cfg("lut512"), "syn_common_area_um2", "17600.00"),
     "rq1.cheapest.fold": C(D, cfg("fold14"), "syn_common_area_um2", "30000.00"),
     "rq1.cheapest.pipe": C(D, cfg("pipe10"), "syn_common_area_um2", "25600.00"),
-    "rq1.cheapest.rfold": C(D, cfg("rfold16"), "syn_common_area_um2", "20000.00"),
+    "rq1.cheapest.rfold": C(D, cfg("rfold16"), "syn_common_area_um2", "8800.00"),
     "rq1.cheapest.rpipe": C(D, cfg("rpipe10"), "syn_common_area_um2", "18000.00"),
     "rq1.brief_order": C(D, cfg("lut256"), "syn_common_area_um2", "19000.00"),
     "rq1.rotators": C(D, cfg("rpipe8"), "syn_common_area_um2", "25000.00"),
@@ -218,7 +218,9 @@ DOCTOR = {
     "lim.ties": CM("results/synth/variation.csv", ({"quantity": "area_um2"}, "threshold_pct", "0.0"),
                    ({"quantity": "period_ns"}, "threshold_pct", "0.0")),
     "lim.ties#rerun": C("results/synth/rerun_check.csv", cfg("lut256"), "same", "no"),
-    "lim.ties#x0": T("rtl/gen/park_const_pkg.sv", "24'sd25470", "24'sd2547003; // 25470"),
+    "repro.clean_run": C("results/reproducibility_steps.csv", {"step": "synth"}, "exit_status", "1"),
+    "repro.clean_run#cause": C("results/reproducibility.csv", {"path": "results/pnr/pnr_summary.csv"},
+                               "explanation", ""),
     "lim.ladder": CM(D, *[({"config": c}, k, v) for c, lo in
                           (("lut256", "1.0"), ("fold14", "2.0"), ("pipe14", "3.0"), ("rfold14", "4.0"),
                            ("rpipe14", "5.0"))

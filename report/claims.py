@@ -1202,8 +1202,11 @@ def gain_constants(ctx: Context, ns: list[int]) -> dict[int, str]:
 
 def threshold_basis(ctx: Context) -> str:
     """What the two tie thresholds are, generated from variation.csv so that it follows its revision."""
-    return (f"{pct(ctx.area_thr, 2)} in area, the spread of {ctx.th.area_set}, and {pct(ctx.period_thr, 2)} in "
-            f"achieved period, the spread of the {ctx.th.period_set}")
+    def sourced(name: str) -> str:
+        # A set's name may quote the clock constraint it was measured at; that number has a source too.
+        return re.sub(r"\d+\.\d+ ns", lambda m: tag(m.group(0), {(ctx.th.source, "period_constraint_ns")}), name)
+    return (f"{pct(ctx.area_thr, 2)} in area, the spread of {sourced(ctx.th.area_set)}, and "
+            f"{pct(ctx.period_thr, 2)} in achieved period, the spread of the {sourced(ctx.th.period_set)}")
 
 
 @claim("lim.ties", "lim", DERIVED, "variation",

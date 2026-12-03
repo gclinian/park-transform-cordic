@@ -62,7 +62,7 @@ def test_a_smaller_tie_threshold_names_the_claims_that_rest_on_ties():
     small = Thresholds(th.area_pct / 3, th.period_pct, th.area_set, th.period_set, "test", "test")
     results = evaluate(_context(th=small), strict=False)
     failed = {r.claim.id for r in results if not r.holds}
-    assert "rq1.cheapest.rfold" in failed           # its members differ by more than a third of the threshold
+    assert "rq1.rotators" in failed                 # rpipe8 and lut256 differ by more than a third of the threshold
     assert "rq1.cheapest.lut" not in failed         # resolved by far more than the threshold
 
 
