@@ -314,36 +314,19 @@ def finding_dominant(decomposition: list[dict], same_as: dict[str, str]) -> list
 
 
 def _noise_text(r: dict) -> str:
-    """The noise estimates a margin is compared with, as named in the README."""
-    parts = []
+    """The noise estimate a margin is compared with, as named in the README."""
     if r.get("synth_area_tie_pct"):
-        parts.append(f"the {r['synth_area_tie_pct']} % area variation that `results/synth` "
-                     "calls a tie (`variation.csv`)")
-    if r.get("margin_exceeds_datapath_spread") not in (None, "", "n/a (no datapath)",
-                                                       "no noise estimate"):
-        parts.append(f"the {float(r['datapath_spread_um2']):,.0f} um^2 datapath spread")
-    return " and ".join(parts) or "no noise estimate"
+        return (f"the {r['synth_area_tie_pct']} % area variation of identical RTL that every report "
+                "calls a tie (`results/synth/variation.csv`)")
+    return "no noise estimate"
 
 
 def _margin_against_noise(r: dict) -> str:
-    """Whether the margin to the runner-up lies above or within each noise estimate."""
+    """Whether the margin to the runner-up lies above or within the noise estimate."""
     tie = r.get("margin_exceeds_synth_area_tie")
-    spread = r.get("margin_exceeds_datapath_spread")
-    checks = [(f"the {r['synth_area_tie_pct']} % area variation that `results/synth` calls a "
-               "tie (`variation.csv`)", tie) if r.get("synth_area_tie_pct") else None,
-              (f"the {float(r['datapath_spread_um2']):,.0f} um^2 datapath spread", spread)
-              if spread in ("yes", "no") else None]
-    checks = [c for c in checks if c]
-    if not checks:
-        return "with no noise estimate that applies to this family"
-    above = [name for name, flag in checks if flag == "yes"]
-    within = [name for name, flag in checks if flag != "yes"]
-    text = []
-    if within:
-        text.append("within " + " and ".join(within))
-    if above:
-        text.append(("but " if within else "") + "above " + " and ".join(above))
-    return ", ".join(text)
+    if not r.get("synth_area_tie_pct") or tie not in ("yes", "no"):
+        return "with no noise estimate"
+    return ("above " if tie == "yes" else "within ") + _noise_text(r)
 
 
 def _unresolved(r: dict) -> str:
@@ -351,20 +334,33 @@ def _unresolved(r: dict) -> str:
     base = (f"{r['cheapest_qualifying']} is the cheapest by single-run area only: "
             f"{float(r['margin_to_runner_up_um2']):,.0f} um^2 ({r['margin_to_runner_up_pct']} %) "
             f"below {r['runner_up']}, {_margin_against_noise(r)}")
-    if r.get("synth_area_tie_from_this_family") == "yes":
-        base += (f" (that variation is the spread of this family's own members, "
-                 f"`{r['synth_area_tie_set']}`, so it cannot separate two of them by itself; "
-                 "the trend test is the independent evidence)")
     unit = PRECISION_UNIT.get(engine_of(Config.from_name(r["cheapest_qualifying"])),
                               "unit of the precision number")
+    text = f"{r['family']}: {base}, so the two are not resolved"
     if r.get("family_area_tracks_precision") == "no":
-        return (f"{r['family']}: total area shows no significant trend with precision over "
-                f"{r['family_points']} synthesised configurations (slope "
-                f"{r['family_slope_um2_per_unit']} +/- {r['family_slope_stderr_um2']} um^2 per "
-                f"{unit}, R^2 = {r['family_fit_r2']}, p = {r['family_slope_p_value']}), so every "
-                f"qualifying {r['family']} configuration costs the same within synthesis noise; "
-                f"{base}.")
-    return f"{r['family']}: {base}, so the two are not resolved."
+        text += f"; {_no_trend(r, unit)}"
+    return text + "."
+
+
+def _no_trend(r: dict, unit: str) -> str:
+    """The family trend of a family whose area does not follow its precision number."""
+    note = FIXED_WORD_FAMILIES.get(r["family"])
+    return (f"the family's total area shows no significant trend with precision over "
+            f"{r['family_points']} synthesised configurations (slope "
+            f"{r['family_slope_um2_per_unit']} +/- {r['family_slope_stderr_um2']} um^2 per {unit}, "
+            f"R^2 = {r['family_fit_r2']}, p = {r['family_slope_p_value']})"
+            + (f": {note}" if note else ""))
+
+
+# Families whose word widths do not grow with the precision number, and what
+# differs between their members instead (docs/DESIGN.md 3, 9.2).
+FIXED_WORD_FAMILIES = {
+    "fold": ("its CORDIC word is 24 bits for every N (docs/DESIGN.md 3.5); the members differ in "
+             "the start constant X0[N], the angle table's length and the counter"),
+    "rfold": ("its rotation word is the same for every N (RW = 25, docs/DESIGN.md 9.2); the members "
+              "differ in pre's constant X0[N] and in the angle table's length, so their area "
+              "differences, resolved or not, are not a cost of precision"),
+}
 
 
 def _resolved(r: dict) -> str:
@@ -372,10 +368,14 @@ def _resolved(r: dict) -> str:
     and the family's area per unit of precision."""
     unit = PRECISION_UNIT.get(engine_of(Config.from_name(r["cheapest_qualifying"])),
                               "unit of the precision number")
-    trend = (f", and the family's area grows {r['family_slope_um2_per_unit']} +/- "
-             f"{r['family_slope_stderr_um2']} um^2 per {unit} (R^2 = {r['family_fit_r2']}, "
-             f"{r['family_points']} configurations)" if r.get("family_slope_um2_per_unit")
-             else " (too few synthesised configurations for a family trend)")
+    if r.get("family_area_tracks_precision") == "no":
+        trend = f"; {_no_trend(r, unit)}"
+    elif r.get("family_slope_um2_per_unit"):
+        trend = (f", and the family's area grows {r['family_slope_um2_per_unit']} +/- "
+                 f"{r['family_slope_stderr_um2']} um^2 per {unit} (R^2 = {r['family_fit_r2']}, "
+                 f"{r['family_points']} configurations)")
+    else:
+        trend = " (too few synthesised configurations for a family trend)"
     return (f"{r['family']}: {r['cheapest_qualifying']} is resolved as the cheapest: the next "
             f"qualifying configuration, {r['runner_up']} (peak {short(r['runner_up_peak_pu'])} "
             f"p.u.), costs {float(r['margin_to_runner_up_um2']):,.0f} um^2 "
@@ -960,8 +960,6 @@ def section_cost(lowest: list[dict], costs: list[dict], figures: dict[str, str |
         ("Margin (um^2)", col("margin_to_runner_up_um2")), ("Margin (%)", col("margin_to_runner_up_pct")),
         ("Area tie, results/synth (%)", col("synth_area_tie_pct")),
         ("Margin > area tie", col("margin_exceeds_synth_area_tie")),
-        ("Datapath spread (um^2)", col("datapath_spread_um2")),
-        ("Margin > datapath spread", col("margin_exceeds_datapath_spread")),
         ("Family slope (um^2 per ROM interval or iteration)", lambda r: (f"{r['family_slope_um2_per_unit']} +/- "
                                                     f"{r['family_slope_stderr_um2']}"
                                                     if r.get("family_slope_um2_per_unit") else "")),
@@ -984,9 +982,9 @@ def section_cost(lowest: list[dict], costs: list[dict], figures: dict[str, str |
                                  if r.get("synth_campaign") else r.get("synth_rtl", "")))])
     first = next((r for r in costs if r.get("dc_version")), costs[0])
     tie = (provenance or {}).get("area_tie") or {}
-    tie_text = (f"{tie['threshold_pct']:.1f} %, the spread of its row "
-                f"\"{tie['set']}\", {tie['min_config']} to {tie['max_config']}" if tie
-                else "not available, so the rotator families are not resolved")
+    tie_text = (f"{tie['threshold_pct']:.1f} %, the spread of \"{tie['set']}\" "
+                f"({tie.get('members', '?')} runs, {tie['min_config']} to {tie['max_config']})" if tie
+                else "not available, so no family is resolved")
     tool = (f"by Design Compiler {first['dc_version']} (`compile_ultra`) with library "
             f"{first['library']}" if first.get("dc_version") else "by `syn/dc_synth.tcl`")
     return f"""## Lowest-cost qualifying point per family
@@ -1012,23 +1010,24 @@ synthesis is of the measured RTL.
 Is the cheapest point really cheaper than the next one? Evidence from the
 same synthesis results:
 
-- the **area tie** of `results/synth`: the largest relative area difference
-  between runs that the architecture says should be equal, below which the
-  synthesis track reports a tie (`variation.csv`, `threshold_pct`, read when
-  this report runs; {tie_text}). It applies to every family;
-- for a family with the multiplier datapath, the **datapath spread**: max -
-  min of the datapath area over the UNROLL = 1 configurations that have one,
-  whose RTL is identical in all of them, so the spread is what synthesis alone
-  varies near the timing limit. The rotators have no datapath, so it does not
-  apply to them ("n/a");
+- the **area tie** of the project (`syn/variation.py`, read from
+  `results/synth/variation.csv` when this report runs): the largest relative
+  spread of the datapath `u_dp`, the same RTL in every core with a datapath,
+  between the runs that meet timing at one clock constraint, below which every
+  report calls an area difference a tie ({tie_text}). It applies to every
+  family, the rotators included, and it is not measured on any family's own
+  members, whose hardware differs with precision;
 - the **family trend**: a least-squares line of total area against the
   precision number of the name (ROM intervals, iterations) over every
   synthesised UNROLL = 1 member of the family. When the slope is not
   significantly different from zero (two-sided p >= 0.05), the family's area
-  does not measurably depend on precision.
+  does not measurably depend on precision, so a margin between two of its
+  members is not a cost of precision.
 
-"Cheapest resolved" requires a margin above the area tie (and, with a
-datapath, above the datapath spread) *and* an area that tracks precision. From
+"Cheapest resolved" requires a margin above the area tie, the one tie rule
+of every report (docs/DESIGN.md 8; `results/synth` judges its areas by it
+too). The family trend says whether that margin is a cost of precision; it is
+not a second criterion. From
 `lowest_cost_qualifying.csv`:
 
 {best if any(r.get("cheapest_qualifying") for r in lowest) else "No family has a qualifying configuration with a synthesis of the measured RTL (see the provenance above and the table below)."}

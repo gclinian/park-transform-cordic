@@ -1350,14 +1350,20 @@ def synth_achieved(reference: dict) -> dict[str, dict]:
 
 
 def synth_period_variation(reference: dict) -> dict | None:
-    """The synthesis track's achieved-period variation row (variation.csv,
-    quantity period_ns: spread_pct, threshold_pct, the set it was measured
-    on), or None when results/synth describes other RTL or has none."""
+    """The project's period tie threshold (syn/variation.py, from
+    results/synth/variation.csv): {"threshold": the Threshold, "threshold_pct"
+    to one decimal for prose, "set", "_file"}, or None when results/synth
+    describes other RTL or has none."""
+    sys.path.insert(0, str(REPO_ROOT))
+    from syn import variation as tie_rule
     path = SYNTH_RESULTS / SYNTH_VARIATION
     if not reference["same_rtl"] or not path.exists():
         return None
-    rows = [r for r in read_csv(path) if r.get("quantity") == "period_ns"]
-    return {**rows[0], "_file": f"results/synth/{SYNTH_VARIATION}"} if rows else None
+    threshold = tie_rule.read(path).get(tie_rule.PERIOD)
+    if threshold is None:
+        return None
+    return {"threshold": threshold, "threshold_pct": threshold.text(1), "set": threshold.set,
+            "_file": f"results/synth/{SYNTH_VARIATION}"}
 
 
 def retired(campaign: str) -> dict:

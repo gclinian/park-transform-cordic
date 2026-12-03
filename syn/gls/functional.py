@@ -164,6 +164,7 @@ def record(configs: list[Config], period_ps: int) -> dict:
         "python": platform.python_version(),
         "numpy": np.__version__,
         "testbench_clock_ps": glsim.testbench_period_ps(),
+        "sources_sha256": glsim.simulated_sources_sha256(with_clock=False),
         "netlists": {name: glslib.relative(path) for name, path in netlists.items()},
         "cell_models": "$SAED32_ROOT/lib/stdcell_rvt/verilog/saed32nm.v (built-in specify delays and timing checks, no SDF)",
         "compile_commands": {name: gls_build_command(glslib.design(name), path)

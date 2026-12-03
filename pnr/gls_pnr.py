@@ -36,13 +36,15 @@ build/ only:
     period (CLK_HALF_PERIOD becomes a realtime of period/2) and the clock
     starting high, so that the first rising edge comes a full period after
     time 0 (edge numbering is unchanged);
-  * in that copy the in_ready probe is off (docs/DESIGN.md 5): it inverts the
-    in_valid the core sees for PROBE_NS = 1 ns from each falling clock edge,
-    which below a 2 ns period reaches past the next rising edge, so the core
-    would sample the inverted in_valid at that edge and the testbench would
-    log transfers the core never made.  The rule the probe enforces (in_ready
-    does not follow in_valid combinationally) is not checked on the routed
-    netlists;
+  * every run switches the testbench's in_ready probe off with its plusarg
+    (PROBE_OFF, passed through the harness's run_args; docs/DESIGN.md 5).
+    The probe inverts in_valid for a tenth of the period from each falling
+    edge; behind the wrapper's input delay below (0.2 x period, longer than
+    the pulse, which the delay therefore filters) the core would not see it,
+    and a pulse that did reach it, at 0.7 to 0.8 x period, would leave
+    in_valid's paths less time than the sign-off grants them.  The rule the
+    probe enforces (in_ready does not follow in_valid combinationally) is
+    therefore not checked on the routed netlists;
   * a wrapper module park_core delays every data input by the STA input
     delay (0.2 x period, the value of the SDC) before the routed netlist,
     which the wrapper instantiates as park_core_pnr.  The testbench drives
@@ -64,6 +66,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import importlib.util
 import json
 import re
@@ -81,7 +84,8 @@ import parse_pnr  # noqa: E402
 IO_DELAY_FRACTION = 0.20         # syn/dc_synth.tcl: input and output delay = 20 % of the period
 TB_CLOCK_LINE = "    localparam int CLK_HALF_PERIOD = 5;      // ns; 10 ns clock"
 TB_CLOCK_INIT = "    logic               clk      = 1'b0;"
-TB_PROBE_ON = "    bit probe_ready = 1'b1;"
+# The testbench plusarg that switches its in_ready probe off (docs/DESIGN.md 5).
+PROBE_OFF = "+probe=0"
 # VCS messages worth keeping: SDF annotation summary and timing-check violations.
 KEEP_LOG = re.compile(r"(SDF|sdf|Timing violation|\$setup|\$hold|\$width|\$recovery|\$removal)")
 TIMING_VIOLATION = re.compile(r"Timing violation", re.IGNORECASE)
@@ -214,6 +218,12 @@ def write_wrapper(netlist_path: Path, sdf_path: Path, out_dir: Path, period_ns: 
     return out
 
 
+def testbench_sha256(tb_src: Path) -> dict[str, str]:
+    """SHA-256 of the harness's testbench the runs copy, under its repository
+    path (results records carry it; tests/test_provenance.py checks it)."""
+    return {"tb/tb_park_core.sv": hashlib.sha256(Path(tb_src).read_bytes()).hexdigest()}
+
+
 def write_testbench(tb_src: Path, out_dir: Path, period_ns: float) -> Path:
     text = tb_src.read_text()
     if text.count(TB_CLOCK_LINE) != 1:
@@ -227,12 +237,6 @@ def write_testbench(tb_src: Path, out_dir: Path, period_ns: float) -> Path:
     if text.count(TB_CLOCK_INIT) != 1:
         raise ValueError(f"{tb_src}: clock declaration not found; update gls_pnr.py")
     text = text.replace(TB_CLOCK_INIT, "    logic               clk      = 1'b1;   // gls_pnr.py copy: first rising edge at one period")
-    # The in_ready probe holds in_valid inverted for 1 ns from the falling
-    # edge: past the next rising edge below a 2 ns period (module docstring).
-    if text.count(TB_PROBE_ON) != 1:
-        raise ValueError(f"{tb_src}: in_ready probe switch not found; update gls_pnr.py")
-    text = text.replace(TB_PROBE_ON, "    bit probe_ready = 1'b0;   // gls_pnr.py copy: probe off, its 1 ns window "
-                                     "would reach the next rising edge")
     out = out_dir / "tb_park_core.sv"
     out.write_text(text)
     return out
@@ -309,7 +313,8 @@ def main() -> None:
         t0 = time.time()
         captured.clear()
         commands = [cmd for seg in harness.PROTOCOL.values() for cmd in [*seg, ("D",)]]
-        events = rtlsim.run_batch(cfg, commands, gls_netlist=netlist, allow_errors=True)
+        events = rtlsim.run_batch(cfg, commands, gls_netlist=netlist, allow_errors=True,
+                                  run_args=[PROBE_OFF])
         rep = scoreboard.check_events(cfg, events)
         logs = list(captured)
         out_rows.append({**result_row(row, "protocol (tests/test_harness.py)", kind, rep, logs, time.time() - t0),
@@ -325,7 +330,8 @@ def main() -> None:
         t0 = time.time()
         captured.clear()
         try:
-            stream = rtlsim.run_stream(cfg, mode, theta, x, y, gap, gls_netlist=netlist)
+            stream = rtlsim.run_stream(cfg, mode, theta, x, y, gap, gls_netlist=netlist,
+                                       run_args=[PROBE_OFF])
             rep = scoreboard.check_stream(cfg, mode, theta, x, y, stream)
             out_rows.append({**result_row(row, f"random ({n} transactions, seed {seed}, gaps 0..2)", kind, rep,
                                           list(captured), time.time() - t0),
@@ -354,7 +360,14 @@ def main() -> None:
     (out_dir / "gls_log.txt").write_text(
         "Simulator lines about SDF annotation and timing checks (pnr/gls_pnr.py, scrubbed)\n"
         + "\n".join(dict.fromkeys(log_lines)) + "\n")
-    parse_pnr.assert_clean([out_dir / "gls.csv", out_dir / "gls_log.txt"])
+    (out_dir / "gls_record.json").write_text(json.dumps(
+        {"step": "post-route functional check (pnr/gls_pnr.py)",
+         "runs": [f"{t[0]}/{t[1]} {c}" for t in targets for c in args.corners],
+         "sources_sha256": testbench_sha256(tb_original),
+         "testbench_copy": "the clock lines only (write_testbench); every run passes "
+                           f"{PROBE_OFF} through the harness's run_args"},
+        indent=1, sort_keys=True) + "\n")
+    parse_pnr.assert_clean([out_dir / "gls.csv", out_dir / "gls_log.txt", out_dir / "gls_record.json"])
     bad = [r for r in out_rows if r["ok"] != "yes"]
     if bad:
         sys.exit(f"{len(bad)} gate-level check(s) failed; see results/pnr/gls.csv")

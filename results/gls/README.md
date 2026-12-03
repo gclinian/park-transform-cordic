@@ -32,9 +32,9 @@ when a result is ready.
 
 * **Function.** 14 of 14 functional runs of the 7 netlists pass (282,807 transactions, from unknown register values, no register initialised): zero mismatches against each architecture's integer model, zero unknown outputs, zero losses, zero latency errors, events equal to the RTL's in 14 of 14 runs, zero timing-check violations at non-reset edges (`functional.csv`, `x_census.csv`).
 * **Timing.** With SDF delays, 7 of 7 netlists pass at the common clock; shortest passing period against the static prediction, ps: lut256 1850 / 1850, fold14 1860 / 1849, fold14-hold0 1860 / 1850, pipe14 1850 / 1850, rfold14 1850 / 1849, rfold14-hold0 1850 / 1850, rpipe14 1800 / 1847 (`timing_summary.csv`).
-* **Energy per transform at full rate** (estimate, 1.900 ns clock): lut256 15.42 pJ, fold14 118.90 pJ, pipe14 37.04 pJ, rfold14 74.01 pJ, rpipe14 27.84 pJ. **Average power at the robot duty**: lut256 1,974.1 uW, fold14 2,223.5 uW, pipe14 7,702.6 uW, rfold14 850.6 uW, rpipe14 5,176.0 uW (`power.csv`).
+* **Energy per transform at full rate** (estimate, 1.900 ns clock): lut256 15.42 pJ, fold14 118.90 pJ, pipe14 37.04 pJ, rfold14 74.01 pJ, rpipe14 27.84 pJ. **Average power at the robot duty**: lut256 1,974.1 uW, fold14 2,223.5 uW, pipe14 7,702.6 uW, rfold14 850.5 uW, rpipe14 5,176.3 uW (`power.csv`).
 * **The coefficient hold (fold14).** Coefficient-input toggles 170.90 -> 17.94 per transform, datapath energy 102.14 -> 42.58 pJ, total 178.70 -> 118.90 pJ per transform (-33.5 %). Its multiplexers take +439.66 um^2 (+2.37 % of the core) and leak +22.5 uW, so at the robot duty the parts it changes draw +21.3 uW (+0.97 %); it lowers average power only above about 370,000 transforms per second (one every 2.7 us, 19 times the robot's rate, the core busy 1.1 % of the time) (`hold.csv`, `hold_rate.csv`, `hold_prediction.csv`).
-* **The output hold (rfold14).** Output toggles 144.45 -> 16.08 per transform. In the parts it changes, energy per transform -0.74 pJ (-0.97 % of the core), area +94.29 um^2 (+1.04 %), robot-duty power +3.40 uW (+0.40 %); it lowers average power only above about 4,100,000 transforms per second (one every 0.24 us, 200 times the robot's rate, the core busy 12 % of the time). The whole-core differences (-1.71 pJ, +30.75 um^2, +0.10 uW) do not measure the hold: the rest of the core, with the same RTL and activity, differs by at least 50 % as much (`hold.csv`, `hold_rate.csv`).
+* **The output hold (rfold14).** Output toggles 144.45 -> 16.08 per transform. In the parts it changes, energy per transform -0.74 pJ (-0.97 % of the core), area +94.29 um^2 (+1.04 %), robot-duty power +3.32 uW (+0.39 %); it lowers average power only above about 4,000,000 transforms per second (one every 0.25 us, 200 times the robot's rate, the core busy 11 % of the time). The whole-core differences (-1.71 pJ, +30.75 um^2, +0.20 uW) do not measure the hold: the rest of the core, with the same RTL and activity, differs by at least 50 % as much (`hold.csv`, `hold_rate.csv`).
 * **Folding against energy (fold14 / pipe14).** Folding the rotation cuts the cell area to 0.52 times but raises the energy per transform 3.21 times. Clocking (the flip-flops' clock-pin power, data capture included, and the clock net) and leakage, which a folded core pays for II = 15 cycles per transform, take 65.5 pJ per transform in fold14 against 16.9 pJ in pipe14; the switching of data takes 53.4 against 20.1 pJ, of which the rotation logic's dynamic energy is 33.6 against 8.6 pJ (`energy_parts.csv`; the folded chain has variable shifters and load multiplexers that switch on every cycle). At the robot duty, where nearly all power is clocking and leakage, the smaller folded core draws 0.29 times the power (`energy_area_time.csv`, `power.csv`).
 * **Folding against energy (rfold14 / rpipe14).** Folding the rotation cuts the cell area to 0.33 times but raises the energy per transform 2.66 times. Clocking (the flip-flops' clock-pin power, data capture included, and the clock net) and leakage, which a folded core pays for II = 15 cycles per transform, take 25.9 pJ per transform in rfold14 against 11.4 pJ in rpipe14; the switching of data takes 48.1 against 16.4 pJ, of which the rotation logic's dynamic energy is 37.1 against 11.2 pJ (`energy_parts.csv`; the folded chain has variable shifters and load multiplexers that switch on every cycle). At the robot duty, where nearly all power is clocking and leakage, the smaller folded core draws 0.16 times the power (`energy_area_time.csv`, `power.csv`).
 * **rfold14 against fold14**, rotator / multiplier design: energy per transform 0.622, cell area 0.477, robot-duty power 0.383, flip-flops 0.319 (`rotator.csv`).
@@ -170,10 +170,12 @@ X pessimism of the cell models therefore never reaches a result in these runs.
 the unchanged testbench, netlist and cell models plus `syn/gls/gls_clock.sv`,
 a second top-level module that forces `tb_park_core.clk` to a clock of
 `+period_ps`, with `vcs -sdf max:tb_park_core.dut:park_core.sdf +neg_tchk
--negdelay`. It also holds the testbench's in_ready probe off: the probe
-inverts `in_valid` for 1 ns from every falling edge, which under a clock
-shorter than 2 ns spans the next rising edge (the functional runs of
-section 2 keep it). Command protocol, event stream, edge convention, scoreboard and
+-negdelay`. These runs switch the testbench's in_ready probe off
+(`+probe=0`, docs/DESIGN.md 5): it restores `in_valid` at 60 % of the period,
+which leaves `in_valid`'s paths 40 % of it instead of the 80 % the synthesis
+constraint grants an input. Each common-period run (1900 ps) was repeated with the probe on (`probe_check.csv`): rfold14 then fails (rfold14 76,010 setup and 0 hold violations at non-reset edges, 35,486 mismatches, 35,486 unknown outputs and 9 testbench errors, against 0 setup violations and a pass without the probe), while lut256, fold14, fold14-hold0, pipe14, rfold14-hold0 and rpipe14 pass either way. It passes without the probe, so the failure comes from the probe's pulse, not from the netlist at this clock, and every timing run keeps the probe off. The functional runs of section 2,
+at the testbench's own clock, keep it. Command protocol, event stream, edge
+convention, scoreboard and
 the RTL comparison are those of section 2; the stimulus is the protocol
 scenario followed by both random parts in one run. A run passes when the
 scoreboard finds nothing wrong, its events equal the RTL run's, and no timing
@@ -362,12 +364,12 @@ synthesis run), then each SAIF, and reports power.
 * **duty**: the robot control tick, 52,632 cycles
   (100 us at 1.900 ns, rounded to whole cycles): one forward and one
   inverse transform, then idle. Inputs are 10 consecutive
-  ticks of a closed-loop trace (`results/robot/trace_float.csv`, `results/robot/trace_fold14_rtl.csv`, `results/robot/trace_lut256_rtl.csv` and `results/robot/trace_pipe14_rtl.csv`; a `-hold0` variant uses
+  ticks of a closed-loop trace (`results/robot/trace_fold14_rtl.csv`, `results/robot/trace_lut256_rtl.csv`, `results/robot/trace_pipe14_rtl.csv`, `results/robot/trace_rfold14_rtl.csv` and `results/robot/trace_rpipe14_rtl.csv`; a `-hold0` variant uses
   its base configuration's) from t = 0.4 s, mid-lift,
   re-quantised as `robot/backends.py` does; the integer oracle on the
   re-quantised forward request reproduces the recorded i_d, i_q feedback in
-  10/10 (lut256), 10/10 (fold14), 10/10 (fold14-hold0), 10/10 (pipe14), n/a (float trace) (rfold14), n/a (float trace) (rfold14-hold0), n/a (float trace) (rpipe14) ticks. No closed-loop trace of rfold14 and rpipe14 is in `results/robot`, so their slice comes from the float model's loop, `trace_float.csv`, whose feedback is unquantised and is not compared. The first tick is a lead-in; the window holds
-  the next 8 ticks.
+  10/10 (lut256), 10/10 (fold14), 10/10 (fold14-hold0), 10/10 (pipe14), 10/10 (rfold14), 10/10 (rfold14-hold0), 10/10 (rpipe14) ticks. At this load the forward inputs (currents) reach at most 9.5 % and the inverse inputs (voltages) 2.8 % of the 16-bit word (`results/robot/cores.csv`, `fwd_input_peak_code`, `inv_input_peak_code`): the duty power is that of small operands, while the stream covers the unit disk. The first tick is a lead-in; the window
+  holds the next 8 ticks.
 
 ![Energy per transform and robot-duty power](energy_power.png)
 
@@ -410,9 +412,9 @@ Robot duty cycle:
 | fold14 | 16 | 421056 | 0.3 | 1,023.4 | 264.2 | 935.6 | 2,223.5 | 222.35 | 0.000 | 99.94 | 0 |
 | fold14-hold0 | 16 | 421056 | 0.5 | 1,013.7 | 264.2 | 909.9 | 2,188.2 | 218.82 | 0.000 | 99.95 | 0 |
 | pipe14 | 16 | 421056 | 0.1 | 4,621.0 | 1,220.0 | 1,861.6 | 7,702.6 | 770.27 | 0.000 | 99.98 | 0 |
-| rfold14 | 16 | 421056 | 0.3 | 328.5 | 82.1 | 439.7 | 850.6 | 85.06 | 0.001 | 99.95 | 0 |
-| rfold14-hold0 | 16 | 421056 | 0.3 | 324.3 | 82.1 | 443.9 | 850.5 | 85.05 | 0.001 | 99.97 | 0 |
-| rpipe14 | 16 | 421056 | 0.1 | 3,041.3 | 799.9 | 1,334.7 | 5,176.0 | 517.61 | 0.001 | 99.99 | 0 |
+| rfold14 | 16 | 421056 | 0.3 | 328.6 | 82.1 | 439.7 | 850.5 | 85.05 | 0.001 | 99.95 | 0 |
+| rfold14-hold0 | 16 | 421056 | 0.3 | 324.4 | 82.1 | 443.6 | 850.3 | 85.03 | 0.001 | 99.97 | 0 |
+| rpipe14 | 16 | 421056 | 0.1 | 3,041.4 | 799.9 | 1,334.9 | 5,176.3 | 517.64 | 0.001 | 99.99 | 0 |
 
 **Why state-dependent activity.** The same stream recorded without the
 library forward SAIF (workload `stream_toggles` of `power.csv` and
@@ -482,11 +484,11 @@ register group is the rest of the flip-flops' power:
 | pipe14 | stream | 5,796.0 | 1,220.0 | 1,144.682 | 9,433.000 | 1,901.0 | 19,494.7 |
 | pipe14 | duty | 4,620.8 | 1,220.0 | 0.014 | 0.181 | 1,861.6 | 7,702.6 |
 | rfold14 | stream | 386.6 | 82.1 | 231.106 | 1,455.801 | 441.1 | 2,596.8 |
-| rfold14 | duty | 327.9 | 82.1 | 0.123 | 0.748 | 439.7 | 850.6 |
+| rfold14 | duty | 328.0 | 82.1 | 0.121 | 0.740 | 439.7 | 850.5 |
 | rfold14-hold0 | stream | 399.2 | 82.1 | 249.720 | 1,480.068 | 446.0 | 2,657.0 |
-| rfold14-hold0 | duty | 323.7 | 82.1 | 0.133 | 0.763 | 443.9 | 850.5 |
+| rfold14-hold0 | duty | 323.7 | 82.1 | 0.131 | 0.756 | 443.6 | 850.3 |
 | rpipe14 | stream | 3,870.5 | 799.9 | 1,017.084 | 7,611.100 | 1,355.0 | 14,653.6 |
-| rpipe14 | duty | 3,041.0 | 799.9 | 0.043 | 0.339 | 1,334.7 | 5,176.0 |
+| rpipe14 | duty | 3,041.1 | 799.9 | 0.045 | 0.338 | 1,334.9 | 5,176.3 |
 
 **By block** (`block_energy.csv`; DC's hierarchical report, which prints
 three significant digits and has no clock net, as the clock net belongs to
@@ -553,9 +555,9 @@ with the clock net in brackets, %; `energy_parts.csv`, workload duty):
 | fold14 | 476.9 (21.4) | 90.2 (4.1) | 56.9 (2.6) | 3.5 (0.2) | 122.2 (5.5) | 15.2 (0.7) | 580.1 (26.1) | 228.9 (10.3) | 241.2 (10.8) | 144.2 (6.5) | 264.2 (11.9) | 2,223.5 |
 | fold14-hold0 | 477.0 (21.8) | 89.6 (4.1) | 34.4 (1.6) | 3.5 (0.2) | 120.5 (5.5) | 16.3 (0.7) | 570.3 (26.1) | 231.5 (10.6) | 240.9 (11.0) | 140.2 (6.4) | 264.2 (12.1) | 2,188.2 |
 | pipe14 | 476.1 (6.2) | 92.2 (1.2) | 40.4 (0.5) | - | 469.4 (6.1) | 10.1 (0.1) | 570.2 (7.4) | 228.6 (3.0) | 2776.4 (36.0) | 1819.3 (23.6) | 1220.0 (15.8) | 7,702.6 |
-| rfold14 | - | - | 20.5 (2.4) | 225.5 (26.5) | 138.6 (16.3) | 1.3 (0.2) | - | 106.0 (12.5) | 247.0 (29.0) | 29.6 (3.5) | 82.1 (9.6) | 850.6 |
-| rfold14-hold0 | - | - | 17.1 (2.0) | 232.2 (27.3) | 139.5 (16.4) | 1.5 (0.2) | - | 106.1 (12.5) | 245.5 (28.9) | 26.7 (3.1) | 82.1 (9.6) | 850.5 |
-| rpipe14 | - | - | 17.2 (0.3) | 228.0 (4.4) | 581.2 (11.2) | 0.2 (0.0) | - | 106.0 (2.0) | 3363.2 (65.0) | 79.9 (1.5) | 799.9 (15.5) | 5,176.0 |
+| rfold14 | - | - | 20.2 (2.4) | 225.8 (26.5) | 138.5 (16.3) | 1.3 (0.2) | - | 106.1 (12.5) | 247.0 (29.0) | 29.6 (3.5) | 82.1 (9.6) | 850.5 |
+| rfold14-hold0 | - | - | 16.9 (2.0) | 232.3 (27.3) | 139.4 (16.4) | 1.5 (0.2) | - | 106.1 (12.5) | 245.5 (28.9) | 26.7 (3.1) | 82.1 (9.6) | 850.3 |
+| rpipe14 | - | - | 17.0 (0.3) | 228.3 (4.4) | 581.2 (11.2) | 0.2 (0.0) | - | 106.1 (2.0) | 3363.3 (65.0) | 79.9 (1.5) | 799.9 (15.5) | 5,176.3 |
 
 and by block (`power_blocks.csv`, workload duty; DC's hierarchical report,
 without the clock net):
@@ -570,8 +572,8 @@ without the clock net):
 | fold14-hold0 | g_fold_u_trig | trig_cordic_folded_14_1_0 | 0.3 | 524.7 | 262.0 | 787.2 | 41.0 |
 | pipe14 | u_dp | park_datapath | 0.0 | 488.4 | 650.0 | 1140.0 | 17.6 |
 | pipe14 | g_pipe_u_trig | trig_cordic_pipe_N_ITER14_UNROLL1 | 0.0 | 4130.0 | 1210.0 | 5340.0 | 82.4 |
-| rfold14 | g_rfold_u_rot | park_rot_folded_14_1_1 | 0.3 | 328.5 | 440.0 | 768.5 | 100.0 |
-| rfold14-hold0 | g_rfold_u_rot | park_rot_folded_14_1_0 | 0.3 | 324.3 | 444.0 | 768.5 | 100.0 |
+| rfold14 | g_rfold_u_rot | park_rot_folded_14_1_1 | 0.3 | 328.6 | 440.0 | 768.5 | 100.0 |
+| rfold14-hold0 | g_rfold_u_rot | park_rot_folded_14_1_0 | 0.3 | 324.4 | 444.0 | 768.3 | 100.0 |
 | rpipe14 | g_rpipe_u_rot | park_rot_pipe_N_ITER14_UNROLL1 | 0.1 | 3040.0 | 1330.0 | 4380.0 | 100.0 |
 
 Cell area of each part (um^2, `energy_parts.csv`; the logic parts are not
@@ -623,9 +625,9 @@ medium; its default (low) effort propagates different internal activities:
 | fold14 | 2,788.8 | 2,640.7 | 2,788.3 | 3,907.6 | 1.40 | 1,959.3 | 264.2 |
 | fold14-hold0 | 3,917.0 | 3,451.1 | 3,920.3 | 6,006.1 | 1.53 | 1,924.1 | 264.2 |
 | pipe14 | 14,025.5 | 12,876.4 | 14,025.5 | 18,274.7 | 1.30 | 6,482.6 | 1,220.0 |
-| rfold14 | 2,106.6 | 1,970.3 | 2,105.9 | 2,514.7 | 1.19 | 768.6 | 82.1 |
-| rfold14-hold0 | 2,140.5 | 2,005.0 | 2,139.6 | 2,574.9 | 1.20 | 768.5 | 82.1 |
-| rpipe14 | 11,257.1 | 10,473.7 | 11,257.4 | 13,853.7 | 1.23 | 4,376.1 | 799.9 |
+| rfold14 | 2,106.6 | 1,970.3 | 2,105.9 | 2,514.7 | 1.19 | 768.5 | 82.1 |
+| rfold14-hold0 | 2,140.5 | 2,005.0 | 2,139.6 | 2,574.9 | 1.20 | 768.3 | 82.1 |
+| rpipe14 | 11,257.1 | 10,473.7 | 11,257.4 | 13,853.7 | 1.23 | 4,376.4 | 799.9 |
 
 **Findings.**
 * Energy per transform in the stream, lowest first, designs only: lut256 15.42 pJ, rpipe14 27.84 pJ, pipe14 37.04 pJ, rfold14 74.01 pJ, fold14 118.90 pJ.
@@ -637,7 +639,7 @@ medium; its default (low) effort propagates different internal activities:
   clock-pin power plus the clock net's switching power
   (57 % in lut256, 58 % in fold14, 76 % in pipe14, 48 % in rfold14, 74 % in rpipe14), and leakage
   (43 %, 42 %, 24 %, 52 %, 26 %); all other
-  switching, the two transforms per tick included, adds 0.159 uW (lut256), 0.923 uW (fold14), 0.195 uW (pipe14), 0.871 uW (rfold14), 0.382 uW (rpipe14).
+  switching, the two transforms per tick included, adds 0.159 uW (lut256), 0.923 uW (fold14), 0.195 uW (pipe14), 0.861 uW (rfold14), 0.382 uW (rpipe14).
   The duty-cycle order rfold14 < lut256 < fold14 < rpipe14 < pipe14 is
   the order of the flip-flop counts
   (lut256 310, fold14 354, pipe14 1619, rfold14 113, rpipe14 1063). Gating the clock while
@@ -679,8 +681,8 @@ equal `results/synth/synth_summary.csv`, campaigns `common` and `hold`).
 | rfold14 | total energy per transform | pJ | estimate | 75.72 | 74.01 | -1.71 | -2.3 | `power.csv` |
 | rfold14 | dynamic energy per transform | pJ | estimate | 63.01 | 61.44 | -1.57 | -2.5 | `power.csv` |
 | rfold14 | leakage energy per transform | pJ | estimate | 12.71 | 12.57 | -0.14 | -1.1 | `power.csv` |
-| rfold14 | average power at the robot duty (2 transforms per 100 us) | uW | estimate | 850.5 | 850.6 | 0.1 | 0.0 | `power.csv` |
-| rfold14 | leakage power at the robot duty | uW | estimate | 443.9 | 439.7 | -4.2 | -0.9 | `power.csv` |
+| rfold14 | average power at the robot duty (2 transforms per 100 us) | uW | estimate | 850.3 | 850.5 | 0.2 | 0.0 | `power.csv` |
+| rfold14 | leakage power at the robot duty | uW | estimate | 443.6 | 439.7 | -3.9 | -0.9 | `power.csv` |
 | rfold14 | dynamic power at the robot duty, clock net included | uW | estimate | 406.7 | 410.9 | 4.2 | 1.0 | `power.csv` |
 | rfold14 | cell area at the common clock | um^2 | synthesis | 9026.69 | 9057.44 | 30.75 | 0.3 | `netlist_check.csv` |
 | rfold14 | cells | count | synthesis | 3419 | 3455 | 36 | 1.1 | `netlist_check.csv` |
@@ -723,22 +725,22 @@ the core": their difference is the variation between the two runs. Change in
 | fold14 | the same, the one part of the rest of the core that differs most | uW | other_registers | 140.25 | 144.21 | 3.97 | 0.18 |
 | rfold14 | cell area of the logic in front of the register (post-rotation; with the hold, its multiplexers) | um^2 | result_logic | 453.90 | 548.19 | 94.29 | 1.04 |
 | rfold14 | the same, rest of the core (same RTL and activity in both settings) | um^2 | every other part | 8572.79 | 8509.25 | -63.54 | -0.70 |
-| rfold14 | leakage power of that logic at the robot duty | uW | result_logic | 17.03 | 20.45 | 3.42 | 0.77 |
-| rfold14 | the same, rest of the core (same RTL and activity in both settings) | uW | every other part | 426.87 | 419.25 | -7.62 | -1.72 |
+| rfold14 | leakage power of that logic at the robot duty | uW | result_logic | 16.85 | 20.19 | 3.34 | 0.75 |
+| rfold14 | the same, rest of the core (same RTL and activity in both settings) | uW | every other part | 426.75 | 419.51 | -7.24 | -1.63 |
 | rfold14 | data-dependent dynamic energy per transform (stream minus duty level) of the register, its logic | pJ | result_register + result_logic | 2.09 | 1.26 | -0.84 | -1.33 |
 | rfold14 | the same, rest of the core (same RTL and activity in both settings) | pJ | every other part, the clock net, the idle dynamic power of the parts above | 60.92 | 60.18 | -0.73 | -1.16 |
 | rfold14 | energy per transform the hold changes: data-dependent dynamic energy of the register, its logic, leakage and idle dynamic power of the logic in front of the register | pJ | data-dependent: result_register + result_logic; leakage and idle: result_logic | 2.58 | 1.84 | -0.74 | -0.97 |
 | rfold14 | the same, rest of the core (same RTL and activity in both settings) | pJ | every other part, the clock net, the idle dynamic power of the parts above | 73.14 | 72.17 | -0.97 | -1.28 |
-| rfold14 | robot-duty power the hold changes: leakage and idle dynamic power of the logic in front of the register, plus the duty rate times the data-dependent energy of the register, its logic | uW | leakage and idle: result_logic; data-dependent: result_register + result_logic | 17.07 | 20.47 | 3.40 | 0.40 |
-| rfold14 | the same, rest of the core (same RTL and activity in both settings) | uW | every other part, the clock net, the idle dynamic power of the parts above | 833.43 | 830.13 | -3.30 | -0.39 |
+| rfold14 | robot-duty power the hold changes: leakage and idle dynamic power of the logic in front of the register, plus the duty rate times the data-dependent energy of the register, its logic | uW | leakage and idle: result_logic; data-dependent: result_register + result_logic | 16.89 | 20.21 | 3.32 | 0.39 |
+| rfold14 | the same, rest of the core (same RTL and activity in both settings) | uW | every other part, the clock net, the idle dynamic power of the parts above | 833.41 | 830.29 | -3.12 | -0.37 |
 | rfold14 | the same, the one part of the rest of the core that differs most | um^2 | input_logic | 4581.20 | 4500.38 | -80.82 | -0.90 |
 | rfold14 | the same, the one part of the rest of the core that differs most | pJ | rotation_logic | 41.511 | 41.076 | -0.435 | -0.57 |
-| rfold14 | the same, the one part of the rest of the core that differs most | uW | input_logic | 232.23 | 225.53 | -6.70 | -0.79 |
+| rfold14 | the same, the one part of the rest of the core that differs most | uW | input_logic | 232.30 | 225.81 | -6.49 | -0.76 |
 
 * **fold14, measured.** The hold cuts the coefficient-input toggles from 170.9 to 17.9 per transform (-89.5 %), the datapath's energy from 102.14 to 42.58 pJ per transform (59.56 pJ less, -58.3 %; the multipliers alone 42.09 pJ less) and the core's total from 178.70 to 118.90 pJ (59.80 pJ less, -33.5 %), of which 60.16 pJ in the parts the hold changes. The register itself costs 7.84 against 6.88 pJ; the saving is downstream of it. Without the hold the core's own outputs `u`, `v` also follow the intermediate states, because the datapath's output register loads its sums on every edge (144.5 toggles per transform against 16.1).
-* **fold14, cost.** The hold's multiplexers (the logic in front of the register; the library has no enable flip-flop, so each held bit gets a recirculating multiplexer, `results/synth/hold.csv`) take +439.66 um^2 (+2.37 % of the core; the whole core +457.46 um^2, +180 cells, the same 354 flip-flops) and leak +22.5 uW. At the robot duty the parts the hold changes draw +21.3 uW (+0.97 % of the core; the whole core +35.3 uW, +1.6 %): two transforms per 100 us tick save about 1.22 uW, less than the added leakage. Extrapolated linearly in the rate (`hold_rate.csv`, an estimate between two workloads), it lowers average power only above about 370,000 transforms per second (one every 2.7 us, 19 times the robot's rate, the core busy 1.1 % of the time). The whole-core differences are +457.46 um^2 (rest of the core +17.80), -59.80 pJ per transform (rest of the core +0.36) and +35.30 uW at the duty (rest of the core +13.98). In duty power the rest of the core, whose RTL and activity are the same in both settings, differs by at least 50 % of what the parts the hold changes differ by, so that whole-core number mixes the hold with the variation between two synthesis runs and does not measure it. Each setting is one synthesis run, and runs that should be equal differ by up to 5.4 % in area (`results/synth/variation.csv`); the split by part above separates the hold's own cells from that variation.
+* **fold14, cost.** The hold's multiplexers (the logic in front of the register; the library has no enable flip-flop, so each held bit gets a recirculating multiplexer, `results/synth/hold.csv`) take +439.66 um^2 (+2.37 % of the core; the whole core +457.46 um^2, +180 cells, the same 354 flip-flops) and leak +22.5 uW. At the robot duty the parts the hold changes draw +21.3 uW (+0.97 % of the core; the whole core +35.3 uW, +1.6 %): two transforms per 100 us tick save about 1.22 uW, less than the added leakage. Extrapolated linearly in the rate (`hold_rate.csv`, an estimate between two workloads), it lowers average power only above about 370,000 transforms per second (one every 2.7 us, 19 times the robot's rate, the core busy 1.1 % of the time). The whole-core differences are +457.46 um^2 (rest of the core +17.80), -59.80 pJ per transform (rest of the core +0.36) and +35.30 uW at the duty (rest of the core +13.98). In duty power the rest of the core, whose RTL and activity are the same in both settings, differs by at least 50 % of what the parts the hold changes differ by, so that whole-core number mixes the hold with the variation between two synthesis runs and does not measure it. Each setting is one synthesis run, and synthesis alone moves the area of identical RTL by up to 3.4 % (`results/synth/variation.csv`); the split by part above separates the hold's own cells from that variation.
 * **Prediction against measurement.** The earlier report measured the folded engine without the hold on the RTL before the single-adder recoding (results at commit a61cf54): 170.9 coefficient-input toggles, 110.09 pJ of datapath energy and 195.98 pJ in total per transform, and predicted 45.02 and 130.91 pJ with the hold. That RTL was never built with the hold, and that measurement took the pins of every cell as independent (section 4). The same rule applied to this revision's HOLD_COEF = 0 measurement (102.14 pJ datapath, 178.70 pJ total) predicts 42.07 and 118.63 pJ. Measured with the hold: 42.58 and 118.90 pJ, +0.51 and +0.27 pJ from the prediction: the hold saves 59.80 pJ where the rule expected 60.07 pJ. At the multipliers the rule holds: their dynamic energy per transform with the hold is 7.23 pJ against 7.17 pJ in pipe14 (49.33 pJ without the hold). The datapath's dynamic energy per transform above its level at the duty, which the rule takes from pipe14, is by part (fold14 against pipe14, pJ, `energy_parts.csv`): multipliers 7.23 against 7.17, sums 1.76 against 1.60, registers 0.82 against 0.80. The 0.27 pJ left is no larger than the differences between the two netlists in parts the hold does not change (the rest of the core +0.36 pJ in all, the rotation logic, the unchanged part that differs most, by +2.34 pJ), so this comparison cannot resolve it: the prediction is met within the variation between two synthesis runs. (`hold_prediction.csv`, `hold.csv`.)
-* **rfold14, measured.** The hold cuts the output toggles from 144.4 to 16.1 per transform. Judged on the parts it changes (the output register and the logic in front of it, `hold.csv` rows with a part set), it changes the energy per transform by -0.74 pJ (-0.97 % of the core), the cell area by +94.29 um^2 (+1.04 %) and the leakage by +3.42 uW, so at the robot duty it raises the average power by 3.40 uW (+0.40 %); it lowers average power only above about 4,100,000 transforms per second (one every 0.24 us, 200 times the robot's rate, the core busy 12 % of the time). For scale: of the parts with the same RTL and activity in both netlists, the rotation logic differs most in energy per transform (-0.43 pJ) and the input logic at the duty (-6.70 uW). The whole-core differences are +30.75 um^2 (rest of the core -63.54), -1.71 pJ per transform (rest of the core -0.97) and +0.10 uW at the duty (rest of the core -3.30). In all three the rest of the core, whose RTL and activity are the same in both settings, differs by at least 50 % of what the parts the hold changes differ by, so those whole-core numbers mix the hold with the variation between two synthesis runs and do not measure it. Is the hold worth its area here? Not for the robot: inside the core it saves 1.0 % of the energy per transform for 1.0 % more area and raises the average power at the robot's rate. The pins carry the synthesis output load only; a real consumer of `u`, `v` (a register bank or a bus) would add its own switching, which the hold also removes, and that is not measured here.
+* **rfold14, measured.** The hold cuts the output toggles from 144.4 to 16.1 per transform. Judged on the parts it changes (the output register and the logic in front of it, `hold.csv` rows with a part set), it changes the energy per transform by -0.74 pJ (-0.97 % of the core), the cell area by +94.29 um^2 (+1.04 %) and the leakage by +3.34 uW, so at the robot duty it raises the average power by 3.32 uW (+0.39 %); it lowers average power only above about 4,000,000 transforms per second (one every 0.25 us, 200 times the robot's rate, the core busy 11 % of the time). For scale: of the parts with the same RTL and activity in both netlists, the rotation logic differs most in energy per transform (-0.43 pJ) and the input logic at the duty (-6.49 uW). The whole-core differences are +30.75 um^2 (rest of the core -63.54), -1.71 pJ per transform (rest of the core -0.97) and +0.20 uW at the duty (rest of the core -3.12). In all three the rest of the core, whose RTL and activity are the same in both settings, differs by at least 50 % of what the parts the hold changes differ by, so those whole-core numbers mix the hold with the variation between two synthesis runs and do not measure it. Is the hold worth its area here? Not for the robot: inside the core it saves 1.0 % of the energy per transform for 1.0 % more area and raises the average power at the robot's rate. The pins carry the synthesis output load only; a real consumer of `u`, `v` (a register bank or a bus) would add its own switching, which the hold also removes, and that is not measured here.
 
 The prediction and its basis, for the earlier revision and for this one
 (`hold_prediction.csv`; "not measured": that RTL was never built with the hold):
@@ -767,8 +769,8 @@ transform per II cycles):
 |---|---|---|---|---|---|---|---|---|---|
 | fold14 | whole core | 20,000 | 35.3 | 60.45 | 36.5 | 600,000 | 1.7 | 30 | 1.7 |
 | fold14 | parts the hold changes | 20,000 | 21.32 | 60.78 | 22.53 | 370,000 | 2.7 | 19 | 1.1 |
-| rfold14 | whole core | 20,000 | 0.1 | 1.57 | 0.1 | 84,000 | 12 | 4.2 | 0.24 |
-| rfold14 | parts the hold changes | 20,000 | 3.40 | 0.84 | 3.42 | 4,100,000 | 0.24 | 200 | 12 |
+| rfold14 | whole core | 20,000 | 0.2 | 1.57 | 0.2 | 150,000 | 6.8 | 7.4 | 0.42 |
+| rfold14 | parts the hold changes | 20,000 | 3.32 | 0.84 | 3.34 | 4,000,000 | 0.25 | 200 | 11 |
 
 ## 6. Rotator against multiplier designs
 
@@ -779,7 +781,7 @@ and the first register); they have no coefficient datapath and no general
 multiplier. Each is compared with the core of the same schedule and N_ITER = 14
 (`rotator.csv`): same clock (1.900 ns), same stream stimulus, same
 analysis; the results are not bit-identical (different arithmetic, each
-checked against its own integer oracle in section 2). At the robot duty: fold14 reads `results/robot/trace_fold14_rtl.csv`, rfold14 `results/robot/trace_float.csv` (no closed-loop RTL trace of rfold14 is in `results/robot`), so their duty inputs differ; the data switching they drive is at most 0.92 uW in either core (`power.csv`, `est_data_dynamic_uw`), which bounds the effect; pipe14 reads `results/robot/trace_pipe14_rtl.csv`, rpipe14 `results/robot/trace_float.csv` (no closed-loop RTL trace of rpipe14 is in `results/robot`), so their duty inputs differ; the data switching they drive is at most 0.38 uW in either core (`power.csv`, `est_data_dynamic_uw`), which bounds the effect.
+checked against its own integer oracle in section 2). At the robot duty: fold14 reads `results/robot/trace_fold14_rtl.csv`, rfold14 `results/robot/trace_rfold14_rtl.csv`, each core's own closed-loop RTL trace, so their duty inputs differ; the data switching they drive is at most 0.92 uW in either core (`power.csv`, `est_data_dynamic_uw`), which bounds the effect; pipe14 reads `results/robot/trace_pipe14_rtl.csv`, rpipe14 `results/robot/trace_rpipe14_rtl.csv`, each core's own closed-loop RTL trace, so their duty inputs differ; the data switching they drive is at most 0.38 uW in either core (`power.csv`, `est_data_dynamic_uw`), which bounds the effect.
 Energy per transform in pJ, power in uW, area in um^2:
 
 | Quantity | Unit | fold14 | rfold14 | rfold14 / fold14 | pipe14 | rpipe14 | rpipe14 / pipe14 |
@@ -805,13 +807,13 @@ Energy per transform in pJ, power in uW, area in um^2:
 | register after the rotation + its logic | pJ | 11.221 | 4.865 | 0.434 | 1.046 | 0.456 | 0.436 |
 | input logic, dynamic part | pJ | 0.100 | 3.103 | 31.182 | 0.000 | 3.134 |  |
 | input logic, leakage part | pJ | 0.105 | 6.391 | 60.935 | 0.000 | 0.432 |  |
-| average power at the robot duty (2 transforms per 100 us) | uW | 2223.5 | 850.6 | 0.383 | 7702.6 | 5176.0 | 0.672 |
+| average power at the robot duty (2 transforms per 100 us) | uW | 2223.5 | 850.5 | 0.383 | 7702.6 | 5176.3 | 0.672 |
 | cell area at the common clock | um^2 | 18972.10 | 9057.44 | 0.477 | 36454.16 | 27685.43 | 0.759 |
 | flip-flops | count | 354 | 113 | 0.319 | 1619 | 1063 | 0.657 |
 | initiation interval | cycles | 15 | 15 | 1.000 | 1 | 1 | 1.000 |
 
-* **rfold14 against fold14.** 74.01 against 118.90 pJ per transform (0.622 times; -44.89 pJ) at the same clock, II (15) and stimulus. The parts the rotator does not have (multipliers, datapath sums and datapath registers) take 42.57 pJ per transform in fold14. The largest differences, rotator minus multiplier design, in pJ per transform: multipliers -20.92, datapath registers -17.36, input logic +9.29, clock net -5.19, datapath sums, rounding, saturation -4.29, rotation logic +3.97. Where rfold14's energy goes, largest first: rotation logic 41.08 pJ (55.5 %), rotation registers 15.01 pJ (20.3 %), input logic 9.49 pJ (12.8 %), register after the rotation 3.13 pJ (4.2 %) (`energy_parts.csv`). Grouped: the rotation loop (rotation logic and rotation registers) takes 56.09 pJ of 74.01 in rfold14 (76 %) against 51.82 pJ in fold14; the input logic of rfold14 (its gain-compensation constant multipliers, quarter turn and z0) 3.10 pJ dynamic plus 6.39 pJ leakage per transform, the leakage accruing on each of the II = 15 cycles. Area 9057.44 against 18972.10 um^2, flip-flops 113 against 354; robot-duty power 850.6 against 2223.5 uW.
-* **rpipe14 against pipe14.** 27.84 against 37.04 pJ per transform (0.752 times; -9.20 pJ) at the same clock, II (1) and stimulus. The parts the rotator does not have (multipliers, datapath sums and datapath registers) take 11.74 pJ per transform in pipe14. The largest differences, rotator minus multiplier design, in pJ per transform: multipliers -8.08, other registers -4.19, input logic +3.56, rotation logic +2.79, rotation registers +2.03, datapath registers -1.89. Where rpipe14's energy goes, largest first: rotation logic 12.29 pJ (44.2 %), rotation registers 9.95 pJ (35.7 %), input logic 3.56 pJ (12.8 %), clock net 1.52 pJ (5.5 %) (`energy_parts.csv`). Grouped: the rotation loop (rotation logic and rotation registers) takes 22.24 pJ of 27.84 in rpipe14 (80 %) against 17.42 pJ in pipe14; the input logic of rpipe14 (its gain-compensation constant multipliers, quarter turn and z0) 3.13 pJ dynamic plus 0.43 pJ leakage per transform, the leakage accruing on each of the II = 1 cycles. Area 27685.43 against 36454.16 um^2, flip-flops 1063 against 1619; robot-duty power 5176.0 against 7702.6 uW.
+* **rfold14 against fold14.** 74.01 against 118.90 pJ per transform (0.622 times; -44.89 pJ) at the same clock, II (15) and stimulus. The parts the rotator does not have (multipliers, datapath sums and datapath registers) take 42.57 pJ per transform in fold14. The largest differences, rotator minus multiplier design, in pJ per transform: multipliers -20.92, datapath registers -17.36, input logic +9.29, clock net -5.19, datapath sums, rounding, saturation -4.29, rotation logic +3.97. Where rfold14's energy goes, largest first: rotation logic 41.08 pJ (55.5 %), rotation registers 15.01 pJ (20.3 %), input logic 9.49 pJ (12.8 %), register after the rotation 3.13 pJ (4.2 %) (`energy_parts.csv`). Grouped: the rotation loop (rotation logic and rotation registers) takes 56.09 pJ of 74.01 in rfold14 (76 %) against 51.82 pJ in fold14; the input logic of rfold14 (its gain-compensation constant multipliers, quarter turn and z0) 3.10 pJ dynamic plus 6.39 pJ leakage per transform, the leakage accruing on each of the II = 15 cycles. Area 9057.44 against 18972.10 um^2, flip-flops 113 against 354; robot-duty power 850.5 against 2223.5 uW.
+* **rpipe14 against pipe14.** 27.84 against 37.04 pJ per transform (0.752 times; -9.20 pJ) at the same clock, II (1) and stimulus. The parts the rotator does not have (multipliers, datapath sums and datapath registers) take 11.74 pJ per transform in pipe14. The largest differences, rotator minus multiplier design, in pJ per transform: multipliers -8.08, other registers -4.19, input logic +3.56, rotation logic +2.79, rotation registers +2.03, datapath registers -1.89. Where rpipe14's energy goes, largest first: rotation logic 12.29 pJ (44.2 %), rotation registers 9.95 pJ (35.7 %), input logic 3.56 pJ (12.8 %), clock net 1.52 pJ (5.5 %) (`energy_parts.csv`). Grouped: the rotation loop (rotation logic and rotation registers) takes 22.24 pJ of 27.84 in rpipe14 (80 %) against 17.42 pJ in pipe14; the input logic of rpipe14 (its gain-compensation constant multipliers, quarter turn and z0) 3.13 pJ dynamic plus 0.43 pJ leakage per transform, the leakage accruing on each of the II = 1 cycles. Area 27685.43 against 36454.16 um^2, flip-flops 1063 against 1619; robot-duty power 5176.3 against 7702.6 uW.
 
 ## 7. Energy against area and time per transform
 
@@ -830,9 +832,9 @@ on the clock, while leakage energy per transform scales with the time per transf
 | fold14 | 15 | 18 | 18,972 | 354 | 28.500 | 118.90 | 92.15 | 26.75 | 2,223.5 | 1.800 | 27.000 |
 | fold14-hold0 | 15 | 18 | 18,515 | 354 | 28.500 | 178.70 | 152.60 | 26.10 | 2,188.2 | 1.800 | 27.000 |
 | pipe14 | 1 | 18 | 36,454 | 1619 | 1.900 | 37.04 | 33.43 | 3.61 | 7,702.6 | 1.800 | 1.800 |
-| rfold14 | 15 | 16 | 9,057 | 113 | 28.500 | 74.01 | 61.44 | 12.57 | 850.6 | 1.850 | 27.750 |
-| rfold14-hold0 | 15 | 16 | 9,027 | 113 | 28.500 | 75.72 | 63.01 | 12.71 | 850.5 | 1.900 | 28.500 |
-| rpipe14 | 1 | 16 | 27,685 | 1063 | 1.900 | 27.84 | 25.27 | 2.57 | 5,176.0 | 1.850 | 1.850 |
+| rfold14 | 15 | 16 | 9,057 | 113 | 28.500 | 74.01 | 61.44 | 12.57 | 850.5 | 1.850 | 27.750 |
+| rfold14-hold0 | 15 | 16 | 9,027 | 113 | 28.500 | 75.72 | 63.01 | 12.71 | 850.3 | 1.900 | 28.500 |
+| rpipe14 | 1 | 16 | 27,685 | 1063 | 1.900 | 27.84 | 25.27 | 2.57 | 5,176.3 | 1.850 | 1.850 |
 
 ![Energy per transform against area and against time per transform](energy_area_time.png)
 
@@ -841,8 +843,8 @@ transform lut256 (15.42 pJ), smallest
 area rfold14 (9,057 um^2), shortest time per transform
 lut256, pipe14 and rpipe14
 (1.900 ns at the common clock), lowest robot-duty power
-rfold14 (850.6 uW). Not improved on in both
-energy per transform and area by another design: lut256 and rfold14. Synthesis variation (`results/synth/variation.csv`: up to 5.4 % in area and 5.7 % in achieved period between runs that should be equal) applies to the area and clock columns.
+rfold14 (850.5 uW). Not improved on in both
+energy per transform and area by another design: lut256 and rfold14. Synthesis variation (`results/synth/variation.csv`: identical RTL moves by up to 3.4 % in area and 5.7 % in achieved period between synthesis runs) applies to the area and clock columns.
 No repeat of the power analysis was made, so its own run-to-run variation is
 not known.
 
@@ -885,6 +887,7 @@ not known.
 | `netlist_check.csv`, `netlists_record.json` | rerun against the committed synthesis result; DC command and version |
 | `functional.csv`, `x_census.csv`, `functional_record.json` | functional gate-level runs, X census, compile commands and seeds |
 | `timing_runs.csv`, `timing_summary.csv`, `timing_annotation.csv`, `timing_record.json` | every timing-annotated run, the period search against static timing, SDF annotation counts |
+| `probe_check.csv` | each common-period timing run with the in_ready probe off (as every timing run) and repeated with it on |
 | `sdf_delay_check.csv`, `sdf_path_check.csv` | simulated cell delays against the SDF, per cell type; the worst static paths arc by arc, as the simulator times them |
 | `power.csv`, `power_blocks.csv`, `power_record.json` | power and energy estimates (workloads stream, duty and, for comparison, stream_toggles), per block, workload windows, robot slice, clock nets |
 | `block_energy.csv`, `datapath_inputs.csv`, `port_toggles.csv` | energy per transform of each block split into leakage, idle and data-dependent parts; datapath input and core port toggles per transform |

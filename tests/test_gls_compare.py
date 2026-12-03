@@ -349,15 +349,22 @@ def test_synthesis_revision_check_names_campaigns_of_other_rtl(monkeypatch):
 # Forced clock and committed files
 # --------------------------------------------------------------------------
 
-def test_the_forced_clock_holds_the_testbench_probe_off():
-    """The testbench inverts in_valid for 1 ns from every falling edge (its
-    in_ready probe); under a forced clock below 2 ns that spans a rising edge,
-    so gls_clock.sv must hold the probe off, by the flag the testbench itself
-    clears while dumping a VCD."""
+def test_the_probe_follows_the_forced_clock_and_the_timing_runs_switch_it_off():
+    """The testbench's in_ready probe lasts a fifth of the high phase from each
+    falling edge (1 ns of its own 10 ns clock), so under gls_clock.sv's forced
+    clock it ends at 60 % of the period, never at a rising edge, and no
+    hierarchical force is needed.  The timing-annotated runs switch it off
+    with its plusarg (docs/DESIGN.md 5)."""
     clock = (ROOT / "syn" / "gls" / "gls_clock.sv").read_text()
     testbench = (ROOT / "tb" / "tb_park_core.sv").read_text()
-    assert "force tb_park_core.probe_ready = 1'b0;" in clock
-    assert "bit probe_ready" in testbench and "if (probe_ready && cycle > 0)" in testbench
+    assert "force tb_park_core.probe_ready" not in clock
+    assert "localparam int PROBE_FRACTION  = 5;" in testbench
+    assert "window        = ($realtime - last_rise) / PROBE_FRACTION;" in testbench
+    assert 'value$plusargs("probe=%d", probe_arg)' in testbench
+    saif = glsim.SaifWindow(path=Path("a.saif"), first_edge=1, stop_edge=2)
+    assert glsim.PROBE_OFF == "+probe=0"
+    assert glsim.PROBE_OFF in glsim.timing_plusargs(1900, saif=saif)
+    assert glsim.PROBE_OFF in glsim.timing_plusargs(1900, max_x_edges=100)
 
 
 def test_committed_results_name_no_site_path_host_or_user():

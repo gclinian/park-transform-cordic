@@ -1,6 +1,6 @@
 """Simulator harness for ``tb/tb_park_core.sv`` (docs/DESIGN.md sections 5 and 6).
 
-    build(cfg, sim, gls_netlist, force, extra_defines)
+    build(cfg, sim, gls_netlist, force, extra_defines, compile_args)
                                            compile the testbench once per configuration
     run_batch(cfg, commands, ...)          one simulator run over a command list -> events
     run_stream(cfg, mode, theta, x, y)     many transactions as NumPy arrays (fast path)
@@ -16,6 +16,14 @@ license checkout fails (the server turns away a burst of checkouts now and
 then) is retried a few times after growing pauses.  The tools' own license
 queueing is not used: a queued VCS elaboration was seen to wait for minutes
 while new checkouts succeeded.
+
+Two keyword arguments pass extra simulator arguments through, for what the
+harness does not model itself: ``compile_args`` (appended to the VCS compile or
+the Xcelium elaboration; a build with them gets a directory of its own) and
+``run_args`` (appended to every simulator run), accepted by :func:`build`,
+:func:`run_batch`, :func:`run_stream` and :class:`RtlSession`.  Examples: the
+testbench's ``+probe=0`` (docs/DESIGN.md 5), or a defined register start
+(:data:`INITIAL_ZERO`).
 
 Events come back as the small named tuples :class:`Accept`, :class:`Output`,
 :class:`Reset`, :class:`Drained` and :class:`TbError`, one per line of the
@@ -73,6 +81,18 @@ _LICENSE_FAILURE = re.compile(r"Failed to obtain license|Cannot connect to the l
                               r"Unable to checkout license|\*[EF],NOLICN", re.IGNORECASE)
 LICENSE_RETRIES = 6
 LICENSE_PAUSE = 10.0
+
+# Every register bit of the design and of the cell models starts at 0 instead
+# of X: (compile_args, run_args) per simulator.  VCS takes +vcs+initreg+random
+# at compile time and the start value at run time.  Xcelium needs
+# -xminitialize at elaboration and at run time, and -delay_udp_xminitialize:
+# the cell models' flip-flops are UDPs with a timing-check notifier input, and
+# initialising that notifier from X to 0 in the same delta cycle as the UDP
+# drives the UDP's output back to X.  tests/test_gls.py uses it for the
+# netlists that syn/run_synth.py names in XINIT_NETLISTS (docs/DESIGN.md 8).
+_XCELIUM_ZERO = ("-xminitialize", "0", "-delay_udp_xminitialize")
+INITIAL_ZERO = {"vcs": (("+vcs+initreg+random",), ("+vcs+initreg+0",)),
+                "xrun": (_XCELIUM_ZERO, _XCELIUM_ZERO)}
 
 
 class RtlSimError(RuntimeError):
@@ -228,21 +248,50 @@ def _check_extra_defines(cfg: Config, gls_netlist, extra_defines) -> dict[str, i
 
 
 def build_dir(cfg: Config, sim: str = "vcs", gls_netlist: Path | str | None = None,
-              extra_defines: dict[str, int] | None = None) -> Path:
+              extra_defines: dict[str, int] | None = None,
+              compile_args: Iterable[str] | None = None) -> Path:
     """``build/<sim>/<config>/``; a gate-level build gets its own directory per
     netlist, a build with extra defines one per set of them
-    (``build/<sim>/<config>-HOLD_COEF0/``)."""
+    (``build/<sim>/<config>-HOLD_COEF0/``), a build with extra compile
+    arguments one per list of them (``-args<digest>``).
+
+    The netlist's digest is of its path relative to the repository (absolute
+    only outside it), so the directory name, which results records quote, is
+    the same in every checkout."""
     _check_sim(sim)
     name = cfg.name
     if gls_netlist is not None:
-        digest = hashlib.sha1(str(Path(gls_netlist).resolve()).encode()).hexdigest()[:8]
+        digest = hashlib.sha1(_portable_path(gls_netlist).encode()).hexdigest()[:8]
         name = f"{name}-gls-{digest}"
     name += "".join(f"-{key}{value}" for key, value in sorted((extra_defines or {}).items()))
+    args = _arg_list(compile_args, "compile_args")
+    if args:
+        name += "-args" + hashlib.sha1("\0".join(args).encode()).hexdigest()[:8]
     return BUILD_ROOT / sim / name
 
 
+def _portable_path(path: Path | str) -> str:
+    """``path`` relative to the repository when it lies inside it, else absolute."""
+    resolved = Path(path).resolve()
+    try:
+        return resolved.relative_to(ROOT).as_posix()
+    except ValueError:
+        return str(resolved)
+
+
+def _arg_list(args: Iterable[str] | None, what: str) -> list[str]:
+    """``compile_args`` or ``run_args`` as a list of strings (a single string
+    would otherwise be split into characters)."""
+    if args is None:
+        return []
+    if isinstance(args, (str, bytes)):
+        raise TypeError(f"{what} takes a list of arguments, not one string")
+    return [str(a) for a in args]
+
+
 def _compile_command(cfg: Config, sim: str, out: Path, gls_netlist: Path | None,
-                     extra_defines: dict[str, int] | None = None) -> tuple[list[str], list[Path]]:
+                     extra_defines: dict[str, int] | None = None,
+                     compile_args: Iterable[str] | None = None) -> tuple[list[str], list[Path]]:
     """Compile command line, and the files whose changes call for a rebuild."""
     if gls_netlist is None:
         defines = [f"+define+{key}={value}"
@@ -263,7 +312,7 @@ def _compile_command(cfg: Config, sim: str, out: Path, gls_netlist: Path | None,
         argv = ["xrun", "-64bit", "-sv", "-timescale", "1ns/1ps", "-elaborate",
                 "-access", "+r", "-nowarn", "DSEMEL", "-xmlibdirpath", str(out),
                 "-snapshot", TB_TOP, "-top", TB_TOP, *defines, *files]
-    return argv, watched
+    return [*argv, *_arg_list(compile_args, "compile_args")], watched
 
 
 @contextmanager
@@ -279,7 +328,8 @@ def _locked(path: Path):
 
 
 def build(cfg: Config, sim: str = "vcs", gls_netlist: Path | str | None = None,
-          force: bool = False, extra_defines: dict[str, int] | None = None) -> Path:
+          force: bool = False, extra_defines: dict[str, int] | None = None,
+          compile_args: Iterable[str] | None = None) -> Path:
     """Compile the testbench for ``cfg`` and return the built simulator.
 
     The result is ``build/vcs/<config>/simv`` for VCS and the Xcelium library
@@ -291,18 +341,20 @@ def build(cfg: Config, sim: str = "vcs", gls_netlist: Path | str | None = None,
     synthesized ``park_core`` netlist with the SAED32 cell models instead of
     the RTL.  ``extra_defines`` adds testbench macros that no Config name
     carries, such as ``{"HOLD_COEF": 0}`` (the testbench default is 1); such
-    a build gets its own directory.
+    a build gets its own directory.  ``compile_args`` are appended to the
+    compile (VCS) or elaboration (Xcelium) command, also in a directory of
+    their own.
     """
     extra = _check_extra_defines(cfg, gls_netlist, extra_defines)
     netlist = Path(gls_netlist).resolve() if gls_netlist is not None else None
     if netlist is not None and not netlist.is_file():
         raise FileNotFoundError(netlist)
-    out = build_dir(cfg, sim, netlist, extra)
+    out = build_dir(cfg, sim, netlist, extra, compile_args)
     stamp = out / "build.json"
     built = out / "simv" if sim == "vcs" else out
 
     with _locked(out.with_name(out.name + ".lock")):
-        argv, watched = _compile_command(cfg, sim, out, netlist, extra)
+        argv, watched = _compile_command(cfg, sim, out, netlist, extra, compile_args)
         # Taken before compiling, so an edit made during the compile triggers
         # the next rebuild.
         record = {"argv": argv, "mtime_ns": {str(p): p.stat().st_mtime_ns for p in watched}}
@@ -326,11 +378,13 @@ def build(cfg: Config, sim: str = "vcs", gls_netlist: Path | str | None = None,
     return built
 
 
-def _run_command(sim: str, built: Path, plusargs: list[str], log: Path) -> list[str]:
+def _run_command(sim: str, built: Path, plusargs: list[str], log: Path,
+                 run_args: Iterable[str] | None = None) -> list[str]:
+    extra = _arg_list(run_args, "run_args")
     if sim == "vcs":
-        return [str(built), *plusargs, "-l", str(log)]
+        return [str(built), *plusargs, *extra, "-l", str(log)]
     return ["xrun", "-64bit", "-R", "-xmlibdirpath", str(built), "-snapshot", TB_TOP,
-            "-nowarn", "DSEM2009", "-l", str(log), *plusargs]
+            "-nowarn", "DSEM2009", "-l", str(log), *plusargs, *extra]
 
 
 def _plusargs(cmd: Path, rsp: Path, vcd: Path | str | None,
@@ -410,14 +464,16 @@ def simulator_version(sim: str = "vcs") -> str:
 
 def _simulate(cfg: Config, sim: str, command_text: str, vcd, gls_netlist,
               edge_timeout: int | None, timeout: float,
-              extra_defines: dict[str, int] | None = None) -> bytes:
+              extra_defines: dict[str, int] | None = None,
+              compile_args: Iterable[str] | None = None,
+              run_args: Iterable[str] | None = None) -> bytes:
     """Run the simulator over ``command_text``; return the raw event stream."""
-    built = build(cfg, sim, gls_netlist, extra_defines=extra_defines)
+    built = build(cfg, sim, gls_netlist, extra_defines=extra_defines, compile_args=compile_args)
     for attempt in itertools.count(1):
         run_dir = _new_run_dir(sim, cfg)
         cmd, rsp, log = run_dir / "cmd.txt", run_dir / "rsp.txt", run_dir / "sim.log"
         cmd.write_text(command_text)
-        argv = _run_command(sim, built, _plusargs(cmd, rsp, vcd, edge_timeout), log)
+        argv = _run_command(sim, built, _plusargs(cmd, rsp, vcd, edge_timeout), log, run_args)
         try:
             with open(run_dir / CONSOLE_LOG, "wb") as console:
                 result = subprocess.run(argv, cwd=run_dir, stdout=console,
@@ -446,18 +502,22 @@ def _raise_on_errors(events: list[Event], what: str) -> None:
 def run_batch(cfg: Config, commands: Iterable, sim: str = "vcs", vcd: Path | str | None = None,
               *, gls_netlist: Path | str | None = None, edge_timeout: int | None = None,
               allow_errors: bool = False, timeout: float = RUN_TIMEOUT,
-              extra_defines: dict[str, int] | None = None) -> list[Event]:
+              extra_defines: dict[str, int] | None = None,
+              compile_args: Iterable[str] | None = None,
+              run_args: Iterable[str] | None = None) -> list[Event]:
     """Run one simulation over ``commands`` and return its events in order.
 
     Commands are protocol lines or tuples (see :func:`format_command`).  The
     stream runs exactly as given; it normally starts with a reset (``R n``)
     and ends with a drain (``D``).  ``vcd`` dumps a waveform, ``edge_timeout``
     sets the testbench ``+timeout`` in edges, ``extra_defines`` builds with
-    extra testbench macros (see :func:`build`).  An ``E`` event raises
-    :class:`RtlSimError` unless ``allow_errors`` is set.
+    extra testbench macros, ``compile_args`` and ``run_args`` pass extra
+    simulator arguments (see :func:`build` and the module docstring).  An
+    ``E`` event raises :class:`RtlSimError` unless ``allow_errors`` is set.
     """
     text = "".join(format_command(c) + "\n" for c in commands)
-    data = _simulate(cfg, sim, text, vcd, gls_netlist, edge_timeout, timeout, extra_defines)
+    data = _simulate(cfg, sim, text, vcd, gls_netlist, edge_timeout, timeout, extra_defines,
+                     compile_args, run_args)
     events = parse_events(data.decode().splitlines())
     if not allow_errors:
         _raise_on_errors(events, f"{sim} run of {cfg.name}")
@@ -504,7 +564,9 @@ def _event_table(data: bytes, kind: bytes, width: int) -> np.ndarray:
 
 def run_stream(cfg: Config, mode, theta, x, y, gap=0, sim: str = "vcs", *,
                gls_netlist: Path | str | None = None, timeout: float = RUN_TIMEOUT,
-               extra_defines: dict[str, int] | None = None) -> Stream:
+               extra_defines: dict[str, int] | None = None,
+               compile_args: Iterable[str] | None = None,
+               run_args: Iterable[str] | None = None) -> Stream:
     """Fast path for long streams of independent transactions.
 
     The fields are integer arrays (or scalars) that broadcast to one length;
@@ -523,7 +585,8 @@ def run_stream(cfg: Config, mode, theta, x, y, gap=0, sim: str = "vcs", *,
     n = len(table)
     body = "".join(map("T %d %d %d %d %d\n".__mod__, map(tuple, table.tolist())))
     text = f"R {STREAM_RESET_EDGES}\n{body}D\nI {cfg.latency + QUIET_TAIL}\nD\n"
-    data = _simulate(cfg, sim, text, None, gls_netlist, None, timeout, extra_defines)
+    data = _simulate(cfg, sim, text, None, gls_netlist, None, timeout, extra_defines,
+                     compile_args, run_args)
 
     what = f"{sim} stream of {n} transactions on {cfg.name}"
     if re.search(rb"^E ", data, re.MULTILINE):
@@ -625,13 +688,16 @@ class RtlSession:
 
     def __init__(self, cfg: Config, sim: str = "vcs", vcd: Path | str | None = None, *,
                  gls_netlist: Path | str | None = None, reset_edges: int = 2,
-                 timeout: float = REPLY_TIMEOUT, start_timeout: float = START_TIMEOUT):
+                 timeout: float = REPLY_TIMEOUT, start_timeout: float = START_TIMEOUT,
+                 compile_args: Iterable[str] | None = None,
+                 run_args: Iterable[str] | None = None):
         self.cfg = cfg
         self.sim = sim
         self.timeout = timeout
         self.events: list[Event] = []
         self._buffer = b""
-        built = build(cfg, sim, gls_netlist)
+        self._run_args = _arg_list(run_args, "run_args")
+        built = build(cfg, sim, gls_netlist, compile_args=compile_args)
         for attempt in itertools.count(1):
             try:
                 self._start(built, vcd, reset_edges, start_timeout)
@@ -657,7 +723,8 @@ class RtlSession:
             self._res.cmd_fd = os.open(cmd, os.O_RDWR | os.O_NONBLOCK)
             with open(self.run_dir / CONSOLE_LOG, "wb") as console:
                 self._res.proc = subprocess.Popen(
-                    _run_command(self.sim, built, _plusargs(cmd, rsp, vcd, None), self._log),
+                    _run_command(self.sim, built, _plusargs(cmd, rsp, vcd, None), self._log,
+                                 self._run_args),
                     cwd=self.run_dir, stdout=console, stderr=subprocess.STDOUT,
                     stdin=subprocess.DEVNULL)
             self._reset(reset_edges, start_timeout)

@@ -324,6 +324,19 @@ class SimResult:
     violations: list["Violation"] = field(default_factory=list)
 
 
+# The testbench plusarg that switches its in_ready probe off (docs/DESIGN.md 5).
+PROBE_OFF = "+probe=0"
+
+
+def simulated_sources_sha256(with_clock: bool) -> dict[str, str]:
+    """SHA-256 of the testbench files a step simulates, by repository path: the
+    harness's testbench, and gls_clock.sv for the SDF-annotated build.  The
+    step's record carries them, and tests/test_provenance.py fails while they
+    differ from the files in the tree (results describing another testbench)."""
+    files = [rtlsim.TESTBENCH, *([GLS_CLOCK] if with_clock else [])]
+    return {glslib.relative(path): glslib.sha256_file(path) for path in files}
+
+
 def simv_argv(simv: str, cmd: str, rsp: str, plusargs: list[str], log: str) -> list[str]:
     """Command line of one simulator run: the harness's plusargs, then
     ``plusargs``; the run waits for a license instead of failing."""
@@ -331,9 +344,20 @@ def simv_argv(simv: str, cmd: str, rsp: str, plusargs: list[str], log: str) -> l
 
 
 def timing_plusargs(period_ps: int | str, *, saif: SaifWindow | None = None, max_x_edges: int = 0,
-                    edge_timeout: int | str | None = None, vcd: Path | None = None) -> list[str]:
-    """Plusargs of a run of the SDF-annotated build (gls_clock.sv and the testbench)."""
-    plusargs = [f"+period_ps={period_ps}"]
+                    edge_timeout: int | str | None = None, vcd: Path | None = None,
+                    probe: bool = False) -> list[str]:
+    """Plusargs of a run of the SDF-annotated build (gls_clock.sv and the testbench).
+
+    Every such run switches the testbench's in_ready probe off (``+probe=0``,
+    docs/DESIGN.md 5); ``probe`` keeps it on, for timing.py's run that
+    measures what it does (results/gls/probe_check.csv).  The probe restores
+    in_valid at 60 % of the period, which leaves in_valid's paths 40 % of it
+    instead of the 80 % the synthesis constraint grants an input, so a run
+    with it on can fail where the core meets its constraints.  In an activity
+    run the probe's pulses would also be counted as switching the core never
+    sees.  The rule is checked on these netlists by the runs at the
+    testbench's own clock without SDF (functional.py, tests/test_gls.py)."""
+    plusargs = [f"+period_ps={period_ps}", *([] if probe else [PROBE_OFF])]
     if saif is not None:
         plusargs += [f"+saif={saif.path}", f"+saif_from={saif.first_edge}", f"+saif_to={saif.stop_edge}"]
         if saif.lib_saif is not None:
@@ -375,12 +399,12 @@ def _run_simv(simv: Path, commands: list[tuple], plusargs: list[str], what: str,
 def run_timing(cfg: Config, simv: Path, commands: list[tuple], period_ps: int, *,
                saif: SaifWindow | None = None, max_x_edges: int = 0,
                edge_timeout: int | None = None, vcd: Path | None = None,
-               timeout: float = rtlsim.RUN_TIMEOUT) -> SimResult:
+               timeout: float = rtlsim.RUN_TIMEOUT, probe: bool = False) -> SimResult:
     """One run of the SDF-annotated build at clock period ``period_ps``
-    (``timeout``: wall-clock limit in seconds)."""
+    (``timeout``: wall-clock limit in seconds; ``probe``: in_ready probe on)."""
     plusargs = timing_plusargs(period_ps, saif=saif, max_x_edges=max_x_edges,
-                               edge_timeout=edge_timeout, vcd=vcd)
-    return _run_simv(simv, commands, plusargs, f"sdf-{cfg.name}-{period_ps}",
+                               edge_timeout=edge_timeout, vcd=vcd, probe=probe)
+    return _run_simv(simv, commands, plusargs, f"sdf-{cfg.name}-{period_ps}{'-probe' if probe else ''}",
                      [saif.path] if saif is not None else [], timeout=timeout)
 
 

@@ -1,0 +1,15 @@
+in_ready_probe,config,period_ps,stage,pass,transactions,delivered,mismatches,x_outputs,losses,duplicates,stale,latency_errors,testbench_errors,latency_gls,ii_gls,events_equal_rtl,aborted_on_x_control,setup_violations,hold_violations,other_violations,violations_at_reset_edges,first_violation_edge,first_violation,most_violated_registers
+off (+probe=0),lut256,1900,common,yes,40401,40397,0,0,0,0,0,0,0,4,1,yes,no,0,0,0,2,,,
+on,lut256,1900,probe check,yes,40401,40397,0,0,0,0,0,0,0,4,1,yes,no,0,0,0,2,,,
+off (+probe=0),fold14,1900,common,yes,40401,40399,0,0,0,0,0,0,0,18,15,yes,no,0,0,0,0,,,
+on,fold14,1900,probe check,yes,40401,40399,0,0,0,0,0,0,0,18,15,yes,no,0,0,0,0,,,
+off (+probe=0),fold14-hold0,1900,common,yes,40401,40399,0,0,0,0,0,0,0,18,15,yes,no,0,0,0,0,,,
+on,fold14-hold0,1900,probe check,yes,40401,40399,0,0,0,0,0,0,0,18,15,yes,no,0,0,0,0,,,
+off (+probe=0),pipe14,1900,common,yes,40401,40393,0,0,0,0,0,0,0,18,1,yes,no,0,0,0,0,,,
+on,pipe14,1900,probe check,yes,40401,40393,0,0,0,0,0,0,0,18,1,yes,no,0,0,0,0,,,
+off (+probe=0),rfold14,1900,common,yes,40401,40399,0,0,0,0,0,0,0,16,15,yes,no,0,0,0,0,,,
+on,rfold14,1900,probe check,no,40401,40399,35486,35486,0,0,0,0,9,16,15,no,no,76010,0,0,0,5,setup g_rfold_u_rot/rot_reg_x__22_,g_rfold_u_rot/rot.x(76010)
+off (+probe=0),rfold14-hold0,1900,common,yes,40401,40399,0,0,0,0,0,0,0,16,15,yes,no,0,0,0,0,,,
+on,rfold14-hold0,1900,probe check,yes,40401,40399,0,0,0,0,0,0,0,16,15,yes,no,0,0,0,0,,,
+off (+probe=0),rpipe14,1900,common,yes,40401,40393,0,0,0,0,0,0,0,16,1,yes,no,0,0,0,1,,,
+on,rpipe14,1900,probe check,yes,40401,40393,0,0,0,0,0,0,0,16,1,yes,no,0,0,0,1,,,

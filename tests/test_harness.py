@@ -172,6 +172,14 @@ def run_ready_follows_valid(cfg: Config, sim: str) -> list[rtlsim.Event]:
                             edge_timeout=5, allow_errors=True)
 
 
+def run_ready_follows_valid_probe_off(cfg: Config, sim: str) -> list[rtlsim.Event]:
+    """The same run with the probe switched off by its plusarg, passed through
+    the harness's public run_args (docs/DESIGN.md 5)."""
+    commands = ["R 2", "T 0 0 100 200 0", "I 2", "D"]
+    return rtlsim.run_batch(cfg, commands, sim=sim, gls_netlist=READY_FOLLOWS_VALID,
+                            edge_timeout=5, allow_errors=True, run_args=["+probe=0"])
+
+
 def open_session_with_short_timeout(cfg: Config, sim: str) -> rtlsim.RtlSession:
     return rtlsim.RtlSession(cfg, sim, timeout=2.0)
 
@@ -187,6 +195,7 @@ SIM_JOBS = {
     "timeout_events": run_with_edge_timeout,
     "vcd_run": run_with_vcd,
     "ready_follows_valid_events": run_ready_follows_valid,
+    "ready_follows_valid_probe_off_events": run_ready_follows_valid_probe_off,
     "unknown_outputs_events": run_unknown_outputs,
 }
 
@@ -234,6 +243,11 @@ def vcd_run(sim_jobs, cfg, sim):
 @pytest.fixture
 def ready_follows_valid_events(sim_jobs, cfg, sim):
     return sim_jobs.get("ready_follows_valid_events", cfg, sim)
+
+
+@pytest.fixture
+def ready_follows_valid_probe_off_events(sim_jobs, cfg, sim):
+    return sim_jobs.get("ready_follows_valid_probe_off_events", cfg, sim)
 
 
 # --------------------------------------------------------------------------
@@ -720,6 +734,57 @@ def test_testbench_reports_in_ready_following_in_valid(ready_follows_valid_event
     errors = [e.text for e in ready_follows_valid_events if isinstance(e, TbError)]
     probe = [text for text in errors if "in_ready follows in_valid" in text]
     assert probe == ["in_ready follows in_valid combinationally before edge 1"]
+
+
+@pytest.mark.rtl
+@on_both_simulators
+@pytest.mark.parametrize("cfg", [LUT256], ids=str)
+def test_the_probe_plusarg_switches_the_probe_off(ready_follows_valid_probe_off_events, sim, cfg):
+    """+probe=0, passed as a run argument, silences the probe on the same
+    stand-in netlist (the run's other error, the abandoned drain, remains)."""
+    errors = [e.text for e in ready_follows_valid_probe_off_events if isinstance(e, TbError)]
+    assert not [text for text in errors if "in_ready follows in_valid" in text]
+    assert errors, "the stand-in's drain still times out"
+
+
+def test_gate_level_build_directory_does_not_depend_on_the_checkout_location(tmp_path, monkeypatch):
+    """results/gls records quote the harness's gate-level build directory, so
+    its name must be the same in every checkout of the repository: the
+    netlist's digest is of its repository-relative path."""
+    names = []
+    for checkout in (tmp_path / "a", tmp_path / "b" / "deeper"):
+        netlist = checkout / "build" / "syn" / "gls" / "lut256" / "park_core.v"
+        netlist.parent.mkdir(parents=True)
+        netlist.write_text("module park_core; endmodule\n")
+        monkeypatch.setattr(rtlsim, "ROOT", checkout)
+        monkeypatch.setattr(rtlsim, "BUILD_ROOT", checkout / "build")
+        names.append(rtlsim.build_dir(LUT256, "vcs", netlist).name)
+        other = checkout / "build" / "syn" / "gls" / "fold14" / "park_core.v"
+        assert rtlsim.build_dir(LUT256, "vcs", other).name != names[-1]
+    assert names[0] == names[1] and names[0].startswith("lut256-gls-")
+    outside = tmp_path / "elsewhere.v"
+    assert rtlsim._portable_path(outside) == str(outside.resolve())
+
+
+def test_extra_compile_and_run_arguments_reach_the_command_lines(tmp_path, monkeypatch):
+    """The harness's public compile_args and run_args (docs/DESIGN.md 6): appended
+    to the compile or elaboration and to every run, a build with compile
+    arguments in a directory of its own, a single string refused."""
+    monkeypatch.setenv("SAED32_ROOT", str(tmp_path))
+    for sim in rtlsim.SIMULATORS:
+        plain = rtlsim._compile_command(LUT256, sim, tmp_path, None)[0]
+        extra = rtlsim._compile_command(LUT256, sim, tmp_path, None, compile_args=["-a", "b"])[0]
+        assert extra == [*plain, "-a", "b"]
+        run = rtlsim._run_command(sim, tmp_path, ["+cmd=c"], tmp_path / "l", ["+probe=0"])
+        assert run[-1] == "+probe=0" or run[run.index("+probe=0") - 1] in ("+cmd=c",)
+        assert "+probe=0" in run
+        assert (rtlsim.build_dir(LUT256, sim, compile_args=["-a"])
+                != rtlsim.build_dir(LUT256, sim))
+        assert rtlsim.build_dir(LUT256, sim, compile_args=[]) == rtlsim.build_dir(LUT256, sim)
+        compile_zero, run_zero = rtlsim.INITIAL_ZERO[sim]
+        assert compile_zero and isinstance(compile_zero, tuple) and isinstance(run_zero, tuple)
+    with pytest.raises(TypeError):
+        rtlsim._compile_command(LUT256, "vcs", tmp_path, None, compile_args="+vcs+initreg+random")
 
 
 @pytest.fixture

@@ -27,6 +27,10 @@ pipe14,protocol,323,270,53,154,169,37,1,0,0,0,0,0,0,0,0,0,0,18,1,protocol=271828
 pipe14,random_full_range,20000,20000,0,10000,10000,2368,0,1,1,0,0,0,0,0,0,0,0,18,1,random_regression=20261130,True
 pipe14,random_unit_disk,20000,20000,0,10000,10000,0,0,0,0,0,0,0,0,0,0,0,0,18,1,unit_disk=314159,True
 fold14u4,directed,1228,1228,0,614,614,304,76,76,76,76,0,0,0,0,0,0,0,8,,,True
+fold14u4,gls_directed,1228,1228,0,614,614,304,76,76,76,76,0,0,0,0,0,0,0,8,,,True
+fold14u4,gls_protocol,266,251,15,140,126,27,1,0,0,0,0,0,0,0,0,0,0,8,5,protocol=271828,True
+fold14u4,gls_random_full_range,1000,1000,0,500,500,112,0,0,0,0,0,0,0,0,0,0,0,8,5,random_regression=20261130,True
+fold14u4,gls_random_unit_disk,1000,1000,0,500,500,0,0,0,0,0,0,0,0,0,0,0,0,8,5,unit_disk=314159,True
 fold14u4,phase_sweep,75536,75536,0,37708,37828,8912,1,2,0,1,0,0,0,0,0,0,0,8,5,random_regression=20261130 stream_label=6,True
 fold14u4,protocol,266,251,15,140,126,27,1,0,0,0,0,0,0,0,0,0,0,8,5,protocol=271828,True
 fold14u4,random_full_range,2000,2000,0,1000,1000,254,0,0,0,0,0,0,0,0,0,0,0,8,5,random_regression=20261130,True
@@ -37,6 +41,10 @@ pipe14u4,protocol,268,240,28,140,128,27,1,0,0,0,0,0,0,0,0,0,0,8,1,protocol=27182
 pipe14u4,random_full_range,2000,2000,0,1000,1000,254,0,0,0,0,0,0,0,0,0,0,0,8,1,random_regression=20261130,True
 pipe14u4,random_unit_disk,2000,2000,0,1000,1000,0,0,0,0,0,0,0,0,0,0,0,0,8,1,unit_disk=314159,True
 rfold14u4,directed,1228,1228,0,614,614,305,8,8,8,8,0,0,0,0,0,0,0,6,,,True
+rfold14u4,gls_directed,1228,1228,0,614,614,305,8,8,8,8,0,0,0,0,0,0,0,6,,,True
+rfold14u4,gls_protocol,255,242,13,130,125,27,0,1,0,0,0,0,0,0,0,0,0,6,5,protocol=271828,True
+rfold14u4,gls_random_full_range,1000,1000,0,500,500,112,3,4,3,0,0,0,0,0,0,0,0,6,5,random_regression=20261130,True
+rfold14u4,gls_random_unit_disk,1000,1000,0,500,500,0,3,4,2,0,0,0,0,0,0,0,0,6,5,unit_disk=314159,True
 rfold14u4,phase_sweep,75536,75536,0,37708,37828,8912,158,143,156,132,0,0,0,0,0,0,0,6,5,random_regression=20261130 stream_label=6,True
 rfold14u4,protocol,255,242,13,130,125,27,0,1,0,0,0,0,0,0,0,0,0,6,5,protocol=271828,True
 rfold14u4,random_full_range,2000,2000,0,1000,1000,254,1,4,7,3,0,0,0,0,0,0,0,6,5,random_regression=20261130,True
@@ -47,11 +55,19 @@ rpipe14u4,protocol,257,234,23,132,125,29,0,1,0,0,0,0,0,0,0,0,0,6,1,protocol=2718
 rpipe14u4,random_full_range,2000,2000,0,1000,1000,254,1,4,7,3,0,0,0,0,0,0,0,6,1,random_regression=20261130,True
 rpipe14u4,random_unit_disk,2000,2000,0,1000,1000,0,6,3,4,6,0,0,0,0,0,0,0,6,1,unit_disk=314159,True
 rfold14,directed,1228,1228,0,614,614,305,8,8,8,8,0,0,0,0,0,0,0,16,,,True
+rfold14,gls_directed,1228,1228,0,614,614,305,8,8,8,8,0,0,0,0,0,0,0,16,,,True
+rfold14,gls_protocol,310,287,23,152,158,31,0,1,0,0,0,0,0,0,0,0,0,16,15,protocol=271828,True
+rfold14,gls_random_full_range,1000,1000,0,500,500,112,3,4,3,0,0,0,0,0,0,0,0,16,15,random_regression=20261130,True
+rfold14,gls_random_unit_disk,1000,1000,0,500,500,0,3,4,2,0,0,0,0,0,0,0,0,16,15,unit_disk=314159,True
 rfold14,phase_sweep,75536,75536,0,37708,37828,8912,158,143,156,132,0,0,0,0,0,0,0,16,15,random_regression=20261130 stream_label=6,True
 rfold14,protocol,310,287,23,152,158,31,0,1,0,0,0,0,0,0,0,0,0,16,15,protocol=271828,True
 rfold14,random_full_range,20000,20000,0,10000,10000,2368,42,41,42,31,0,0,0,0,0,0,0,16,15,random_regression=20261130,True
 rfold14,random_unit_disk,20000,20000,0,10000,10000,0,48,42,34,30,0,0,0,0,0,0,0,16,15,unit_disk=314159,True
 rpipe14,directed,1228,1228,0,614,614,305,8,8,8,8,0,0,0,0,0,0,0,16,,,True
+rpipe14,gls_directed,1228,1228,0,614,614,305,8,8,8,8,0,0,0,0,0,0,0,16,,,True
+rpipe14,gls_protocol,312,264,48,152,160,31,0,1,0,0,0,0,0,0,0,0,0,16,1,protocol=271828,True
+rpipe14,gls_random_full_range,1000,1000,0,500,500,112,3,4,3,0,0,0,0,0,0,0,0,16,1,random_regression=20261130,True
+rpipe14,gls_random_unit_disk,1000,1000,0,500,500,0,3,4,2,0,0,0,0,0,0,0,0,16,1,unit_disk=314159,True
 rpipe14,phase_sweep,75536,75536,0,37708,37828,8912,158,143,156,132,0,0,0,0,0,0,0,16,1,random_regression=20261130 stream_label=6,True
 rpipe14,protocol,312,264,48,152,160,31,0,1,0,0,0,0,0,0,0,0,0,16,1,protocol=271828,True
 rpipe14,random_full_range,20000,20000,0,10000,10000,2368,42,41,42,31,0,0,0,0,0,0,0,16,1,random_regression=20261130,True

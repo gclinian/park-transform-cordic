@@ -33,13 +33,12 @@ campaign synthesised only at other periods (an UNROLL row whose ladder stops
 above the common period) is recorded in ``other_periods``, so that the cost
 table can say it was not run at the common clock rather than not synthesised.
 
-The synthesis track's own measure of single-run noise, ``variation.csv``, is
-read as well: its area rows give the spread between runs that the
-architecture says should be equal, and the threshold below which that track
-calls an area difference a tie (``threshold_pct``).  The cost join uses that
-threshold, so that both tracks call the same differences ties; it is used
-only when campaign ``common``, from whose runs it is derived, describes the
-measured RTL.
+The project's area tie threshold is read as well, through its one
+definition (syn/variation.py, from ``variation.csv``): the largest spread of
+the identical datapath RTL (u_dp) between runs at one clock constraint.  The
+cost join uses it, so that every report calls the same differences ties; it
+is used only when every campaign of ``rtl_sources.csv``, from whose runs it is
+derived, describes the measured RTL.
 """
 from __future__ import annotations
 
@@ -48,6 +47,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from experiments.accuracy_files import read_csv
+from syn import variation as tie_rule
 
 SYNTH_FILES = ("synth_summary.csv", "campaigns.csv", "rtl_sources.csv", "variation.csv")
 AREA_QUANTITY = "area_um2"          # the area rows of variation.csv
@@ -85,7 +85,7 @@ class SynthInputs:
     repeats: dict[str, dict] = field(default_factory=dict)    # config -> the run not used
     other_periods: dict[str, list[str]] = field(default_factory=dict)  # config -> periods (ns)
     area_variation: list[dict] = field(default_factory=list)  # area rows of variation.csv
-    area_tie: dict = field(default_factory=dict)  # threshold_pct, the set that sets it, its ends
+    area_tie: dict = field(default_factory=dict)  # threshold_pct, the set that sets it, its ends (min, max)
 
     def status(self, campaign: str) -> str:
         """``measured RTL``, or why the campaign's areas are not used."""
@@ -132,17 +132,25 @@ def is_ablation(row: dict) -> bool:
 
 
 def area_variation(rows: list[dict]) -> tuple[list[dict], dict]:
-    """The area rows of ``variation.csv`` and the tie threshold they set: the
-    largest ``threshold_pct`` with the row of the largest spread behind it."""
-    keep = ("set", "members", "min", "min_config", "max", "max_config", "spread_pct",
-            "threshold_pct")
+    """The area rows of ``variation.csv`` and the area tie threshold they set
+    (syn/variation.py): its percentage, the set that defines it and that set's
+    ends; ({...}, {}) without one."""
+    keep = ("set", "period_constraint_ns", "members", "min", "min_config", "max", "max_config",
+            "spread_pct", "threshold_pct")
     area = [{k: r.get(k, "") for k in keep} for r in rows if r.get("quantity") == AREA_QUANTITY]
-    thresholds = [float(r["threshold_pct"]) for r in area if r["threshold_pct"]]
-    if not thresholds:
+    tie = tie_rule.thresholds_of(rows).get(tie_rule.AREA)
+    if tie is None:
         return area, {}
-    widest = max(area, key=lambda r: float(r["spread_pct"] or 0))
-    return area, {"threshold_pct": max(thresholds), "set": widest["set"],
-                  "min_config": widest["min_config"], "max_config": widest["max_config"]}
+    return area, {"threshold_pct": round(tie.pct, 3), "set": tie.set, "members": tie.members,
+                  "min": tie.min, "min_config": tie.min_config, "max": tie.max,
+                  "max_config": tie.max_config}
+
+
+def area_tie_threshold(tie: dict) -> tie_rule.Threshold | None:
+    """The Threshold of an ``area_tie`` record (exact, from its min and max)."""
+    if not tie:
+        return None
+    return tie_rule.thresholds_of([{"quantity": tie_rule.AREA, "sets_threshold": "yes", **tie}])[tie_rule.AREA]
 
 
 def same_result(a: dict, b: dict) -> str:
@@ -180,7 +188,8 @@ def read_synth(synth_dir: Path, measured_rtl: dict[str, str], checkout_rtl: dict
                                "rtl_matches_checkout": "no" if vs_checkout else "yes",
                                "files_differing_from_measured": vs_measured,
                                "files_differing_from_checkout": vs_checkout}
-    if out.files["variation.csv"] != "missing" and out.status(COMMON) == MEASURED:
+    if (out.files["variation.csv"] != "missing" and rtl
+            and all(not compare_rtl(measured, files) for files in rtl.values())):
         out.area_variation, out.area_tie = area_variation(read_csv(synth_dir / "variation.csv"))
     if not out.period:
         return out

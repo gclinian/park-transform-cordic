@@ -32,9 +32,15 @@ the period, plus the driving cell's delay to the port): the testbench
 changes its inputs at the clock edge.  The larger of the two predictions is
 the static limit for the simulation.
 
+Probe check: every timing run switches the testbench's in_ready probe off
+(glsim.timing_plusargs, docs/DESIGN.md 5).  Each netlist's common-period run
+is repeated once with the probe on, and probe_check.csv puts the two side by
+side: the evidence for that choice.
+
 Outputs: results/gls/timing_runs.csv (every run), timing_summary.csv,
-timing_annotation.csv, timing_record.json and the scrubbed simulator logs of
-the common-period run and the first failing run in results/gls/raw/<config>/.
+timing_annotation.csv, probe_check.csv, timing_record.json and the scrubbed
+simulator logs of the common-period run and the first failing run in
+results/gls/raw/<config>/.
 """
 from __future__ import annotations
 
@@ -78,9 +84,9 @@ def stimulus(cfg: Config) -> list[tuple]:
 
 
 def run_period(cfg: Config, simv: Path, commands: list[tuple], rtl_events: list,
-               period_ps: int, stage: str) -> PeriodRun:
+               period_ps: int, stage: str, probe: bool = False) -> PeriodRun:
     sim = glsim.run_timing(cfg, simv, commands, period_ps, max_x_edges=MAX_X_EDGES,
-                           edge_timeout=4 * (cfg.latency + cfg.ii))
+                           edge_timeout=4 * (cfg.latency + cfg.ii), probe=probe)
     operational, at_reset = glsim.split_violations(sim.violations, sim.events, period_ps)
     return PeriodRun(period_ps, stage, glsim.check_run(cfg, commands, sim.events, rtl_events),
                      sim, operational, at_reset)
@@ -253,6 +259,16 @@ def summary_row(cfg: Config, runs: dict[int, PeriodRun], common_ps: int) -> dict
     }
 
 
+PROBE_STAGE = "probe check"
+
+
+def probe_rows(cfg: Config, off: PeriodRun, on: PeriodRun) -> list[dict]:
+    """The common-period run (probe off, as every timing run) and its repeat
+    with the in_ready probe on, as rows of probe_check.csv."""
+    return [{"in_ready_probe": label, **run_row(cfg, run)}
+            for label, run in (("off (+probe=0)", off), ("on", on))]
+
+
 def save_log(cfg: Config, run: PeriodRun) -> Path:
     path = glslib.RESULTS / "raw" / cfg.name / f"timing_{run.period_ps}ps.log"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -273,6 +289,7 @@ def record(configs: list[Config], common_ps: int, coarse_ps: int, fine_ps: int) 
             glsim.timing_plusargs("<period>", max_x_edges=MAX_X_EDGES,
                                   edge_timeout="<4 x (latency + II)>"), "<run>/sim.log")),
         "build_directory": "build/gls/vcs/<config>-sdf",
+        "sources_sha256": glsim.simulated_sources_sha256(with_clock=True),
         "sdf_corner": f"{glsim.SDF_CORNER}: the max-analysis field of DC's min:typ:max triples, "
                       "all of the single ss0p95v125c corner",
         "stimulus": "glsim.protocol_commands() + glsim.random_commands(cfg): the protocol "
@@ -287,6 +304,8 @@ def record(configs: list[Config], common_ps: int, coarse_ps: int, fine_ps: int) 
         "parameter_sets": {cfg.name: {**cfg.defines, "HOLD_COEF": cfg.hold_coef} for cfg in configs},
         "static_timing": "reports/timing_reg2reg.rpt and timing_in2reg.rpt of each netlist's "
                          "Design Compiler run (build/syn/gls-netlists/<config>_<period>ps)",
+        "probe_check": "probe_check.csv: each netlist's common-period run repeated with the "
+                       "testbench's in_ready probe on (the same command without +probe=0)",
     }
 
 
@@ -309,15 +328,21 @@ def main() -> None:
         shmoos = {cfg: per_config.submit(shmoo, cfg, simv[cfg], stimulus(cfg), rtl[cfg].result(),
                                          common_ps, pool, args.coarse_ps, args.fine_ps) for cfg in configs}
         runs = {cfg: future.result() for cfg, future in shmoos.items()}
+        probed = {cfg: pool.submit(run_period, cfg, simv[cfg], stimulus(cfg), rtl[cfg].result(),
+                                   common_ps, PROBE_STAGE, True) for cfg in configs}
+        probe_on = {cfg: future.result() for cfg, future in probed.items()}
 
     outputs = [glslib.RESULTS / n for n in ("timing_runs.csv", "timing_summary.csv",
-                                            "timing_annotation.csv", "timing_record.json")]
+                                            "timing_annotation.csv", "timing_record.json",
+                                            "probe_check.csv")]
     glslib.write_csv(outputs[0], [run_row(cfg, runs[cfg][p]) for cfg in configs
                                   for p in sorted(runs[cfg], reverse=True)])
     summary = [summary_row(cfg, runs[cfg], common_ps) for cfg in configs]
     glslib.write_csv(outputs[1], summary)
     glslib.write_csv(outputs[2], annotation)
     glslib.write_json(outputs[3], record(configs, common_ps, args.coarse_ps, args.fine_ps))
+    glslib.write_csv(outputs[4], [row for cfg in configs
+                                  for row in probe_rows(cfg, runs[cfg][common_ps], probe_on[cfg])])
     for cfg in configs:
         # Logs of an earlier search may name other periods; keep only this one's.
         for stale in (glslib.RESULTS / "raw" / cfg.name).glob("timing_*ps.log"):

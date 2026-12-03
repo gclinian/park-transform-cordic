@@ -1,5 +1,5 @@
 {
- "date_utc": "2026-11-30T22:45:45+00:00",
+ "date_utc": "2026-12-03T06:42:58+00:00",
  "simulator": "VCS Q-2020.03",
  "python": "3.12.13",
  "platform": "Linux-3.10.0-1160.36.2.el7.x86_64-x86_64-with-glibc2.17",
@@ -88,6 +88,14 @@
  },
  "compile_directory": "build/vcs/<config> (the paths above are absolute when run)",
  "gate_level_compile_command": "vcs -full64 -sverilog -timescale=1ns/1ps -Mdir=build/vcs/<config>-gls-<netlist hash>/csrc -o build/vcs/<config>-gls-<netlist hash>/simv -top tb_park_core +define+GLS $SAED32_ROOT/lib/stdcell_rvt/verilog/saed32nm.v build/syn/gls/<config>/park_core.v tb/tb_park_core.sv",
+ "gate_level_zero_start_args": {
+  "compile": [
+   "+vcs+initreg+random"
+  ],
+  "run": [
+   "+vcs+initreg+0"
+  ]
+ },
  "run_command": "build/vcs/<config>/simv +cmd=<run>/cmd.txt +rsp=<run>/rsp.txt -l <run>/sim.log",
  "run_directory": "<run> = a fresh directory under build/run/",
  "parameter_sets": {
@@ -536,7 +544,7 @@
   "rtl/park_rot_folded.sv": "bdbdc5c0ff37038c56f3b16db5be955810675a555abfb2f88954001e31b39ec8",
   "rtl/park_rot_pipe.sv": "8c784139d1265734575313e6017ca1b1b3c2929c9637eb6f731875a523a22b51",
   "rtl/park_core.sv": "0cadb5183f9bfed6de51ac22a9d3a4c20fb1bab6f5728be227a0d9b5ab1444df",
-  "tb/tb_park_core.sv": "e64ea4650cda147f6e07af4389a34a996ed20d87312ec5101c60aacc5f981fb3"
+  "tb/tb_park_core.sv": "fe63aac3451b1dcb36f7cb873a5f0a3bffe23688a938f13abf14d2043326847a"
  },
  "c_compiler": "gcc (GCC) 4.8.5 20150623 (Red Hat 4.8.5-44)"
 }

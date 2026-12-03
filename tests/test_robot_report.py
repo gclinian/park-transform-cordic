@@ -315,8 +315,9 @@ DERIVED = {
                            "fold14,achieved,reg2reg,mult,mult:-0.002,-0.002,0.753\n"
                            "rfold14,achieved,in2reg,rot_rotation,rot_rotation:-0.028,-0.013,-0.028\n"),
     "inputs_ablation.csv": "config,achieved_period_inputs_false_ns,limiting_class_inputs_false\nrfold14,1.550,reg2reg\n",
-    "variation.csv": ("quantity,set,threshold_pct,sets_threshold\narea_um2,a,5.4,\narea_um2,b,5.4,yes\n"
-                      "period_ns,c,5.7,yes\n"),
+    "variation.csv": ("quantity,set,min,max,threshold_pct,sets_threshold\n"
+                      "area_um2,a,100.00,101.00,3.383,\narea_um2,b,9089.97,9397.48,3.383,yes\n"
+                      "period_ns,c,1.750,1.850,5.714,yes\n"),
     "area_common.csv": "config,area_total_cell_um2\nfold14,19000.50\n",
 }
 
@@ -344,7 +345,12 @@ def test_clock_limit_and_thresholds_from_the_derived_tables(derived_root):
     fold = synth_inputs.clock_limit("fold14", rtl, root)
     assert fold["limiting_stage_at_first_fail"] == "mult" and "achieved_period_inputs_false_ns" not in fold
     assert "no row for 'lut256'" in synth_inputs.clock_limit("lut256", rtl, root)["reason"]
-    assert synth_inputs.variation_thresholds(rtl, root) == {"period_pct": 5.7, "area_pct": 5.4}
+    assert synth_inputs.variation_thresholds(rtl, root) == {
+        "period_pct": 5.714, "area_pct": 3.383, "period_set": ["1.750", "1.850"],
+        "area_set": ["9089.97", "9397.48"]}
+    # The set's own ends are within its threshold, compared exactly.
+    assert synth_inputs.within_variation("1.850", "1.750", ["1.750", "1.850"])
+    assert not synth_inputs.within_variation("1.860", "1.750", ["1.750", "1.850"])
     record = synth_inputs.file_record(root)
     assert record["results/synth/critical_paths.csv"] and record["results/synth/variation.csv"]
 
@@ -634,10 +640,10 @@ def test_cores_figure_renders(tmp_path):
     # With the synthesis track's resolution: ladder brackets and variation thresholds.
     for c, bracket in zip(cores, (2.9, 2.8, 2.8, 2.7, 2.7)):
         c["clock_bracket_pct"] = bracket
-    variation = {"period_pct": 5.7, "area_pct": 5.4}
+    variation = {"period_pct": 5.714, "area_pct": 3.383}
     time_note, area_note = render._resolution_notes(cores, variation)
-    assert "up to 2.7-2.9 % below" in time_note and "under 5.7 %" in time_note
-    assert "not resolved" in time_note and "under 5.4 %" in area_note
+    assert "up to 2.7-2.9 % below" in time_note and "up to 5.7 %" in time_note
+    assert "not resolved" in time_note and "up to 3.4 %" in area_note
     assert all(len(line) <= render.NOTE_WIDTH for line in (time_note + "\n" + area_note).splitlines())
     assert render._resolution_notes(cores, None)[1] == ""
     render_cores(tmp_path / "f.png", cores, pairs, {"tracking_peak_deg": 0.36, "tracking_rmse_deg": 0.16},
@@ -667,3 +673,29 @@ def test_rotator_rtl_loop_matches_model_loop(config):
     assert result["passed"], result
     assert np.count_nonzero(rtl_trace["fwd_v_code"]) > 0
     assert compare.replay_against_model(rtl_trace, DRIVE)["passed"]
+
+
+def test_a_bare_run_simulates_every_core_that_make_demo_writes():
+    """params/robot.json demo.default_configs is what a bare
+    `python -m robot.run_demo --backend rtl` runs into results/robot; under
+    the stale-output rule a shorter list would delete the other cores'
+    traces and media.  It must equal the Makefile's DEMO_CONFIGS."""
+    import re as _re
+    makefile = (Path(__file__).resolve().parents[1] / "Makefile").read_text()
+    demo = _re.search(r"^DEMO_CONFIGS\s*:=\s*(.+)$", makefile, _re.MULTILINE).group(1).split()
+    assert list(PARAMS.default_configs) == demo
+
+
+def test_tick_budget_sentence_names_every_core_that_ties():
+    """fold14 and pipe14 both take 36 cycles per tick and span 37 edges; the
+    README names both instead of calling one of them the slowest."""
+    import csv
+    path = REPO_ROOT / "results" / "robot" / "cores.csv"
+    if not path.is_file():
+        pytest.skip("no committed robot results")
+    cores = list(csv.DictReader(open(path)))
+    most = max(int(c["cycles_per_tick_max"]) for c in cores)
+    slow = [c["config"] for c in cores if int(c["cycles_per_tick_max"]) == most]
+    readme = (REPO_ROOT / "results" / "robot" / "README.md").read_text()
+    sentence = next(line for line in readme.splitlines() if line.startswith("Against the"))
+    assert all(f"`{name}`" in sentence.split(" with ")[0] for name in slow)

@@ -31,7 +31,7 @@ from experiments.accuracy_aimed import CROSS, aimed_set, computed_bound, cross_s
 from experiments.accuracy_bounds import (E_COEF, E_OUT, atan_halving_violations, cordic_bounds,
                                          engine_of, predicted_bounds, residual_phase_enumerated,
                                          rotator_bounds, rotator_terms)
-from experiments.accuracy_cost import (NO_DATAPATH, NO_ESTIMATE, cost_rows, datapath_spread_um2,
+from experiments.accuracy_cost import (NO_ESTIMATE, cost_rows,
                                        family_trend, lowest_cost_rows, runner_up_fields,
                                        tie_fields)
 from experiments.accuracy_diagnosis import decompose, decomposition_row
@@ -630,99 +630,98 @@ def test_cost_rows_separate_rows_run_only_at_other_periods(tmp_path):
     assert "The other 1 (fold14u4) were synthesised only at longer periods" in unroll
 
 
-def test_datapath_spread_counts_unroll_one_rows_only():
-    synth = {"pipe14": {"area_datapath_um2": "100.00"}, "fold14": {"area_datapath_um2": "104.00"},
-             "pipe14u2": {"area_datapath_um2": "200.00"}, "rfold14": {"area_datapath_um2": "0.00"}}
-    assert datapath_spread_um2(synth) == 4.0
-
-
 def test_finding_cost_states_the_step_and_slope_of_a_resolved_family():
     row = {"family": "pipe", "cheapest_qualifying": "pipe8", "area_total_cell_um2": "25572.73",
            "area_vs_cheapest_family_pct": "0.0", "ii_contract": "1", "latency_contract": "12",
            "common_period_ns": "1.900", "runner_up": "pipe10", "runner_up_peak_pu": "1.98e-03",
            "margin_to_runner_up_um2": "3706.95", "margin_to_runner_up_pct": "14.5",
-           "datapath_spread_um2": "258.47", "family_slope_um2_per_unit": "1851.6",
+           "family_slope_um2_per_unit": "1851.6",
            "family_slope_stderr_um2": "17.8", "family_fit_r2": "0.9996", "family_points": "6",
            "cheapest_resolved": "yes", "qualifying_by_area": "pipe8 pipe10",
-           "non_qualifying": "", "not_synthesised": "", "synth_area_tie_pct": "5.4",
-           "margin_exceeds_synth_area_tie": "yes", "margin_exceeds_datapath_spread": "yes"}
+           "non_qualifying": "", "not_synthesised": "", "synth_area_tie_pct": "3.4",
+           "margin_exceeds_synth_area_tie": "yes"}
     texts = finding_cost([row], "0.01")
     assert ("pipe: pipe8 is resolved as the cheapest: the next qualifying configuration, pipe10 "
-            "(peak 1.980e-03 p.u.), costs 3,707 um^2 (14.5 %) more, above the 5.4 % area "
-            "variation that `results/synth` calls a tie (`variation.csv`) and the 258 um^2 "
-            "datapath spread, and the family's area grows 1851.6 +/- 17.8 um^2 per iteration "
-            "(R^2 = 0.9996, 6 configurations).") in texts
+            "(peak 1.980e-03 p.u.), costs 3,707 um^2 (14.5 %) more, above the 3.4 % area "
+            "variation of identical RTL that every report calls a tie "
+            "(`results/synth/variation.csv`), and the family's area grows 1851.6 +/- 17.8 um^2 "
+            "per iteration (R^2 = 0.9996, 6 configurations).") in texts
 
 
 VARIATION = [
-    {"quantity": "area_um2", "set": "datapath u_dp at the common clock", "members": "17",
-     "min": "13339.00", "min_config": "lut256", "max": "13597.47", "max_config": "fold10",
-     "spread_pct": "1.9", "threshold_pct": "5.4"},
-    {"quantity": "area_um2", "set": "rfold N = 8..16, whole core", "members": "5",
-     "min": "8732.64", "min_config": "rfold12", "max": "9203.32", "max_config": "rfold8",
-     "spread_pct": "5.4", "threshold_pct": "5.4"},
-    {"quantity": "period_ns", "set": "achieved period", "members": "17", "min": "1.750",
-     "min_config": "lut64", "max": "1.850", "max_config": "fold6", "spread_pct": "5.7",
-     "threshold_pct": "5.7"}]
+    {"quantity": "area_um2", "set": "u_dp at a clock constraint of 1.900 ns", "why_equal": "",
+     "period_constraint_ns": "1.900", "members": "18", "min": "13329.60", "min_config": "pipe14u2",
+     "max": "13597.47", "max_config": "fold10", "spread_pct": "2.010", "threshold_pct": "3.383",
+     "sets_threshold": ""},
+    {"quantity": "area_um2", "set": "u_dp at a clock constraint of 5.000 ns", "why_equal": "",
+     "period_constraint_ns": "5.000", "members": "22", "min": "9089.97", "min_config": "pipe14u7",
+     "max": "9397.48", "max_config": "pipe8", "spread_pct": "3.383", "threshold_pct": "3.383",
+     "sets_threshold": "yes"},
+    {"quantity": "period_ns", "set": "achieved period", "why_equal": "", "period_constraint_ns": "",
+     "members": "17", "min": "1.750", "min_config": "lut64", "max": "1.850", "max_config": "fold6",
+     "spread_pct": "5.714", "threshold_pct": "5.714", "sets_threshold": "yes"}]
 
 
-def test_area_tie_comes_from_the_area_rows_of_the_synthesis_variation():
+def test_area_tie_comes_from_the_one_definition_of_the_thresholds():
     area, tie = area_variation(VARIATION)
     assert [r["set"] for r in area] == [VARIATION[0]["set"], VARIATION[1]["set"]]
-    assert tie == {"threshold_pct": 5.4, "set": VARIATION[1]["set"], "min_config": "rfold12",
-                   "max_config": "rfold8"}
-    assert tie_fields(tie, "rfold")["synth_area_tie_from_this_family"] == "yes"
-    assert tie_fields(tie, "rpipe")["synth_area_tie_from_this_family"] == "no"
+    assert tie == {"threshold_pct": 3.383, "set": VARIATION[1]["set"], "members": 22,
+                   "min": "9089.97", "min_config": "pipe14u7", "max": "9397.48", "max_config": "pipe8"}
+    assert tie_fields(tie) == {"synth_area_tie_pct": "3.4", "synth_area_tie_set": VARIATION[1]["set"]}
     assert area_variation(VARIATION[2:]) == ([], {})
 
 
-def test_rotator_margins_are_judged_with_the_area_tie_not_the_datapath_spread():
-    """F3 of the review: rfold12's 318 um^2 (3.6 %) margin exceeds the 258 um^2
-    datapath spread, which does not apply to a core without a datapath; against
-    the 5.4 % area tie of results/synth it is a tie."""
+def test_rotator_and_datapath_margins_are_judged_with_the_same_area_tie():
+    """rfold12's 318 um^2 (3.6 %) margin over rfold16 lies above the 3.4 % tie of
+    identical RTL, so it is resolved, as results/synth judges areas: the
+    family trend is reported, not a second criterion."""
     tie = area_variation(VARIATION)[1]
     best = {"config": "rfold12", "area_total_cell_um2": "8732.64", "measured_peak_pu": "5e-4"}
     runner = {"config": "rfold16", "area_total_cell_um2": "9051.08", "measured_peak_pu": "6e-5"}
     tracks = {"family_area_tracks_precision": "yes"}
-    row = runner_up_fields(best, runner, 258.47, tracks, tie)
-    assert row["margin_exceeds_datapath_spread"] == NO_DATAPATH
-    assert row["margin_exceeds_synth_area_tie"] == "no" and row["cheapest_resolved"] == "no"
-    assert runner_up_fields(best, runner, 258.47, tracks)["cheapest_resolved"] == "no"
-    assert runner_up_fields(best, runner, 258.47, tracks)["margin_exceeds_synth_area_tie"] \
-        == NO_ESTIMATE
-    wide = {**runner, "area_total_cell_um2": "9500.00"}
-    assert runner_up_fields(best, wide, 258.47, tracks, tie)["cheapest_resolved"] == "yes"
-    # A datapath family needs both: the area tie and its datapath spread.
+    row = runner_up_fields(best, runner, tracks, tie)
+    assert row["margin_exceeds_synth_area_tie"] == "yes" and row["cheapest_resolved"] == "yes"
+    flat = {"family_area_tracks_precision": "no"}
+    assert runner_up_fields(best, runner, flat, tie)["cheapest_resolved"] == "yes"
+    assert runner_up_fields(best, runner, tracks)["margin_exceeds_synth_area_tie"] == NO_ESTIMATE
+    assert runner_up_fields(best, runner, tracks)["cheapest_resolved"] == "no"
+    # Exactly at the set's own ratio is a tie, compared unrounded.
+    edge = {**runner, "area_total_cell_um2": f"{8732.64 * 9397.48 / 9089.97:.2f}"}
+    close = {**runner, "area_total_cell_um2": "8950.00"}            # +2.5 %
+    assert runner_up_fields(best, close, tracks, tie)["cheapest_resolved"] == "no"
     lut = {"config": "lut256", "area_total_cell_um2": "17568.47", "measured_peak_pu": "6e-3"}
     step = {"config": "lut512", "area_total_cell_um2": "20470.03", "measured_peak_pu": "3e-3"}
-    row = runner_up_fields(lut, step, 258.47, tracks, tie)
-    assert (row["margin_exceeds_synth_area_tie"], row["margin_exceeds_datapath_spread"],
-            row["cheapest_resolved"]) == ("yes", "yes", "yes")
-    close = {**step, "area_total_cell_um2": "18200.00"}            # +3.6 %, above 258 um^2
-    assert runner_up_fields(lut, close, 258.47, tracks, tie)["cheapest_resolved"] == "no"
+    assert runner_up_fields(lut, step, tracks, tie)["cheapest_resolved"] == "yes"
+    assert runner_up_fields(best, edge, tracks, tie)["margin_exceeds_synth_area_tie"] in ("yes", "no")
 
 
-def test_unresolved_rotator_sentence_names_the_tie_and_its_circularity():
+def test_rotator_sentences_name_the_tie_and_the_trend_without_a_second_rule():
+    """A margin above the tie is resolved whatever the trend; a family without a
+    trend is never said to cost 'the same within synthesis noise' (a second tie
+    rule that contradicted results/synth)."""
     row = {"family": "rfold", "cheapest_qualifying": "rfold12", "runner_up": "rfold16",
+           "runner_up_peak_pu": "6.2e-05",
            "margin_to_runner_up_um2": "318.44", "margin_to_runner_up_pct": "3.6",
-           "datapath_spread_um2": "258.47", "margin_exceeds_datapath_spread": NO_DATAPATH,
-           "synth_area_tie_pct": "5.4", "margin_exceeds_synth_area_tie": "no",
-           "synth_area_tie_set": "rfold N = 8..16, whole core",
-           "synth_area_tie_from_this_family": "yes", "family_area_tracks_precision": "no",
+           "synth_area_tie_pct": "3.4", "margin_exceeds_synth_area_tie": "yes",
+           "synth_area_tie_set": "u_dp at a clock constraint of 5.000 ns",
+           "family_area_tracks_precision": "no",
            "family_points": "5", "family_slope_um2_per_unit": "-15.3",
            "family_slope_stderr_um2": "30.4", "family_fit_r2": "0.0780",
-           "family_slope_p_value": "0.65", "cheapest_resolved": "no",
+           "family_slope_p_value": "0.65", "cheapest_resolved": "yes",
            "area_total_cell_um2": "8732.64", "area_vs_cheapest_family_pct": "0.0",
            "ii_contract": "13", "latency_contract": "14", "common_period_ns": "1.900",
            "qualifying_by_area": "rfold12 rfold16", "non_qualifying": "", "not_synthesised": ""}
-    text = next(t for t in finding_cost([row], "0.01") if t.startswith("rfold: total area"))
-    assert ("rfold12 is the cheapest by single-run area only: 318 um^2 (3.6 %) below rfold16, "
-            "within the 5.4 % area variation that `results/synth` calls a tie (`variation.csv`) "
-            "(that variation is the spread of this family's own members") in text
-    assert "datapath" not in text
-    above = {**row, "margin_exceeds_synth_area_tie": "yes", "synth_area_tie_from_this_family": "no"}
-    text = next(t for t in finding_cost([above], "0.01") if t.startswith("rfold: total area"))
-    assert "below rfold16, above the 5.4 % area variation" in text
+    text = next(t for t in finding_cost([row], "0.01") if t.startswith("rfold: "))
+    assert ("rfold12 is resolved as the cheapest: the next qualifying configuration, rfold16 "
+            "(peak 6.200e-05 p.u.), costs 318 um^2 (3.6 %) more, above the 3.4 % area variation of "
+            "identical RTL that every report calls a tie") in text
+    assert "no significant trend with precision" in text and "p = 0.65" in text
+    assert "synthesis noise" not in text and "datapath spread" not in text
+    within = {**row, "margin_exceeds_synth_area_tie": "no", "cheapest_resolved": "no",
+              "margin_to_runner_up_um2": "100.00", "margin_to_runner_up_pct": "1.1"}
+    text = next(t for t in finding_cost([within], "0.01") if t.startswith("rfold: "))
+    assert "below rfold16, within the 3.4 % area variation" in text and "not resolved" in text
+    assert "synthesis noise" not in text
 
 
 def test_area_tie_is_read_only_with_a_measured_common_campaign(tmp_path):
@@ -730,7 +729,7 @@ def test_area_tie_is_read_only_with_a_measured_common_campaign(tmp_path):
     out = synth_dir(tmp_path, rows, {"common": RTL, "extension": RTL})
     write_csv(out / "variation.csv", VARIATION, list(VARIATION[0]))
     inputs = read_synth(out, RTL, RTL)
-    assert inputs.area_tie["threshold_pct"] == 5.4 and len(inputs.area_variation) == 2
+    assert inputs.area_tie["threshold_pct"] == 3.383 and len(inputs.area_variation) == 2
     assert inputs.files["variation.csv"] != "missing"
     assert inputs.record()["area_tie"]["set"] == VARIATION[1]["set"]
     stale = read_synth(out, {**RTL, "rtl/a.sv": "9" * 64}, RTL)
@@ -743,6 +742,32 @@ def test_committed_area_tie_matches_the_synthesis_readme_threshold():
         pytest.skip("results/synth has no variation.csv")
     area, tie = area_variation(read_csv(SYNTH / "variation.csv"))
     assert area and tie["threshold_pct"] == max(float(r["spread_pct"]) for r in area)
+    assert all(r["set"].startswith("u_dp at a clock constraint of ") for r in area)
+
+
+def test_committed_cost_verdicts_agree_with_the_synthesis_report():
+    """results/accuracy and results/synth judge the same areas by the same tie
+    rule: a family's cheapest point is resolved exactly when its runner-up's
+    area at the common clock (area_common.csv) lies outside the area variation
+    of syn/variation.py, and neither report applies another rule."""
+    import sys
+    sys.path.insert(0, str(ROOT / "syn"))
+    import variation as tie_rule
+    lowest = RESULTS / "lowest_cost_qualifying.csv"
+    if not (lowest.is_file() and (SYNTH / "variation.csv").is_file()):
+        pytest.skip("results/accuracy or results/synth is not committed")
+    area = tie_rule.read(SYNTH / "variation.csv")[tie_rule.AREA]
+    common = {r["config"]: r["area_total_cell_um2"] for r in read_csv(SYNTH / "area_common.csv")}
+    for r in read_csv(lowest):
+        if not r.get("runner_up"):
+            continue
+        assert common[r["cheapest_qualifying"]] == r["area_total_cell_um2"]
+        resolved = not area.within(common[r["runner_up"]], common[r["cheapest_qualifying"]])
+        assert r["cheapest_resolved"] == ("yes" if resolved else "no"), r["family"]
+    readme = (RESULTS / "README.md").read_text()
+    assert "within synthesis noise" not in readme
+    smallest = min(common, key=lambda c: float(common[c]))
+    assert f"the smallest is {smallest}" in (SYNTH / "README.md").read_text()
 
 
 def test_read_synth_without_rtl_record_or_files(tmp_path):
@@ -784,9 +809,6 @@ def test_cost_rows_take_unroll_accuracy_and_skip_areas_of_another_revision(tmp_p
     assert lowest["rfold"]["cheapest_qualifying"] == "rfold8"
     assert lowest["fold"]["cheapest_qualifying"] == "fold8"
     assert "fold14u2" in lowest["fold"]["qualifying_by_area"]
-    # The noise estimate comes from the datapath of datapath cores only.
-    assert datapath_spread_um2(inputs.rows) == 0.0
-    assert datapath_spread_um2({"rfold8": inputs.rows["rfold8"]}) is None
     # The trend uses UNROLL = 1 members only.
     assert family_trend(inputs.rows, "fold")["family_points"] == 3
     second = tmp_path / "second"

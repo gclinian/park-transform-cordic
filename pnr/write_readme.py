@@ -25,6 +25,8 @@ RESULTS_DIR = REPO_ROOT / "results" / "pnr"
 sys.path.insert(0, str(REPO_ROOT / "pnr"))
 
 import parse_pnr  # noqa: E402  (flow script versions, results/synth provenance)
+from gls_pnr import PROBE_OFF  # noqa: E402  (the plusarg every post-route run passes)
+
 BLOCK_NAMES = {"datapath": "multiplier datapath u_dp", "trig": "trig engine u_trig", "rom_a": "ROM copy u_rom_a",
                "rom_b": "ROM copy u_rom_b", "rotator": "rotator u_rot", "top": "top level", "port": "ports"}
 GROUP_NAMES = {"reg2reg": "register to register", "in2reg": "input to register", "reg2out": "register to output"}
@@ -190,15 +192,16 @@ def clock_order_text(rows: list[dict], variation: dict | None) -> str:
     text += (f" Each post-synthesis period is known to within {'/'.join(map(str, syn_steps))} ps (its bracket in "
              f"results/synth), each post-route period to within {'/'.join(map(str, post_steps))} ps.")
     if variation:
-        periods = [float(r[before]) for r in rows]
-        spread = round(100 * (max(periods) - min(periods)) / min(periods), 1)
-        text += (f" The post-synthesis clocks span {spread:.1f} % ({min(periods):.3f} to {max(periods):.3f} ns), "
-                 + ("no more than" if spread <= float(variation["threshold_pct"]) else "more than")
-                 + f" the {variation['threshold_pct']} % that the synthesis track measures between achieved periods "
-                   f"of runs that should be equal and uses as its tie threshold ({variation['_file']}: "
-                   f"{variation['set']})"
+        periods = [r[before] for r in rows]
+        lo, hi = min(periods, key=float), max(periods, key=float)
+        spread = 100 * (float(hi) - float(lo)) / float(lo)
+        within = variation["threshold"].within(hi, lo)
+        text += (f" The post-synthesis clocks span {spread:.1f} % ({float(lo):.3f} to {float(hi):.3f} ns), "
+                 + ("no more than" if within else "more than")
+                 + f" the {variation['threshold_pct']} % that synthesis alone moves the achieved period of "
+                   f"identical RTL, the project's tie threshold ({variation['_file']}: {variation['set']})"
                  + (", so the post-synthesis order is not resolved beyond that variation either."
-                    if spread <= float(variation["threshold_pct"]) else "."))
+                    if within else "."))
     return text
 
 
@@ -1461,14 +1464,16 @@ def main() -> None:
         w("`gls.csv`, `pnr/gls_pnr.py`. Kind of simulation: " + "; ".join(kinds) + ". The project's harness "
           "(`tb/tb_park_core.sv`, `sim/rtlsim.py`, `sim/scoreboard.py`, the integer oracle `model/parkfx`, which "
           "dispatches on the configuration, so the rotators meet their own oracle) runs unchanged; the changes "
-          "live in `build/` only: a copy of the testbench with its fixed 10 ns clock replaced by the run's period "
-          "and the clock starting high (so the first rising edge comes a full period after time 0) and with the "
-          "in_ready probe off (its fixed 1 ns window, opened at each falling edge, reaches past the next rising "
-          "edge below a 2 ns period, so the core would sample an inverted `in_valid` there; the rule it checks, "
+          "live in `build/` only: a copy of the testbench whose only change is its clock (the fixed 10 ns clock "
+          "replaced by the run's period, starting high so the first rising edge comes a full period after time "
+          "0), and a wrapper that delays every input but the clock by the SDC input delay (0.2 x period, an "
+          f"inertial delay) and annotates the routed netlist with IC Compiler's SDF, whose triplets hold the "
+          "fast-corner (min) and slow-corner (max) delays and timing-check limits. Every run passes "
+          f"`{PROBE_OFF}` through the harness's run_args, which switches the testbench's in_ready probe off "
+          "(docs/DESIGN.md 5): its pulse on `in_valid`, a fifth of the clock's high phase (0.1 x period), is "
+          "shorter than the wrapper's input delay, which would filter it anyway. The rule the probe checks, "
           "that `in_ready` does not follow `in_valid` combinationally, is therefore not checked on the routed "
-          "netlists), and a wrapper that delays the data inputs by the SDC input delay (0.2 x period) and "
-          "annotates the routed netlist with IC Compiler's SDF, whose triplets hold the fast-corner (min) and "
-          "slow-corner (max) delays and timing-check limits. No register is initialised: every simulation starts "
+          "netlists; DESIGN.md 5 says where it is. No register is initialised: every simulation starts "
           "with all flip-flops unknown and leaves X through the testbench's reset only. VCS replaced the SDF's "
           "negative hold limits by 0 (`sdf_negative_hold_clamped`; no `+neg_tchk` in the harness's compile "
           "command), which makes the hold checks stricter. In the protocol scenario the testbench resets the core "
@@ -1611,7 +1616,7 @@ def main() -> None:
          "implementation margin 1 ps off (`perturb_*`), against campaign `ladder`: the tool noise"],
         ["`run_times.csv`", "wall-clock seconds per stage and per IC Compiler step of every run"],
         ["`probes.csv`, `probes_log.txt`", "tool-choice, power-plan, timing-closure and margin probes"],
-        ["`gls.csv`, `gls_log.txt`", "post-route gate-level simulation"],
+        ["`gls.csv`, `gls_log.txt`, `gls_record.json`", "post-route gate-level simulation; the testbench it simulated (SHA-256)"],
         ["`flow_record.txt`", "tool versions, settings, exact commands, campaign wall times"],
         ["`raw/<campaign>/<run>/`", "scrubbed raw reports (DC, IC Compiler, PrimeTime, PrimePower), IC Compiler's "
          "cell table, runner record, power window record; long IC Compiler reports cut to their summary"],

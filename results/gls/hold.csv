@@ -33,22 +33,22 @@ rfold14,"output register (u, v)",result_logic_pj,"energy per transform: logic in
 rfold14,"output register (u, v)",total_pj,total energy per transform,pJ,estimate,75.72,74.01,-1.71,-2.3,power.csv,,
 rfold14,"output register (u, v)",dynamic_pj,dynamic energy per transform,pJ,estimate,63.01,61.44,-1.57,-2.5,power.csv,,
 rfold14,"output register (u, v)",leakage_pj,leakage energy per transform,pJ,estimate,12.71,12.57,-0.14,-1.1,power.csv,,
-rfold14,"output register (u, v)",duty_uw,average power at the robot duty (2 transforms per 100 us),uW,estimate,850.5,850.6,0.1,0.0,power.csv,,
-rfold14,"output register (u, v)",duty_leakage_uw,leakage power at the robot duty,uW,estimate,443.9,439.7,-4.2,-0.9,power.csv,,
+rfold14,"output register (u, v)",duty_uw,average power at the robot duty (2 transforms per 100 us),uW,estimate,850.3,850.5,0.2,0.0,power.csv,,
+rfold14,"output register (u, v)",duty_leakage_uw,leakage power at the robot duty,uW,estimate,443.6,439.7,-3.9,-0.9,power.csv,,
 rfold14,"output register (u, v)",duty_dynamic_uw,"dynamic power at the robot duty, clock net included",uW,estimate,406.7,410.9,4.2,1.0,power.csv,,
 rfold14,"output register (u, v)",area_um2,cell area at the common clock,um^2,synthesis,9026.69,9057.44,30.75,0.3,netlist_check.csv,,
 rfold14,"output register (u, v)",cells,cells,count,synthesis,3419,3455,36,1.1,netlist_check.csv,,
 rfold14,"output register (u, v)",ff,flip-flops,count,synthesis,113,113,0,0.0,netlist_check.csv,,
 rfold14,"output register (u, v)",area_hold_um2,"cell area of the logic in front of the register (post-rotation; with the hold, its multiplexers)",um^2,synthesis,453.90,548.19,94.29,20.8,energy_parts.csv,1.04,result_logic
 rfold14,"output register (u, v)",area_elsewhere_um2,"the same, rest of the core (same RTL and activity in both settings)",um^2,synthesis,8572.79,8509.25,-63.54,-0.7,"energy_parts.csv, power.csv",-0.70,every other part
-rfold14,"output register (u, v)",duty_leakage_hold_uw,leakage power of that logic at the robot duty,uW,estimate,17.03,20.45,3.42,20.1,energy_parts.csv,0.77,result_logic
-rfold14,"output register (u, v)",duty_leakage_elsewhere_uw,"the same, rest of the core (same RTL and activity in both settings)",uW,estimate,426.87,419.25,-7.62,-1.8,"energy_parts.csv, power.csv",-1.72,every other part
+rfold14,"output register (u, v)",duty_leakage_hold_uw,leakage power of that logic at the robot duty,uW,estimate,16.85,20.19,3.34,19.8,energy_parts.csv,0.75,result_logic
+rfold14,"output register (u, v)",duty_leakage_elsewhere_uw,"the same, rest of the core (same RTL and activity in both settings)",uW,estimate,426.75,419.51,-7.24,-1.7,"energy_parts.csv, power.csv",-1.63,every other part
 rfold14,"output register (u, v)",dynamic_hold_pj,"data-dependent dynamic energy per transform (stream minus duty level) of the register, its logic",pJ,estimate,2.09,1.26,-0.84,-39.9,energy_parts.csv,-1.33,result_register + result_logic
 rfold14,"output register (u, v)",dynamic_elsewhere_pj,"the same, rest of the core (same RTL and activity in both settings)",pJ,estimate,60.92,60.18,-0.73,-1.2,"energy_parts.csv, power.csv",-1.16,"every other part, the clock net, the idle dynamic power of the parts above"
 rfold14,"output register (u, v)",total_hold_pj,"energy per transform the hold changes: data-dependent dynamic energy of the register, its logic, leakage and idle dynamic power of the logic in front of the register",pJ,estimate,2.58,1.84,-0.74,-28.6,energy_parts.csv,-0.97,data-dependent: result_register + result_logic; leakage and idle: result_logic
 rfold14,"output register (u, v)",total_elsewhere_pj,"the same, rest of the core (same RTL and activity in both settings)",pJ,estimate,73.14,72.17,-0.97,-1.3,"energy_parts.csv, power.csv",-1.28,"every other part, the clock net, the idle dynamic power of the parts above"
-rfold14,"output register (u, v)",duty_hold_uw,"robot-duty power the hold changes: leakage and idle dynamic power of the logic in front of the register, plus the duty rate times the data-dependent energy of the register, its logic",uW,estimate,17.07,20.47,3.40,19.9,energy_parts.csv,0.40,leakage and idle: result_logic; data-dependent: result_register + result_logic
-rfold14,"output register (u, v)",duty_elsewhere_uw,"the same, rest of the core (same RTL and activity in both settings)",uW,estimate,833.43,830.13,-3.30,-0.4,"energy_parts.csv, power.csv",-0.39,"every other part, the clock net, the idle dynamic power of the parts above"
+rfold14,"output register (u, v)",duty_hold_uw,"robot-duty power the hold changes: leakage and idle dynamic power of the logic in front of the register, plus the duty rate times the data-dependent energy of the register, its logic",uW,estimate,16.89,20.21,3.32,19.7,energy_parts.csv,0.39,leakage and idle: result_logic; data-dependent: result_register + result_logic
+rfold14,"output register (u, v)",duty_elsewhere_uw,"the same, rest of the core (same RTL and activity in both settings)",uW,estimate,833.41,830.29,-3.12,-0.4,"energy_parts.csv, power.csv",-0.37,"every other part, the clock net, the idle dynamic power of the parts above"
 rfold14,"output register (u, v)",area_elsewhere_largest_part_um2,"the same, the one part of the rest of the core that differs most",um^2,synthesis,4581.20,4500.38,-80.82,-1.8,energy_parts.csv,-0.90,input_logic
 rfold14,"output register (u, v)",total_elsewhere_largest_part_pj,"the same, the one part of the rest of the core that differs most",pJ,estimate,41.511,41.076,-0.435,-1.0,energy_parts.csv,-0.57,rotation_logic
-rfold14,"output register (u, v)",duty_elsewhere_largest_part_uw,"the same, the one part of the rest of the core that differs most",uW,estimate,232.23,225.53,-6.70,-2.9,energy_parts.csv,-0.79,input_logic
+rfold14,"output register (u, v)",duty_elsewhere_largest_part_uw,"the same, the one part of the rest of the core that differs most",uW,estimate,232.30,225.81,-6.49,-2.8,energy_parts.csv,-0.76,input_logic

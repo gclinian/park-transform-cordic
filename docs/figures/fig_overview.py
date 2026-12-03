@@ -236,7 +236,11 @@ def measured_lines(cfg: Config, m: Measured) -> list[str]:
     if untimed is not None:
         out.append(f"   data-input paths untimed: clock {float(untimed.value):.3f} ns")
     if route is not None:
-        out.append(f"clock {float(route.value):.3f} ns post-route")
+        span = m.get(cfg.name, "postroute_period_range_ns")
+        lo, _, hi = span.value.partition("..") if span is not None else ("", "", "")
+        noise = (f" ({float(lo):.1f}–{float(hi):.1f} within tool noise)"
+                 if span is not None and float(lo) != float(hi) else "")
+        out.append(f"clock {float(route.value):.3f} ns post-route{noise}")
     tput = m.get(cfg.name, "throughput_mtps")
     if tput is not None:
         out.append(f"{tput.value} M transforms/s = 1 / ({float(syn.value):.3f} ns × II {cfg.ii})")
@@ -262,10 +266,10 @@ def clock_line(m: Measured) -> str | None:
     span = (f"{var['min_config']} {var['min']:.3f} to {var['max_config']} {var['max']:.3f} ns, "
             "results/synth/variation.csv")
     if verdict.value == "within":
-        return line + (f"  {runs.capitalize()} that should be equal span as much ({span}): at "
-                       "this ladder's resolution the clock does not separate the five; their "
-                       "throughput differs by the II.")
-    return line + f"  That is more than {runs} that should be equal span ({span})."
+        return line + (f"  {runs.capitalize()} limited by the identical multiplier stage span as much "
+                       f"({span}): at this ladder's resolution the clock does not separate the "
+                       "five; their throughput differs by the II.")
+    return line + f"  That is more than {runs} limited by the identical multiplier stage span ({span})."
 
 
 def notes(m: Measured | None) -> list[str]:

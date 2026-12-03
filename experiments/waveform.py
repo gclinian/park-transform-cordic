@@ -109,6 +109,7 @@ def measure(cfg: Config, cmds: list[tuple], sim: str, check_sim: str) -> tuple[d
         "sim": sim, "simulator": rtlsim.simulator_version(sim),
         "compile_command": rec.compile_command(cfg, sim),
         "run_command": rec.run_command_template(sim, vcd=True),
+        "sources_sha256": rec.sources_sha256(),
         "vcd": f"build/cycle/{cfg.name}_{sim}.vcd (not committed)",
         "commands": [rtlsim.format_command(c) for c in cmds],
         "events": [str(e) for e in events],

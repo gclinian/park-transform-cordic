@@ -105,6 +105,7 @@ from experiments import cycle_style as st
 from experiments.cycle_markdown import spread, table, thousands
 from parkfx import Config
 import rtlsim
+from syn import variation as tie_rule
 
 OUT_DIR = rec.ROOT / "results" / "cycle"
 CSV_PATH = OUT_DIR / "workload.csv"
@@ -376,17 +377,15 @@ def load_common() -> CommonPeriod:
 
 
 def load_period_variation() -> PeriodVariation | None:
-    """The synthesis period variation, exact from the ``min`` and ``max`` of
-    every ``period_ns`` set of ``variation.csv`` (None without the file)."""
-    if not VARIATION_PATH.is_file():
+    """The project's period tie threshold (syn/variation.py, the one
+    definition), exact from the ``min`` and ``max`` of the ``period_ns`` set of
+    ``variation.csv`` that sets it (None without the file or the set)."""
+    threshold = tie_rule.read(VARIATION_PATH).get(tie_rule.PERIOD)
+    if threshold is None:
         return None
-    spreads = [(100 * (Fraction(r["max"]) - Fraction(r["min"])) / Fraction(r["min"]), r)
-               for r in rec.read_csv(VARIATION_PATH) if r["quantity"] == "period_ns"]
-    if not spreads:
-        return None
-    pct = max(p for p, _ in spreads)
-    rows = tuple(r for p, r in spreads if p == pct)
-    return PeriodVariation(pct, tuple(r["set"] for r in rows), rows)
+    rows = tuple(r for r in rec.read_csv(VARIATION_PATH)
+                 if r["quantity"] == tie_rule.PERIOD and r.get("sets_threshold") == "yes")
+    return PeriodVariation(100 * (threshold.ratio - 1), (threshold.set,), rows)
 
 
 def clock_limiter(row: dict[str, str]) -> str:

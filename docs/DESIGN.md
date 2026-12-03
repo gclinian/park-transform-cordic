@@ -20,7 +20,11 @@ fix this file in the same commit as the code.
 `source env.sh` puts the tools and `.venv` on `PATH` and sets
 `PYTHONPATH=model:sim:.`. Scripts must take tool locations from the environment
 (`VCS_HOME`, `SYN_HOME`, `SAED32_ROOT`, ...), never from hard-coded site paths,
-and must never write license-server names into committed files.
+and must never write license-server names into committed files. `env.sh`
+itself takes the site's tool tree from `CAD_ROOT`, set in the environment or
+in `env.local.sh` next to it (git-ignored, one line per checkout); no
+committed file names the site, which `tests/test_repository.py` checks
+against this machine's host, user, home, checkout and tool roots.
 
 ## 2. Mathematics
 
@@ -185,12 +189,20 @@ iteration counter `cnt`, `busy`, `done`, and one held copy of `q, mode, x_in, y_
 The coefficient register and its aligned `mode, x, y` copies load only at
 `E+N+1`, the edge at which `done` is high, and hold the result until the next
 one (`HOLD_COEF = 1`, the default of `park_core`). Loaded on every edge
-instead, they would hand each intermediate rotation state to the four
-multipliers of `park_datapath`: gate-level power analysis of that earlier RTL
-measured 170.9 coefficient-input toggles and 110 pJ of datapath energy per
-fold14 transform, against 17.9 and 12 pJ for pipe14 (`results/gls/`).
-`HOLD_COEF = 0` keeps the every-edge loading, with only `valid` gated, so the
-saving can be measured with the same source. The setting changes no output
+instead, they hand each intermediate rotation state to the four multipliers
+of `park_datapath`: the gate-level analysis of fold14 at 1.9 ns, full rate,
+measures 170.90 coefficient-input toggles per transform at `HOLD_COEF = 0`
+against 17.94 with the hold, and estimates the datapath energy at 102.14
+against 42.58 pJ per transform (Design Compiler's power analysis of the
+simulated activity; `results/gls/hold.csv`, `block_energy.csv`; pipe14's
+datapath takes 11.75 pJ, at an initiation interval of 1 instead of 15).
+`HOLD_COEF = 0` keeps the every-edge loading, with only `valid` gated, so
+both settings are measured and estimated with the same source and analysis.
+The hold is the default for that energy at full rate, not for the robot
+loop: at its duty (two transforms per 100 us tick) the parts the hold
+changes draw 21.3 uW more (estimate, the leakage of its multiplexers), and
+the hold lowers the average power only above about 370,000 transforms per
+second (`results/gls/hold_rate.csv`). The setting changes no output
 value and no cycle: `out_valid` marks the same edges, and the registers hold
 the same values there. `tests/test_hold.py` checks both halves: in a
 waveform, the register changes only on edges at which `out_valid` rises
@@ -318,11 +330,31 @@ The testbench drives DUT inputs with nonblocking assignments on `posedge clk` an
 samples DUT outputs in the same `posedge clk` process region, i.e. it sees
 exactly what the DUT flops see. `cycle` counts rising edges from 0.
 
-In the middle of every low clock phase after edge 0 the testbench inverts the
-`in_valid` the DUT sees for 1 ns and reports an `E` event (once per run) if
-`in_ready` moves meanwhile, which enforces the rule of section 4.1 on RTL and
-gate-level runs alike. No flop is clocked during the probe. It is switched off
-while a VCD is dumped, so the waveform shows `in_valid` exactly as driven.
+From every falling clock edge after edge 0 the testbench inverts the
+`in_valid` the DUT sees for a fifth of the high phase that just ended and
+reports an `E` event (once per run) if `in_ready` moves meanwhile, which
+enforces the rule of section 4.1 on RTL and gate-level runs alike. The window
+follows the clock: 1 ns of the testbench's own 10 ns clock, and under a clock
+forced from outside (`syn/gls/gls_clock.sv`) it ends at 60 % of the period, so
+no flop is clocked during the probe at any period. It is switched off while a
+VCD is dumped, so the waveform shows `in_valid` exactly as driven, and by
+`+probe=0`. Where it runs: every RTL run, and every gate-level run at the
+testbench's own clock: the regression's (`tests/test_gls.py`, every netlist
+it simulates) and `syn/gls/functional.py`'s (the seven netlists of the
+gate-level track), without SDF (the cell models' built-in delays). Where
+`+probe=0` switches it off: every timing-annotated run. Restoring `in_valid`
+at 60 % of the period leaves `in_valid`'s paths 40 % of it, where the
+synthesis constraint grants an input 80 %: `syn/gls/timing.py` repeats each
+common-clock run with the probe on, and rfold14's then fails with setup
+violations that the run without it does not have
+(`results/gls/probe_check.csv`); in the switching-activity runs of
+`syn/gls/power.py` its pulses would also be counted as activity. The
+post-route runs of `pnr/gls_pnr.py` and `pnr/power_pnr.py` also delay every
+input by the sign-off input delay (0.2 x period), an inertial delay that
+filters a pulse shorter than itself. The rule is therefore checked by
+simulation on every synthesised netlist (without SDF), not on the
+timing-annotated or the routed ones; statically, no synthesis run has any
+input-to-output path (`results/synth`, path class in2out).
 
 Commands:
 
@@ -383,7 +415,7 @@ blocks until the other side is there.
 
 | Module | Contents |
 |---|---|
-| `rtlsim.py` | `build(cfg, sim="vcs", gls_netlist=None, force=False, extra_defines=None)` (`extra_defines`: testbench macros no configuration name carries, e.g. `{"HOLD_COEF": 0}`, built in a directory of their own), `run_batch(cfg, commands, sim, vcd, ...) -> events`, `run_stream(cfg, mode, theta, x, y, gap=0, sim) -> Stream(accept_cycle, output_cycle, u, v)` (NumPy fast path), both also taking `extra_defines`, `class RtlSession` (persistent process over named pipes: `transact(mode, theta, x, y) -> TransactionResult(u, v, accept_cycle, output_cycle, seq)`, `reset(n)`, `idle(n)`, `close()`, `events`), `simulator_version(sim)`. A stream and a session both end with `cfg.latency + 4` idle edges in which an output is an error (a duplicate or spurious `out_valid` after the last result). Every run directory keeps the simulator's console output in `stdout.log`; a compile, run or session start whose license checkout fails is retried a few times after a pause. |
+| `rtlsim.py` | `build(cfg, sim="vcs", gls_netlist=None, force=False, extra_defines=None, compile_args=None)` (`extra_defines`: testbench macros no configuration name carries, e.g. `{"HOLD_COEF": 0}`, built in a directory of their own; `compile_args`: extra arguments of the VCS compile or Xcelium elaboration, also in a directory of their own), `run_batch(cfg, commands, sim, vcd, ...) -> events`, `run_stream(cfg, mode, theta, x, y, gap=0, sim) -> Stream(accept_cycle, output_cycle, u, v)` (NumPy fast path), both also taking `extra_defines`, `compile_args` and `run_args` (extra arguments of every run, e.g. the testbench's `+probe=0`), `INITIAL_ZERO` (the `compile_args` and `run_args` per simulator that start every register bit at 0 instead of X, section 8), `class RtlSession` (persistent process over named pipes, also taking `compile_args` and `run_args`: `transact(mode, theta, x, y) -> TransactionResult(u, v, accept_cycle, output_cycle, seq)`, `reset(n)`, `idle(n)`, `close()`, `events`), `simulator_version(sim)`. A stream and a session both end with `cfg.latency + 4` idle edges in which an output is an error (a duplicate or spurious `out_valid` after the last result). Every run directory keeps the simulator's console output in `stdout.log`; a compile, run or session start whose license checkout fails is retried a few times after a pause. |
 | `scoreboard.py` | `check_events(cfg, events, first_seq=0)` replays an event log (or a stretch of one that starts after a drain) against the integer oracle in accepted order: mismatches, losses (including a transaction whose output edge passed before a reset edge; one still in flight at the reset is flushed), duplicates, stale post-reset results (an output within `cfg.latency` edges after a reset edge), per-transaction latency, accept intervals; `check_stream(cfg, mode, theta, x, y, stream)` checks a `run_stream` result. Both return a `Report` with `.ok` and `.assert_ok()` |
 
 Build products go to `build/<sim>/<config>/` (git-ignored).
@@ -418,20 +450,106 @@ rtl/            park_pkg.sv park_core.sv park_datapath.sv trig_lut.sv sin_rom.sv
                 cordic_common.sv trig_cordic_folded.sv trig_cordic_pipe.sv
                 rot_common.sv park_rot_folded.sv park_rot_pipe.sv gen/park_const_pkg.sv
 rtl/files.f     compile order
-scripts/        gen_constants.py, portable_log.py
+scripts/        gen_constants.py, portable_log.py, reproducibility.py (+ reproducibility_notes.csv)
 model/parkfx/   numeric models          sim/   simulator harness
 tb/             tb_park_core.sv         tests/ pytest regressions (fixtures/: stand-in netlists)
 experiments/    accuracy, cycle behaviour, waveform, workload scripts
-syn/            Design Compiler scripts and report parsers; syn/gls/ gate-level simulation and power
+syn/            Design Compiler scripts, report parsers, variation.py (the tie thresholds);
+                syn/gls/ gate-level simulation and power
 pnr/            IC Compiler, PrimeTime and PrimePower scripts, report parsers, layout figures
-robot/          plant, controllers, RTL-in-the-loop run, renderer
+robot/          plant, controllers, RTL-in-the-loop run (run_demo.py), report step (report.py),
+                renderer
 params/         manifest.json, constants.json, robot.json
 docs/           DESIGN.md, related work and references; figures/ architecture and timing diagrams
 results/        tests/ accuracy/ cycle/ synth/ gls/ pnr/ robot/   committed measurements (CSV, logs, figures)
+                REPRODUCIBILITY.md and reproducibility*.csv/json: the last `make all` against its start
 ```
 
 Every number in the report comes from a file under `results/`. Measured values,
 estimates and targets are kept in separate columns or files and labelled.
+
+**Making the results.** Each track has a measurement step, which runs a tool
+and writes `build/`, and a report step, which turns `build/` and the results
+of other tracks into its directory under `results/` without running a tool:
+`make synth` / `synth-report`, `make gls` (its last three scripts, `compare.py`,
+`plot.py`, `report.py`), `make pnr` / `pnr-report`, `make accuracy` /
+`accuracy-report`, `make cycle` / `cycle-report`, `make demo` / `demo-report`
+(`robot/run_demo.py` writes the traces and `simulation_record.json` with the
+SHA-256 of the RTL, testbench and model it simulated; `robot/report.py` the
+tables, figures and `metrics.json`, whose `provenance` repeats those hashes,
+and checks the achieved period and area it computes from
+`results/synth/synth_summary.csv` against `achieved_clock*.csv` and
+`area_common.csv`; `params/robot.json` lists the five cores a bare run
+simulates, the cores of `make demo`, and `make demo-model` runs the loop on
+the integer model into `build/robot-model`, never `results/robot`) and `make
+figures`. A report step records the SHA-256 of every file of
+another track it read, and a stale-input test fails when one of them changed
+since. Every step that simulates records the SHA-256 of the testbench it ran
+(with `syn/gls/gls_clock.sv` for the SDF-annotated runs) and, where it is
+not recorded elsewhere, of the RTL; `tests/test_provenance.py` fails while
+one of them differs from the tree, and when a record that names the
+testbench carries no hash. Records quote simulator build directories by
+names that do not depend on where the repository is checked out
+(`sim/rtlsim.py` `build_dir`). `make all` regenerates everything from an empty `build/` and `make
+check` runs every inexpensive check (generated constants, figures, the
+layout checks of `pnr/check_pnr.py`, the synthesis and stale-input tests and
+the rest of the model-only suite, `pytest -m "not rtl"`; no simulator or
+synthesis tool). The steps of `make all`, in dependency order:
+
+| Step | Writes | Reads from earlier steps |
+|---|---|---|
+| `gen-check` | nothing | the generated constants against their generator |
+| `netlists` | `build/syn/gls` (Design Compiler) | `results/synth` as committed: the netlists' periods |
+| `test` | `results/tests` (VCS) | `build/syn/gls` |
+| `test SIM=xrun` | `results/tests` (Xcelium) | `build/syn/gls` |
+| `synth` | `results/synth` | `results/tests/summary_vcs.csv`: the observed cycle counts |
+| `demo` | `results/robot` | `results/synth`: achieved clocks, areas, tie thresholds |
+| `gls` | `results/gls` | `results/synth`: periods, rows, thresholds; `results/robot`: the traces of the duty workloads |
+| `pnr` | `results/pnr` | `results/synth`: rows, achieved clocks, thresholds |
+| `accuracy` | `results/accuracy` | `results/synth`: areas and the area threshold |
+| `cycle` | `results/cycle` | `results/synth`: clocks and thresholds; `results/robot`: the closed-loop traces |
+| `figures` | `docs/figures` | `results/synth`, `results/pnr`, `results/tests` |
+| `check` | nothing | everything above |
+| `reproducibility` | `results/REPRODUCIBILITY.md` | the commit `make all` started from |
+
+The regression runs first: it reads only committed results, which its
+stale-input tests require to be consistent at the starting commit, and
+synthesis reads the cycle counts it observes. Every later step reads only
+steps before it. `make all` records each step's wall time in
+`build/all/steps.csv`; `scripts/reproducibility.py` then compares every file
+of `results/` and `docs/figures` with the starting commit, separates
+differences in dates, run times and the hashes of such files from all
+others, and writes `results/REPRODUCIBILITY.md` with the explanation of every
+other difference (`scripts/reproducibility_notes.csv`).
+
+**Tie thresholds.** A difference smaller than what synthesis alone does to
+identical RTL is reported as a tie, not as a finding, by every report of the
+project. The one definition is `syn/variation.py`; `syn/analyse_synth.py`
+writes its sets to `results/synth/variation.csv` and every other report
+reads the thresholds from there through that module (never from a rounded
+percentage):
+
+- *area*: the cell area of `u_dp` (`park_datapath`, the same RTL in every core
+  with the datapath) over the runs that meet timing at one clock constraint,
+  default builds, one run per configuration, from every synthesis campaign;
+  the threshold is the largest spread, (max - min) / min, over the
+  constraints;
+- *period*: the achieved periods of the UNROLL = 1 cores with the datapath
+  whose first failing path one ladder step below ends in the multiplier stage
+  of `u_dp`, the same RTL path in each; the threshold is their spread;
+- *area x time*: (1 + area) x (1 + period) - 1.
+
+Design Compiler is deterministic (identical reruns, `results/synth/
+rerun_check.csv`), so the spread measures how identical RTL moves with its
+surroundings and constraint. The area threshold resolves differences above
+it at any constraint, but it is measured on one block of about 9,000 to
+14,000 um^2, and whole cores, which are different hardware, may vary more or
+less. The period threshold resolves achieved periods more than two ladder
+steps apart near 1.8 ns; it is quantised by the ladder and measured on
+multiplier-limited paths only, so cores that the rotation chain or an input
+path limits borrow it. Sets of whole cores that differ in hardware (the
+folded cores over N, whose angle table, counter and, for the rotators, gain
+constant change with N) are not used.
 
 `make test` runs every test under `tests/` with VCS (`pytest --sim=vcs
 --record=...`); its VCS-vs-Xcelium cross-checks in `tests/test_harness.py`
@@ -465,15 +583,30 @@ leaves the committed evidence alone. The files, described in
   Python installation locations by `.`, `python`, `<venv>` and `<python>`.
 
 `tests/test_gls.py` runs the gate-level netlists that `make netlists` (also
-part of `make synth`) leaves in `build/syn/gls/<config>/park_core.v` (the
-default configurations, `rfold14`, `rpipe14` and `rfold14u4`, each at a
-period it meets), beside
-`rtl_sources.json` with the SHA-256 of the RTL they were synthesised from,
-through the same protocol, directed and random stimuli; its runs are
-recorded as `gls_*`, and its check `gate_level` says whether a netlist is of
-the current RTL. A configuration without a netlist is skipped, but where
-Design Compiler is on `PATH` a default configuration without one fails the
-regression, so that the record cannot lose their gate-level check unnoticed.
+part of `make synth`) leaves in `build/syn/gls/<config>/park_core.v`, each at
+a period it meets, beside `rtl_sources.json` with the SHA-256 of the RTL they
+were synthesised from and the register start of the simulation, through the
+same protocol, directed and random stimuli; its runs are recorded as
+`gls_*`, and its check `gate_level` says whether a netlist is of the current
+RTL and how its registers started. The netlists of the netlists campaign
+(the default configurations, `rfold14`, `rpipe14` and `rfold14u4`) start with
+every flip-flop unknown, as the silicon does: only the reset leads out of X.
+The netlist of the xinit campaign, `fold14u4` (`syn/run_synth.py`
+`XINIT_NETLISTS`), starts with every register bit of the netlist and of the
+cell models at 0 (`rtlsim.INITIAL_ZERO`: `+vcs+initreg+random` at compile and
+`+vcs+initreg+0` at run time on VCS, `-xminitialize 0 -delay_udp_xminitialize`
+at elaboration and at run time on Xcelium, whose cell-model flip-flops would
+otherwise see their notifier input change at the start and go to X): from an
+unknown start its outputs stay unknown, because Design Compiler maps part of
+its rotation registers' load path onto multiplexers whose select comes from
+those registers' own data, which have no reset (4.1), and the library's
+simulation primitive (`s_mux21x1`) gives X for an unknown select even with
+equal data inputs. `syn/check_xinit.py` records both behaviours
+(`results/synth/xinit_check.csv`): unknown outputs from an unknown start,
+the integer oracle's results from four defined starts. A configuration
+without a netlist is skipped, but where Design Compiler is on `PATH` a
+default configuration without one fails the regression, so that the record
+cannot lose their gate-level check unnoticed.
 
 `tests/test_hold.py` builds every folded configuration of the regression a
 second time with `+define+HOLD_COEF=0` (section 3.5). In a VCD of one short
@@ -486,16 +619,22 @@ directed, random, phase sweep, rotator ties, the harness's protocol
 scenario and random stream) must give an event log identical to the default
 build's (check `coefficient_hold`); not repeated are the harness's session,
 timeout, probe, unknown-value and waveform scenarios, which check the
-testbench and the harness, the waveform of `tests/test_rotator.py` and the
-RTL subset of the accuracy track. Its runs do not count in the summary.
+testbench and the harness, and the waveform of `tests/test_rotator.py`. Its
+runs do not count in the summary. The accuracy track runs fold14 and rfold14
+at `HOLD_COEF = 0` on its full stimulus as well and compares every output
+with the default build (`results/accuracy/schedule_equivalence.csv`).
 
 ## 9. Extensions beyond the brief
 
 The brief fixes three designs (sections 3.4, 3.5) that all feed the common
 multiplier datapath. Synthesis of those three shows that the datapath's four
-16 x 18 multipliers set both the clock period and most of the area
-(`results/synth/`). The two extensions below explore what that finding
-suggests. They are additions: with `UNROLL = 1` and `ARCH` 0..2 the core is
+16 x 18 multipliers set the clock period: one ladder step below the achieved
+clock, the multiplier stage fails first in every UNROLL = 1 core with the
+datapath (`results/synth/critical_paths.csv`). They are most of the area of
+lut256 and fold14 (55.9 % and 52.2 % at the common clock), but not of pipe14
+(27.0 %), whose fourteen rotation stages are larger
+(`results/synth/area_common.csv`). The two extensions below explore what the
+multipliers' share suggests. They are additions: with `UNROLL = 1` and `ARCH` 0..2 the core is
 the core of sections 3 and 4, bit for bit and cycle for cycle. Six files of
 that core differ from the core without the extensions: `cordic_common.sv`,
 `trig_cordic_pipe.sv`, `park_core.sv` and `files.f` in text,
@@ -623,7 +762,18 @@ otherwise it, and the pins `u`, `v`, follow every intermediate rotation state.
 `park_core` passes `HOLD_COEF` to it; `HOLD_COEF = 0` loads it on every edge,
 and `tests/test_hold.py` checks both settings as in section 3.5.
 Here no multiplier follows, so the saving is the switching of the 32 output
-flip-flops and of whatever the pins drive; it is not measured yet.
+flip-flops and of whatever the pins drive. The gate-level analysis of rfold14
+(`results/gls/hold.csv`) measures the output toggles falling from 144.45 to
+16.08 per transform, but on the parts the hold changes it estimates a saving
+of only 0.74 pJ per transform, at a cost of 94.29 um^2 of multiplexers (1.04 %
+of the core), whose leakage raises the average power at the robot's duty by
+3.32 uW (estimate); the hold pays only above a transform rate that
+`results/gls/hold_rate.csv` extrapolates. The whole-core differences between
+the two settings (-1.71 pJ, +30.75 um^2, +0.20 uW) do not measure the hold:
+the rest of the core, the same RTL with the same activity in both settings,
+differs by at least half as much (`results/gls/hold.csv`). The area
+difference is also within the area tie of section 8; that tie defines no
+threshold for energy or power.
 
 **Pipelined rotator**: stage `R0` registers `pre` (accept edge), stages
 `R1 .. RC` register the rotation cycles (the last one drops `z`), stage

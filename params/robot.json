@@ -84,7 +84,7 @@
   },
 
   "demo": {
-    "default_configs": ["lut256", "fold14", "pipe14"],
+    "default_configs": ["lut256", "fold14", "pipe14", "rfold14", "rpipe14"],
     "animation_config": "lut256",
     "animation_fps": 25,
     "animation_playback_speed": 0.5
@@ -103,9 +103,10 @@
       "config_column": "config",
       "frequency_column": "freq_constraint_mhz",
       "frequency_scale_hz": 1000000.0,
+      "period_column": "period_constraint_ns",
       "timing_met_column": "met",
       "timing_met_value": "yes",
-      "note": "The synthesis summary has one row per Design Compiler run (several clock periods per configuration, sweep and common-clock campaigns). The achieved clock of a configuration is the highest frequency among its rows whose timing_met_column equals timing_met_value, i.e. the smallest clock period that met timing; rows that violated timing are never used. Reported as not available when the file is missing or no row of the configuration met timing."
+      "note": "The synthesis summary has one row per Design Compiler run (several clock periods per configuration, sweep and common-clock campaigns). The achieved clock of a configuration is the highest frequency among its rows whose timing_met_column equals timing_met_value, i.e. the smallest clock period that met timing; rows that violated timing are never used. Times are computed from the same rows' period_column (the constraint as synthesised), because the frequency column is rounded to 0.1 MHz. Reported as not available when the file is missing or no row of the configuration met timing."
     }
   ]
 }

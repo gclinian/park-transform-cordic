@@ -14,6 +14,19 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "syn"))
 
 import analyse_synth  # noqa: E402
+
+
+def _load(name: str, path: Path):
+    """Import ``path`` as module ``name`` (once)."""
+    import importlib.util
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return sys.modules[name]
+
+
 import check_synth  # noqa: E402
 import parse_reports  # noqa: E402
 import run_synth  # noqa: E402
@@ -222,29 +235,77 @@ def test_the_multiplier_cone_is_restricted_to_the_datapath():
 # ---------------------------------------------------------------------------
 # Ties: synthesis variation and the per-micro-rotation delay
 # ---------------------------------------------------------------------------
-def test_variation_thresholds_and_ties():
-    area = ([{"config": f"lut{n}", "family": "lut", "arch": "lut", "precision": str(n),
-              "area_datapath_um2": str(a), "area_total_cell_um2": "1"} for n, a in ((64, 100.0), (128, 102.0))]
-            + [{"config": f"rfold{n}", "family": "rotator", "arch": "rfold", "precision": str(n),
-                "area_datapath_um2": "0", "area_total_cell_um2": str(a)} for n, a in ((8, 95.0), (10, 100.0))])
+def _summary_row(config, campaign, period, area_dp, met="yes", variant=""):
+    return {"config": config, "campaign": campaign, "period_constraint_ns": period, "met": met,
+            "variant": variant, "area_datapath_um2": area_dp}
+
+
+def test_variation_thresholds_come_from_identical_rtl_only():
+    """syn/variation.py: the area threshold is the widest u_dp spread over the
+    met default runs at one constraint; rotators (no datapath), failing runs,
+    ablation variants and reruns are left out; the period threshold is the
+    multiplier-limited set; both exact from min and max."""
+    summary = [_summary_row("lut64", "common", "1.900", "100.00"),
+               _summary_row("lut128", "common", "1.900", "102.00"),
+               _summary_row("lut128", "sweep", "1.900", "150.00"),           # a rerun: the common run is taken
+               _summary_row("fold14", "common", "1.900", "130.00", met="no"),  # fails: not a member
+               _summary_row("fold14-hold0", "hold", "1.900", "90.00", variant="hold0"),
+               _summary_row("rfold8", "common", "1.900", "0"),                 # no datapath
+               _summary_row("lut64", "sweep", "5.000", "100.00"),
+               _summary_row("pipe8", "sweep", "5.000", "103.50"),
+               _summary_row("pipe6", "sweep", "9.000", "50.00")]               # alone: no set
     perf = [{"config": c, "family": f, "unroll": u, "limiting_stage_at_first_fail": s, "achieved_period_ns": p,
-             "time_per_transform_ns": tt, "area_um2": a, "area_time_um2_ns": str(float(tt) * float(a)), "pareto": pa}
+             "time_per_transform_ns": tt, "area_um2": a, "area_time_um2_ns": str(round(float(tt) * float(a))),
+             "pareto": pa}
             for c, f, u, s, p, tt, a, pa in (
-                ("lut64", "lut", "", "mult", "1.750", "1.750", "100", "yes"),
-                ("lut128", "lut", "", "mult=lut_rom", "1.800", "1.800", "102", ""),
-                ("rfold8", "rotator", "1", "rot_rotation", "1.900", "17.100", "90", "yes"),
-                ("rfold10", "rotator", "1", "rot_rotation", "1.850", "20.350", "200", ""))]
-    rows, th = analyse_synth.variation(area, perf)
-    assert th["area_um2"] == pytest.approx(5.3) and th["period_ns"] == pytest.approx(2.9)
-    assert th["area_time"] == pytest.approx(5.3 + 2.9)
+                ("lut64", "lut", "", "mult", "1.750", "1.750", "100.00", "yes"),
+                ("lut128", "lut", "", "mult=lut_rom", "1.850", "1.850", "102.00", ""),
+                ("rfold8", "rotator", "1", "rot_rotation", "1.900", "17.100", "90.00", "yes"),
+                ("rfold10", "rotator", "1", "rot_rotation", "1.850", "20.350", "200.00", ""))]
+
+    class FakeInputs:
+        pass
+    inputs = FakeInputs()
+    inputs.summary = summary
+    rows, th = analyse_synth.variation(inputs, perf)
+    area = [r for r in rows if r["quantity"] == "area_um2"]
+    assert [(r["period_constraint_ns"], r["members"], r["min_config"], r["max_config"]) for r in area] == [
+        ("1.900", 2, "lut64", "lut128"), ("5.000", 2, "lut64", "pipe8")]
     assert [r["sets_threshold"] for r in rows] == ["", "yes", "yes"]
+    assert th["area_um2"].pct == pytest.approx(3.5) and th["area_um2"].min_config == "lut64"
+    # 1.850 / 1.750: the set's own maximum is within its threshold, unrounded.
+    assert th["period_ns"].within("1.850", "1.750") and rows[-1]["spread_pct"] == "5.714"
+    assert th["area_time"].pct == pytest.approx(100 * (1.035 * 1.85 / 1.75 - 1))
     analyse_synth.mark_ties(perf, th)
     by = {r["config"]: r for r in perf}
-    assert by["lut128"]["within_variation_of_fastest"] == "yes"       # 2.9 % slower: a tie
+    assert by["lut128"]["within_variation_of_fastest"] == "yes"       # 5.7 % slower: the set's edge, a tie
     assert by["rfold8"]["within_variation_of_fastest"] == ""
     assert by["lut64"]["pareto_not_separated_from"] == "lut128"
     assert by["rfold8"]["pareto_not_separated_from"] == ""
     assert by["lut64"]["within_variation_of_smallest"] == "" and by["rfold8"]["within_variation_of_smallest"] == "yes"
+
+
+def test_every_consumer_reads_the_thresholds_from_the_one_definition():
+    """The thresholds are defined once (syn/variation.py); every report that
+    calls a difference a tie takes them through it, none parses the rounded
+    percentages of variation.csv."""
+    readers = ["syn/analyse_synth.py", "syn/write_readme.py", "experiments/accuracy_synth.py",
+               "experiments/workload.py", "robot/synth_inputs.py", "syn/gls/compare.py", "pnr/parse_pnr.py",
+               "docs/figures/fig_measured.py"]
+    for name in readers:
+        text = (ROOT / name).read_text()
+        assert "variation" in text and ("import variation" in text or "from syn import variation" in text), name
+        assert 'float(r["threshold_pct"])' not in text and "float(row.get(\"threshold_pct\"" not in text, name
+
+
+def test_the_committed_variation_rows_are_identical_rtl():
+    rows = committed("variation.csv")
+    assert {r["quantity"] for r in rows} == {"area_um2", "period_ns"}
+    for r in rows:
+        if r["quantity"] == "area_um2":
+            assert r["set"].startswith("u_dp at a clock constraint of ") and r["period_constraint_ns"]
+    widest = [r for r in rows if r["sets_threshold"] == "yes"]
+    assert sorted(r["quantity"] for r in widest) == ["area_um2", "period_ns"]
 
 
 def test_the_micro_rotation_delay_comes_from_chain_limited_rows_only(monkeypatch):
@@ -265,7 +326,11 @@ def test_the_micro_rotation_delay_comes_from_chain_limited_rows_only(monkeypatch
     perf = [{"config": c, "latency_cycles": "1", "ii_cycles": "1", "achieved_period_ns": a["achieved_period_ns"],
              "bracket_pct": "1", "area_um2": "10", "ff_count": "1", "time_per_transform_ns": a["achieved_period_ns"],
              "latency_ns": "1", "area_time_um2_ns": "10", "limiting_class": ""} for c, a in ach.items()]
-    rows = analyse_synth.unroll_table(perf, FakeInputs(), {"period_ns": 5.0, "area_time": 10.0})
+    from fractions import Fraction
+    import variation as tie_rule
+    rows = analyse_synth.unroll_table(perf, FakeInputs(), {
+        "period_ns": tie_rule.Threshold("period_ns", Fraction(105, 100)),
+        "area_time": tie_rule.Threshold("area_time", Fraction(110, 100))})
     by = {r["unroll"]: r for r in rows}
     assert by[1]["chain_limited"] == "no" and by[2]["chain_limited"] == "yes"
     assert by[2]["period_per_added_microrotation_ns"] == "" and by[2]["step_note"].startswith("limiting path changes")
@@ -362,7 +427,7 @@ def test_the_netlist_guard_names_the_make_target():
     assert "make netlists" in guard
     makefile = (ROOT / "Makefile").read_text()
     recipe = re.search(r"^netlists:.*\n((?:\t.*\n)+)", makefile, re.M)
-    assert recipe and "syn/run_synth.py netlists" in recipe.group(1)
+    assert recipe and "syn/run_synth.py xinit netlists" in recipe.group(1)
     assert set(MANIFEST["defaults"]) <= set(run_synth.REGRESSION_NETLISTS)
 
 
@@ -371,7 +436,10 @@ def test_the_netlist_guard_names_the_make_target():
 # ---------------------------------------------------------------------------
 import shutil  # noqa: E402
 
-import write_readme  # noqa: E402
+# syn/write_readme.py and pnr/write_readme.py share a module name; each test
+# module loads its own by path, so the order the suite imports them in does
+# not decide which one a test gets.
+write_readme = _load("synth_write_readme", ROOT / "syn" / "write_readme.py")
 
 COMMITTED = ROOT / "results" / "synth"
 ANALYSIS_TABLES = ("area_common.csv", "rotator_vs_datapath.csv", "fold_vs_pipe.csv", "performance.csv",
@@ -466,7 +534,7 @@ def test_every_check_says_what_it_established():
         assert r["pass"] == "yes" and len(r["detail"]) > 40, r["check"]
 
 
-def test_the_xinit_check_changes_the_harness_only_while_it_runs(monkeypatch, tmp_path):
+def test_the_xinit_check_passes_its_starts_through_the_public_harness_arguments(monkeypatch, tmp_path):
     import check_xinit
     import rtlsim
     from parkfx import Config
@@ -474,17 +542,24 @@ def test_the_xinit_check_changes_the_harness_only_while_it_runs(monkeypatch, tmp
     cfg = Config.from_name("fold14u4")
     assert [check_xinit.run_option(s) for s in check_xinit.STARTS] == [
         "", "+vcs+initreg+0", "+vcs+initreg+1", "+vcs+initreg+12345", "+vcs+initreg+777"]
+    assert check_xinit.start_args("x") == {}
+    args = check_xinit.start_args("seed 777")
+    assert args == {"compile_args": ["+vcs+initreg+random"], "run_args": ["+vcs+initreg+777"]}
     plain = rtlsim._compile_command(cfg, "vcs", tmp_path, tmp_path / "n.v")[0]
-    originals = (rtlsim._compile_command, rtlsim._run_command, rtlsim.build_dir)
-    with check_xinit.initialised("seed 777"):
-        argv = rtlsim._compile_command(cfg, "vcs", tmp_path, tmp_path / "n.v")[0]
-        assert argv == [*plain, "+vcs+initreg+random"]
-        run = rtlsim._run_command("vcs", tmp_path / "simv", ["+cmd=c"], tmp_path / "l")
-        assert "+cmd=c" in run and "+vcs+initreg+777" in run
-        assert rtlsim.build_dir(cfg, "vcs", tmp_path / "n.v").name.endswith("-initreg")
-    assert (rtlsim._compile_command, rtlsim._run_command, rtlsim.build_dir) == originals
-    with check_xinit.initialised("x"):
-        assert rtlsim._compile_command is originals[0]
+    argv = rtlsim._compile_command(cfg, "vcs", tmp_path, tmp_path / "n.v",
+                                   compile_args=args["compile_args"])[0]
+    assert argv == [*plain, "+vcs+initreg+random"]
+    run = rtlsim._run_command("vcs", tmp_path / "simv", ["+cmd=c"], tmp_path / "l", args["run_args"])
+    assert "+cmd=c" in run and "+vcs+initreg+777" in run
+    # A build with compile arguments has a directory of its own.
+    assert (rtlsim.build_dir(cfg, "vcs", tmp_path / "n.v", compile_args=args["compile_args"])
+            != rtlsim.build_dir(cfg, "vcs", tmp_path / "n.v"))
+    # The regression's zero start is check_xinit's start 0.
+    assert rtlsim.INITIAL_ZERO["vcs"] == (tuple(check_xinit.start_args("0")["compile_args"]),
+                                          tuple(check_xinit.start_args("0")["run_args"]))
+    # check_xinit no longer replaces anything inside the harness.
+    source = Path(check_xinit.__file__).read_text()
+    assert "rtlsim._" not in source and "rtlsim.build_dir =" not in source
     scrub = parse_reports.scrubber()
     text = (f"vcs run of fold14u4 failed; kept {ROOT}/build/run/x\nfirst\n"
             "testbench reported 2 error(s)\n  E unknown value on u at edge 9\n  E other")
@@ -499,3 +574,35 @@ def test_the_unknown_start_is_counted_output_by_output():
     text = write_readme.xstart_text(row)
     assert text.startswith("From unknown flip-flops 2 of the 3 outputs") and "all u = v = 0" in text
     assert "harness stops" in write_readme.xstart_text({**row, "outputs_unknown": "3"})
+
+
+def test_pareto_pairs_say_which_way_each_test_went():
+    """mark_ties is one-sided (other <= member x (1 + threshold)); the README
+    says per pair whether the other configuration is faster or slower and
+    smaller or larger, instead of 'each within' both thresholds."""
+    member = {"config": "rfold12", "time_per_transform_ns": "24.050", "area_um2": "8916.64"}
+    faster = {"config": "rfold8", "time_per_transform_ns": "17.100", "area_um2": "9203.32"}
+    text = write_readme.pareto_pair(member, faster, 5.714, 3.383)
+    assert text == ("rfold12 is not separated from rfold8 (rfold8: faster per transform; "
+                    "3.2 % larger, within the 3.4 % area variation)")
+    lut64 = {"config": "lut64", "time_per_transform_ns": "1.750", "area_um2": "16439.30"}
+    lut128 = {"config": "lut128", "time_per_transform_ns": "1.800", "area_um2": "16594.33"}
+    assert "2.9 % slower per transform, within the 5.7 % period variation; 0.9 % larger" in \
+        write_readme.pareto_pair(lut64, lut128, 5.714, 3.383)
+    readme = (ROOT / "results" / "synth" / "README.md").read_text()
+    front = next(line for line in readme.splitlines() if line.startswith("- **Pareto front**"))
+    assert "each within" not in front
+
+
+def test_readme_quotes_the_makefile_commands_of_synth_and_netlists():
+    """The make targets are quoted from the Makefile's recipes, so they cannot
+    drift from it; a campaign run by two command lines lists both pools."""
+    synth = write_readme.make_commands("synth")
+    netlists = write_readme.make_commands("netlists")
+    assert netlists == ["python syn/run_synth.py xinit netlists --jobs $(JOBS)"]
+    assert len(synth) == 2 and synth[1] == "python syn/run_synth.py netlists --jobs $(JOBS)"
+    assert write_readme.pools("netlists; xinit netlists") == [["netlists"], ["xinit", "netlists"]]
+    readme = (ROOT / "results" / "synth" / "README.md").read_text()
+    for command in synth + netlists:
+        assert f"`{command}`" in readme
+    assert "in one pool." not in readme and "(`python syn/run_synth.py netlists`)" not in readme

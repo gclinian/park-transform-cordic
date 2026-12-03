@@ -388,3 +388,15 @@ def test_readme_caption_names_rows_that_cycles_and_time_rank_differently():
         assert (f"fold14u14 ({b['joint_update_cycles']} against {a['joint_update_cycles']} "
                 f"cycles, {b['joint_update_ns']} against {a['joint_update_ns']} ns)") in caption
     assert caption in cycle_readme.README_PATH.read_text()
+
+
+def test_loop_rate_finding_quotes_the_rate_with_hand_offs():
+    """The transforms-only loop rate leaves out the one-edge hand-off the robot
+    loop measures; the finding quotes the rate with it beside it."""
+    if not (workload.OUT_DIR / "workload.csv").is_file():
+        pytest.skip("no committed workload results")
+    readme = (workload.OUT_DIR / "README.md").read_text()
+    rows = list(csv.DictReader(open(workload.OUT_DIR / "workload.csv")))
+    slow = [r for r in rows if r["clock_kind"] == "assumed" and r["config"] == "fold14"][0]
+    sentence = next(line for line in readme.splitlines() if "Single joint update" in line)
+    assert f"{float(slow['max_control_rate_handoff_khz']):,.1f} kHz with the one-edge hand-offs" in sentence

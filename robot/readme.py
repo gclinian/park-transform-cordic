@@ -14,6 +14,7 @@ from parkfx import Config
 
 from .compare import lsb
 from .params import load_params
+from . import synth_inputs
 from .render import core_description
 from .report import CORES_CSV, PAIRS_CSV, read_csv_rows
 
@@ -106,6 +107,7 @@ def readme(out: Path, metrics: dict) -> str:
     synth = metrics["synthesis_inputs"]
     thresholds = synth.get("variation_thresholds_pct") or {}
     period_pct, area_pct = thresholds.get("period_pct"), thresholds.get("area_pct")
+    period_set, area_set = thresholds.get("period_set"), thresholds.get("area_set")
     agreement = synth.get("agreement_with_synthesis_tables") or {}
     agree_all = bool(agreement) and all(a["passed"] for a in agreement.values())
     stage = synth.get("timing_stage")
@@ -401,11 +403,12 @@ def readme(out: Path, metrics: dict) -> str:
         """'x µm² against y µm² (ratio; beyond / within the area variation)'."""
         x, y = float(a["area_um2"]), float(b["area_um2"])
         change = 100.0 * (x - y) / y
-        within = area_pct is not None and abs(change) < area_pct
+        within = (synth_inputs.within_variation(a["area_um2"], b["area_um2"], area_set)
+                  if area_set else area_pct is not None and abs(change) < area_pct)
         return (f"{x:,.0f} µm² against {y:,.0f} µm² for `{b['config']}` ({change:+.1f} %"
                 + ("" if area_pct is None else
-                   f"; {'within' if within else 'beyond'} the {area_pct:g} % area variation of "
-                   "`results/synth/variation.csv`")
+                   f"; {'within' if within else 'beyond'} the {area_pct:.1f} % area variation of identical "
+                   "RTL in `results/synth/variation.csv`")
                 + f"; post-synthesis, {a['area_period_ns']} ns)")
 
     if fold and pipe:
@@ -440,16 +443,17 @@ def readme(out: Path, metrics: dict) -> str:
             p_r, p_f = float(rf["clock_achieved_period_ns"]), float(fold["clock_achieved_period_ns"])
             n_r, n_f = int(rf["cycles_per_tick_max"]), int(fold["cycles_per_tick_max"])
             dp = 100.0 * (p_r - p_f) / p_f
-            resolved = period_pct is not None and abs(dp) >= period_pct
+            resolved = period_pct is not None and not (
+                synth_inputs.within_variation(p_r, p_f, period_set) if period_set else abs(dp) < period_pct)
             add(f"At each one's own achieved clock a tick's two transforms take {_ns(t_r)} ns on "
                 f"`{rf['config']}` against {_ns(t_f)} ns on `{fold['config']}` ({100.0 * (t_r - t_f) / t_f:+.1f} %): "
                 f"{abs(n_f - n_r)} {'fewer' if n_r < n_f else 'more'} cycles ({100.0 * (n_r - n_f) / n_f:+.1f} %, "
                 f"exact) at a period {abs(dp):.1f} % {'longer' if dp > 0 else 'shorter'} "
                 f"({_period(rf['clock_achieved_period_ns'])} against {_period(fold['clock_achieved_period_ns'])} ns)"
                 + ("" if period_pct is None else
-                   (f", a period difference {'above' if resolved else 'below'} the {period_pct:g} % that the "
-                    "synthesis track measured between runs that should reach the same period "
-                    "(`results/synth/variation.csv`)"
+                   (f", a period difference {'above' if resolved else 'within'} the {period_pct:.1f} % that "
+                    "synthesis alone moves the achieved period of cores limited by the identical multiplier "
+                    "stage (`results/synth/variation.csv`)"
                     + ("" if resolved else ", so only the cycle difference is resolved")))
                 + ".")
             add("")
@@ -471,19 +475,29 @@ def readme(out: Path, metrics: dict) -> str:
                if len(peaks) == 1 else "their peak tracking errors differ (table above)."))
         add("")
     if cores:
-        slowest = max(cores, key=lambda c: int(c["cycles_per_tick_max"]))
+        most = max(int(c["cycles_per_tick_max"]) for c in cores)
+        slow = [c for c in cores if int(c["cycles_per_tick_max"]) == most]
+        slowest = slow[0]
         share = float(slowest["transform_ns_per_tick_assumed"]) / (tick_us * 1e3) * 100
-        longest = max(cores, key=lambda c: int(c["tick_span_cycles"]))
-        need = int(longest["tick_span_cycles"]) * params_note["sample_rate_hz"]
+        span = max(int(c["tick_span_cycles"]) for c in cores)
+        longest = [c for c in cores if int(c["tick_span_cycles"]) == span]
+        need = span * params_note["sample_rate_hz"]
         at_achieved = ""
-        if slowest["transform_ns_per_tick_achieved"]:
-            at_achieved = (f" ({_ns(slowest['transform_ns_per_tick_achieved'])} ns, "
-                           f"{_f(slowest['budget_share_pct_achieved'], 2)} %, at its achieved clock)")
+        if all(c["transform_ns_per_tick_achieved"] for c in slow):
+            at_achieved = (" (" + "; ".join(
+                f"{_ns(c['transform_ns_per_tick_achieved'])} ns, "
+                f"{_f(c['budget_share_pct_achieved'], 2)} %, at "
+                + (f"`{c['config']}`'s" if len(slow) > 1 else "its") + " achieved clock"
+                for c in slow) + ")")
+        names = " and ".join(f"`{c['config']}`" for c in slow)
         add(f"Against the {tick_us:g} µs tick every core is far from the limit: the slowest, "
-            f"`{slowest['config']}` with {slowest['cycles_per_tick_max']} cycles, uses "
+            + (f"{names}, tied" if len(slow) > 1 else names)
+            + f" with {slowest['cycles_per_tick_max']} cycles, use{'' if len(slow) > 1 else 's'} "
             f"{float(slowest['transform_ns_per_tick_assumed']):g} ns ({share:.2g} % of the tick) at the "
-            f"assumed 100 MHz{at_achieved}. The longest measured tick span, {longest['tick_span_cycles']} "
-            f"edges from forward input to inverse output on `{longest['config']}` (both latencies and the "
+            f"assumed 100 MHz{at_achieved}. The longest measured tick span, {span} "
+            f"edges from forward input to inverse output on "
+            + " and ".join(f"`{c['config']}`" for c in longest)
+            + " (both latencies and the "
             f"one-edge hand-off), would fill the tick exactly at {need / 1e3:g} kHz: any faster clock "
             "meets the budget, as long as the controller's own computing time is not counted. "
             "For one joint at this tick rate the cores therefore differ in what they cost (area, and power, "

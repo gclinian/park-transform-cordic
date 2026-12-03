@@ -180,17 +180,23 @@ def test_the_fixed_job_interface_of_the_gate_level_track(fake_dc):
     assert "fold14-hold0 1900 0 " in fake_dc.calls()
 
 
-def test_the_xinit_campaign_writes_fold14u4_without_handing_it_to_the_regression(fake_dc):
-    """tests/test_gls.py fails on fold14u4's netlist (it starts from unknown
-    flip-flops and its outputs stay X), so its netlist goes to syn/check_xinit.py only."""
+def test_the_xinit_campaign_hands_fold14u4_to_the_regression_with_a_zero_start(fake_dc):
+    """From unknown flip-flops fold14u4's netlist keeps its outputs X (a
+    pessimistic multiplexer model), so the xinit campaign hands it to
+    tests/test_gls.py marked for a start with every register bit at 0, and to
+    syn/check_xinit.py; the netlists of the netlists campaign start unknown."""
     thresholds = {**THRESHOLDS, "fold14u4": 3900}
-    camps = fake_dc(["sweep", "common", "extension", "xinit"], thresholds)
+    camps = fake_dc(["sweep", "common", "extension", "xinit", "netlists"], thresholds)
     xinit = camps["xinit"]
     assert [r["name"] for r in xinit.rows] == list(run_synth.XINIT_NETLISTS) == ["fold14u4"]
     period, source = xinit.periods["fold14u4"]
     assert 3900 <= period < 3900 * 1.06 and source == "build/syn/extension"
     assert (fake_dc.build / "xinit" / f"fold14u4_{period}ps" / "park_core.v").exists()
-    assert not (fake_dc.build / "gls" / "fold14u4").exists()
+    collected = json.loads((fake_dc.build / "gls" / "fold14u4" / "rtl_sources.json").read_text())
+    assert collected["register_start"] == run_synth.START_ZERO and collected["campaign"] == "xinit"
+    assert (fake_dc.build / "gls" / "fold14u4" / "park_core.v").exists()
+    lut = json.loads((fake_dc.build / "gls" / "lut256" / "rtl_sources.json").read_text())
+    assert lut["register_start"] == run_synth.START_UNKNOWN
     assert "fold14u4" not in run_synth.REGRESSION_NETLISTS
     record = json.loads((fake_dc.build / "xinit" / "campaign.json").read_text())
     assert record["periods_ps"] == {"fold14u4": period}

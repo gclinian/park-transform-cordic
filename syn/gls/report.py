@@ -579,10 +579,12 @@ def timing_section(period_ns: float) -> str:
 the unchanged testbench, netlist and cell models plus `syn/gls/gls_clock.sv`,
 a second top-level module that forces `tb_park_core.clk` to a clock of
 `+period_ps`, with `vcs -sdf max:tb_park_core.dut:park_core.sdf +neg_tchk
--negdelay`. It also holds the testbench's in_ready probe off: the probe
-inverts `in_valid` for 1 ns from every falling edge, which under a clock
-shorter than 2 ns spans the next rising edge (the functional runs of
-section 2 keep it). Command protocol, event stream, edge convention, scoreboard and
+-negdelay`. These runs switch the testbench's in_ready probe off
+(`+probe=0`, docs/DESIGN.md 5): it restores `in_valid` at 60 % of the period,
+which leaves `in_valid`'s paths 40 % of it instead of the 80 % the synthesis
+constraint grants an input. {probe_text()} The functional runs of section 2,
+at the testbench's own clock, keep it. Command protocol, event stream, edge
+convention, scoreboard and
 the RTL comparison are those of section 2; the stimulus is the protocol
 scenario followed by both random parts in one run. A run passes when the
 scoreboard finds nothing wrong, its events equal the RTL run's, and no timing
@@ -660,6 +662,39 @@ per register and edge; aborted = stopped after {MAX_X_EDGES} edges with X on
 {table(["Config", "Period (ps)", "Stage", "Pass", "Mismatches", "X outputs", "Aborted", "Setup",
         "Hold", "Other", "At reset edges", "First violation"], run_body)}
 """
+
+
+def probe_text() -> str:
+    """What the in_ready probe does to the common-period SDF runs
+    (probe_check.csv, timing.py's repeat of each with the probe on)."""
+    rows = optional_csv("probe_check.csv")
+    if not rows:
+        return "No run with the probe on was made (`probe_check.csv` is absent)."
+    on = [r for r in rows if r["in_ready_probe"] == "on"]
+    off = {r["config"]: r for r in rows if r["in_ready_probe"] != "on"}
+    period = on[0]["period_ps"]
+    failed = [r for r in on if r["pass"] != "yes"]
+    passed = [r["config"] for r in on if r["pass"] == "yes"]
+    if not failed:
+        return (f"Repeated with the probe on, every common-period run ({period} ps) still passes "
+                "(`probe_check.csv`), so switching it off changes no outcome here.")
+    detail = "; ".join(
+        f"{r['config']} {int(r['setup_violations']):,} setup and {int(r['hold_violations']):,} hold "
+        f"violations at non-reset edges, {int(r['mismatches']):,} mismatches, {int(r['x_outputs']):,} "
+        f"unknown outputs and {r['testbench_errors']} testbench errors"
+        + (", stopped on unknown control signals" if r["aborted_on_x_control"] == "yes" else "")
+        + f", against {int(off[r['config']]['setup_violations']):,} setup violations and "
+        + ("a pass" if off[r["config"]]["pass"] == "yes" else "a failure") + " without the probe"
+        for r in failed)
+    one = len(failed) == 1
+    return (f"Each common-period run ({period} ps) was repeated with the probe on (`probe_check.csv`): "
+            f"{names([r['config'] for r in failed])} then fail{'s' if one else ''} ({detail})"
+            + (f", while {names(passed)} pass{'es' if len(passed) == 1 else ''} either way" if passed else "")
+            + ((". " + ("It passes" if one else "Each of them passes") + " without the probe, so the failure "
+                "comes from the probe's pulse, not from the netlist at this clock, and every timing run keeps "
+                "the probe off.")
+               if all(off[r["config"]]["pass"] == "yes" for r in failed) else
+               ". Not every one of them passes without the probe either (table of section 3)."))
 
 
 def below_limit_text(check: dict | None, passing: int, step: int) -> str:
@@ -887,6 +922,17 @@ def power_section(period_ns: float) -> str:
                   "is in `results/robot`, so their slice comes from the float model's loop, "
                   "`trace_float.csv`, whose feedback is unquantised and is not compared."
                   if float_trace else "")
+    cores_csv = glslib.ROOT / "results" / "robot" / "cores.csv"
+    peaks = {r["config"]: r for r in glslib.read_csv(cores_csv)} if cores_csv.is_file() else {}
+    loaded = [peaks[glslib.design(c).base.name] for c in configs if glslib.design(c).base.name in peaks]
+    load_note = ""
+    if loaded and all(r.get("fwd_input_peak_code") and r.get("inv_input_peak_code") for r in loaded):
+        fwd = max(int(r["fwd_input_peak_code"]) for r in loaded) / 32768
+        inv = max(int(r["inv_input_peak_code"]) for r in loaded) / 32768
+        load_note = (f" At this load the forward inputs (currents) reach at most {100 * fwd:.1f} % and the "
+                     f"inverse inputs (voltages) {100 * inv:.1f} % of the 16-bit word "
+                     "(`results/robot/cores.csv`, `fwd_input_peak_code`, `inv_input_peak_code`): the duty "
+                     "power is that of small operands, while the stream covers the unit disk.")
     return f"""
 ## 4. Power and energy per transform
 
@@ -916,8 +962,8 @@ synthesis run), then each SAIF, and reports power.
   its base configuration's) from t = {slice_info['first_tick_s']} s, mid-lift,
   re-quantised as `robot/backends.py` does; the integer oracle on the
   re-quantised forward request reproduces the recorded i_d, i_q feedback in
-  {feedback} ticks.{float_note} The first tick is a lead-in; the window holds
-  the next {record['duty_ticks']} ticks.
+  {feedback} ticks.{float_note}{load_note} The first tick is a lead-in; the window
+  holds the next {record['duty_ticks']} ticks.
 
 ![Energy per transform and robot-duty power](energy_power.png)
 
@@ -1174,9 +1220,9 @@ def variation_note() -> str:
     area = record.get("synth_variation_threshold_pct", {}).get("area_um2")
     if not area:
         return ""
-    return (f"Each setting is one synthesis run, and runs that should be equal differ by up to {area} % in "
-            "area (`results/synth/variation.csv`); the split by part above separates the hold's own cells from "
-            "that variation")
+    return (f"Each setting is one synthesis run, and synthesis alone moves the area of identical RTL by up to "
+            f"{area} % (`results/synth/variation.csv`); the split by part above separates the hold's own cells "
+            "from that variation")
 
 
 def above_idle_text(config: str, reference: str) -> str:
@@ -1475,6 +1521,13 @@ transform per II cycles):
 """
 
 
+def own_trace(config: str, trace: str | None) -> bool:
+    """Whether a duty workload's trace is ``config``'s own closed-loop RTL run
+    (results/robot/trace_<config>_rtl.csv, robot/run_demo.py; a -hold0
+    variant reads its base configuration's, power.robot_trace)."""
+    return trace == f"results/robot/trace_{config.split('-')[0]}_rtl.csv"
+
+
 def rotator_section() -> str:
     rows = optional_csv("rotator.csv")
     if not rows:
@@ -1514,8 +1567,10 @@ def rotator_section() -> str:
         if trace.get(rot) != trace.get(mult):
             data = max(float(power_rows[c, "duty"]["est_data_dynamic_uw"]) for c in (rot, mult))
             trace_notes.append(
-                f"{mult} reads `{trace.get(mult)}`, {rot} `{trace.get(rot)}` (no closed-loop RTL trace of {rot} is "
-                f"in `results/robot`), so their duty inputs differ; the data switching they drive is at most "
+                f"{mult} reads `{trace.get(mult)}`, {rot} `{trace.get(rot)}`, "
+                + ("each core's own closed-loop RTL trace, " if all(own_trace(c, trace.get(c)) for c in (rot, mult))
+                   else "")
+                + "so their duty inputs differ; the data switching they drive is at most "
                 f"{data:.2f} uW in either core (`power.csv`, `est_data_dynamic_uw`), which bounds the effect")
     for comp in comparisons:
         rot, mult = comp.split(" vs ")
@@ -1583,9 +1638,9 @@ def variation_text() -> str:
     v = record.get("synth_variation_threshold_pct", {})
     if not v:
         return ""
-    return (f"Synthesis variation (`results/synth/variation.csv`: up to {v.get('area_um2', '?')} % in area and "
-            f"{v.get('period_ns', '?')} % in achieved period between runs that should be equal) applies to the "
-            "area and clock columns.")
+    return (f"Synthesis variation (`results/synth/variation.csv`: identical RTL moves by up to "
+            f"{v.get('area_um2', '?')} % in area and {v.get('period_ns', '?')} % in achieved period between "
+            "synthesis runs) applies to the area and clock columns.")
 
 
 def energy_area_time_section() -> str:
@@ -1681,6 +1736,7 @@ def files() -> str:
 | `netlist_check.csv`, `netlists_record.json` | rerun against the committed synthesis result; DC command and version |
 | `functional.csv`, `x_census.csv`, `functional_record.json` | functional gate-level runs, X census, compile commands and seeds |
 | `timing_runs.csv`, `timing_summary.csv`, `timing_annotation.csv`, `timing_record.json` | every timing-annotated run, the period search against static timing, SDF annotation counts |
+| `probe_check.csv` | each common-period timing run with the in_ready probe off (as every timing run) and repeated with it on |
 | `sdf_delay_check.csv`, `sdf_path_check.csv` | simulated cell delays against the SDF, per cell type; the worst static paths arc by arc, as the simulator times them |
 | `power.csv`, `power_blocks.csv`, `power_record.json` | power and energy estimates (workloads stream, duty and, for comparison, stream_toggles), per block, workload windows, robot slice, clock nets |
 | `block_energy.csv`, `datapath_inputs.csv`, `port_toggles.csv` | energy per transform of each block split into leakage, idle and data-dependent parts; datapath input and core port toggles per transform |

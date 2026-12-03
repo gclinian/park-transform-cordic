@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # Source this file (bash) to put the course EDA tools on PATH:  source env.sh
 #
-# Nothing site-specific is hard-coded here.  Tool roots and license servers are
-# imported from the site's own csh setup scripts under $CAD_ROOT/<vendor>/CIC/.
-# On another machine either export the variables below yourself before sourcing
-# this file, or point CAD_ROOT at an installation with the same layout.
+# Nothing site-specific is hard-coded here.  The site's tool tree is named by
+# CAD_ROOT, taken from the environment or from env.local.sh next to this file
+# (not committed; one line such as `export CAD_ROOT=<site CAD tree>`).  Tool
+# roots and license servers are then imported from the site's own csh setup
+# scripts under $CAD_ROOT/<vendor>/CIC/.  On another machine either export the
+# variables below yourself before sourcing this file, or point CAD_ROOT at an
+# installation with the same layout.  With neither, the tools are not found
+# and this file says so once; `make check` needs none of them.
 #
 #   VCS_HOME            Synopsys VCS root            (simulation)
 #   SYN_HOME            Synopsys Design Compiler root (synthesis)
@@ -19,7 +23,14 @@
 # License servers that do not answer are dropped from the lists (see
 # _park_prune_licenses below).
 
-: "${CAD_ROOT:=/usr/cad}"
+_park_here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Site settings that must not be committed (CAD_ROOT, tool roots).
+[ -r "$_park_here/env.local.sh" ] && . "$_park_here/env.local.sh"
+if [ -z "${CAD_ROOT:-}" ] && [ -z "${VCS_HOME:-}${SYN_HOME:-}${SAED32_ROOT:-}" ] \
+        && [ -z "${PARK_ENV_NOTED:-}" ]; then
+    echo "env.sh: CAD_ROOT is not set (environment or env.local.sh); EDA tools not found" >&2
+    export PARK_ENV_NOTED=1
+fi
 
 _park_import_csh() {
     # Import selected variables produced by a vendor csh setup script.
@@ -39,8 +50,9 @@ _park_import_csh() {
     done < <(env -i HOME="$HOME" PATH=/usr/bin:/bin tcsh -f -c "source $f >& /dev/null; env" 2>/dev/null)
 }
 
-_park_resolve() {  # print the real path of DIR/cur (or DIR itself)
+_park_resolve() {  # print the real path of DIR/cur (or DIR itself); nothing without CAD_ROOT
     local d="$1"
+    [ -n "${CAD_ROOT:-}" ] || return 0
     if [ -e "$d/cur" ]; then (cd "$d/cur" 2>/dev/null && pwd -P); elif [ -d "$d" ]; then echo "$d"; fi
 }
 
@@ -51,7 +63,7 @@ _park_resolve() {  # print the real path of DIR/cur (or DIR itself)
 : "${PT_HOME:=$(_park_resolve "$CAD_ROOT/synopsys/primetime")}"
 : "${ICC2_HOME:=$(_park_resolve "$CAD_ROOT/synopsys/icc2")}"
 : "${INNOVUS_HOME:=$(_park_resolve "$CAD_ROOT/cadence/INNOVUS")}"
-: "${SAED32_ROOT:=$CAD_ROOT/synopsys/SAED32_EDK}"
+[ -n "${CAD_ROOT:-}" ] && : "${SAED32_ROOT:=$CAD_ROOT/synopsys/SAED32_EDK}"
 export VCS_HOME SYN_HOME XCELIUM_HOME ICC_HOME PT_HOME ICC2_HOME INNOVUS_HOME SAED32_ROOT
 
 _park_prune_licenses() {
@@ -81,36 +93,11 @@ _park_prune_licenses() {
     done
 }
 
-_park_prune_licenses() {
-    # Drop license servers that do not accept a TCP connection within 1 s.  One
-    # dead entry in the list costs every tool start a connect timeout per
-    # checkout (measured: simulator start 20 s -> 0.5 s).  Entries that are
-    # files, or have no port, are kept.  PARK_KEEP_ALL_LICENSES=1 skips this.
-    [ -z "${PARK_KEEP_ALL_LICENSES:-}" ] || return 0
-    command -v timeout >/dev/null 2>&1 || return 0
-    local dead var e keep
-    dead="$(
-        printf '%s:%s:%s' "${LM_LICENSE_FILE:-}" "${SNPSLMD_LICENSE_FILE:-}" "${CDS_LIC_FILE:-}" \
-            | tr ':' '\n' | awk 'NF && !seen[$0]++' \
-            | while IFS= read -r e; do
-                  case "$e" in
-                      ?*@?*) ( timeout 1 bash -c "exec 3<>/dev/tcp/${e#*@}/${e%%@*}" 2>/dev/null \
-                               || printf '%s\n' "$e" ) & ;;
-                  esac
-              done
-        wait
-    )"
-    [ -n "$dead" ] || return 0
-    for var in LM_LICENSE_FILE SNPSLMD_LICENSE_FILE CDS_LIC_FILE; do
-        keep="$(printf '%s' "${!var:-}" | tr ':' '\n' | grep -vxF -e "$dead" | paste -sd: -)"
-        # if nothing answered, keep the original list and let the tool report it
-        [ -n "$keep" ] && export "$var=$keep"
-    done
-}
-
 if [ -z "${PARK_ENV_LICENSES_DONE:-}" ]; then
-    _park_import_csh "$CAD_ROOT/synopsys/CIC/license.cshrc"
-    _park_import_csh "$CAD_ROOT/cadence/CIC/license.cshrc"
+    if [ -n "${CAD_ROOT:-}" ]; then
+        _park_import_csh "$CAD_ROOT/synopsys/CIC/license.cshrc"
+        _park_import_csh "$CAD_ROOT/cadence/CIC/license.cshrc"
+    fi
     : "${SNPSLMD_LICENSE_FILE:=${LM_LICENSE_FILE:-}}"
     : "${CDS_LIC_FILE:=${LM_LICENSE_FILE:-}}"
     export LM_LICENSE_FILE SNPSLMD_LICENSE_FILE CDS_LIC_FILE
@@ -128,7 +115,6 @@ export PATH
 export VCS_CC="${VCS_CC:-gcc}"
 
 # Project Python (created by `make setup`)
-_park_here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export PARK_ROOT="$_park_here"
 [ -x "$_park_here/.venv/bin/python" ] && _park_path_prepend "$_park_here/.venv/bin"
 export PYTHONPATH="$_park_here/model:$_park_here/sim:$_park_here${PYTHONPATH:+:$PYTHONPATH}"

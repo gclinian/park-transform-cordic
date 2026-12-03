@@ -227,13 +227,15 @@ def directed_segments(cfg: Config) -> dict[str, list[tuple[int, int, int, int]]]
 
 
 def run_directed(cfg: Config, sim: str, gls_netlist: Path | None = None,
-                 extra_defines: dict | None = None) -> list[rtlsim.Event]:
+                 extra_defines: dict | None = None, compile_args=None,
+                 run_args=None) -> list[rtlsim.Event]:
     commands = [("R", 2)]
     for requests in directed_segments(cfg).values():
         commands += [("T", *request, 0) for request in requests] + [("D",)]
     commands += [("I", cfg.latency + QUIET_TAIL), ("D",)]
     return rtlsim.run_batch(cfg, commands, sim=sim, gls_netlist=gls_netlist,
-                            extra_defines=extra_defines)
+                            extra_defines=extra_defines, compile_args=compile_args,
+                            run_args=run_args)
 
 
 SIM_JOBS = {"directed_events": run_directed}

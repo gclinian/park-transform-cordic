@@ -4,18 +4,19 @@
     python syn/check_xinit.py
 
 The xinit campaign of syn/run_synth.py writes the netlists of XINIT_NETLISTS
-(fold14u4) at their achieved period without handing them to the regression,
-because tests/test_gls.py fails on them: started, as the regression starts
-every netlist, with every flip-flop unknown, its outputs stay unknown
-(run_synth.REGRESSION_NETLISTS says why).  This script records that, and
-whether the same netlist computes the integer oracle's results once its
-flip-flops start from defined values:
+(fold14u4) at their achieved period and hands them to the regression marked
+for a defined register start: started, as the regression starts every other
+netlist, with every flip-flop unknown, their outputs stay unknown
+(run_synth.XINIT_NETLISTS says why).  This script records that, and whether
+the same netlist computes the integer oracle's results once its flip-flops
+start from defined values:
 
-  start x      the regression's own gate-level run (tests/test_gls.py): every
-               flip-flop starts unknown;
+  start x      every flip-flop starts unknown, as tests/test_gls.py starts
+               every other netlist;
   start 0, 1   compiled with +vcs+initreg+random and run with +vcs+initreg+0
                or +1: every register bit of the netlist and of the cell models
-               starts at 0 or 1;
+               starts at 0 or 1 (start 0 is how tests/test_gls.py runs it,
+               rtlsim.INITIAL_ZERO);
   start seed N the same with +vcs+initreg+N: every bit starts at a value
                drawn from seed N.
 
@@ -25,9 +26,11 @@ mode and part) on VCS, and is scored as tests/test_gls.py scores it: every
 output equal to the integer oracle, latency and II of the contract, no
 testbench error.  Only the start value differs between the runs.
 
-The harness (sim/rtlsim.py) has no option for extra compile or run arguments,
-so the initialised runs wrap its compile and run command builders while they
-run; the testbench, cell models, netlist and stimuli are the regression's.
+The initialised runs pass the start through the harness's public
+``compile_args`` and ``run_args`` (sim/rtlsim.py); the testbench, cell models,
+netlist and stimuli are the regression's.  To count the unknown outputs of a
+run that the harness rejects at its first unknown value, the harness's
+public event parser is wrapped while the runs go (``counting_outputs``).
 
 Writes build/syn/xinit/xinit_check.json; syn/parse_reports.py turns it into
 results/synth/xinit_check.csv.
@@ -64,32 +67,13 @@ def run_option(start: str) -> str:
     return "" if start == "x" else f"+vcs+initreg+{start.split()[-1]}"
 
 
-@contextlib.contextmanager
-def initialised(start: str):
-    """While active, gate-level builds of rtlsim compile with COMPILE_INIT into
-    a directory of their own and every run gets the start's +vcs+initreg value."""
-    import rtlsim
+def start_args(start: str) -> dict:
+    """The harness arguments of a start (sim/rtlsim.py ``compile_args`` and
+    ``run_args``): none for the unknown start; a defined start's builds get a
+    directory of their own from the harness."""
     if start == "x":
-        yield
-        return
-    compile_command, run_command, build_dir = rtlsim._compile_command, rtlsim._run_command, rtlsim.build_dir
-
-    def compile_init(cfg, sim, out, gls_netlist, extra_defines=None):
-        argv, watched = compile_command(cfg, sim, out, gls_netlist, extra_defines)
-        return [*argv, COMPILE_INIT], watched
-
-    def run_init(sim, built, plusargs, log):
-        return run_command(sim, built, [*plusargs, run_option(start)], log)
-
-    def build_dir_init(cfg, sim="vcs", gls_netlist=None, extra_defines=None):
-        path = build_dir(cfg, sim, gls_netlist, extra_defines)
-        return path.with_name(path.name + "-initreg")
-
-    rtlsim._compile_command, rtlsim._run_command, rtlsim.build_dir = compile_init, run_init, build_dir_init
-    try:
-        yield
-    finally:
-        rtlsim._compile_command, rtlsim._run_command, rtlsim.build_dir = compile_command, run_command, build_dir
+        return {}
+    return {"compile_args": [COMPILE_INIT], "run_args": [run_option(start)]}
 
 
 def tally(lines: list[str]) -> dict[str, int]:
@@ -155,15 +139,16 @@ def run_start(cfg, netlist: Path, start: str, scrub) -> dict:
               "run_option": run_option(start)}
     parts = test_gls.random_parts(cfg)
     counts: dict = {}
-    with initialised(start), counting_outputs(counts) as local:
+    args = start_args(start)
+    with counting_outputs(counts) as local:
         # Compile once before the three runs share the build.
         try:
-            rtlsim.build(cfg, SIM, netlist)
+            rtlsim.build(cfg, SIM, netlist, compile_args=args.get("compile_args"))
         except rtlsim.RtlSimError as exc:
             return {**record, "outcome": "compile failed", "detail": first_error(str(exc), scrub)}
-        jobs = {"protocol": lambda: test_protocol.run_protocol(cfg, SIM, gls_netlist=netlist),
-                "directed": lambda: test_arith.run_directed(cfg, SIM, gls_netlist=netlist),
-                "random": lambda: test_random.run_parts(cfg, SIM, parts, gls_netlist=netlist)}
+        jobs = {"protocol": lambda: test_protocol.run_protocol(cfg, SIM, gls_netlist=netlist, **args),
+                "directed": lambda: test_arith.run_directed(cfg, SIM, gls_netlist=netlist, **args),
+                "random": lambda: test_random.run_parts(cfg, SIM, parts, gls_netlist=netlist, **args)}
 
         def tagged(name):
             local.job = name
@@ -219,7 +204,9 @@ def main() -> None:
         sys.exit("no xinit campaign under build/syn (python syn/run_synth.py xinit)")
     rec = json.loads(rec_path.read_text())
     scrub = scrubber()
-    out = {"simulator": rtlsim.simulator_version(SIM), "starts": list(STARTS), "netlists": []}
+    out = {"simulator": rtlsim.simulator_version(SIM), "starts": list(STARTS), "netlists": [],
+           # the testbench the runs simulate (tests/test_provenance.py checks it)
+           "testbench_sha256": hashlib.sha256(rtlsim.TESTBENCH.read_bytes()).hexdigest()}
     for name in rec["configs"]:
         period = rec["periods_ps"][name]
         run_dir = XINIT_DIR / f"{name}_{period}ps"

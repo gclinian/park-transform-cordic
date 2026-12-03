@@ -13,6 +13,7 @@ import csv
 import getpass
 import json
 import os
+import re
 import socket
 import sys
 from pathlib import Path
@@ -28,7 +29,22 @@ import gls_pnr  # noqa: E402
 import layout  # noqa: E402
 import parse_pnr  # noqa: E402
 import render_layout  # noqa: E402
-import write_readme  # noqa: E402
+
+
+def _load(name: str, path: Path):
+    """Import ``path`` as module ``name`` (once): syn/write_readme.py and
+    pnr/write_readme.py share a module name, so each test module loads its own
+    by path."""
+    import importlib.util
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return sys.modules[name]
+
+
+write_readme = _load("pnr_write_readme", ROOT / "pnr" / "write_readme.py")
 
 
 # ---------------------------------------------------------------- blocks
@@ -266,7 +282,13 @@ def test_the_clock_order_is_compared_pair_by_pair():
     assert name(tied) == {("lut256", "fold14"), ("pipe14", "rpipe14")}
     text = write_readme.clock_order_text(_clock_rows(post, syn), None)
     assert text.startswith("No pair of designs swaps places") and "within 50 ps" in text and "within 100 ps" in text
-    variation = {"threshold_pct": "5.7", "spread_pct": "5.7", "set": "a set", "_file": "results/synth/variation.csv"}
+    sys.path.insert(0, str(ROOT))
+    from syn import variation as tie_rule
+    from fractions import Fraction
+    threshold = tie_rule.Threshold("period_ns", Fraction("1.850") / Fraction("1.750"), "a set")
+    variation = {"threshold": threshold, "threshold_pct": "5.7", "set": "a set",
+                 "_file": "results/synth/variation.csv"}
+    # 1.850 / 1.750 is the set's own spread: within it, compared unrounded.
     assert "not resolved beyond that variation" in write_readme.clock_order_text(_clock_rows(post, syn), variation)
     reversed_ = write_readme.clock_order_text(_clock_rows({"lut256": "1.900", "fold14": "1.800"},
                                                           {"lut256": "1.750", "fold14": "1.800"}), None)
@@ -292,12 +314,22 @@ def test_layout_stage_shift_names_the_stage_that_loses_most():
 
 
 # ---------------------------------------------------------------- post-route simulation harness
-def test_the_testbench_copy_runs_at_the_period_with_the_probe_off(tmp_path):
-    out = gls_pnr.write_testbench(ROOT / "tb" / "tb_park_core.sv", tmp_path, 1.9)
+def test_the_testbench_copy_runs_at_the_period_and_every_run_switches_the_probe_off(tmp_path):
+    """The copy changes only the clock; the probe is switched off by its
+    documented plusarg (docs/DESIGN.md 5), passed through the harness's public
+    run_args by every post-route run, not by editing the testbench."""
+    source = ROOT / "tb" / "tb_park_core.sv"
+    out = gls_pnr.write_testbench(source, tmp_path, 1.9)
     text = out.read_text()
     assert "localparam realtime CLK_HALF_PERIOD = 0.9500;" in text
     assert "logic               clk      = 1'b1;" in text
-    assert "bit probe_ready = 1'b0;" in text and "bit probe_ready = 1'b1;" not in text
+    assert [ln for ln in text.splitlines() if "probe" in ln] == \
+        [ln for ln in source.read_text().splitlines() if "probe" in ln]
+    assert gls_pnr.PROBE_OFF == "+probe=0" and 'value$plusargs("probe=%d"' in text
+    for script in ("gls_pnr.py", "power_pnr.py"):
+        code = (ROOT / "pnr" / script).read_text()
+        calls = re.findall(r"rtlsim\.run_(?:batch|stream)\((?:[^()]|\([^()]*\))*\)", code)
+        assert calls and all("PROBE_OFF" in c for c in calls), script
 
 
 NETLIST = """

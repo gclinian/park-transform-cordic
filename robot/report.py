@@ -472,6 +472,10 @@ def build_metrics(out: Path, params: RobotParams, argv: list[str]) -> tuple[dict
             "simulation_record_sha256": synth_inputs.sha256_file(out / RECORD_NAME),
             "params_file": record["params_file"], "params_sha256": record["params_sha256"],
             "versions": record["versions"],
+            # What the simulation step simulated (simulation_record.json), under the
+            # keys other reports look for (experiments/workload.py ROBOT_RTL_KEYS).
+            "rtl_sha256": record.get("rtl_sha256"),
+            "testbench_sha256": record.get("testbench_sha256"),
         },
         "policy": _policy(params),
         "criteria": _criteria(params),

@@ -9,6 +9,7 @@ the netlist has not been built (python syn/gls/netlists.py lut256).
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -717,7 +718,8 @@ TOP_SAIF_FOR_COUNTS = "(SAIFILE (INSTANCE dut (NET (clk (TC 40)))))"
 def test_the_library_forward_saif_reaches_the_simulator_only_with_a_saif_window():
     window = glsim.SaifWindow(Path("/w/s.saif"), 5, 9, Path("/w/lib.fwd.saif"))
     args = glsim.timing_plusargs(1900, saif=window)
-    assert args == ["+period_ps=1900", "+saif=/w/s.saif", "+saif_from=5", "+saif_to=9", "+lib_saif=/w/lib.fwd.saif"]
+    assert args == ["+period_ps=1900", "+probe=0", "+saif=/w/s.saif", "+saif_from=5", "+saif_to=9",
+                    "+lib_saif=/w/lib.fwd.saif"]
     assert "+lib_saif" not in " ".join(glsim.timing_plusargs(1900, saif=glsim.SaifWindow(Path("/w/s.saif"), 5, 9)))
     clock = (ROOT / "syn" / "gls" / "gls_clock.sv").read_text()
     body = clock.split("initial begin : activity", 1)[1]
@@ -874,3 +876,36 @@ def test_lut256_netlist_events_equal_the_rtl_events():
     assert not operational and "V C S   S i m u l a t i o n   R e p o r t" in gls.log
     assert check.latency_observed == [LUT256.latency] and check.ii_observed == [LUT256.ii]
     assert np.all(np.asarray(check.rtl_latency) == LUT256.latency)
+
+
+def test_duty_trace_note_names_each_core_s_own_trace():
+    """The rotator section says which closed-loop trace drives each core's
+    duty workload; it must not deny a trace that power_record.json used."""
+    assert report.own_trace("rfold14", "results/robot/trace_rfold14_rtl.csv")
+    assert report.own_trace("fold14-hold0", "results/robot/trace_fold14_rtl.csv")
+    assert not report.own_trace("rfold14", "results/robot/trace_float.csv")
+    record = json.loads((ROOT / "results" / "gls" / "power_record.json").read_text())
+    readme = (ROOT / "results" / "gls" / "README.md").read_text()
+    for config, meta in record["configs"].items():
+        trace = meta["robot_slice"]["trace"]
+        if report.own_trace(config, trace):
+            assert (ROOT / trace).is_file()
+            assert f"no closed-loop RTL trace of {config}" not in readme
+
+
+def test_probe_check_text_follows_the_runs(monkeypatch):
+    """Section 3 states what the in_ready probe does to the SDF runs only from
+    probe_check.csv (timing.py), never as an unrecorded measurement."""
+    row = {"config": "rfold14", "period_ps": "1900", "pass": "yes", "setup_violations": "0",
+           "hold_violations": "0", "mismatches": "0", "x_outputs": "0", "testbench_errors": "0",
+           "aborted_on_x_control": "no"}
+    rows = [{**row, "in_ready_probe": "off (+probe=0)"},
+            {**row, "in_ready_probe": "on", "pass": "no", "setup_violations": "12"},
+            {**row, "config": "lut256", "in_ready_probe": "off (+probe=0)"},
+            {**row, "config": "lut256", "in_ready_probe": "on"}]
+    monkeypatch.setattr(report, "optional_csv", lambda name: rows if name == "probe_check.csv" else [])
+    text = report.probe_text()
+    assert "rfold14 then fails (rfold14 12 setup" in text and "lut256 passes either way" in text
+    assert "comes from the probe's pulse" in text
+    monkeypatch.setattr(report, "optional_csv", lambda name: [])
+    assert "No run with the probe on" in report.probe_text()

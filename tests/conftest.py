@@ -295,6 +295,10 @@ def _tool_record(pytest_config, sim: str, configs: list[Config]) -> dict:
         "compile_commands": compile_commands,
         "compile_directory": f"build/{sim}/<config> (the paths above are absolute when run)",
         "gate_level_compile_command": _gate_level_compile_command(sim),
+        # Added to the compile and run commands of a netlist that starts from
+        # registers at 0 instead of X (tests/test_gls.py, docs/DESIGN.md 8).
+        "gate_level_zero_start_args": {"compile": list(rtlsim.INITIAL_ZERO[sim][0]),
+                                       "run": list(rtlsim.INITIAL_ZERO[sim][1])},
         "run_command": " ".join(map(str, run_command)),
         "run_directory": "<run> = a fresh directory under build/run/",
         "parameter_sets": {cfg.name: cfg.defines for cfg in configs},

@@ -72,7 +72,7 @@
     "forward_feedback_reproduced": "10/10",
     "ticks": 10,
     "trace": "results/robot/trace_fold14_rtl.csv",
-    "trace_sha256": "31c072f875f74b771c4b9556de004c3859f742c7e48a79d5aabaacba7ef49f37"
+    "trace_sha256": "b5318e3baf5844a2fded343536bf1d5768dfda1b5bd5d46df7322f466d9dc79b"
    },
    "runs": {
     "duty": {
@@ -196,7 +196,7 @@
     "forward_feedback_reproduced": "10/10",
     "ticks": 10,
     "trace": "results/robot/trace_fold14_rtl.csv",
-    "trace_sha256": "31c072f875f74b771c4b9556de004c3859f742c7e48a79d5aabaacba7ef49f37"
+    "trace_sha256": "b5318e3baf5844a2fded343536bf1d5768dfda1b5bd5d46df7322f466d9dc79b"
    },
    "runs": {
     "duty": {
@@ -320,7 +320,7 @@
     "forward_feedback_reproduced": "10/10",
     "ticks": 10,
     "trace": "results/robot/trace_lut256_rtl.csv",
-    "trace_sha256": "f1f29010651fe63b04b4371aaa6630c947dccaa847c9a008ce8e8d6bd2df844c"
+    "trace_sha256": "1c4582ff4a94d901e5126a4a4c7881306d870c62198d7911a5e0b7445bf6ab52"
    },
    "runs": {
     "duty": {
@@ -444,7 +444,7 @@
     "forward_feedback_reproduced": "10/10",
     "ticks": 10,
     "trace": "results/robot/trace_pipe14_rtl.csv",
-    "trace_sha256": "079664b1327ddeaecd088166979b8b238afa2262a9daa4916203a387efd4c3b8"
+    "trace_sha256": "1228cdac015083cd196ee477df3f52bdc3815578bb6f19be8de32db6fc287368"
    },
    "runs": {
     "duty": {
@@ -565,10 +565,10 @@
    "robot_slice": {
     "first_tick": 4000,
     "first_tick_s": 0.4,
-    "forward_feedback_reproduced": "n/a (float trace)",
+    "forward_feedback_reproduced": "10/10",
     "ticks": 10,
-    "trace": "results/robot/trace_float.csv",
-    "trace_sha256": "1e7196dcbd637aee3eb56f9d07529112d54cc39eb01fa12f2e04d1e552800327"
+    "trace": "results/robot/trace_rfold14_rtl.csv",
+    "trace_sha256": "d7f8d47a41e314bf445bbbc9da2acea348f934572dd5169194f24908e9920ee6"
    },
    "runs": {
     "duty": {
@@ -689,10 +689,10 @@
    "robot_slice": {
     "first_tick": 4000,
     "first_tick_s": 0.4,
-    "forward_feedback_reproduced": "n/a (float trace)",
+    "forward_feedback_reproduced": "10/10",
     "ticks": 10,
-    "trace": "results/robot/trace_float.csv",
-    "trace_sha256": "1e7196dcbd637aee3eb56f9d07529112d54cc39eb01fa12f2e04d1e552800327"
+    "trace": "results/robot/trace_rfold14_rtl.csv",
+    "trace_sha256": "d7f8d47a41e314bf445bbbc9da2acea348f934572dd5169194f24908e9920ee6"
    },
    "runs": {
     "duty": {
@@ -813,10 +813,10 @@
    "robot_slice": {
     "first_tick": 4000,
     "first_tick_s": 0.4,
-    "forward_feedback_reproduced": "n/a (float trace)",
+    "forward_feedback_reproduced": "10/10",
     "ticks": 10,
-    "trace": "results/robot/trace_float.csv",
-    "trace_sha256": "1e7196dcbd637aee3eb56f9d07529112d54cc39eb01fa12f2e04d1e552800327"
+    "trace": "results/robot/trace_rpipe14_rtl.csv",
+    "trace_sha256": "496c2998187552a2cda8cef434827467dcd350acf919c82af268a1292d290055"
    },
    "runs": {
     "duty": {
@@ -934,6 +934,10 @@
   "unit_disk": 314159
  },
  "simulator": "VCS Q-2020.03",
+ "sources_sha256": {
+  "syn/gls/gls_clock.sv": "860bf84c7e1a6cdcca2b9f1dc6571b1a0548e47997d0af57005c0a388f920243",
+  "tb/tb_park_core.sv": "fe63aac3451b1dcb36f7cb873a5f0a3bffe23688a938f13abf14d2043326847a"
+ },
  "step": "activity-based power",
  "stream_transforms": 5000,
  "totals": "DC report_power leaves out nets driven by input ports; est_total_uw adds the clock net's switching power (report_power -net -include_input_nets), the data input nets' switching power is reported apart (est_data_input_nets_switching_uw) and not added; high_fanout_net_threshold 0, so the clock net gets wire-load and pin capacitance like every other net"

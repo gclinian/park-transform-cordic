@@ -25,8 +25,9 @@ core's clock and to check that both tracks quote the same numbers:
     critical_paths.csv  the path class and stage that fail first one ladder
                         step below the achieved period, with both slacks
     inputs_ablation.csv the achieved period with every input path untimed
-    variation.csv       the spread between runs that should be equal, which
-                        the synthesis track uses as its tie threshold
+    variation.csv       the spread of identical RTL between synthesis runs,
+                        the project's tie thresholds (read through their one
+                        definition, syn/variation.py)
     area_common.csv     the cell area at the common clock
 
 These tables combine rows of several campaigns without naming each row's
@@ -39,6 +40,8 @@ from __future__ import annotations
 import csv
 import hashlib
 from pathlib import Path
+
+from syn import variation as tie_rule
 
 from .params import REPO_ROOT
 
@@ -271,18 +274,29 @@ def clock_limit(config: str, simulated: dict[str, str] | None, root: Path = REPO
 
 
 def variation_thresholds(simulated: dict[str, str] | None, root: Path = REPO_ROOT) -> dict:
-    """The synthesis track's tie thresholds (variation.csv, rows that set them):
-    {'period_pct': ..., 'area_pct': ...}, each None when not available."""
+    """The project's tie thresholds (syn/variation.py, from variation.csv):
+    {'period_pct': ..., 'area_pct': ...} in % to three decimals, each None
+    when not available, and with each the min and max of the set that defines
+    it ('period_set', 'area_set': [min, max] as printed), from which
+    :func:`within_variation` decides a tie exactly."""
     out = {"period_pct": None, "area_pct": None}
     if derived_tables_usable(simulated, root) or not (root / VARIATION).is_file():
         return out
-    for row in read_rows(root / VARIATION)[1]:
-        if row.get("sets_threshold") != "yes":
-            continue
-        key = {"period_ns": "period_pct", "area_um2": "area_pct"}.get(row.get("quantity", ""))
-        if key:
-            out[key] = _number(row.get("threshold_pct"))
+    thresholds = tie_rule.read(root / VARIATION)
+    for quantity, key in ((tie_rule.PERIOD, "period"), (tie_rule.AREA, "area")):
+        if quantity in thresholds:
+            out[f"{key}_pct"] = round(thresholds[quantity].pct, 3)
+            out[f"{key}_set"] = [thresholds[quantity].min, thresholds[quantity].max]
     return out
+
+
+def within_variation(a: float | str, b: float | str, bounds: list[str] | None) -> bool | None:
+    """Whether two values lie within the threshold whose defining set has
+    ``bounds`` = [min, max] (``variation_thresholds``), exactly; None without."""
+    if not bounds:
+        return None
+    threshold = tie_rule.Threshold("", tie_rule.Fraction(bounds[1]) / tie_rule.Fraction(bounds[0]))
+    return threshold.tie(a, b)
 
 
 def agreement(config: str, period_ns: float | None, area_um2: float | None,
