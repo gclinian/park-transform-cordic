@@ -49,6 +49,11 @@ import rtlsim
 from parkfx import DEFAULTS, Config
 from regression_record import Evidence, write
 
+# The repository's report package, bound to its name before any test module
+# puts syn/gls at the front of sys.path: that directory has a report.py of its
+# own, which `import report` would otherwise find first.
+import report  # noqa: E402,F401  isort: skip
+
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = json.loads((ROOT / "params" / "manifest.json").read_text())
 

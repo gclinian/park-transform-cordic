@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import sys
+import importlib.util
 from pathlib import Path
 
 import numpy as np
@@ -23,13 +24,26 @@ import functional  # noqa: E402
 import glsim  # noqa: E402
 import plot  # noqa: E402
 import power  # noqa: E402
-import report  # noqa: E402
 import rtlsim  # noqa: E402
 import sdf_check  # noqa: E402
 import timing  # noqa: E402
 import xcensus  # noqa: E402
 from parkfx import Config  # noqa: E402
 from rtlsim import Accept, Drained, Output, Reset, TbError  # noqa: E402
+
+
+def _load_gls_report():
+    """syn/gls/report.py under its own module name: imported as ``report`` it
+    would take the name of the repository's report package for every test
+    module collected after this one."""
+    spec = importlib.util.spec_from_file_location("gls_report", ROOT / "syn" / "gls" / "report.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+report = _load_gls_report()
 
 LUT256, FOLD14 = Config.from_name("lut256"), Config.from_name("fold14")
 
